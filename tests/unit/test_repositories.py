@@ -1,0 +1,189 @@
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+from datetime import datetime
+
+from app.db.models import RawFeedback, Chunk
+
+
+class TestRawFeedbackModel:
+    def test_create_raw_feedback(self):
+        feedback = RawFeedback(
+            year=2025,
+            age="18—24",
+            job_field="IT",
+            position="Руководитель",
+            answers={"question1": "answer1"},
+        )
+        
+        assert feedback.year == 2025
+        assert feedback.age == "18—24"
+        assert feedback.job_field == "IT"
+        assert feedback.position == "Руководитель"
+        assert feedback.answers == {"question1": "answer1"}
+
+    def test_default_values(self):
+        feedback = RawFeedback(
+            year=2025,
+            answers={}
+        )
+        
+        assert feedback.age is None
+        assert feedback.job_field is None
+        assert feedback.position is None
+
+
+class TestChunkModel:
+    def test_create_chunk(self):
+        chunk = Chunk(
+            raw_feedback_id=1,
+            text="Test text",
+            embedding=[0.1, 0.2, 0.3],
+            sentiment="positive",
+            topics=["topic1", "topic2"],
+            chunk_type="praise",
+            chunk_metadata={"year": 2025, "age": "18—24"},
+        )
+        
+        assert chunk.raw_feedback_id == 1
+        assert chunk.text == "Test text"
+        assert chunk.embedding == [0.1, 0.2, 0.3]
+        assert chunk.sentiment == "positive"
+        assert chunk.topics == ["topic1", "topic2"]
+        assert chunk.chunk_type == "praise"
+        assert chunk.chunk_metadata == {"year": 2025, "age": "18—24"}
+
+    def test_default_values(self):
+        chunk = Chunk(
+            raw_feedback_id=1,
+            text="Test",
+            sentiment="neutral",
+            topics=[],
+            chunk_type="general",
+            chunk_metadata={}
+        )
+        
+        assert chunk.sentiment == "neutral"
+        assert chunk.topics == []
+        assert chunk.chunk_type == "general"
+        assert chunk.chunk_metadata == {}
+
+    def test_sentiment_values(self):
+        for sentiment in ["positive", "neutral", "negative"]:
+            chunk = Chunk(
+                raw_feedback_id=1,
+                text="Test",
+                sentiment=sentiment,
+            )
+            assert chunk.sentiment == sentiment
+
+    def test_chunk_type_values(self):
+        for chunk_type in ["problem", "praise", "idea", "philosophy", "general"]:
+            chunk = Chunk(
+                raw_feedback_id=1,
+                text="Test",
+                chunk_type=chunk_type,
+            )
+            assert chunk.chunk_type == chunk_type
+
+
+class TestRawFeedbackRepository:
+    @pytest.mark.asyncio
+    async def test_create(self):
+        mock_session = AsyncMock()
+        mock_session.flush = AsyncMock()
+        mock_session.refresh = AsyncMock()
+        
+        from app.db.repositories import RawFeedbackRepository
+        repo = RawFeedbackRepository(mock_session)
+        
+        feedback = await repo.create(
+            year=2025,
+            age="18—24",
+            job_field="IT",
+            position="Руководитель",
+            answers={"question1": "answer1"}
+        )
+        
+        mock_session.add.assert_called_once()
+        mock_session.flush.assert_called_once()
+        
+    @pytest.mark.asyncio
+    async def test_get_by_id(self):
+        mock_session = AsyncMock()
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = RawFeedback(
+            id=1, year=2025, answers={}
+        )
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        
+        from app.db.repositories import RawFeedbackRepository
+        repo = RawFeedbackRepository(mock_session)
+        
+        result = await repo.get_by_id(1)
+        
+        assert result is not None
+        assert result.id == 1
+
+    @pytest.mark.asyncio
+    async def test_delete(self):
+        mock_session = AsyncMock()
+        mock_session.execute = AsyncMock(return_value=MagicMock(rowcount=1))
+        
+        from app.db.repositories import RawFeedbackRepository
+        repo = RawFeedbackRepository(mock_session)
+        
+        result = await repo.delete(1)
+        
+        assert result is True
+        mock_session.delete.assert_called_once()
+        mock_session.flush.assert_called_once()
+
+
+class TestChunkRepository:
+    @pytest.mark.asyncio
+    async def test_create(self):
+        mock_session = AsyncMock()
+        mock_session.flush = AsyncMock()
+        mock_session.refresh = AsyncMock()
+        
+        from app.db.repositories import ChunkRepository
+        repo = ChunkRepository(mock_session)
+        
+        chunk = await repo.create(
+            raw_feedback_id=1,
+            text="Test chunk",
+            embedding=[0.1, 0.2, 0.3],
+            sentiment="positive",
+            topics=["topic1"],
+            chunk_type="praise",
+            chunk_metadata={"year": 2025},
+        )
+        
+        mock_session.add.assert_called_once()
+        mock_session.flush.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_create_batch(self):
+        mock_session = AsyncMock()
+        mock_session.flush = AsyncMock()
+        mock_session.refresh = AsyncMock()
+        
+        from app.db.repositories import ChunkRepository
+        repo = ChunkRepository(mock_session)
+        
+        chunks_data = [
+            {
+                "raw_feedback_id": 1,
+                "text": f"Chunk {i}",
+                "sentiment": "positive",
+                "topics": [],
+                "chunk_type": "praise",
+            }
+            for i in range(5)
+        ]
+        
+        chunks = await repo.create_batch(chunks_data)
+        
+        assert len(chunks) == 5
+        mock_session.add_all.assert_called_once()
+        mock_session.flush.assert_called_once()
