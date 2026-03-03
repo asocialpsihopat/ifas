@@ -11,6 +11,7 @@ Review these files carefully — they contain all requirements:
 - `TECH_STACK.md` – detailed technology stack with versions
 - `MVP_SCOPE.md` – what must be included in the MVP
 - `FUTURE_PLANS.md` – future extensions (for architectural awareness)
+- `sample.csv` – a sample CSV file with real feedback (shortened version to illustrate the format and content)
 
 ## Project Generation Requirements
 
