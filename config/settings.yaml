@@ -1,0 +1,51 @@
+app:
+  name: "Insomnia Feedback Analysis System"
+  version: "0.1.0"
+  debug: false
+  host: "0.0.0.0"
+  port: 8000
+
+database:
+  pool_size: 10
+  max_overflow: 20
+  pool_timeout: 30
+  pool_recycle: 3600
+  echo: false
+
+vector:
+  dimension: 1536
+  index_type: "hnsw"
+  hnsw:
+    m: 16
+    ef_construction: 64
+    ef_search: 40
+
+rag:
+  top_k: 10
+  conversation_history_limit: 5
+  insufficient_data_message: "Извините, у меня недостаточно данных для ответа на этот вопрос."
+
+telegram:
+  commands:
+    help: "Показать справку"
+    sources: "Показать источники последнего ответа"
+    feedback: "Получить полный отзыв по ID"
+  session_ttl: 3600
+
+csv:
+  encoding: "utf-8"
+  delimiter: ","
+  batch_size: 20
+
+processing:
+  chunk_batch_size: 20
+  embedding_batch_size: 50
+  celery_concurrency: 4
+
+metrics:
+  enabled: true
+  endpoint: "/metrics"
+
+logging:
+  format: "json"
+  level: "INFO"
