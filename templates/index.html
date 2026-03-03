@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="jumbotron">
+    <h1>Панель администратора</h1>
+    <p class="lead">Система анализа отзывов с фестиваля "Бессонница"</p>
+    <hr class="my-4">
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Отзывы</h5>
+                    <p class="card-text">Просмотр и управление отзывами</p>
+                    <a href="/feedbacks" class="btn btn-primary">Перейти</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Загрузка CSV</h5>
+                    <p class="card-text">Загрузить новые отзывы из CSV файла</p>
+                    <a href="/upload" class="btn btn-success">Загрузить</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Загрузка CSV</h2>
+
+<form method="post" enctype="multipart/form-data" class="col-md-6">
+    <div class="mb-3">
+        <label for="file" class="form-label">CSV файл</label>
+        <input type="file" class="form-control" id="file" name="file" accept=".csv" required>
+    </div>
+    
+    <div class="mb-3">
+        <label for="year" class="form-label">Год фестиваля</label>
+        <input type="number" class="form-control" id="year" name="year" value="{{ current_year }}" required>
+    </div>
+    
+    <button type="submit" class="btn btn-primary">Загрузить</button>
+    <a href="/feedbacks" class="btn btn-secondary">Отмена</a>
+</form>
+
+<div class="mt-4">
+    <h5>Ожидаемые колонки CSV:</h5>
+    <ul>
+        <li>Сколько вам лет?</li>
+        <li>В какой сфере вы работаете?</li>
+        <li>Какая у вас позиция?</li>
+        <li>Что такое «Бессонница» для вас?</li>
+        <li>Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?</li>
+        <li>Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?</li>
+        <li>Есть ли у вас новые идеи для фестиваля на следующий год?</li>
+    </ul>
+</div>
+{% endblock %}
