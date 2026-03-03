@@ -161,7 +161,7 @@ class ChunkRepository:
             delete(Chunk).where(Chunk.raw_feedback_id == feedback_id)
         )
         await self.session.flush()
-        return result.rowcount
+        return result.rowcount if hasattr(result, 'rowcount') else result.row_count
 
     async def count(self) -> int:
         result = await self.session.execute(select(func.count(Chunk.id)))
