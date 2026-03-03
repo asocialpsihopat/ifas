@@ -16,11 +16,19 @@ Review these files carefully — they contain all requirements:
 ## Project Generation Requirements
 
 ### 1. Code Quality & Style
-- All code comments and docstrings must be in **Russian**
-- All user-facing documentation (README, ARCHITECTURE, etc.) must be in **Russian**
-- Follow PEP 8, use type hints, use async/await where appropriate
-- Use dependency injection for testability
-- Handle errors gracefully with structured logging
+- All code comments and docstrings must be in **Russian**.
+- All user-facing documentation (README, ARCHITECTURE, etc.) must be in **Russian**.
+- Follow **best practices as of Spring 2026**:
+  - PEP 8 compliance.
+  - Use type hints throughout.
+  - Use async/await for I/O-bound operations (database, HTTP calls).
+  - Apply dependency injection for testability.
+  - Handle errors gracefully with appropriate logging.
+  - Structure code into logical modules with clear responsibilities.
+- **Documentation**:
+  - Every module, class, and function must have a docstring explaining its purpose, parameters, return values, and any side effects.
+  - Use a consistent docstring format (e.g., reStructuredText or Google style) that is compatible with Sphinx.
+  - Provide inline comments for non‑obvious logic.
 
 ### 2. Technology Stack (with versions)
 
@@ -64,18 +72,36 @@ This ensures traceability and allows rolling back if needed.
 
 ### 5. Testing
 - Unit tests for core logic
-- Integration tests with mocked APIs
+- Integration tests with in-memory SQLite database
+- Mock tests for async operations (asyncio)
+- Mock tests for LLM providers
 - Tests requiring actual LLM calls must be marked as manual (`@pytest.mark.external`) and excluded from CI
-- Target coverage: 95%
+- Target coverage: 80%
 
 ### 6. Documentation
-- Sphinx documentation setup (source, makefile)
-- C4 model diagrams in ARCHITECTURE.md (PlantUML or Mermaid text format)
+- Sphinx documentation with HTML output generation
+- Documentation must include:
+  - C4 model diagrams (PlantUML or Mermaid text format)
+  - Architecture block diagrams
+  - User manual in Russian
+  - Deployment guide in Russian
+  - Configuration guide in Russian
 - Configuration examples: `.env.example`, `config/prompts.yaml`, `config/settings.yaml`
 
 ### 7. CI/CD
 - Forgejo Actions workflow (`.forgejo/workflows/tests.yml`) to run tests on push
 - No automatic deployment (manual only)
+
+### 8. Logging Requirements
+- Use structlog for structured logging throughout the application
+- All services must include contextual information in logs
+- Error handling must include appropriate log levels (DEBUG, INFO, WARNING, ERROR)
+- Use contextvars for request-specific logging
+
+### 9. Error Handling
+- Graceful error handling with custom exception classes where appropriate
+- All exceptions must include appropriate context in logs
+- Use FastAPI exception handlers for API errors
 
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.

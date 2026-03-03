@@ -1,9 +1,21 @@
+"""
+Конфигурация Celery для асинхронной обработки задач.
+
+Содержит настройки Celery worker для обработки фоновых задач:
+- Обработка CSV файлов
+- Генерация чанков
+- Создание эмбеддингов
+
+"""
+
 from celery import Celery
 
 from app.core.config import get_settings
 
+# Получаем настройки
 settings = get_settings()
 
+# Создаем приложение Celery
 celery_app = Celery(
     "ifas",
     broker=settings.celery_broker_url or settings.redis_url,
@@ -11,6 +23,7 @@ celery_app = Celery(
     include=["app.workers.tasks"],
 )
 
+# Конфигурируем Celery
 celery_app.conf.update(
     task_serializer="json",
     accept_content=["json"],
@@ -18,8 +31,8 @@ celery_app.conf.update(
     timezone="UTC",
     enable_utc=True,
     task_track_started=True,
-    task_time_limit=3600,
-    task_soft_time_limit=3000,
-    worker_prefetch_multiplier=4,
-    worker_concurrency=4,
+    task_time_limit=3600,           # Максимальное время выполнения задачи (1 час)
+    task_soft_time_limit=3000,     # Мягкий лимит (50 минут)
+    worker_prefetch_multiplier=4,   # Количество задач для предварительной загрузки
+    worker_concurrency=4,            # Количество параллельных воркеров
 )

@@ -1,6 +1,18 @@
+"""
+Модуль конфигурации приложения.
+
+Содержит классы для работы с настройками приложения из переменных окружения
+и YAML-конфигурационных файлов.
+
+Classes:
+    Settings: Настройки из переменных окружения.
+    AppSettings: Настройки из YAML файлов.
+"""
+
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Optional
 
 import yaml
 from pydantic import Field
@@ -8,30 +20,65 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+    """
+    Настройки приложения из переменных окружения.
+    
+    Атрибуты:
+        openai_api_key: API ключ для OpenAI/DeepSeek.
+        openai_base_url: Базовый URL для API.
+        openai_model: Название модели для чата.
+        openai_embedding_model: Название модели для эмбеддингов.
+        openai_embedding_dim: Размерность эмбеддингов.
+        postgres_host: Хост PostgreSQL.
+        postgres_port: Порт PostgreSQL.
+        postgres_user: Имя пользователя PostgreSQL.
+        postgres_password: Пароль PostgreSQL.
+        postgres_db: Имя базы данных.
+        redis_host: Хост Redis.
+        redis_port: Порт Redis.
+        redis_db: Номер базы данных Redis.
+        celery_broker_url: URL брокера Celery.
+        celery_result_backend: URL бэкенда результатов Celery.
+        telegram_bot_token: Токен Telegram бота.
+        admin_username: Имя администратора для HTTP Basic Auth.
+        admin_password: Пароль администратора.
+        app_host: Хост для запуска приложения.
+        app_port: Порт для запуска приложения.
+        debug: Режим отладки.
+        log_level: Уровень логирования.
+    """
+    
+    # OpenAI / DeepSeek API
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
     openai_base_url: str = Field(default="https://api.deepseek.com/v1", alias="OPENAI_BASE_URL")
     openai_model: str = Field(default="deepseek-chat", alias="OPENAI_MODEL")
     openai_embedding_model: str = Field(default="text-embedding-3-small", alias="OPENAI_EMBEDDING_MODEL")
     openai_embedding_dim: int = Field(default=1536, alias="OPENAI_EMBEDDING_DIM")
 
+    # PostgreSQL
     postgres_host: str = Field(default="localhost", alias="POSTGRES_HOST")
     postgres_port: int = Field(default=5432, alias="POSTGRES_PORT")
     postgres_user: str = Field(default="ifas", alias="POSTGRES_USER")
     postgres_password: str = Field(default="", alias="POSTGRES_PASSWORD")
     postgres_db: str = Field(default="ifas", alias="POSTGRES_DB")
 
+    # Redis
     redis_host: str = Field(default="localhost", alias="REDIS_HOST")
     redis_port: int = Field(default=6379, alias="REDIS_PORT")
     redis_db: int = Field(default=0, alias="REDIS_DB")
 
+    # Celery
     celery_broker_url: str = Field(default="", alias="CELERY_BROKER_URL")
     celery_result_backend: str = Field(default="", alias="CELERY_RESULT_BACKEND")
 
+    # Telegram
     telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
 
+    # Admin
     admin_username: str = Field(default="admin", alias="ADMIN_USERNAME")
     admin_password: str = Field(default="", alias="ADMIN_PASSWORD")
 
+    # Application
     app_host: str = Field(default="0.0.0.0", alias="APP_HOST")
     app_port: int = Field(default=8000, alias="APP_PORT")
     debug: bool = Field(default=False, alias="DEBUG")
@@ -39,72 +86,114 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        """Возвращает асинхронный URL для подключения к PostgreSQL."""
         return f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
 
     @property
     def database_url_sync(self) -> str:
+        """Возвращает синхронный URL для подключения к PostgreSQL."""
         return f"postgresql://{self.postgres_user}:{self.postgres_password}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
 
     @property
     def redis_url(self) -> str:
+        """Возвращает URL для подключения к Redis."""
         return f"redis://{self.redis_host}:{self.redis_port}/{self.redis_db}"
 
     class Config:
+        # Pydantic настройки для загрузки из .env файла
         env_file = ".env"
         case_sensitive = False
         extra = "ignore"
 
 
 class AppSettings:
+    """
+    Настройки приложения из YAML конфигурационных файлов.
+    
+    Атрибуты:
+        _config_path: Путь к конфигурационному YAML файлу.
+        _data: Загруженные данные из YAML.
+    """
+    
     def __init__(self, config_path: str = "config/settings.yaml"):
+        """
+        Инициализация настроек из YAML файла.
+        
+        Args:
+            config_path: Путь к конфигурационному файлу.
+        """
         self._config_path = config_path
-        self._data = {}
-        if Path(config_path).exists():
-            with open(config_path) as f:
+        self._data: dict = {}
+        
+        # Загружаем данные из YAML файла
+        config_file = Path(config_path)
+        if config_file.exists():
+            with open(config_file) as f:
                 self._data = yaml.safe_load(f) or {}
 
     @property
     def app(self) -> dict:
+        """Возвращает настройки приложения."""
         return self._data.get("app", {})
 
     @property
     def database(self) -> dict:
+        """Возвращает настройки базы данных."""
         return self._data.get("database", {})
 
     @property
     def vector(self) -> dict:
+        """Возвращает настройки векторного поиска."""
         return self._data.get("vector", {})
 
     @property
     def rag(self) -> dict:
+        """Возвращает настройки RAG."""
         return self._data.get("rag", {})
 
     @property
     def telegram(self) -> dict:
+        """Возвращает настройки Telegram."""
         return self._data.get("telegram", {})
 
     @property
     def csv(self) -> dict:
+        """Возвращает настройки CSV."""
         return self._data.get("csv", {})
 
     @property
     def processing(self) -> dict:
+        """Возвращает настройки обработки."""
         return self._data.get("processing", {})
 
     @property
     def metrics(self) -> dict:
+        """Возвращает настройки метрик."""
         return self._data.get("metrics", {})
 
     @property
     def logging(self) -> dict:
+        """Возвращает настройки логирования."""
         return self._data.get("logging", {})
 
 
 @lru_cache
 def get_settings() -> Settings:
+    """
+    Возвращает кэшированный экземпляр настроек.
+    
+    Returns:
+        Settings: Экземпляр настроек из переменных окружения.
+    """
     return Settings()
 
 
 @lru_cache
 def get_app_settings() -> AppSettings:
+    """
+    Возвращает кэшированный экземпляр YAML настроек.
+    
+    Returns:
+        AppSettings: Экземпляр настроек из YAML файлов.
+    """
     return AppSettings()

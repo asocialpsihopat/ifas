@@ -1,30 +1,44 @@
+"""
+Обработчики команд и сообщений Telegram бота.
+
+Содержит все обработчики для команд бота (/help, /sources, /feedback_<id>)
+и обработчик вопросов пользователей через RAG.
+
+Variables:
+    HELP_TEXT: Текст справки для пользователей.
+    FEEDBACK_NOT_FOUND: Сообщение об отсутствии отзыва.
+    NO_SOURCES: Сообщение об отсутствии источников.
+"""
+
 import re
 from typing import Optional
 
 from aiogram import Router, F, Bot
 from aiogram.filters import Command
-from aiogram.types import Message, FSInputFile
+from aiogram.types import Message
 from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import State, StatesGroup
-from aiogram.fsm.storage.redis import RedisStorage
 
 from app.core.config import get_settings, get_app_settings
 from app.core.logging import get_logger
 from app.db.database import async_session_maker
-from app.db.repositories import RawFeedbackRepository
+from app.db.repositories import RawFeedbackRepository, ChunkRepository
 from app.services.rag import RagService
 from app.bot.context import ConversationContext
 
 logger = get_logger(__name__)
 
+# Создаем роутер
 router = Router()
 
+# Инициализируем настройки
 settings = get_settings()
 app_settings = get_app_settings()
 
+# Инициализируем сервисы
 rag_service = RagService()
 conversation_context = ConversationContext(settings.redis_url)
 
+# Тексты сообщений
 HELP_TEXT = """
 Я — бот для анализа отзывов с фестиваля «Бессонница».
 
@@ -43,12 +57,21 @@ FEEDBACK_NOT_FOUND = "Отзыв с таким ID не найден."
 NO_SOURCES = "Я ещё не отвечал на ваши вопросы."
 
 
-class FeedbackStates(StatesGroup):
-    waiting_for_question = State()
+class FeedbackStates:
+    """Класс для определения состояний FSM (Finite State Machine)."""
+    waiting_for_question = "waiting_for_question"
 
 
 @router.message(Command("start"))
-async def cmd_start(message: Message):
+async def cmd_start(message: Message) -> None:
+    """
+    Обработчик команды /start.
+    
+    Отправляет приветственное сообщение со справкой.
+    
+    Args:
+        message: Входящее сообщение от пользователя.
+    """
     await message.answer(
         "Привет! Я бот для анализа отзывов с фестиваля «Бессонница».\n\n"
         + HELP_TEXT
@@ -56,24 +79,42 @@ async def cmd_start(message: Message):
 
 
 @router.message(Command("help"))
-async def cmd_help(message: Message):
+async def cmd_help(message: Message) -> None:
+    """
+    Обработчик команды /help.
+    
+    Отправляет текст справки.
+    
+    Args:
+        message: Входящее сообщение от пользователя.
+    """
     await message.answer(HELP_TEXT)
 
 
 @router.message(Command("sources"))
-async def cmd_sources(message: Message):
+async def cmd_sources(message: Message) -> None:
+    """
+    Обработчик команды /sources.
+    
+    Показывает ID отзывов, которые были использованы
+    в последнем ответе бота.
+    
+    Args:
+        message: Входящее сообщение от пользователя.
+    """
     user_id = message.from_user.id
     
+    # Получаем ID чанков из последнего ответа
     sources = await conversation_context.get_last_sources(user_id)
     
     if not sources:
         await message.answer(NO_SOURCES)
         return
     
-    feedback_ids = set()
+    # Получаем ID уникальных отзывов
+    feedback_ids: set = set()
     
     async with async_session_maker() as session:
-        from app.db.repositories import ChunkRepository
         chunk_repo = ChunkRepository(session)
         
         for chunk_id in sources:
@@ -85,6 +126,7 @@ async def cmd_sources(message: Message):
         await message.answer("Не удалось найти связанные отзывы.")
         return
     
+    # Формируем ответ
     response = "Источники последнего ответа:\n\n"
     for fb_id in sorted(feedback_ids):
         response += f"• /feedback_{fb_id}\n"
@@ -93,7 +135,16 @@ async def cmd_sources(message: Message):
 
 
 @router.message(F.text.regexp(r"^/feedback_(\d+)$"))
-async def cmd_feedback(message: Message):
+async def cmd_feedback(message: Message) -> None:
+    """
+    Обработчик команды просмотра отзыва по ID.
+    
+    Ожидает формат /feedback_<id> и отображает
+    полную информацию об отзыве.
+    
+    Args:
+        message: Входящее сообщение от пользователя.
+    """
     match = re.match(r"^/feedback_(\d+)$", message.text)
     if not match:
         return
@@ -108,6 +159,7 @@ async def cmd_feedback(message: Message):
         await message.answer(FEEDBACK_NOT_FOUND)
         return
     
+    # Формируем ответ
     response = f"Отзыв #{feedback.id} (год: {feedback.year})\n\n"
     response += f"Возраст: {feedback.age or 'не указан'}\n"
     response += f"Сфера: {feedback.job_field or 'не указана'}\n"
@@ -123,7 +175,18 @@ async def cmd_feedback(message: Message):
 
 
 @router.message()
-async def handle_question(message: Message, state: FSMContext):
+async def handle_question(message: Message, state: FSMContext) -> None:
+    """
+    Обработчик текстовых сообщений (вопросов пользователя).
+    
+    Использует RAG для поиска релевантных чанков
+    и генерации ответа через LLM.
+    
+    Args:
+        message: Входящее сообщение от пользователя.
+        state: Состояние FSM.
+    """
+    # Игнорируем команды
     if message.text and message.text.startswith("/"):
         return
     
@@ -132,17 +195,22 @@ async def handle_question(message: Message, state: FSMContext):
     
     logger.info("user_question", user_id=user_id, question=question)
     
+    # Получаем историю разговора
     history = await conversation_context.get_history(user_id)
     
     try:
+        # Получаем ответ через RAG
         answer, chunk_ids = await rag_service.answer_question(
             question=question,
             conversation_history=history,
         )
         
+        # Сохраняем в историю
         await conversation_context.add_message(user_id, question, answer)
+        # Сохраняем источники
         await conversation_context.set_last_sources(user_id, chunk_ids)
         
+        # Отправляем ответ
         await message.answer(answer)
         
         logger.info(
@@ -159,8 +227,20 @@ async def handle_question(message: Message, state: FSMContext):
 
 
 def get_bot() -> Bot:
+    """
+    Создает и возвращает экземпляр Telegram бота.
+    
+    Returns:
+        Bot: Настроенный экземпляр бота.
+    """
     return Bot(token=settings.telegram_bot_token)
 
 
 def get_router() -> Router:
+    """
+    Возвращает роутер с зарегистрированными обработчиками.
+    
+    Returns:
+        Router: Настроенный роутер.
+    """
     return router

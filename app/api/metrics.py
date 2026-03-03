@@ -1,3 +1,12 @@
+"""
+Метрики Prometheus для мониторинга приложения.
+
+Содержит определения метрик и эндпоинт для их экспорта.
+
+Classes:
+    Инкрементные функции для счетчиков и гистограмм.
+"""
+
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 from fastapi import APIRouter, Response
 
@@ -5,8 +14,12 @@ from app.core.config import get_app_settings
 
 router = APIRouter()
 
+# Инициализируем настройки
 app_settings = get_app_settings()
+
+# Проверяем включены ли метрики
 if app_settings.metrics.get("enabled", True):
+    # Счетчики
     PROCESSED_FEEDBACKS = Counter(
         'ifas_feedbacks_processed_total',
         'Total number of processed feedbacks'
@@ -34,6 +47,7 @@ if app_settings.metrics.get("enabled", True):
         ['type']
     )
     
+    # Гистограммы
     LLM_REQUEST_DURATION = Histogram(
         'ifas_llm_request_duration_seconds',
         'LLM request duration in seconds',
@@ -44,43 +58,91 @@ if app_settings.metrics.get("enabled", True):
         'ifas_rag_request_duration_seconds',
         'RAG request duration in seconds'
     )
+else:
+    # Если метрики выключены - создаем dummy объекты
+    PROCESSED_FEEDBACKS = None
+    CREATED_CHUNKS = None
+    LLM_REQUESTS = None
+    RAG_REQUESTS = None
+    ERRORS = None
+    LLM_REQUEST_DURATION = None
+    RAG_REQUEST_DURATION = None
 
 
 @router.get("/metrics")
 async def metrics():
+    """
+    Эндпоинт для экспорта метрик Prometheus.
+    
+    Returns:
+        Response: Метрики в формате Prometheus.
+    """
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
-def increment_processed_feedbacks():
-    if app_settings.metrics.get("enabled", True):
+def increment_processed_feedbacks() -> None:
+    """Увеличивает счетчик обработанных отзывов."""
+    if app_settings.metrics.get("enabled", True) and PROCESSED_FEEDBACKS:
         PROCESSED_FEEDBACKS.inc()
 
 
-def increment_created_chunks(count: int = 1):
-    if app_settings.metrics.get("enabled", True):
+def increment_created_chunks(count: int = 1) -> None:
+    """
+    Увеличивает счетчик созданных чанков.
+    
+    Args:
+        count: Количество созданных чанков.
+    """
+    if app_settings.metrics.get("enabled", True) and CREATED_CHUNKS:
         CREATED_CHUNKS.inc(count)
 
 
-def increment_llm_requests(request_type: str):
-    if app_settings.metrics.get("enabled", True):
+def increment_llm_requests(request_type: str) -> None:
+    """
+    Увеличивает счетчик запросов к LLM.
+    
+    Args:
+        request_type: Тип запроса (chat/embedding/chunking).
+    """
+    if app_settings.metrics.get("enabled", True) and LLM_REQUESTS:
         LLM_REQUESTS.labels(type=request_type).inc()
 
 
-def increment_rag_requests():
-    if app_settings.metrics.get("enabled", True):
+def increment_rag_requests() -> None:
+    """Увеличивает счетчик RAG запросов."""
+    if app_settings.metrics.get("enabled", True) and RAG_REQUESTS:
         RAG_REQUESTS.inc()
 
 
-def increment_errors(error_type: str):
-    if app_settings.metrics.get("enabled", True):
+def increment_errors(error_type: str) -> None:
+    """
+    Увеличивает счетчик ошибок.
+    
+    Args:
+        error_type: Тип ошибки.
+    """
+    if app_settings.metrics.get("enabled", True) and ERRORS:
         ERRORS.labels(type=error_type).inc()
 
 
-def observe_llm_duration(request_type: str, duration: float):
-    if app_settings.metrics.get("enabled", True):
+def observe_llm_duration(request_type: str, duration: float) -> None:
+    """
+    Записывает длительность запроса к LLM.
+    
+    Args:
+        request_type: Тип запроса.
+        duration: Длительность в секундах.
+    """
+    if app_settings.metrics.get("enabled", True) and LLM_REQUEST_DURATION:
         LLM_REQUEST_DURATION.labels(type=request_type).observe(duration)
 
 
-def observe_rag_duration(duration: float):
-    if app_settings.metrics.get("enabled", True):
+def observe_rag_duration(duration: float) -> None:
+    """
+    Записывает длительность RAG запроса.
+    
+    Args:
+        duration: Длительность в секундах.
+    """
+    if app_settings.metrics.get("enabled", True) and RAG_REQUEST_DURATION:
         RAG_REQUEST_DURATION.observe(duration)
