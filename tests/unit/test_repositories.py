@@ -106,6 +106,32 @@ class TestRawFeedbackRepository:
         mock_session.flush.assert_called_once()
 
     @pytest.mark.asyncio
+    async def test_create_returns_object(self):
+        """Тест: проверяем что созданный объект имеет правильные поля."""
+        mock_session = AsyncMock()
+        mock_session.flush = AsyncMock()
+
+        mock_session.refresh = AsyncMock()
+
+        from app.db.repositories import RawFeedbackRepository
+
+        repo = RawFeedbackRepository(mock_session)
+
+        feedback = await repo.create(
+            year=2025,
+            age="25—34",
+            job_field="Медицина",
+            position="Врач",
+            answers={"Вопрос": "Ответ"},
+        )
+
+        assert feedback.year == 2025
+        assert feedback.age == "25—34"
+        assert feedback.job_field == "Медицина"
+        assert feedback.position == "Врач"
+        assert feedback.answers == {"Вопрос": "Ответ"}
+
+    @pytest.mark.asyncio
     async def test_get_by_id(self):
         mock_session = AsyncMock()
         mock_result = MagicMock()
@@ -120,10 +146,29 @@ class TestRawFeedbackRepository:
 
         assert result is not None
         assert result.id == 1
+        assert result.year == 2025
+
+    @pytest.mark.asyncio
+    async def test_get_by_id_not_found(self):
+        """Тест: запись не найдена - возвращает None."""
+        mock_session = AsyncMock()
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = None
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import RawFeedbackRepository
+
+        repo = RawFeedbackRepository(mock_session)
+
+        result = await repo.get_by_id(999)
+
+        assert result is None
 
     @pytest.mark.asyncio
     async def test_delete(self):
         mock_session = AsyncMock()
+        mock_feedback = MagicMock()
+        mock_feedback.id = 1
         mock_session.execute = AsyncMock(return_value=MagicMock(rowcount=1))
 
         from app.db.repositories import RawFeedbackRepository
@@ -135,6 +180,22 @@ class TestRawFeedbackRepository:
         assert result is True
         mock_session.delete.assert_called_once()
         mock_session.flush.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_delete_not_found(self):
+        """Тест: удаление несуществующей записи возвращает False."""
+        mock_session = AsyncMock()
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = None
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import RawFeedbackRepository
+
+        repo = RawFeedbackRepository(mock_session)
+
+        result = await repo.delete(999)
+
+        assert result is False
 
     @pytest.mark.asyncio
     async def test_list_with_year_filter(self):
@@ -307,6 +368,24 @@ class TestChunkRepository:
         results = await repo.get_by_feedback_id(1)
 
         assert len(results) == 2
+        assert results[0].id == 1
+        assert results[1].chunk_type == "problem"
+
+    @pytest.mark.asyncio
+    async def test_get_by_feedback_id_empty(self):
+        """Тест: нет чанков для отзыва - возвращает пустой список."""
+        mock_session = AsyncMock()
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = []
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+
+        results = await repo.get_by_feedback_id(999)
+
+        assert results == []
 
     @pytest.mark.asyncio
     async def test_delete_by_feedback_id(self):

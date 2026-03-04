@@ -125,3 +125,29 @@ class TestMetrics:
 
             assert response.status_code == 200
             assert response.content == b"# HELP test\n# TYPE test counter\ntest 1"
+
+    def test_increment_processed_feedbacks_metrics_disabled(self):
+        """Тест: метрики выключены - инкремент не вызывается."""
+        from app.api.metrics import increment_processed_feedbacks
+        import app.api.metrics as metrics_module
+
+        original_processed = metrics_module.PROCESSED_FEEDBACKS
+        metrics_module.PROCESSED_FEEDBACKS = None
+
+        try:
+            increment_processed_feedbacks()
+        finally:
+            metrics_module.PROCESSED_FEEDBACKS = original_processed
+
+    def test_increment_created_chunks_metrics_disabled(self):
+        """Тест: метрики выключены - инкремент не вызывается."""
+        from app.api.metrics import increment_created_chunks
+        import app.api.metrics as metrics_module
+
+        original_chunks = metrics_module.CREATED_CHUNKS
+        metrics_module.CREATED_CHUNKS = None
+
+        try:
+            increment_created_chunks(5)
+        finally:
+            metrics_module.CREATED_CHUNKS = original_chunks

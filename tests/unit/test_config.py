@@ -4,42 +4,51 @@ from app.core.config import Settings, AppSettings
 
 
 class TestSettings:
-    @patch.dict('os.environ', {
-        'OPENAI_API_KEY': 'test_key',
-        'POSTGRES_PASSWORD': 'test_pass',
-        'TELEGRAM_BOT_TOKEN': 'test_token',
-        'ADMIN_PASSWORD': 'admin_pass',
-    })
+    @patch.dict(
+        "os.environ",
+        {
+            "OPENAI_API_KEY": "test_key",
+            "POSTGRES_PASSWORD": "test_pass",
+            "TELEGRAM_BOT_TOKEN": "test_token",
+            "ADMIN_PASSWORD": "admin_pass",
+        },
+    )
     def test_settings_from_env(self):
         settings = Settings()
-        
-        assert settings.openai_api_key == 'test_key'
-        assert settings.postgres_password == 'test_pass'
-        assert settings.telegram_bot_token == 'test_token'
-        assert settings.admin_password == 'admin_pass'
 
-    @patch.dict('os.environ', {
-        'POSTGRES_USER': 'user',
-        'POSTGRES_PASSWORD': 'pass',
-        'POSTGRES_HOST': 'localhost',
-        'POSTGRES_PORT': '5432',
-        'POSTGRES_DB': 'testdb',
-    })
+        assert settings.openai_api_key == "test_key"
+        assert settings.postgres_password == "test_pass"
+        assert settings.telegram_bot_token == "test_token"
+        assert settings.admin_password == "admin_pass"
+
+    @patch.dict(
+        "os.environ",
+        {
+            "POSTGRES_USER": "user",
+            "POSTGRES_PASSWORD": "pass",
+            "POSTGRES_HOST": "localhost",
+            "POSTGRES_PORT": "5432",
+            "POSTGRES_DB": "testdb",
+        },
+    )
     def test_database_url(self):
         settings = Settings()
-        
-        assert settings.database_url == 'postgresql+asyncpg://user:pass@localhost:5432/testdb'
-        assert settings.database_url_sync == 'postgresql://user:pass@localhost:5432/testdb'
 
-    @patch.dict('os.environ', {
-        'REDIS_HOST': 'redishost',
-        'REDIS_PORT': '6380',
-        'REDIS_DB': '2',
-    })
+        assert settings.database_url == "postgresql+asyncpg://user:pass@localhost:5432/testdb"
+        assert settings.database_url_sync == "postgresql://user:pass@localhost:5432/testdb"
+
+    @patch.dict(
+        "os.environ",
+        {
+            "REDIS_HOST": "redishost",
+            "REDIS_PORT": "6380",
+            "REDIS_DB": "2",
+        },
+    )
     def test_redis_url(self):
         settings = Settings()
-        
-        assert settings.redis_url == 'redis://redishost:6380/2'
+
+        assert settings.redis_url == "redis://redishost:6380/2"
 
 
 class TestAppSettings:
@@ -92,9 +101,9 @@ logging:
 """
         config_file = tmp_path / "settings.yaml"
         config_file.write_text(yaml_content)
-        
+
         app_settings = AppSettings(str(config_file))
-        
+
         assert app_settings.app["name"] == "Test App"
         assert app_settings.app["version"] == "1.0.0"
         assert app_settings.app["debug"] is True
@@ -110,7 +119,29 @@ logging:
 
     def test_defaults_when_no_file(self, tmp_path):
         app_settings = AppSettings(str(tmp_path / "nonexistent.yaml"))
-        
+
         assert app_settings.app.get("name") is None
         assert app_settings.database.get("pool_size") is None
         assert app_settings.vector.get("dimension") is None
+
+    def test_load_from_yaml_file_not_found(self, tmp_path):
+        """Тест: файл не найден - используются пустые настройки."""
+        app_settings = AppSettings(str(tmp_path / "nonexistent.yaml"))
+
+        assert app_settings.app == {}
+        assert app_settings.database == {}
+
+    def test_load_from_yaml_invalid_yaml(self, tmp_path):
+        """Тест: невалидный YAML - должно выбросить исключение."""
+        import yaml
+
+        invalid_yaml = """
+app:
+  name: Test App
+  invalid yaml here: [,
+"""
+        config_file = tmp_path / "invalid.yaml"
+        config_file.write_text(invalid_yaml)
+
+        with pytest.raises(yaml.parser.ParserError):
+            AppSettings(str(config_file))

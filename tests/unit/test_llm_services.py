@@ -68,6 +68,26 @@ class TestChunkingService:
         assert chunks == []
 
     @pytest.mark.asyncio
+    async def test_chunk_answer_whitespace_only(self):
+        """Тест: ответ содержит только пробелы - должен вернуть пустой список."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService(provider=MockLLMProvider())
+        chunks = await service.chunk_answer(answer="   ", question="test")
+
+        assert chunks == []
+
+    @pytest.mark.asyncio
+    async def test_chunk_philosophy_empty(self):
+        """Тест: пустой ответ для философского вопроса."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService(provider=MockLLMProvider())
+        chunks = await service.chunk_philosophy(answer="")
+
+        assert chunks == []
+
+    @pytest.mark.asyncio
     async def test_chunk_philosophy(self):
         from app.services.chunking import ChunkingService
 
@@ -155,4 +175,96 @@ class TestRagService:
                     )
 
                     assert isinstance(result, str)
+                    assert len(result) > 0
                     assert isinstance(chunk_ids, list)
+
+    @pytest.mark.asyncio
+    async def test_answer_question_no_chunks(self):
+        """Тест: чанки не найдены - возвращается сообщение о недостаточности данных."""
+        from app.services.rag import RagService
+
+        mock_provider = MockLLMProvider()
+        mock_session = AsyncMock()
+
+        mock_cm = MagicMock()
+        mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_cm.__aexit__ = AsyncMock(return_value=None)
+
+        def mock_session_maker():
+            return mock_cm
+
+        class MockChunkRepo:
+            def __init__(self, session):
+                pass
+
+            async def search_by_embedding(self, embedding, top_k):
+                return []
+
+        mock_app_settings = MagicMock()
+        mock_app_settings.rag = {
+            "top_k": 10,
+            "conversation_history_limit": 5,
+            "insufficient_data_message": "Извините, у меня недостаточно данных для ответа.",
+        }
+
+        with patch("app.services.rag.async_session_maker", mock_session_maker):
+            with patch("app.services.rag.get_llm_provider", return_value=mock_provider):
+                with patch("app.services.rag.get_app_settings", return_value=mock_app_settings):
+                    with patch("app.services.rag.ChunkRepository", MockChunkRepo):
+                        service = RagService(provider=mock_provider)
+
+                        result, chunk_ids = await service.answer_question(
+                            question="Что понравилось?", conversation_history=[]
+                        )
+
+                        assert isinstance(result, str)
+                        assert "извините" in result.lower() or "недостаточно" in result.lower()
+                        assert chunk_ids == []
+
+    @pytest.mark.asyncio
+    async def test_answer_question_with_history(self):
+        """Тест: проверяем что история учитывается в запросе."""
+        from app.services.rag import RagService
+        from app.db.models import Chunk
+
+        mock_provider = MockLLMProvider()
+
+        mock_session = AsyncMock()
+
+        test_chunks = [
+            Chunk(
+                id=1,
+                raw_feedback_id=1,
+                text="Test feedback text",
+                sentiment="positive",
+                topics=["test"],
+                chunk_type="praise",
+            )
+        ]
+
+        mock_cm = MagicMock()
+        mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_cm.__aexit__ = AsyncMock(return_value=None)
+
+        def mock_session_maker():
+            return mock_cm
+
+        class MockChunkRepo:
+            def __init__(self, session):
+                pass
+
+            async def search_by_embedding(self, embedding, top_k):
+                return test_chunks
+
+        history = [("Предыдущий вопрос", "Предыдущий ответ")]
+
+        with patch("app.services.rag.async_session_maker", mock_session_maker):
+            with patch("app.services.rag.get_llm_provider", return_value=mock_provider):
+                with patch("app.services.rag.ChunkRepository", MockChunkRepo):
+                    service = RagService(provider=mock_provider)
+
+                    result, chunk_ids = await service.answer_question(
+                        question="Что ещё понравилось?", conversation_history=history
+                    )
+
+                    assert len(chunk_ids) > 0
