@@ -77,6 +77,7 @@ The system will:
 ## Non‑Functional Requirements
 - **Code quality**: Python 3.13+, FastAPI (async), aiogram 3.x, SQLAlchemy 2.0+, asyncpg, pgvector.
 - **Testing**: Unit tests, integration tests with mocked APIs. Tests requiring actual LLM calls are manual. Target coverage 95%.
+- **Mutation testing readiness**: Although mutation tests are not run automatically in the MVP, all tests must be written with mutation resistance principles in mind (testing logic, edge cases, state changes, isolation). This ensures high test quality and readiness for future mutation testing integration.
 - **Documentation**:
   - Code comments in Russian.
   - Sphinx-generated documentation (Russian).

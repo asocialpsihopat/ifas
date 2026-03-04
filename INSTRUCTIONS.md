@@ -78,6 +78,16 @@ This ensures traceability and allows rolling back if needed.
 - Tests requiring actual LLM calls must be marked as manual (`@pytest.mark.external`) and excluded from CI
 - Target coverage: 80%
 
+### 5.1 Mutation-Resistant Testing
+To ensure high-quality tests that can survive mutation testing (e.g., with `mutmut`), follow these guidelines when writing tests:
+- **Test logic, not just code paths**: Verify that returned values are correct according to business logic, not just that something is returned.
+- **Cover edge cases**: Explicitly test boundaries (empty collections, zero, negative values, None, max/min).
+- **Assert on state changes**: If a function modifies an object or external state, verify the state change.
+- **Avoid mirroring implementation**: Do not replicate the function's internal logic in the test; use pre-calculated constants or known-good datasets.
+- **Test exceptions**: Write explicit tests for expected exceptions using `pytest.raises`.
+- **Isolate tests**: Unit tests must be independent; use mocks/fixtures to isolate from dependencies.
+These practices will help ensure that tests are robust and will catch real bugs when mutation testing is introduced later.
+
 ### 6. Documentation
 - Sphinx documentation with HTML output generation
 - Documentation must include:

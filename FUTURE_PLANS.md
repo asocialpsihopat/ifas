@@ -20,6 +20,7 @@
   - Import volunteer feedback (different CSV schema).
   - Store with a `source_type` field ('guest' or 'volunteer') and additional metadata (service name, role).
   - Allow cross‑analysis (e.g., "what do volunteers complain about that guests also mention?").
+- [ ] **Integrate mutation testing** into CI pipeline using `mutmut` to automatically improve test quality and catch weak tests.
 
 ## Long‑term
 - [ ] **Feedback trends over years**: More sophisticated comparison (e.g., "how did the sentiment about food change from 2023 to 2025?").
