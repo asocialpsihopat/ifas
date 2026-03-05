@@ -6,11 +6,10 @@
    :maxdepth: 2
    :caption: Содержание:
 
-   source/index
-   source/architecture
-   source/deployment
-   source/configuration
-   source/api
+   architecture
+   deployment
+   configuration
+   api
 
 Indices and tables
 ==================
