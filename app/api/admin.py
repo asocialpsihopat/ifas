@@ -1,7 +1,4 @@
-import io
-from typing import Optional
-
-from fastapi import APIRouter, Request, HTTPException, Depends, Form, File, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.templating import Jinja2Templates
@@ -9,8 +6,8 @@ from starlette.templating import Jinja2Templates
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.database import async_session_maker
-from app.db.repositories import RawFeedbackRepository, ChunkRepository
-from app.workers.tasks import process_csv_upload, get_current_year
+from app.db.repositories import ChunkRepository, RawFeedbackRepository
+from app.workers.tasks import get_current_year, process_csv_upload
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -22,7 +19,10 @@ settings = get_settings()
 
 
 def verify_credentials(credentials: HTTPBasicCredentials = Depends(security)) -> bool:
-    if credentials.username == settings.admin_username and credentials.password == settings.admin_password:
+    if (
+        credentials.username == settings.admin_username
+        and credentials.password == settings.admin_password
+    ):
         return True
     raise HTTPException(status_code=401, detail="Неверные учетные данные")
 
@@ -30,31 +30,30 @@ def verify_credentials(credentials: HTTPBasicCredentials = Depends(security)) ->
 @router.get("/", response_class=HTMLResponse)
 async def admin_index(request: Request, authenticated: bool = Depends(verify_credentials)):
     return templates.TemplateResponse(
-        "index.html",
-        {"request": request, "title": "Панель администратора"}
+        "index.html", {"request": request, "title": "Панель администратора"}
     )
 
 
 @router.get("/feedbacks", response_class=HTMLResponse)
 async def list_feedbacks(
     request: Request,
-    year: Optional[int] = None,
+    year: int | None = None,
     page: int = 1,
-    authenticated: bool = Depends(verify_credentials)
+    authenticated: bool = Depends(verify_credentials),
 ):
     limit = 20
     offset = (page - 1) * limit
-    
+
     async with async_session_maker() as session:
         feedback_repo = RawFeedbackRepository(session)
-        
+
         feedbacks = await feedback_repo.list_(year=year, limit=limit, offset=offset)
         total = await feedback_repo.count(year=year)
-    
+
     pages = (total + limit - 1) // limit
-    
+
     years = list(range(2020, get_current_year() + 2))
-    
+
     return templates.TemplateResponse(
         "feedbacks/list.html",
         {
@@ -64,56 +63,51 @@ async def list_feedbacks(
             "years": years,
             "page": page,
             "pages": pages,
-            "title": "Список отзывов"
-        }
+            "title": "Список отзывов",
+        },
     )
 
 
 @router.get("/feedbacks/{feedback_id}", response_class=HTMLResponse)
 async def view_feedback(
-    request: Request,
-    feedback_id: int,
-    authenticated: bool = Depends(verify_credentials)
+    request: Request, feedback_id: int, authenticated: bool = Depends(verify_credentials)
 ):
     async with async_session_maker() as session:
         feedback_repo = RawFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
-        
+
         feedback = await feedback_repo.get_by_id(feedback_id)
         if not feedback:
             raise HTTPException(status_code=404, detail="Отзыв не найден")
-        
+
         chunks = await chunk_repo.get_by_feedback_id(feedback_id)
-    
+
     return templates.TemplateResponse(
         "feedbacks/detail.html",
         {
             "request": request,
             "feedback": feedback,
             "chunks": chunks,
-            "title": f"Отзыв #{feedback_id}"
-        }
+            "title": f"Отзыв #{feedback_id}",
+        },
     )
 
 
 @router.post("/feedbacks/{feedback_id}/delete")
-async def delete_feedback(
-    feedback_id: int,
-    authenticated: bool = Depends(verify_credentials)
-):
+async def delete_feedback(feedback_id: int, authenticated: bool = Depends(verify_credentials)):
     async with async_session_maker() as session:
         feedback_repo = RawFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
-        
+
         await chunk_repo.delete_by_feedback_id(feedback_id)
-        
+
         success = await feedback_repo.delete(feedback_id)
-        
+
         if not success:
             raise HTTPException(status_code=404, detail="Отзыв не найден")
-        
+
         await session.commit()
-    
+
     return RedirectResponse(url="/feedbacks", status_code=303)
 
 
@@ -121,7 +115,7 @@ async def delete_feedback(
 async def upload_page(request: Request, authenticated: bool = Depends(verify_credentials)):
     return templates.TemplateResponse(
         "upload.html",
-        {"request": request, "title": "Загрузка CSV", "current_year": get_current_year()}
+        {"request": request, "title": "Загрузка CSV", "current_year": get_current_year()},
     )
 
 
@@ -129,18 +123,17 @@ async def upload_page(request: Request, authenticated: bool = Depends(verify_cre
 async def upload_csv(
     file: UploadFile = File(...),
     year: int = Form(...),
-    authenticated: bool = Depends(verify_credentials)
+    authenticated: bool = Depends(verify_credentials),
 ):
     filename = file.filename or ""
-    if not filename.endswith('.csv'):
+    if not filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="Файл должен быть в формате CSV")
-    
+
     content = await file.read()
-    content_str = content.decode('utf-8')
-    
-    from celery import group
+    content_str = content.decode("utf-8")
+
     process_csv_upload.delay(content_str, year)
-    
+
     logger.info("csv_uploaded", filename=filename, year=year)
-    
+
     return RedirectResponse(url=f"/feedbacks?year={year}", status_code=303)

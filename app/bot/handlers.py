@@ -11,19 +11,18 @@ Variables:
 """
 
 import re
-from typing import Optional
 
-from aiogram import Router, F, Bot
+from aiogram import Bot, F, Router
 from aiogram.filters import Command
-from aiogram.types import Message
 from aiogram.fsm.context import FSMContext
+from aiogram.types import Message
 
-from app.core.config import get_settings, get_app_settings
+from app.bot.context import ConversationContext
+from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import async_session_maker
-from app.db.repositories import RawFeedbackRepository, ChunkRepository
+from app.db.repositories import ChunkRepository, RawFeedbackRepository
 from app.services.rag import RagService
-from app.bot.context import ConversationContext
 
 logger = get_logger(__name__)
 
@@ -59,6 +58,7 @@ NO_SOURCES = "Я ещё не отвечал на ваши вопросы."
 
 class FeedbackStates:
     """Класс для определения состояний FSM (Finite State Machine)."""
+
     waiting_for_question = "waiting_for_question"
 
 
@@ -66,15 +66,14 @@ class FeedbackStates:
 async def cmd_start(message: Message) -> None:
     """
     Обработчик команды /start.
-    
+
     Отправляет приветственное сообщение со справкой.
-    
+
     Args:
         message: Входящее сообщение от пользователя.
     """
     await message.answer(
-        "Привет! Я бот для анализа отзывов с фестиваля «Бессонница».\n\n"
-        + HELP_TEXT
+        "Привет! Я бот для анализа отзывов с фестиваля «Бессонница».\n\n" + HELP_TEXT
     )
 
 
@@ -82,9 +81,9 @@ async def cmd_start(message: Message) -> None:
 async def cmd_help(message: Message) -> None:
     """
     Обработчик команды /help.
-    
+
     Отправляет текст справки.
-    
+
     Args:
         message: Входящее сообщение от пользователя.
     """
@@ -95,42 +94,42 @@ async def cmd_help(message: Message) -> None:
 async def cmd_sources(message: Message) -> None:
     """
     Обработчик команды /sources.
-    
+
     Показывает ID отзывов, которые были использованы
     в последнем ответе бота.
-    
+
     Args:
         message: Входящее сообщение от пользователя.
     """
     user_id = message.from_user.id
-    
+
     # Получаем ID чанков из последнего ответа
     sources = await conversation_context.get_last_sources(user_id)
-    
+
     if not sources:
         await message.answer(NO_SOURCES)
         return
-    
+
     # Получаем ID уникальных отзывов
     feedback_ids: set = set()
-    
+
     async with async_session_maker() as session:
         chunk_repo = ChunkRepository(session)
-        
+
         for chunk_id in sources:
             chunk = await chunk_repo.get_by_id(chunk_id)
             if chunk:
                 feedback_ids.add(chunk.raw_feedback_id)
-    
+
     if not feedback_ids:
         await message.answer("Не удалось найти связанные отзывы.")
         return
-    
+
     # Формируем ответ
     response = "Источники последнего ответа:\n\n"
     for fb_id in sorted(feedback_ids):
         response += f"• /feedback_{fb_id}\n"
-    
+
     await message.answer(response)
 
 
@@ -138,39 +137,39 @@ async def cmd_sources(message: Message) -> None:
 async def cmd_feedback(message: Message) -> None:
     """
     Обработчик команды просмотра отзыва по ID.
-    
+
     Ожидает формат /feedback_<id> и отображает
     полную информацию об отзыве.
-    
+
     Args:
         message: Входящее сообщение от пользователя.
     """
     match = re.match(r"^/feedback_(\d+)$", message.text)
     if not match:
         return
-    
+
     feedback_id = int(match.group(1))
-    
+
     async with async_session_maker() as session:
         feedback_repo = RawFeedbackRepository(session)
         feedback = await feedback_repo.get_by_id(feedback_id)
-    
+
     if not feedback:
         await message.answer(FEEDBACK_NOT_FOUND)
         return
-    
+
     # Формируем ответ
     response = f"Отзыв #{feedback.id} (год: {feedback.year})\n\n"
     response += f"Возраст: {feedback.age or 'не указан'}\n"
     response += f"Сфера: {feedback.job_field or 'не указана'}\n"
     response += f"Позиция: {feedback.position or 'не указана'}\n\n"
-    
+
     answers = feedback.answers
     for question, answer in answers.items():
         if answer and answer.strip():
             response += f"Вопрос: {question}\n"
             response += f"Ответ: {answer}\n\n"
-    
+
     await message.answer(response)
 
 
@@ -178,10 +177,10 @@ async def cmd_feedback(message: Message) -> None:
 async def handle_question(message: Message, state: FSMContext) -> None:
     """
     Обработчик текстовых сообщений (вопросов пользователя).
-    
+
     Использует RAG для поиска релевантных чанков
     и генерации ответа через LLM.
-    
+
     Args:
         message: Входящее сообщение от пользователя.
         state: Состояние FSM.
@@ -189,47 +188,41 @@ async def handle_question(message: Message, state: FSMContext) -> None:
     # Игнорируем команды
     if message.text and message.text.startswith("/"):
         return
-    
+
     user_id = message.from_user.id
     question = message.text
-    
+
     logger.info("user_question", user_id=user_id, question=question)
-    
+
     # Получаем историю разговора
     history = await conversation_context.get_history(user_id)
-    
+
     try:
         # Получаем ответ через RAG
         answer, chunk_ids = await rag_service.answer_question(
             question=question,
             conversation_history=history,
         )
-        
+
         # Сохраняем в историю
         await conversation_context.add_message(user_id, question, answer)
         # Сохраняем источники
         await conversation_context.set_last_sources(user_id, chunk_ids)
-        
+
         # Отправляем ответ
         await message.answer(answer)
-        
-        logger.info(
-            "answer_sent",
-            user_id=user_id,
-            chunk_count=len(chunk_ids)
-        )
-        
+
+        logger.info("answer_sent", user_id=user_id, chunk_count=len(chunk_ids))
+
     except Exception as e:
         logger.error("answer_error", user_id=user_id, error=str(e))
-        await message.answer(
-            "Произошла ошибка при обработке вашего вопроса. Попробуйте позже."
-        )
+        await message.answer("Произошла ошибка при обработке вашего вопроса. Попробуйте позже.")
 
 
 def get_bot() -> Bot:
     """
     Создает и возвращает экземпляр Telegram бота.
-    
+
     Returns:
         Bot: Настроенный экземпляр бота.
     """
@@ -239,7 +232,7 @@ def get_bot() -> Bot:
 def get_router() -> Router:
     """
     Возвращает роутер с зарегистрированными обработчиками.
-    
+
     Returns:
         Router: Настроенный роутер.
     """

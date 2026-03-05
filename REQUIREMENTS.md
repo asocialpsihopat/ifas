@@ -90,6 +90,7 @@ The system will:
 - **Configuration**: `.env` for secrets, YAML files for prompts and settings.
 - **Containerization**: Docker, docker-compose.
 - **CI/CD**: Forgejo Actions (compatible with GitHub Actions) – run tests on push, manual deploy.
+- **Static Analysis** (future): Ruff linter with full rule set, MyPy with strict typing, pre-commit hooks for automated checks.
 - **Future‑proofing**:
   - Abstract LLM provider (easy switch between DeepSeek, Russian providers, etc.).
   - Embedding dimension configurable.

@@ -1,6 +1,8 @@
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from app.llm.base import LLMProvider, ChunkResult, EmbeddingResult, ChatMessage, ChatResult
+
+import pytest
+
+from app.llm.base import ChatResult, ChunkResult, EmbeddingResult, LLMProvider
 
 
 class MockLLMProvider(LLMProvider):
@@ -133,8 +135,8 @@ class TestEmbeddingService:
 class TestRagService:
     @pytest.mark.asyncio
     async def test_answer_question(self):
-        from app.services.rag import RagService
         from app.db.models import Chunk
+        from app.services.rag import RagService
 
         mock_provider = MockLLMProvider()
 
@@ -213,19 +215,19 @@ class TestRagService:
                     with patch("app.services.rag.ChunkRepository", MockChunkRepo):
                         service = RagService(provider=mock_provider)
 
-                        result, chunk_ids = await service.answer_question(
+                        _result, chunk_ids = await service.answer_question(
                             question="Что понравилось?", conversation_history=[]
                         )
 
-                        assert isinstance(result, str)
-                        assert "извините" in result.lower() or "недостаточно" in result.lower()
+                        assert isinstance(_result, str)
+                        assert "извините" in _result.lower() or "недостаточно" in _result.lower()
                         assert chunk_ids == []
 
     @pytest.mark.asyncio
     async def test_answer_question_with_history(self):
         """Тест: проверяем что история учитывается в запросе."""
-        from app.services.rag import RagService
         from app.db.models import Chunk
+        from app.services.rag import RagService
 
         mock_provider = MockLLMProvider()
 
@@ -263,7 +265,7 @@ class TestRagService:
                 with patch("app.services.rag.ChunkRepository", MockChunkRepo):
                     service = RagService(provider=mock_provider)
 
-                    result, chunk_ids = await service.answer_question(
+                    _result, chunk_ids = await service.answer_question(
                         question="Что ещё понравилось?", conversation_history=history
                     )
 

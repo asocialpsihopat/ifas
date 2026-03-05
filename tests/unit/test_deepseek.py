@@ -2,8 +2,9 @@
 Тесты для провайдера DeepSeek.
 """
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 
 class TestDeepSeekProvider:
@@ -21,7 +22,7 @@ class TestDeepSeekProvider:
 
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI") as MockClient:
+            with patch("app.llm.deepseek.openai.AsyncOpenAI"):
                 provider = DeepSeekProvider(
                     api_key="test-key",
                     base_url="https://api.deepseek.com",
@@ -42,12 +43,12 @@ class TestDeepSeekProvider:
             mock_settings.return_value.openai_embedding_model = "deepseek-embedding"
             mock_settings.return_value.openai_embedding_dim = 1536
 
-            from app.llm.deepseek import DeepSeekProvider
             from app.llm.base import ChatMessage
+            from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI") as MockClient:
+            with patch("app.llm.deepseek.openai.AsyncOpenAI") as mock_client_class:
                 mock_client = MagicMock()
-                MockClient.return_value = mock_client
+                mock_client_class.return_value = mock_client
 
                 mock_response = MagicMock()
                 mock_response.choices[0].message.content = "Test response"
@@ -79,9 +80,9 @@ class TestDeepSeekProvider:
 
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI") as MockClient:
+            with patch("app.llm.deepseek.openai.AsyncOpenAI") as mock_client_class:
                 mock_client = MagicMock()
-                MockClient.return_value = mock_client
+                mock_client_class.return_value = mock_client
 
                 mock_response = MagicMock()
                 mock_response.data[0].embedding = [0.1, 0.2, 0.3]
@@ -106,7 +107,7 @@ class TestDeepSeekProvider:
 
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI") as MockClient:
+            with patch("app.llm.deepseek.openai.AsyncOpenAI"):
                 provider = DeepSeekProvider(api_key="test-key")
 
                 result = await provider.embed_batch([])
@@ -125,9 +126,9 @@ class TestDeepSeekProvider:
 
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI") as MockClient:
+            with patch("app.llm.deepseek.openai.AsyncOpenAI") as mock_client_class:
                 mock_client = MagicMock()
-                MockClient.return_value = mock_client
+                mock_client_class.return_value = mock_client
 
                 mock_response = MagicMock()
                 mock_response.data = [

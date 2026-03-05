@@ -10,29 +10,28 @@ Classes:
 """
 
 from datetime import datetime
-from typing import Optional
 
-from sqlalchemy import select, func, delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import RawFeedback, Chunk
+from app.db.models import Chunk, RawFeedback
 
 
 class RawFeedbackRepository:
     """
     Репозиторий для работы с сырыми отзывами.
-    
+
     Предоставляет методы для создания, чтения, обновления и удаления
     записей в таблице raw_feedbacks.
-    
+
     Attributes:
         session: Асинхронная сессия SQLAlchemy.
     """
-    
+
     def __init__(self, session: AsyncSession) -> None:
         """
         Инициализирует репозиторий.
-        
+
         Args:
             session: Асинхронная сессия базы данных.
         """
@@ -42,20 +41,20 @@ class RawFeedbackRepository:
         self,
         year: int,
         answers: dict,
-        age: Optional[str] = None,
-        job_field: Optional[str] = None,
-        position: Optional[str] = None,
+        age: str | None = None,
+        job_field: str | None = None,
+        position: str | None = None,
     ) -> RawFeedback:
         """
         Создает новую запись отзыва.
-        
+
         Args:
             year: Год фестиваля.
             answers: Словарь с ответами на вопросы.
             age: Возрастная группа (опционально).
             job_field: Сфера деятельности (опционально).
             position: Позиция/должность (опционально).
-            
+
         Returns:
             RawFeedback: Созданная запись с заполненным id.
         """
@@ -72,13 +71,13 @@ class RawFeedbackRepository:
         await self.session.refresh(feedback)
         return feedback
 
-    async def get_by_id(self, feedback_id: int) -> Optional[RawFeedback]:
+    async def get_by_id(self, feedback_id: int) -> RawFeedback | None:
         """
         Получает отзыв по идентификатору.
-        
+
         Args:
             feedback_id: ID отзыва.
-            
+
         Returns:
             Optional[RawFeedback]: Найденный отзыв или None.
         """
@@ -89,18 +88,18 @@ class RawFeedbackRepository:
 
     async def list_(
         self,
-        year: Optional[int] = None,
+        year: int | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[RawFeedback]:
         """
         Получает список отзывов с пагинацией и фильтрацией.
-        
+
         Args:
             year: Год для фильтрации (опционально).
             limit: Максимальное количество записей.
             offset: Смещение для пагинации.
-            
+
         Returns:
             list[RawFeedback]: Список отзывов.
         """
@@ -111,13 +110,13 @@ class RawFeedbackRepository:
         result = await self.session.execute(query)
         return list(result.scalars().all())
 
-    async def count(self, year: Optional[int] = None) -> int:
+    async def count(self, year: int | None = None) -> int:
         """
         Подсчитывает количество отзывов.
-        
+
         Args:
             year: Год для фильтрации (опционально).
-            
+
         Returns:
             int: Количество отзывов.
         """
@@ -130,10 +129,10 @@ class RawFeedbackRepository:
     async def delete(self, feedback_id: int) -> bool:
         """
         Удаляет отзыв по ID.
-        
+
         Args:
             feedback_id: ID отзыва для удаления.
-            
+
         Returns:
             bool: True если отзыв был удален, False если не найден.
         """
@@ -148,18 +147,18 @@ class RawFeedbackRepository:
 class ChunkRepository:
     """
     Репозиторий для работы с чанками отзывов.
-    
+
     Предоставляет методы для создания, чтения и поиска чанков,
     включая векторный поиск через pgvector.
-    
+
     Attributes:
         session: Асинхронная сессия SQLAlchemy.
     """
-    
+
     def __init__(self, session: AsyncSession) -> None:
         """
         Инициализирует репозиторий.
-        
+
         Args:
             session: Асинхронная сессия базы данных.
         """
@@ -169,15 +168,15 @@ class ChunkRepository:
         self,
         raw_feedback_id: int,
         text: str,
-        embedding: Optional[list[float]] = None,
+        embedding: list[float] | None = None,
         sentiment: str = "neutral",
-        topics: Optional[list[str]] = None,
+        topics: list[str] | None = None,
         chunk_type: str = "general",
-        chunk_metadata: Optional[dict] = None,
+        chunk_metadata: dict | None = None,
     ) -> Chunk:
         """
         Создает новый чанк.
-        
+
         Args:
             raw_feedback_id: ID связанного сырого отзыва.
             text: Текст чанка.
@@ -186,7 +185,7 @@ class ChunkRepository:
             topics: Список тем.
             chunk_type: Тип чанка.
             chunk_metadata: Дополнительные метаданные.
-            
+
         Returns:
             Chunk: Созданный чанк.
         """
@@ -211,10 +210,10 @@ class ChunkRepository:
     ) -> list[Chunk]:
         """
         Создает несколько чанков за один запрос.
-        
+
         Args:
             chunks_data: Список словарей с данными чанков.
-            
+
         Returns:
             list[Chunk]: Созданные чанки.
         """
@@ -237,35 +236,31 @@ class ChunkRepository:
             await self.session.refresh(chunk)
         return chunks
 
-    async def get_by_id(self, chunk_id: int) -> Optional[Chunk]:
+    async def get_by_id(self, chunk_id: int) -> Chunk | None:
         """
         Получает чанк по ID.
-        
+
         Args:
             chunk_id: ID чанка.
-            
+
         Returns:
             Optional[Chunk]: Найденный чанк или None.
         """
-        result = await self.session.execute(
-            select(Chunk).where(Chunk.id == chunk_id)
-        )
+        result = await self.session.execute(select(Chunk).where(Chunk.id == chunk_id))
         return result.scalar_one_or_none()
 
     async def get_by_feedback_id(self, feedback_id: int) -> list[Chunk]:
         """
         Получает все чанки для конкретного отзыва.
-        
+
         Args:
             feedback_id: ID сырого отзыва.
-            
+
         Returns:
             list[Chunk]: Список чанков.
         """
         result = await self.session.execute(
-            select(Chunk)
-            .where(Chunk.raw_feedback_id == feedback_id)
-            .order_by(Chunk.created_at)
+            select(Chunk).where(Chunk.raw_feedback_id == feedback_id).order_by(Chunk.created_at)
         )
         return list(result.scalars().all())
 
@@ -273,44 +268,40 @@ class ChunkRepository:
         self,
         embedding: list[float],
         top_k: int = 10,
-        sentiment_filter: Optional[str] = None,
-        chunk_type_filter: Optional[str] = None,
+        sentiment_filter: str | None = None,
+        chunk_type_filter: str | None = None,
     ) -> list[Chunk]:
         """
         Выполняет векторный поиск чанков по косинусному сходству.
-        
+
         Использует pgvector для эффективного поиска похожих векторов.
-        
+
         Args:
             embedding: Вектор для поиска.
             top_k: Количество результатов.
             sentiment_filter: Фильтр по сентименту (опционально).
             chunk_type_filter: Фильтр по типу чанка (опционально).
-            
+
         Returns:
             list[Chunk]: Найденные чанки, отсортированные по релевантности.
         """
-        query = (
-            select(Chunk)
-            .order_by(Chunk.embedding.cosine_distance(embedding))
-            .limit(top_k)
-        )
-        
+        query = select(Chunk).order_by(Chunk.embedding.cosine_distance(embedding)).limit(top_k)
+
         if sentiment_filter:
             query = query.where(Chunk.sentiment == sentiment_filter)
         if chunk_type_filter:
             query = query.where(Chunk.chunk_type == chunk_type_filter)
-        
+
         result = await self.session.execute(query)
         return list(result.scalars().all())
 
     async def delete_by_feedback_id(self, feedback_id: int) -> int:
         """
         Удаляет все чанки связанные с отзывом.
-        
+
         Args:
             feedback_id: ID сырого отзыва.
-            
+
         Returns:
             int: Количество удаленных чанков.
         """
@@ -319,12 +310,12 @@ class ChunkRepository:
         )
         await self.session.flush()
         # SQLAlchemy 2.0 использует row_count
-        return result.row_count if hasattr(result, 'row_count') else result.rowcount
+        return result.row_count if hasattr(result, "row_count") else result.rowcount
 
     async def count(self) -> int:
         """
         Подсчитывает общее количество чанков.
-        
+
         Returns:
             int: Количество чанков в базе.
         """

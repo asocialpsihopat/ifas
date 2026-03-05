@@ -14,21 +14,22 @@ Functions:
     close_db: Закрытие соединений с базой данных.
 """
 
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
-from app.core.config import get_settings, get_app_settings
+from app.core.config import get_app_settings, get_settings
 
 
 class Base(DeclarativeBase):
     """
     Базовый класс для всех моделей SQLAlchemy.
-    
+
     Наследует DeclarativeBase для автоматического создания таблиц
     на основе определенных классов моделей.
     """
+
     pass
 
 
@@ -55,16 +56,16 @@ async_session_maker = async_sessionmaker(
 )
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
+async def get_db() -> AsyncGenerator[AsyncSession]:
     """
     Генератор для получения асинхронной сессии базы данных.
-    
+
     Предназначен для использования в качестве Depends() в FastAPI.
     Автоматически закрывает сессию после использования.
-    
+
     Yields:
         AsyncSession: Асинхронная сессия для работы с БД.
-    
+
     Example:
         @app.get("/items")
         async def get_items(db: AsyncSession = Depends(get_db)):
@@ -81,7 +82,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 async def init_db() -> None:
     """
     Инициализирует базу данных.
-    
+
     Создает все таблицы, определенные в моделях, если они еще не существуют.
     Обычно вызывается при запуске приложения.
     """
@@ -92,7 +93,7 @@ async def init_db() -> None:
 async def close_db() -> None:
     """
     Закрывает все соединения с базой данных.
-    
+
     Вызывается при остановке приложения для корректного
     завершения соединений и освобождения ресурсов.
     """

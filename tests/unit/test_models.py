@@ -1,7 +1,4 @@
-import pytest
-from datetime import datetime
-
-from app.db.models import RawFeedback, Chunk
+from app.db.models import Chunk, RawFeedback
 
 
 class TestRawFeedbackModel:
@@ -13,7 +10,7 @@ class TestRawFeedbackModel:
             position="Руководитель",
             answers={"question1": "answer1"},
         )
-        
+
         assert feedback.year == 2025
         assert feedback.age == "18—24"
         assert feedback.job_field == "IT"
@@ -21,11 +18,8 @@ class TestRawFeedbackModel:
         assert feedback.answers == {"question1": "answer1"}
 
     def test_default_values(self):
-        feedback = RawFeedback(
-            year=2025,
-            answers={}
-        )
-        
+        feedback = RawFeedback(year=2025, answers={})
+
         assert feedback.age is None
         assert feedback.job_field is None
         assert feedback.position is None
@@ -42,7 +36,7 @@ class TestChunkModel:
             chunk_type="praise",
             chunk_metadata={"year": 2025, "age": "18—24"},
         )
-        
+
         assert chunk.raw_feedback_id == 1
         assert chunk.text == "Test text"
         assert chunk.embedding == [0.1, 0.2, 0.3]
@@ -58,9 +52,9 @@ class TestChunkModel:
             sentiment="neutral",
             topics=[],
             chunk_type="general",
-            chunk_metadata={}
+            chunk_metadata={},
         )
-        
+
         assert chunk.sentiment == "neutral"
         assert chunk.topics == []
         assert chunk.chunk_type == "general"

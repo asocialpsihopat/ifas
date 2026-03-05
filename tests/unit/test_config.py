@@ -1,6 +1,8 @@
+from unittest.mock import patch
+
 import pytest
-from unittest.mock import patch, MagicMock
-from app.core.config import Settings, AppSettings
+
+from app.core.config import AppSettings, Settings
 
 
 class TestSettings:

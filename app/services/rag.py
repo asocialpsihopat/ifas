@@ -11,7 +11,6 @@ Classes:
 """
 
 from pathlib import Path
-from typing import Optional
 
 import yaml
 
@@ -19,32 +18,32 @@ from app.core.config import get_app_settings
 from app.db.database import async_session_maker
 from app.db.models import Chunk
 from app.db.repositories import ChunkRepository
-from app.llm.base import LLMProvider, ChatMessage
+from app.llm.base import ChatMessage, LLMProvider
 from app.llm.deepseek import get_llm_provider
 
 
 class RagService:
     """
     Сервис для обработки вопросов пользователей через RAG.
-    
+
     Выполняет следующие шаги:
     1. Генерирует эмбеддинг вопроса
     2. Ищет похожие чанки в базе данных
     3. Формирует контекст из найденных чанков
     4. Отправляет запрос в LLM с контекстом
     5. Возвращает ответ пользователю
-    
+
     Attributes:
         _provider: LLM провайдер.
         _prompts: Загруженные промпты.
         _app_settings: Настройки приложения.
         _rag_settings: Настройки RAG.
     """
-    
-    def __init__(self, provider: Optional[LLMProvider] = None) -> None:
+
+    def __init__(self, provider: LLMProvider | None = None) -> None:
         """
         Инициализирует RAG сервис.
-        
+
         Args:
             provider: LLM провайдер (опционально).
         """
@@ -56,7 +55,7 @@ class RagService:
     def _load_prompts(self) -> dict:
         """
         Загружает промпты из YAML файла.
-        
+
         Returns:
             dict: Словарь с промптами.
         """
@@ -70,16 +69,16 @@ class RagService:
         self,
         question: str,
         conversation_history: list[tuple[str, str]],
-        chunk_ids: Optional[list[int]] = None,
+        chunk_ids: list[int] | None = None,
     ) -> tuple[str, list[int]]:
         """
         Обрабатывает вопрос пользователя и возвращает ответ.
-        
+
         Args:
             question: Текст вопроса пользователя.
             conversation_history: История предыдущих сообщений (вопрос-ответ).
             chunk_ids: ID чанков для контекста (опционально).
-            
+
         Returns:
             tuple[str, list[int]]: Ответ и список ID использованных чанков.
         """
@@ -88,12 +87,12 @@ class RagService:
         history_limit = self._rag_settings.get("conversation_history_limit", 5)
         insufficient_message = self._rag_settings.get(
             "insufficient_data_message",
-            "Извините, у меня недостаточно данных для ответа на этот вопрос."
+            "Извините, у меня недостаточно данных для ответа на этот вопрос.",
         )
-        
+
         # Генерируем эмбеддинг вопроса
         query_embedding = await self._provider.embed(question)
-        
+
         # Ищем похожие чанки в базе
         async with async_session_maker() as session:
             chunk_repo = ChunkRepository(session)
@@ -101,19 +100,19 @@ class RagService:
                 embedding=query_embedding.embedding,
                 top_k=top_k,
             )
-        
+
         # Если чанки не найдены - возвращаем сообщение о недостаточности данных
         if not chunks:
             return insufficient_message, []
-        
+
         # Формируем контекст из найденных чанков
         context = self._build_context(chunks)
         history = self._build_history(conversation_history[-history_limit:])
-        
+
         # Получаем промпты для RAG
         rag_config = self._prompts.get("rag", {})
         system_prompt = rag_config.get("system", "")
-        
+
         # Формируем сообщения для LLM
         messages = [
             ChatMessage(
@@ -125,25 +124,25 @@ class RagService:
                 ),
             )
         ]
-        
+
         # Получаем ответ от LLM
         result = await self._provider.chat(
             messages=messages,
             system_prompt=system_prompt,
         )
-        
+
         # Возвращаем ID использованных чанков
         used_chunk_ids = [chunk.id for chunk in chunks]
-        
+
         return result.content, used_chunk_ids
 
     def _build_context(self, chunks: list[Chunk]) -> str:
         """
         Формирует контекст из списка чанков.
-        
+
         Args:
             chunks: Список найденных чанков.
-            
+
         Returns:
             str: Текст контекста для LLM.
         """
@@ -161,16 +160,16 @@ class RagService:
     ) -> str:
         """
         Формирует строку с историей разговора.
-        
+
         Args:
             history: Список кортежей (вопрос, ответ).
-            
+
         Returns:
             str: Текст истории для LLM.
         """
         if not history:
             return "История пуста."
-        
+
         parts = []
         for i, (question, answer) in enumerate(history, 1):
             parts.append(f"Вопрос {i}: {question}\nОтвет {i}: {answer}")

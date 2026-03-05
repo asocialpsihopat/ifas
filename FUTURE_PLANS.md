@@ -5,6 +5,7 @@
 - [ ] **Auto‑extraction of filters from user questions**: Use LLM to detect mentions of year, age group, job field, etc., and apply as metadata filters before vector search (if cost‑effective).
 - [ ] **React admin panel**: Replace Jinja2 templates with a modern React frontend for better UX.
 - [ ] **More messengers**: Add bots for VK, WhatsApp, etc. (using appropriate libraries).
+- [x] **Static analysis**: Ruff + MyPy + pre-commit hooks configured (basic level).
 
 ## Medium‑term
 - [ ] **Link chunks to festival services**:

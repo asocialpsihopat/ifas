@@ -18,17 +18,11 @@ import asyncio
 import csv
 import io
 from datetime import datetime
-from typing import Optional
-
-from celery import chain, group
 
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import async_session_maker
-from app.db.models import RawFeedback
-from app.db.repositories import RawFeedbackRepository, ChunkRepository
-from app.llm.base import LLMProvider
-from app.llm.deepseek import get_llm_provider
+from app.db.repositories import ChunkRepository, RawFeedbackRepository
 from app.services.chunking import ChunkingService, EmbeddingService
 from app.workers.celery import celery_app
 
@@ -38,7 +32,7 @@ logger = get_logger(__name__)
 def get_csv_questions_mapping() -> dict:
     """
     Возвращает маппинг вопросов из CSV на типы обработки.
-    
+
     Returns:
         dict: Словарь {вопрос: тип_обработки}.
     """
@@ -53,10 +47,10 @@ def get_csv_questions_mapping() -> dict:
 def get_current_year() -> int:
     """
     Возвращает текущий год для определения года фестиваля.
-    
+
     Логика: если текущий месяц <= июнь (до фестиваля),
     то год считается как предыдущий.
-    
+
     Returns:
         int: Год для новых отзывов.
     """
@@ -70,40 +64,40 @@ def get_current_year() -> int:
 def process_csv_upload(self, file_content: str, year: int, delimiter: str = ","):
     """
     Обрабатывает загруженный CSV файл.
-    
+
     Читает CSV, создает записи в БД и ставит задачи
     на обработку каждого отзыва в очередь.
-    
+
     Args:
         file_content: Содержимое CSV файла в виде строки.
         year: Год фестиваля.
         delimiter: Разделитель в CSV файле.
-        
+
     Returns:
         dict: Результат обработки с количеством созданных отзывов.
     """
     app_settings = get_app_settings()
     csv_config = app_settings.csv
-    batch_size = csv_config.get("batch_size", 20)
-    
+    _batch_size = csv_config.get("batch_size", 20)  # для будущего использования
+
     # Читаем CSV
     reader = csv.DictReader(io.StringIO(file_content), delimiter=delimiter)
     rows = list(reader)
     feedback_ids: list[int] = []
-    
+
     # Обрабатываем в асинхронном контексте
     async def _process():
         async with async_session_maker() as session:
             feedback_repo = RawFeedbackRepository(session)
-            
+
             for row in rows:
                 answers = dict(row)
-                
+
                 # Извлекаем метаданные
                 age = answers.get("Сколько вам лет?")
                 job_field = answers.get("В какой сфере вы работаете?")
                 position = answers.get("Какая у вас позиция?")
-                
+
                 # Создаем запись в БД
                 feedback = await feedback_repo.create(
                     year=year,
@@ -113,12 +107,12 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                     answers=answers,
                 )
                 feedback_ids.append(feedback.id)
-                
+
                 # Ставим задачу на обработку в очередь
                 process_feedback_chunking.delay(feedback.id)
-    
+
     asyncio.run(_process())
-    
+
     return {"feedback_count": len(feedback_ids), "feedback_ids": feedback_ids}
 
 
@@ -126,88 +120,88 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 def process_feedback_chunking(self, feedback_id: int):
     """
     Обрабатывает один отзыв - разбивает на чанки и создает эмбеддинги.
-    
+
     Для каждого вопроса из CSV вызывает LLM для разбиения
     ответа на смысловые чанки, затем генерирует эмбеддинги.
-    
+
     Args:
         feedback_id: ID отзыва для обработки.
-        
+
     Returns:
         dict: Результат с количеством созданных чанков.
     """
     app_settings = get_app_settings()
     processing_config = app_settings.processing
-    chunk_batch_size = processing_config.get("chunk_batch_size", 20)
-    
+    _chunk_batch_size = processing_config.get("chunk_batch_size", 20)  # для будущего использования
+
     logger.info("processing_feedback", feedback_id=feedback_id)
-    
+
     async def _process():
         async with async_session_maker() as session:
             feedback_repo = RawFeedbackRepository(session)
             chunk_repo = ChunkRepository(session)
-            
+
             # Получаем отзыв
             feedback = await feedback_repo.get_by_id(feedback_id)
             if not feedback:
                 logger.error("feedback_not_found", feedback_id=feedback_id)
                 return
-            
+
             # Инициализируем сервисы
             chunking_service = ChunkingService()
             embedding_service = EmbeddingService()
-            
+
             # Получаем маппинг вопросов
             questions_map = get_csv_questions_mapping()
             chunks_to_create = []
-            
+
             # Обрабатываем каждый вопрос
             for question, question_type in questions_map.items():
                 answer = feedback.answers.get(question, "")
-                
+
                 # Выбираем тип обработки
                 if question_type == "philosophy":
                     chunks = await chunking_service.chunk_philosophy(answer)
                 else:
                     chunks = await chunking_service.chunk_answer(answer, question)
-                
+
                 if not chunks:
                     continue
-                
+
                 # Генерируем эмбеддинги для чанков
                 chunk_texts = [chunk.text for chunk in chunks]
                 embeddings = await embedding_service.embed_texts(chunk_texts)
-                
+
                 # Формируем данные для сохранения
-                for chunk, embedding in zip(chunks, embeddings):
-                    chunks_to_create.append({
-                        "raw_feedback_id": feedback_id,
-                        "text": chunk.text,
-                        "embedding": embedding,
-                        "sentiment": chunk.sentiment,
-                        "topics": chunk.topics,
-                        "chunk_type": chunk.chunk_type,
-                        "chunk_metadata": {
-                            "age": feedback.age,
-                            "job_field": feedback.job_field,
-                            "year": feedback.year,
-                            "original_question": question,
-                        },
-                    })
-            
+                for chunk, embedding in zip(chunks, embeddings, strict=True):
+                    chunks_to_create.append(
+                        {
+                            "raw_feedback_id": feedback_id,
+                            "text": chunk.text,
+                            "embedding": embedding,
+                            "sentiment": chunk.sentiment,
+                            "topics": chunk.topics,
+                            "chunk_type": chunk.chunk_type,
+                            "chunk_metadata": {
+                                "age": feedback.age,
+                                "job_field": feedback.job_field,
+                                "year": feedback.year,
+                                "original_question": question,
+                            },
+                        }
+                    )
+
             # Сохраняем чанки в БД
             if chunks_to_create:
                 await chunk_repo.create_batch(chunks_to_create)
                 await session.commit()
-                
+
             logger.info(
-                "feedback_processed",
-                feedback_id=feedback_id,
-                chunks_created=len(chunks_to_create)
+                "feedback_processed", feedback_id=feedback_id, chunks_created=len(chunks_to_create)
             )
-            
+
             return {"chunks_created": len(chunks_to_create)}
-    
+
     return asyncio.run(_process())
 
 
@@ -215,41 +209,38 @@ def process_feedback_chunking(self, feedback_id: int):
 def generate_embeddings_batch(self, chunk_ids: list[int]):
     """
     Генерирует эмбеддинги для списка чанков.
-    
+
     Используется для перегенерации эмбеддингов или
     обработки чанков без эмбеддингов.
-    
+
     Args:
         chunk_ids: Список ID чанков для обработки.
-        
+
     Returns:
         dict: Количество обновленных чанков.
     """
     logger.info("generating_embeddings_batch", chunk_count=len(chunk_ids))
-    
+
     async def _process():
         async with async_session_maker() as session:
             chunk_repo = ChunkRepository(session)
             embedding_service = EmbeddingService()
-            
+
             updated_count = 0
-            
+
             for chunk_id in chunk_ids:
                 chunk = await chunk_repo.get_by_id(chunk_id)
                 if chunk and not chunk.embedding:
                     embedding = await embedding_service.embed_text(chunk.text)
-                    
+
                     chunk.embedding = embedding
                     await session.flush()
                     updated_count += 1
-            
+
             await session.commit()
-            
-            logger.info(
-                "embeddings_generated",
-                updated_count=updated_count
-            )
-            
+
+            logger.info("embeddings_generated", updated_count=updated_count)
+
             return {"updated_count": updated_count}
-    
+
     return asyncio.run(_process())

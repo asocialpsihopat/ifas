@@ -1,11 +1,11 @@
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 
 class TestFeedbackRepository:
     @pytest.mark.asyncio
     async def test_delete_feedback_cascade(self):
-        from unittest.mock import AsyncMock, MagicMock
 
         mock_session = AsyncMock()
 
@@ -35,7 +35,6 @@ class TestAdminAPI:
 
     def test_verify_credentials_success(self):
         """Тест успешной аутентификации."""
-        from unittest.mock import MagicMock
         from fastapi.security import HTTPBasicCredentials
 
         with patch("app.api.admin.settings") as mock_settings:
@@ -52,9 +51,8 @@ class TestAdminAPI:
 
     def test_verify_credentials_failure(self):
         """Тест неудачной аутентификации."""
-        from unittest.mock import MagicMock
-        from fastapi.security import HTTPBasicCredentials
         from fastapi import HTTPException
+        from fastapi.security import HTTPBasicCredentials
 
         with patch("app.api.admin.settings") as mock_settings:
             mock_settings.admin_username = "admin"

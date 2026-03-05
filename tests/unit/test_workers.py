@@ -1,5 +1,4 @@
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 
 class TestCeleryTasks:
@@ -34,6 +33,7 @@ class TestCeleryTasks:
 
     def test_get_current_year_july(self):
         from datetime import datetime
+
         from app.workers.tasks import get_current_year
 
         with patch("app.workers.tasks.datetime") as mock_datetime:
@@ -44,6 +44,7 @@ class TestCeleryTasks:
 
     def test_get_current_year_january(self):
         from datetime import datetime
+
         from app.workers.tasks import get_current_year
 
         with patch("app.workers.tasks.datetime") as mock_datetime:
@@ -54,6 +55,7 @@ class TestCeleryTasks:
 
     def test_get_current_year_june(self):
         from datetime import datetime
+
         from app.workers.tasks import get_current_year
 
         with patch("app.workers.tasks.datetime") as mock_datetime:
@@ -64,6 +66,7 @@ class TestCeleryTasks:
 
     def test_get_current_year_july_boundary(self):
         from datetime import datetime
+
         from app.workers.tasks import get_current_year
 
         with patch("app.workers.tasks.datetime") as mock_datetime:
@@ -75,6 +78,7 @@ class TestCeleryTasks:
     def test_get_current_year_december(self):
         """Тест для декабря - должен возвращать текущий год."""
         from datetime import datetime
+
         from app.workers.tasks import get_current_year
 
         with patch("app.workers.tasks.datetime") as mock_datetime:
@@ -86,6 +90,7 @@ class TestCeleryTasks:
     def test_get_current_year_may(self):
         """Тест для мая - должен возвращать предыдущий год."""
         from datetime import datetime
+
         from app.workers.tasks import get_current_year
 
         with patch("app.workers.tasks.datetime") as mock_datetime:

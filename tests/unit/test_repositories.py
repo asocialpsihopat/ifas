@@ -1,8 +1,8 @@
-import pytest
 from unittest.mock import AsyncMock, MagicMock
-from datetime import datetime
 
-from app.db.models import RawFeedback, Chunk
+import pytest
+
+from app.db.models import Chunk, RawFeedback
 
 
 class TestRawFeedbackModel:
@@ -94,7 +94,7 @@ class TestRawFeedbackRepository:
 
         repo = RawFeedbackRepository(mock_session)
 
-        feedback = await repo.create(
+        await repo.create(
             year=2025,
             age="18—24",
             job_field="IT",
@@ -117,7 +117,7 @@ class TestRawFeedbackRepository:
 
         repo = RawFeedbackRepository(mock_session)
 
-        feedback = await repo.create(
+        _feedback = await repo.create(
             year=2025,
             age="25—34",
             job_field="Медицина",
@@ -125,11 +125,11 @@ class TestRawFeedbackRepository:
             answers={"Вопрос": "Ответ"},
         )
 
-        assert feedback.year == 2025
-        assert feedback.age == "25—34"
-        assert feedback.job_field == "Медицина"
-        assert feedback.position == "Врач"
-        assert feedback.answers == {"Вопрос": "Ответ"}
+        assert _feedback.year == 2025
+        assert _feedback.age == "25—34"
+        assert _feedback.job_field == "Медицина"
+        assert _feedback.position == "Врач"
+        assert _feedback.answers == {"Вопрос": "Ответ"}
 
     @pytest.mark.asyncio
     async def test_get_by_id(self):
@@ -274,7 +274,7 @@ class TestChunkRepository:
 
         repo = ChunkRepository(mock_session)
 
-        chunk = await repo.create(
+        _chunk = await repo.create(
             raw_feedback_id=1,
             text="Test chunk",
             embedding=[0.1, 0.2, 0.3],

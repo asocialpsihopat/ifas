@@ -11,7 +11,7 @@ Functions:
 
 import logging
 import sys
-from typing import Any, Optional
+from typing import Any
 
 import structlog
 
@@ -21,18 +21,18 @@ from app.core.config import get_app_settings
 def configure_logging() -> None:
     """
     Настраивает структурированное логирование для приложения.
-    
+
     Загружает настройки из конфигурационного YAML файла и конфигурирует
     библиотеку structlog для вывода логов в JSON или текстовом формате.
     """
     # Получаем настройки приложения
     app_settings = get_app_settings()
     log_settings = app_settings.logging
-    
+
     # Определяем уровень логирования
     log_level = log_settings.get("level", "INFO").upper()
     log_format = log_settings.get("format", "json")
-    
+
     # Настраиваем процессоры structlog
     # Порядок важен - каждый процессор трансформирует данные
     processors = [
@@ -49,7 +49,7 @@ def configure_logging() -> None:
         # Добавляем информацию об исключениях
         structlog.processors.format_exc_info,
     ]
-    
+
     # Добавляем рендерер в зависимости от формата
     if log_format == "json":
         # JSON формат для продакшена и machine parsing
@@ -57,7 +57,7 @@ def configure_logging() -> None:
     else:
         # Текстовый формат для разработки
         structlog.dev.ConsoleRenderer()
-    
+
     # Конфигурируем structlog
     structlog.configure(
         processors=processors,
@@ -66,7 +66,7 @@ def configure_logging() -> None:
         logger_factory=structlog.stdlib.LoggerFactory(),
         cache_logger_on_first_use=True,  # Кэшируем логгер для производительности
     )
-    
+
     # Настраиваем стандартный logging
     logging.basicConfig(
         format="%(message)s",
@@ -75,24 +75,21 @@ def configure_logging() -> None:
     )
 
 
-def get_logger(
-    name: Optional[str] = None,
-    **initial_context: Any
-) -> structlog.stdlib.BoundLogger:
+def get_logger(name: str | None = None, **initial_context: Any) -> structlog.stdlib.BoundLogger:
     """
     Возвращает настроенный логгер для указанного имени.
-    
+
     Args:
         name: Имя логгера (обычно __name__ модуля).
         **initial_context: Дополнительные контекстные данные для всех логов.
-        
+
     Returns:
         Настроенный экземпляр логгера structlog.
-    
+
     Example:
         >>> logger = get_logger(__name__)
         >>> logger.info("message_sent", user_id=123)
-        
+
         >>> logger = get_logger(__name__, request_id="abc-123")
         >>> logger.info("request_processed")  # автоматически включает request_id
     """

@@ -1,8 +1,7 @@
 import os
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 
@@ -15,10 +14,7 @@ target_metadata = None
 
 
 def get_url():
-    return os.getenv(
-        "DATABASE_URL",
-        "postgresql://ifas:ifas_password@localhost:5432/ifas"
-    )
+    return os.getenv("DATABASE_URL", "postgresql://ifas:ifas_password@localhost:5432/ifas")
 
 
 def run_migrations_offline() -> None:
@@ -44,9 +40,7 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
+        context.configure(connection=connection, target_metadata=target_metadata)
 
         with context.begin_transaction():
             context.run_migrations()

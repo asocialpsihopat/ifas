@@ -9,10 +9,8 @@ Classes:
     AppSettings: Настройки из YAML файлов.
 """
 
-import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
 
 import yaml
 from pydantic import Field
@@ -22,7 +20,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     """
     Настройки приложения из переменных окружения.
-    
+
     Атрибуты:
         openai_api_key: API ключ для OpenAI/DeepSeek.
         openai_base_url: Базовый URL для API.
@@ -47,12 +45,14 @@ class Settings(BaseSettings):
         debug: Режим отладки.
         log_level: Уровень логирования.
     """
-    
+
     # OpenAI / DeepSeek API
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
     openai_base_url: str = Field(default="https://api.deepseek.com/v1", alias="OPENAI_BASE_URL")
     openai_model: str = Field(default="deepseek-chat", alias="OPENAI_MODEL")
-    openai_embedding_model: str = Field(default="text-embedding-3-small", alias="OPENAI_EMBEDDING_MODEL")
+    openai_embedding_model: str = Field(
+        default="text-embedding-3-small", alias="OPENAI_EMBEDDING_MODEL"
+    )
     openai_embedding_dim: int = Field(default=1536, alias="OPENAI_EMBEDDING_DIM")
 
     # PostgreSQL
@@ -109,22 +109,22 @@ class Settings(BaseSettings):
 class AppSettings:
     """
     Настройки приложения из YAML конфигурационных файлов.
-    
+
     Атрибуты:
         _config_path: Путь к конфигурационному YAML файлу.
         _data: Загруженные данные из YAML.
     """
-    
+
     def __init__(self, config_path: str = "config/settings.yaml"):
         """
         Инициализация настроек из YAML файла.
-        
+
         Args:
             config_path: Путь к конфигурационному файлу.
         """
         self._config_path = config_path
         self._data: dict = {}
-        
+
         # Загружаем данные из YAML файла
         config_file = Path(config_path)
         if config_file.exists():
@@ -181,7 +181,7 @@ class AppSettings:
 def get_settings() -> Settings:
     """
     Возвращает кэшированный экземпляр настроек.
-    
+
     Returns:
         Settings: Экземпляр настроек из переменных окружения.
     """
@@ -192,7 +192,7 @@ def get_settings() -> Settings:
 def get_app_settings() -> AppSettings:
     """
     Возвращает кэшированный экземпляр YAML настроек.
-    
+
     Returns:
         AppSettings: Экземпляр настроек из YAML файлов.
     """

@@ -31,8 +31,8 @@ celery_app.conf.update(
     timezone="UTC",
     enable_utc=True,
     task_track_started=True,
-    task_time_limit=3600,           # Максимальное время выполнения задачи (1 час)
-    task_soft_time_limit=3000,     # Мягкий лимит (50 минут)
-    worker_prefetch_multiplier=4,   # Количество задач для предварительной загрузки
-    worker_concurrency=4,            # Количество параллельных воркеров
+    task_time_limit=3600,  # Максимальное время выполнения задачи (1 час)
+    task_soft_time_limit=3000,  # Мягкий лимит (50 минут)
+    worker_prefetch_multiplier=4,  # Количество задач для предварительной загрузки
+    worker_concurrency=4,  # Количество параллельных воркеров
 )

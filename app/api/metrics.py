@@ -7,8 +7,8 @@ Classes:
     Инкрементные функции для счетчиков и гистограмм.
 """
 
-from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 from fastapi import APIRouter, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 from app.core.config import get_app_settings
 
@@ -21,59 +21,41 @@ app_settings = get_app_settings()
 if app_settings.metrics.get("enabled", True):
     # Счетчики
     PROCESSED_FEEDBACKS = Counter(
-        'ifas_feedbacks_processed_total',
-        'Total number of processed feedbacks'
+        "ifas_feedbacks_processed_total", "Total number of processed feedbacks"
     )
-    
-    CREATED_CHUNKS = Counter(
-        'ifas_chunks_created_total',
-        'Total number of created chunks'
-    )
-    
-    LLM_REQUESTS = Counter(
-        'ifas_llm_requests_total',
-        'Total number of LLM requests',
-        ['type']
-    )
-    
-    RAG_REQUESTS = Counter(
-        'ifas_rag_requests_total',
-        'Total number of RAG requests'
-    )
-    
-    ERRORS = Counter(
-        'ifas_errors_total',
-        'Total number of errors',
-        ['type']
-    )
-    
+
+    CREATED_CHUNKS = Counter("ifas_chunks_created_total", "Total number of created chunks")
+
+    LLM_REQUESTS = Counter("ifas_llm_requests_total", "Total number of LLM requests", ["type"])
+
+    RAG_REQUESTS = Counter("ifas_rag_requests_total", "Total number of RAG requests")
+
+    ERRORS = Counter("ifas_errors_total", "Total number of errors", ["type"])
+
     # Гистограммы
     LLM_REQUEST_DURATION = Histogram(
-        'ifas_llm_request_duration_seconds',
-        'LLM request duration in seconds',
-        ['type']
+        "ifas_llm_request_duration_seconds", "LLM request duration in seconds", ["type"]
     )
-    
+
     RAG_REQUEST_DURATION = Histogram(
-        'ifas_rag_request_duration_seconds',
-        'RAG request duration in seconds'
+        "ifas_rag_request_duration_seconds", "RAG request duration in seconds"
     )
 else:
     # Если метрики выключены - создаем dummy объекты
-    PROCESSED_FEEDBACKS = None
-    CREATED_CHUNKS = None
-    LLM_REQUESTS = None
-    RAG_REQUESTS = None
-    ERRORS = None
-    LLM_REQUEST_DURATION = None
-    RAG_REQUEST_DURATION = None
+    PROCESSED_FEEDBACKS = None  # type: ignore[assignment]
+    CREATED_CHUNKS = None  # type: ignore[assignment]
+    LLM_REQUESTS = None  # type: ignore[assignment]
+    RAG_REQUESTS = None  # type: ignore[assignment]
+    ERRORS = None  # type: ignore[assignment]
+    LLM_REQUEST_DURATION = None  # type: ignore[assignment]
+    RAG_REQUEST_DURATION = None  # type: ignore[assignment]
 
 
 @router.get("/metrics")
 async def metrics():
     """
     Эндпоинт для экспорта метрик Prometheus.
-    
+
     Returns:
         Response: Метрики в формате Prometheus.
     """
@@ -89,7 +71,7 @@ def increment_processed_feedbacks() -> None:
 def increment_created_chunks(count: int = 1) -> None:
     """
     Увеличивает счетчик созданных чанков.
-    
+
     Args:
         count: Количество созданных чанков.
     """
@@ -100,7 +82,7 @@ def increment_created_chunks(count: int = 1) -> None:
 def increment_llm_requests(request_type: str) -> None:
     """
     Увеличивает счетчик запросов к LLM.
-    
+
     Args:
         request_type: Тип запроса (chat/embedding/chunking).
     """
@@ -117,7 +99,7 @@ def increment_rag_requests() -> None:
 def increment_errors(error_type: str) -> None:
     """
     Увеличивает счетчик ошибок.
-    
+
     Args:
         error_type: Тип ошибки.
     """
@@ -128,7 +110,7 @@ def increment_errors(error_type: str) -> None:
 def observe_llm_duration(request_type: str, duration: float) -> None:
     """
     Записывает длительность запроса к LLM.
-    
+
     Args:
         request_type: Тип запроса.
         duration: Длительность в секундах.
@@ -140,7 +122,7 @@ def observe_llm_duration(request_type: str, duration: float) -> None:
 def observe_rag_duration(duration: float) -> None:
     """
     Записывает длительность RAG запроса.
-    
+
     Args:
         duration: Длительность в секундах.
     """

@@ -2,8 +2,7 @@
 Тесты для модуля метрик Prometheus.
 """
 
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 
 class TestMetrics:
@@ -108,14 +107,16 @@ class TestMetrics:
 
     def test_metrics_endpoint(self):
         """Тест эндпоинта метрик."""
-        from fastapi.testclient import TestClient
         from unittest.mock import patch
+
+        from fastapi.testclient import TestClient
 
         with patch("app.api.metrics.generate_latest") as mock_generate:
             mock_generate.return_value = b"# HELP test\n# TYPE test counter\ntest 1"
 
-            from app.api.metrics import router
             from fastapi import FastAPI
+
+            from app.api.metrics import router
 
             app = FastAPI()
             app.include_router(router)
@@ -128,8 +129,8 @@ class TestMetrics:
 
     def test_increment_processed_feedbacks_metrics_disabled(self):
         """Тест: метрики выключены - инкремент не вызывается."""
-        from app.api.metrics import increment_processed_feedbacks
         import app.api.metrics as metrics_module
+        from app.api.metrics import increment_processed_feedbacks
 
         original_processed = metrics_module.PROCESSED_FEEDBACKS
         metrics_module.PROCESSED_FEEDBACKS = None
@@ -141,8 +142,8 @@ class TestMetrics:
 
     def test_increment_created_chunks_metrics_disabled(self):
         """Тест: метрики выключены - инкремент не вызывается."""
-        from app.api.metrics import increment_created_chunks
         import app.api.metrics as metrics_module
+        from app.api.metrics import increment_created_chunks
 
         original_chunks = metrics_module.CREATED_CHUNKS
         metrics_module.CREATED_CHUNKS = None
