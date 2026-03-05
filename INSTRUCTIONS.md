@@ -113,12 +113,13 @@ These practices will help ensure that tests are robust and will catch real bugs 
 - All exceptions must include appropriate context in logs
 - Use FastAPI exception handlers for API errors
 
-### 10. Static Analysis (Future Enhancement)
-- **Planned:** Add stricter static analysis configuration
-- Ruff: Enable additional rules (T20, PTH, PL, S, etc.)
-- MyPy: Enable `disallow_untyped_defs = true` for full type coverage
-- Pre-commit hooks: Full stack (ruff + ruff-format + mypy)
-- CI: Forgejo Actions workflow for static analysis
+### 10. Static Analysis
+Static analysis is now configured and working:
+- **Ruff**: Enabled with extended rules (T20, PTH, PL, S, RUF, UP, F, I, N). Run with `ruff check .` and `ruff format .`
+- **MyPy**: Basic configuration enabled. Run with `mypy app/`
+- **Pre-commit hooks**: Configured in `.pre-commit-config.yaml`. Install with `pre-commit install`
+- **CI**: Forgejo Actions workflow at `.forgejo/workflows/static-analysis.yml`
+- **Future**: MyPy strict mode (`disallow_untyped_defs = true`) requires ~25 fixes across 6 files
 
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.

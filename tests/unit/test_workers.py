@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 
 class TestCeleryTasks:
@@ -116,3 +116,65 @@ class TestCeleryApp:
         from app.workers.celery import celery_app
 
         assert "app.workers.tasks" in celery_app.conf.include
+
+
+class TestProcessCSVUpload:
+    """Тесты для задачи process_csv_upload."""
+
+    def test_process_csv_upload_callable(self):
+        """Тест что функция process_csv_upload импортируется и вызывается."""
+        from app.workers.tasks import process_csv_upload
+
+        assert callable(process_csv_upload)
+
+    def test_process_csv_upload_function_signature(self):
+        """Тест сигнатуры функции process_csv_upload."""
+        import inspect
+        from app.workers.tasks import process_csv_upload
+
+        sig = inspect.signature(process_csv_upload)
+        params = list(sig.parameters.keys())
+
+        assert "file_content" in params
+        assert "year" in params
+        assert "delimiter" in params
+
+
+class TestProcessFeedbackChunking:
+    """Тесты для задачи process_feedback_chunking."""
+
+    def test_process_feedback_chunking_callable(self):
+        """Тест что функция process_feedback_chunking импортируется и вызывается."""
+        from app.workers.tasks import process_feedback_chunking
+
+        assert callable(process_feedback_chunking)
+
+    def test_process_feedback_chunking_function_signature(self):
+        """Тест сигнатуры функции process_feedback_chunking."""
+        import inspect
+        from app.workers.tasks import process_feedback_chunking
+
+        sig = inspect.signature(process_feedback_chunking)
+        params = list(sig.parameters.keys())
+
+        assert "feedback_id" in params
+
+
+class TestGenerateEmbeddingsBatch:
+    """Тесты для задачи generate_embeddings_batch."""
+
+    def test_generate_embeddings_batch_callable(self):
+        """Тест что функция generate_embeddings_batch импортируется и вызывается."""
+        from app.workers.tasks import generate_embeddings_batch
+
+        assert callable(generate_embeddings_batch)
+
+    def test_generate_embeddings_batch_function_signature(self):
+        """Тест сигнатуры функции generate_embeddings_batch."""
+        import inspect
+        from app.workers.tasks import generate_embeddings_batch
+
+        sig = inspect.signature(generate_embeddings_batch)
+        params = list(sig.parameters.keys())
+
+        assert "chunk_ids" in params
