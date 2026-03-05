@@ -114,12 +114,24 @@ These practices will help ensure that tests are robust and will catch real bugs 
 - Use FastAPI exception handlers for API errors
 
 ### 10. Static Analysis
-Static analysis is now configured and working:
+Static analysis uses **minimal configuration** now, with plans for stricter rules in the future:
 - **Ruff**: Enabled with extended rules (T20, PTH, PL, S, RUF, UP, F, I, N). Run with `ruff check .` and `ruff format .`
 - **MyPy**: Basic configuration enabled. Run with `mypy app/`
 - **Pre-commit hooks**: Configured in `.pre-commit-config.yaml`. Install with `pre-commit install`
 - **CI**: Forgejo Actions workflow at `.forgejo/workflows/static-analysis.yml`
-- **Future**: MyPy strict mode (`disallow_untyped_defs = true`) requires ~25 fixes across 6 files
+- **Deferred**: MyPy strict mode (`disallow_untyped_defs = true`) requires ~25 fixes and is postponed until codebase is more mature
+
+### 10.1 Future Static Analysis Enhancements
+See `FUTURE_PLANS.md` for detailed roadmap on:
+- Enabling MyPy strict mode
+- Adding more Ruff rules
+- Integrating mutation testing
+
+### 11. Architecture Decisions
+Record key architectural decisions in `ARCHITECTURE_DECISIONS.md`. New decisions should be documented when:
+- Choosing between multiple implementation approaches
+- Making trade-offs (e.g., simplicity vs. performance)
+- Deferring work to future iterations
 
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.
