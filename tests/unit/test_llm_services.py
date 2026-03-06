@@ -167,7 +167,7 @@ class TestRagService:
             async def search_by_embedding(self, embedding, top_k):
                 return test_chunks
 
-        with patch("app.services.rag.async_session_maker", mock_session_maker):
+        with patch("app.db.database.get_session_maker", return_value=mock_session_maker):
             with patch("app.services.rag.get_llm_provider", return_value=mock_provider):
                 with patch("app.services.rag.ChunkRepository", MockChunkRepo):
                     service = RagService(provider=mock_provider)
@@ -209,7 +209,7 @@ class TestRagService:
             "insufficient_data_message": "Извините, у меня недостаточно данных для ответа.",
         }
 
-        with patch("app.services.rag.async_session_maker", mock_session_maker):
+        with patch("app.db.database.get_session_maker", return_value=mock_session_maker):
             with patch("app.services.rag.get_llm_provider", return_value=mock_provider):
                 with patch("app.services.rag.get_app_settings", return_value=mock_app_settings):
                     with patch("app.services.rag.ChunkRepository", MockChunkRepo):
@@ -260,7 +260,7 @@ class TestRagService:
 
         history = [("Предыдущий вопрос", "Предыдущий ответ")]
 
-        with patch("app.services.rag.async_session_maker", mock_session_maker):
+        with patch("app.db.database.get_session_maker", return_value=mock_session_maker):
             with patch("app.services.rag.get_llm_provider", return_value=mock_provider):
                 with patch("app.services.rag.ChunkRepository", MockChunkRepo):
                     service = RagService(provider=mock_provider)

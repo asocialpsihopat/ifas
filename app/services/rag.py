@@ -15,11 +15,12 @@ from pathlib import Path
 import yaml
 
 from app.core.config import get_app_settings
-from app.db.database import async_session_maker
+from app.db.database import get_session_maker
 from app.db.models import Chunk
 from app.db.repositories import ChunkRepository
 from app.llm.base import ChatMessage, LLMProvider
 from app.llm.deepseek import get_llm_provider
+from app.utils.retry import async_retry
 
 
 class RagService:
@@ -65,6 +66,29 @@ class RagService:
                 return yaml.safe_load(f) or {}
         return {}
 
+    @async_retry(max_attempts=3, delay=1.0, backoff=2.0)
+    async def _search_chunks_with_retry(
+        self,
+        embedding: list[float],
+        top_k: int,
+    ) -> list[Chunk]:
+        """
+        Выполняет поиск чанков с retry логикой.
+
+        Args:
+            embedding: Эмбеддинг для поиска.
+            top_k: Количество результатов.
+
+        Returns:
+            list[Chunk]: Найденные чанки.
+        """
+        async with get_session_maker()() as session:
+            chunk_repo = ChunkRepository(session)
+            return await chunk_repo.search_by_embedding(
+                embedding=embedding,
+                top_k=top_k,
+            )
+
     async def answer_question(
         self,
         question: str,
@@ -93,13 +117,11 @@ class RagService:
         # Генерируем эмбеддинг вопроса
         query_embedding = await self._provider.embed(question)
 
-        # Ищем похожие чанки в базе
-        async with async_session_maker() as session:
-            chunk_repo = ChunkRepository(session)
-            chunks = await chunk_repo.search_by_embedding(
-                embedding=query_embedding.embedding,
-                top_k=top_k,
-            )
+        # Ищем похожие чанки в базе (с retry логикой)
+        chunks = await self._search_chunks_with_retry(
+            embedding=query_embedding.embedding,
+            top_k=top_k,
+        )
 
         # Если чанки не найдены - возвращаем сообщение о недостаточности данных
         if not chunks:

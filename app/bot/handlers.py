@@ -20,7 +20,7 @@ from aiogram.types import Message
 from app.bot.context import ConversationContext
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
-from app.db.database import async_session_maker
+from app.db.database import get_session_maker
 from app.db.repositories import ChunkRepository, RawFeedbackRepository
 from app.services.rag import RagService
 
@@ -113,7 +113,7 @@ async def cmd_sources(message: Message) -> None:
     # Получаем ID уникальных отзывов
     feedback_ids: set = set()
 
-    async with async_session_maker() as session:
+    async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
 
         for chunk_id in sources:
@@ -150,7 +150,7 @@ async def cmd_feedback(message: Message) -> None:
 
     feedback_id = int(match.group(1))
 
-    async with async_session_maker() as session:
+    async with get_session_maker()() as session:
         feedback_repo = RawFeedbackRepository(session)
         feedback = await feedback_repo.get_by_id(feedback_id)
 

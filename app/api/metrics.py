@@ -32,6 +32,17 @@ if app_settings.metrics.get("enabled", True):
 
     ERRORS = Counter("ifas_errors_total", "Total number of errors", ["type"])
 
+    # Метрики базы данных
+    DATABASE_ERRORS = Counter(
+        "ifas_database_errors_total", "Total number of database errors", ["operation"]
+    )
+
+    DATABASE_QUERY_DURATION = Histogram(
+        "ifas_database_query_duration_seconds",
+        "Database query duration in seconds",
+        ["operation"],
+    )
+
     # Гистограммы
     LLM_REQUEST_DURATION = Histogram(
         "ifas_llm_request_duration_seconds", "LLM request duration in seconds", ["type"]
@@ -47,6 +58,8 @@ else:
     LLM_REQUESTS = None  # type: ignore[assignment]
     RAG_REQUESTS = None  # type: ignore[assignment]
     ERRORS = None  # type: ignore[assignment]
+    DATABASE_ERRORS = None  # type: ignore[assignment]
+    DATABASE_QUERY_DURATION = None  # type: ignore[assignment]
     LLM_REQUEST_DURATION = None  # type: ignore[assignment]
     RAG_REQUEST_DURATION = None  # type: ignore[assignment]
 
@@ -128,3 +141,26 @@ def observe_rag_duration(duration: float) -> None:
     """
     if app_settings.metrics.get("enabled", True) and RAG_REQUEST_DURATION:
         RAG_REQUEST_DURATION.observe(duration)
+
+
+def increment_database_error(operation: str) -> None:
+    """
+    Увеличивает счетчик ошибок базы данных.
+
+    Args:
+        operation: Операция, вызвавшая ошибку.
+    """
+    if app_settings.metrics.get("enabled", True) and DATABASE_ERRORS:
+        DATABASE_ERRORS.labels(operation=operation).inc()
+
+
+def observe_database_query_duration(operation: str, duration: float) -> None:
+    """
+    Записывает длительность запроса к базе данных.
+
+    Args:
+        operation: Тип операции.
+        duration: Длительность в секундах.
+    """
+    if app_settings.metrics.get("enabled", True) and DATABASE_QUERY_DURATION:
+        DATABASE_QUERY_DURATION.labels(operation=operation).observe(duration)

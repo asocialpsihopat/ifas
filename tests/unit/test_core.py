@@ -62,10 +62,26 @@ class TestHealthCheck:
     """Тесты для health_check."""
 
     @pytest.mark.asyncio
-    async def test_health_check_returns_healthy(self):
-        """Тест что health_check возвращает healthy статус."""
+    @patch("app.core.main.check_db_connection")
+    async def test_health_check_returns_healthy(self, mock_check_db):
+        """Тест что health_check возвращает healthy статус при работающей БД."""
         from app.core.main import health_check
+
+        mock_check_db.return_value = True
 
         result = await health_check()
 
-        assert result == {"status": "healthy"}
+        assert result == {"status": "healthy", "database": "connected"}
+
+    @pytest.mark.asyncio
+    @patch("app.core.main.check_db_connection")
+    async def test_health_check_returns_unhealthy(self, mock_check_db):
+        """Тест что health_check возвращает unhealthy при недоступной БД."""
+        from app.core.main import health_check
+
+        mock_check_db.return_value = False
+
+        result = await health_check()
+
+        assert result.status_code == 503
+        assert result.body is not None

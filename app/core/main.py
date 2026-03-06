@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import configure_logging, get_logger
-from app.db.database import close_db, init_db
+from app.db.database import check_db_connection, close_db, get_db, init_db
 
 
 @asynccontextmanager
@@ -49,5 +51,11 @@ app = create_app()
 
 
 @app.get("/health")
-async def health_check():
-    return {"status": "healthy"}
+async def health_check(db: AsyncSession = Depends(get_db)):
+    db_connected = await check_db_connection()
+    if db_connected:
+        return {"status": "healthy", "database": "connected"}
+    return JSONResponse(
+        status_code=503,
+        content={"status": "unhealthy", "database": "disconnected"},
+    )

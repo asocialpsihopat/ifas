@@ -5,7 +5,7 @@ from starlette.templating import Jinja2Templates
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
-from app.db.database import async_session_maker
+from app.db.database import get_session_maker
 from app.db.repositories import ChunkRepository, RawFeedbackRepository
 from app.workers.tasks import get_current_year, process_csv_upload
 
@@ -44,7 +44,7 @@ async def list_feedbacks(
     limit = 20
     offset = (page - 1) * limit
 
-    async with async_session_maker() as session:
+    async with get_session_maker()() as session:
         feedback_repo = RawFeedbackRepository(session)
 
         feedbacks = await feedback_repo.list_(year=year, limit=limit, offset=offset)
@@ -72,7 +72,7 @@ async def list_feedbacks(
 async def view_feedback(
     request: Request, feedback_id: int, authenticated: bool = Depends(verify_credentials)
 ):
-    async with async_session_maker() as session:
+    async with get_session_maker()() as session:
         feedback_repo = RawFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
 
@@ -95,7 +95,7 @@ async def view_feedback(
 
 @router.post("/feedbacks/{feedback_id}/delete")
 async def delete_feedback(feedback_id: int, authenticated: bool = Depends(verify_credentials)):
-    async with async_session_maker() as session:
+    async with get_session_maker()() as session:
         feedback_repo = RawFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
 

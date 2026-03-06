@@ -12,14 +12,29 @@ Functions:
     get_db: Генератор для получения сессии БД в зависимостях FastAPI.
     init_db: Инициализация базы данных (создание таблиц).
     close_db: Закрытие соединений с базой данных.
+    check_db_connection: Проверка подключения к БД.
+    get_engine: Получить движок БД.
+    get_session_maker: Получить фабрику сессий.
 """
 
 from collections.abc import AsyncGenerator
+from typing import TYPE_CHECKING
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import get_app_settings, get_settings
+from app.core.logging import get_logger
+
+if TYPE_CHECKING:
+    pass
+
+logger = get_logger(__name__)
 
 
 class Base(DeclarativeBase):
@@ -33,27 +48,63 @@ class Base(DeclarativeBase):
     pass
 
 
-# Инициализация движка базы данных
-settings = get_settings()
-app_settings = get_app_settings()
-db_config = app_settings.database
+class _DatabaseManager:
+    """
+    Менеджер для lazy initialization движка базы данных.
 
-# Создаем асинхронный движок для работы с PostgreSQL
-engine = create_async_engine(
-    settings.database_url,
-    pool_size=db_config.get("pool_size", 10),
-    max_overflow=db_config.get("max_overflow", 20),
-    pool_timeout=db_config.get("pool_timeout", 30),
-    pool_recycle=db_config.get("pool_recycle", 3600),
-    echo=db_config.get("echo", False),
-)
+    Обеспечивает отложенное создание движка и грациозную обработку
+    ошибок подключения.
+    """
 
-# Фабрика асинхронных сессий
-async_session_maker = async_sessionmaker(
-    engine,
-    class_=AsyncSession,
-    expire_on_commit=False,
-)
+    _engine: AsyncEngine | None = None
+    _session_maker: async_sessionmaker[AsyncSession] | None = None
+    _initialized: bool = False
+
+    def _create_engine(self) -> AsyncEngine:
+        """Создает движок базы данных."""
+        settings = get_settings()
+        app_settings = get_app_settings()
+        db_config = app_settings.database
+
+        engine = create_async_engine(
+            settings.database_url,
+            pool_size=db_config.get("pool_size", 10),
+            max_overflow=db_config.get("max_overflow", 20),
+            pool_timeout=db_config.get("pool_timeout", 30),
+            pool_recycle=db_config.get("pool_recycle", 3600),
+            echo=db_config.get("echo", False),
+        )
+        return engine
+
+    def get_engine(self) -> AsyncEngine:
+        """Lazy creation of database engine."""
+        if self._engine is None:
+            logger.info("creating_database_engine", database_url="postgresql://***")
+            self._engine = self._create_engine()
+        return self._engine
+
+    def get_session_maker(self) -> async_sessionmaker[AsyncSession]:
+        """Lazy creation of session maker."""
+        if self._session_maker is None:
+            self._session_maker = async_sessionmaker(
+                self.get_engine(),
+                class_=AsyncSession,
+                expire_on_commit=False,
+            )
+        return self._session_maker
+
+
+_db_manager = _DatabaseManager()
+
+
+def get_engine() -> AsyncEngine:
+    """Возвращает движок базы данных (lazy initialization)."""
+    return _db_manager.get_engine()
+
+
+def get_session_maker() -> async_sessionmaker[AsyncSession]:
+    """Возвращает фабрику сессий (lazy initialization)."""
+    return _db_manager.get_session_maker()
 
 
 async def get_db() -> AsyncGenerator[AsyncSession]:
@@ -72,22 +123,64 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
             result = await db.execute(select(Item))
             return result.scalars().all()
     """
-    async with async_session_maker() as session:
+    session_maker = get_session_maker()
+    async with session_maker() as session:
         try:
             yield session
         finally:
             await session.close()
 
 
-async def init_db() -> None:
+async def init_db() -> bool:
     """
     Инициализирует базу данных.
 
     Создает все таблицы, определенные в моделях, если они еще не существуют.
-    Обычно вызывается при запуске приложения.
+    При ошибке подключения логирует предупреждение, но не падает.
+
+    Returns:
+        bool: True если инициализация успешна, False если БД недоступна.
     """
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    try:
+        logger.info("initializing_database")
+        engine = get_engine()
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        logger.info("database_initialized_successfully")
+        _db_manager._initialized = True
+        return True
+    except Exception as e:
+        logger.warning(
+            "database_connection_skipped",
+            reason="unavailable_at_startup",
+            error=str(e),
+            hint="Check DATABASE_URL and ensure PostgreSQL is running",
+        )
+        return False
+
+
+async def check_db_connection() -> bool:
+    """
+    Проверяет подключение к базе данных.
+
+    Выполняет тестовый запрос для проверки доступности БД.
+
+    Returns:
+        bool: True если подключение работает, False в противном случае.
+    """
+    try:
+        from sqlalchemy import text
+
+        engine = get_engine()
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        return True
+    except Exception as e:
+        logger.warning(
+            "database_connection_check_failed",
+            error=str(e),
+        )
+        return False
 
 
 async def close_db() -> None:
@@ -97,4 +190,12 @@ async def close_db() -> None:
     Вызывается при остановке приложения для корректного
     завершения соединений и освобождения ресурсов.
     """
-    await engine.dispose()
+    if _db_manager._engine is not None:
+        logger.info("closing_database_connections")
+        await _db_manager._engine.dispose()
+        _db_manager._engine = None
+        _db_manager._session_maker = None
+        _db_manager._initialized = False
+
+
+async_session_maker = get_session_maker

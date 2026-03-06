@@ -14,7 +14,11 @@ from datetime import datetime
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging import get_logger
+from app.db.exceptions import DatabaseOperationError
 from app.db.models import Chunk, RawFeedback
+
+logger = get_logger(__name__)
 
 
 class RawFeedbackRepository:
@@ -57,19 +61,35 @@ class RawFeedbackRepository:
 
         Returns:
             RawFeedback: Созданная запись с заполненным id.
+
+        Raises:
+            DatabaseOperationError: При ошибке создания записи.
         """
-        feedback = RawFeedback(
-            year=year,
-            age=age,
-            job_field=job_field,
-            position=position,
-            answers=answers,
-            created_at=datetime.utcnow(),
-        )
-        self.session.add(feedback)
-        await self.session.flush()
-        await self.session.refresh(feedback)
-        return feedback
+        try:
+            feedback = RawFeedback(
+                year=year,
+                age=age,
+                job_field=job_field,
+                position=position,
+                answers=answers,
+                created_at=datetime.utcnow(),
+            )
+            self.session.add(feedback)
+            await self.session.flush()
+            await self.session.refresh(feedback)
+            logger.debug("feedback_created", feedback_id=feedback.id, year=year)
+            return feedback
+        except Exception as e:
+            logger.error(
+                "feedback_creation_failed",
+                operation="create_feedback",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать отзыв",
+                operation="create_feedback",
+                original_error=e,
+            ) from e
 
     async def get_by_id(self, feedback_id: int) -> RawFeedback | None:
         """
@@ -81,10 +101,23 @@ class RawFeedbackRepository:
         Returns:
             Optional[RawFeedback]: Найденный отзыв или None.
         """
-        result = await self.session.execute(
-            select(RawFeedback).where(RawFeedback.id == feedback_id)
-        )
-        return result.scalar_one_or_none()
+        try:
+            result = await self.session.execute(
+                select(RawFeedback).where(RawFeedback.id == feedback_id)
+            )
+            return result.scalar_one_or_none()
+        except Exception as e:
+            logger.error(
+                "feedback_get_failed",
+                operation="get_feedback_by_id",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить отзыв",
+                operation="get_feedback_by_id",
+                original_error=e,
+            ) from e
 
     async def list_(
         self,
@@ -103,12 +136,24 @@ class RawFeedbackRepository:
         Returns:
             list[RawFeedback]: Список отзывов.
         """
-        query = select(RawFeedback).order_by(RawFeedback.created_at.desc())
-        if year is not None:
-            query = query.where(RawFeedback.year == year)
-        query = query.limit(limit).offset(offset)
-        result = await self.session.execute(query)
-        return list(result.scalars().all())
+        try:
+            query = select(RawFeedback).order_by(RawFeedback.created_at.desc())
+            if year is not None:
+                query = query.where(RawFeedback.year == year)
+            query = query.limit(limit).offset(offset)
+            result = await self.session.execute(query)
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "feedback_list_failed",
+                operation="list_feedbacks",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить список отзывов",
+                operation="list_feedbacks",
+                original_error=e,
+            ) from e
 
     async def count(self, year: int | None = None) -> int:
         """
@@ -120,11 +165,23 @@ class RawFeedbackRepository:
         Returns:
             int: Количество отзывов.
         """
-        query = select(func.count(RawFeedback.id))
-        if year is not None:
-            query = query.where(RawFeedback.year == year)
-        result = await self.session.execute(query)
-        return result.scalar_one()
+        try:
+            query = select(func.count(RawFeedback.id))
+            if year is not None:
+                query = query.where(RawFeedback.year == year)
+            result = await self.session.execute(query)
+            return result.scalar_one()
+        except Exception as e:
+            logger.error(
+                "feedback_count_failed",
+                operation="count_feedbacks",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось подсчитать отзывы",
+                operation="count_feedbacks",
+                original_error=e,
+            ) from e
 
     async def delete(self, feedback_id: int) -> bool:
         """
@@ -136,12 +193,28 @@ class RawFeedbackRepository:
         Returns:
             bool: True если отзыв был удален, False если не найден.
         """
-        feedback = await self.get_by_id(feedback_id)
-        if feedback:
-            await self.session.delete(feedback)
-            await self.session.flush()
-            return True
-        return False
+        try:
+            feedback = await self.get_by_id(feedback_id)
+            if feedback:
+                await self.session.delete(feedback)
+                await self.session.flush()
+                logger.info("feedback_deleted", feedback_id=feedback_id)
+                return True
+            return False
+        except DatabaseOperationError:
+            raise
+        except Exception as e:
+            logger.error(
+                "feedback_delete_failed",
+                operation="delete_feedback",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось удалить отзыв",
+                operation="delete_feedback",
+                original_error=e,
+            ) from e
 
 
 class ChunkRepository:
@@ -189,20 +262,34 @@ class ChunkRepository:
         Returns:
             Chunk: Созданный чанк.
         """
-        chunk = Chunk(
-            raw_feedback_id=raw_feedback_id,
-            text=text,
-            embedding=embedding,
-            sentiment=sentiment,
-            topics=topics or [],
-            chunk_type=chunk_type,
-            chunk_metadata=chunk_metadata or {},
-            created_at=datetime.utcnow(),
-        )
-        self.session.add(chunk)
-        await self.session.flush()
-        await self.session.refresh(chunk)
-        return chunk
+        try:
+            chunk = Chunk(
+                raw_feedback_id=raw_feedback_id,
+                text=text,
+                embedding=embedding,
+                sentiment=sentiment,
+                topics=topics or [],
+                chunk_type=chunk_type,
+                chunk_metadata=chunk_metadata or {},
+                created_at=datetime.utcnow(),
+            )
+            self.session.add(chunk)
+            await self.session.flush()
+            await self.session.refresh(chunk)
+            logger.debug("chunk_created", chunk_id=chunk.id, feedback_id=raw_feedback_id)
+            return chunk
+        except Exception as e:
+            logger.error(
+                "chunk_creation_failed",
+                operation="create_chunk",
+                feedback_id=raw_feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать чанк",
+                operation="create_chunk",
+                original_error=e,
+            ) from e
 
     async def create_batch(
         self,
@@ -217,24 +304,37 @@ class ChunkRepository:
         Returns:
             list[Chunk]: Созданные чанки.
         """
-        chunks = []
-        for data in chunks_data:
-            chunk = Chunk(
-                raw_feedback_id=data["raw_feedback_id"],
-                text=data["text"],
-                embedding=data.get("embedding"),
-                sentiment=data.get("sentiment", "neutral"),
-                topics=data.get("topics", []),
-                chunk_type=data.get("chunk_type", "general"),
-                chunk_metadata=data.get("chunk_metadata", {}),
-                created_at=datetime.utcnow(),
+        try:
+            chunks = []
+            for data in chunks_data:
+                chunk = Chunk(
+                    raw_feedback_id=data["raw_feedback_id"],
+                    text=data["text"],
+                    embedding=data.get("embedding"),
+                    sentiment=data.get("sentiment", "neutral"),
+                    topics=data.get("topics", []),
+                    chunk_type=data.get("chunk_type", "general"),
+                    chunk_metadata=data.get("chunk_metadata", {}),
+                    created_at=datetime.utcnow(),
+                )
+                chunks.append(chunk)
+            self.session.add_all(chunks)
+            await self.session.flush()
+            for chunk in chunks:
+                await self.session.refresh(chunk)
+            logger.info("chunks_batch_created", count=len(chunks))
+            return chunks
+        except Exception as e:
+            logger.error(
+                "chunk_batch_creation_failed",
+                operation="create_chunk_batch",
+                error=str(e),
             )
-            chunks.append(chunk)
-        self.session.add_all(chunks)
-        await self.session.flush()
-        for chunk in chunks:
-            await self.session.refresh(chunk)
-        return chunks
+            raise DatabaseOperationError(
+                "Не удалось создать чанки",
+                operation="create_chunk_batch",
+                original_error=e,
+            ) from e
 
     async def get_by_id(self, chunk_id: int) -> Chunk | None:
         """
@@ -246,8 +346,21 @@ class ChunkRepository:
         Returns:
             Optional[Chunk]: Найденный чанк или None.
         """
-        result = await self.session.execute(select(Chunk).where(Chunk.id == chunk_id))
-        return result.scalar_one_or_none()
+        try:
+            result = await self.session.execute(select(Chunk).where(Chunk.id == chunk_id))
+            return result.scalar_one_or_none()
+        except Exception as e:
+            logger.error(
+                "chunk_get_failed",
+                operation="get_chunk_by_id",
+                chunk_id=chunk_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить чанк",
+                operation="get_chunk_by_id",
+                original_error=e,
+            ) from e
 
     async def get_by_feedback_id(self, feedback_id: int) -> list[Chunk]:
         """
@@ -259,10 +372,23 @@ class ChunkRepository:
         Returns:
             list[Chunk]: Список чанков.
         """
-        result = await self.session.execute(
-            select(Chunk).where(Chunk.raw_feedback_id == feedback_id).order_by(Chunk.created_at)
-        )
-        return list(result.scalars().all())
+        try:
+            result = await self.session.execute(
+                select(Chunk).where(Chunk.raw_feedback_id == feedback_id).order_by(Chunk.created_at)
+            )
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "chunk_get_by_feedback_failed",
+                operation="get_chunks_by_feedback_id",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить чанки",
+                operation="get_chunks_by_feedback_id",
+                original_error=e,
+            ) from e
 
     async def search_by_embedding(
         self,
@@ -285,15 +411,29 @@ class ChunkRepository:
         Returns:
             list[Chunk]: Найденные чанки, отсортированные по релевантности.
         """
-        query = select(Chunk).order_by(Chunk.embedding.cosine_distance(embedding)).limit(top_k)
+        try:
+            query = select(Chunk).order_by(Chunk.embedding.cosine_distance(embedding)).limit(top_k)
 
-        if sentiment_filter:
-            query = query.where(Chunk.sentiment == sentiment_filter)
-        if chunk_type_filter:
-            query = query.where(Chunk.chunk_type == chunk_type_filter)
+            if sentiment_filter:
+                query = query.where(Chunk.sentiment == sentiment_filter)
+            if chunk_type_filter:
+                query = query.where(Chunk.chunk_type == chunk_type_filter)
 
-        result = await self.session.execute(query)
-        return list(result.scalars().all())
+            result = await self.session.execute(query)
+            chunks = list(result.scalars().all())
+            logger.debug("embedding_search_completed", top_k=top_k, results=len(chunks))
+            return chunks
+        except Exception as e:
+            logger.error(
+                "embedding_search_failed",
+                operation="search_by_embedding",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось выполнить поиск",
+                operation="search_by_embedding",
+                original_error=e,
+            ) from e
 
     async def delete_by_feedback_id(self, feedback_id: int) -> int:
         """
@@ -305,12 +445,26 @@ class ChunkRepository:
         Returns:
             int: Количество удаленных чанков.
         """
-        result = await self.session.execute(
-            delete(Chunk).where(Chunk.raw_feedback_id == feedback_id)
-        )
-        await self.session.flush()
-        # SQLAlchemy 2.0 использует row_count
-        return result.row_count if hasattr(result, "row_count") else result.rowcount
+        try:
+            result = await self.session.execute(
+                delete(Chunk).where(Chunk.raw_feedback_id == feedback_id)
+            )
+            await self.session.flush()
+            deleted_count = result.row_count if hasattr(result, "row_count") else result.rowcount
+            logger.info("chunks_deleted_by_feedback", feedback_id=feedback_id, count=deleted_count)
+            return deleted_count
+        except Exception as e:
+            logger.error(
+                "chunk_delete_by_feedback_failed",
+                operation="delete_chunks_by_feedback",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось удалить чанки",
+                operation="delete_chunks_by_feedback",
+                original_error=e,
+            ) from e
 
     async def count(self) -> int:
         """
@@ -319,5 +473,17 @@ class ChunkRepository:
         Returns:
             int: Количество чанков в базе.
         """
-        result = await self.session.execute(select(func.count(Chunk.id)))
-        return result.scalar_one()
+        try:
+            result = await self.session.execute(select(func.count(Chunk.id)))
+            return result.scalar_one()
+        except Exception as e:
+            logger.error(
+                "chunk_count_failed",
+                operation="count_chunks",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось подсчитать чанки",
+                operation="count_chunks",
+                original_error=e,
+            ) from e
