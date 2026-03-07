@@ -58,5 +58,20 @@ services:
     volumes:
       - ./config:/app/config:ro
 
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python3 -m app.bot.main
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./config:/app/config:ro
+
 volumes:
   postgres_data:
