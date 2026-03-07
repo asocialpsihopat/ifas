@@ -3,7 +3,13 @@
 {% block content %}
 <div class="row">
     <div class="col-md-12">
-        <h2>Отзыв #{{ feedback.id }}</h2>
+        <h2>Отзыв #{{ feedback.id }}
+            {% if chunks %}
+            <span class="badge bg-success">Обработан</span>
+            {% else %}
+            <span class="badge bg-warning text-dark">Ожидает обработки</span>
+            {% endif %}
+        </h2>
         <p><strong>Год:</strong> {{ feedback.year }}</p>
         <p><strong>Возраст:</strong> {{ feedback.age or 'не указан' }}</p>
         <p><strong>Сфера:</strong> {{ feedback.job_field or 'не указана' }}</p>

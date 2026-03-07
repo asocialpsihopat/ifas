@@ -39,6 +39,7 @@ async def list_feedbacks(
     request: Request,
     year: int | None = None,
     page: int = 1,
+    message: str | None = None,
     authenticated: bool = Depends(verify_credentials),
 ):
     limit = 20
@@ -64,6 +65,7 @@ async def list_feedbacks(
             "page": page,
             "pages": pages,
             "title": "Список отзывов",
+            "message": message,
         },
     )
 
@@ -108,7 +110,7 @@ async def delete_feedback(feedback_id: int, authenticated: bool = Depends(verify
 
         await session.commit()
 
-    return RedirectResponse(url="/admin/feedbacks", status_code=303)
+    return RedirectResponse(url="/admin/feedbacks?message=delete_success", status_code=303)
 
 
 @router.get("/upload", response_class=HTMLResponse)
@@ -136,4 +138,6 @@ async def upload_csv(
 
     logger.info("csv_uploaded", filename=filename, year=year)
 
-    return RedirectResponse(url=f"/admin/feedbacks?year={year}", status_code=303)
+    return RedirectResponse(
+        url=f"/admin/feedbacks?year={year}&message=upload_success", status_code=303
+    )

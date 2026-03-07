@@ -3,6 +3,22 @@
 {% block content %}
 <h2>Список отзывов</h2>
 
+{% if message == 'upload_success' %}
+<div class="alert alert-success alert-dismissible fade show" role="alert">
+    CSV файл загружен и поставлен в очередь на обработку. Отзывы появятся после обработки.
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% elif message == 'delete_success' %}
+<div class="alert alert-info alert-dismissible fade show" role="alert">
+    Отзыв успешно удалён.
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+
+{% if feedbacks %}
+<p class="text-muted mb-3">Найдено {{ feedbacks|length }} отзывов{% if current_year %} за {{ current_year }} год{% endif %}</p>
+{% endif %}
+
 <div class="mb-3">
     <form method="get" action="/admin/feedbacks" class="row g-3">
         <div class="col-auto">
