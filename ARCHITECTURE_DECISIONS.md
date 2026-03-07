@@ -128,3 +128,44 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Different messages for different error types
   - ✅ Metrics track LLM errors by type
   - ✅ Error messages are configurable via YAML without code changes
+
+---
+
+### AD-011: Admin Routes Prefix Fix
+
+- **Date**: 2026-03-08
+- **Context**: Admin routes were registered with `/admin` prefix but templates used paths without it
+- **Decision**:
+  - Update all templates to use `/admin/feedbacks`, `/admin/upload` paths
+  - Update redirect URLs in `app/api/admin.py`
+- **Consequences**:
+  - ✅ Admin interface works correctly
+  - ✅ All links and forms point to correct URLs
+
+---
+
+### AD-012: Celery Worker Database Connections
+
+- **Date**: 2026-03-08
+- **Context**: Celery workers use fork() which invalidates asyncpg connections from parent process
+- **Decision**:
+  - Create `create_session_maker_for_worker()` function in `app/db/database.py`
+  - Each Celery task creates its own isolated database engine and session maker
+  - Reduces pool size for workers (5 connections instead of 10)
+- **Why**: asyncpg connections cannot be shared after fork() - they become invalid
+- **Consequences**:
+  - ✅ Tasks can access database without "another operation is in progress" errors
+  - ✅ Each worker process has its own connection pool
+
+---
+
+### AD-013: Transaction Commit in CSV Upload
+
+- **Date**: 2026-03-08
+- **Context**: Feedback records were created but never committed to database, causing data loss
+- **Decision**:
+  - Add `await session.commit()` after bulk insert loop in `process_csv_upload`
+- **Why**: SQLAlchemy async session auto-rolls back on exit if not committed
+- **Consequences**:
+  - ✅ Feedback records persist in database
+  - ✅ CSV upload actually saves data

@@ -4,7 +4,7 @@
 <h2>Список отзывов</h2>
 
 <div class="mb-3">
-    <form method="get" action="/feedbacks" class="row g-3">
+    <form method="get" action="/admin/feedbacks" class="row g-3">
         <div class="col-auto">
             <select name="year" class="form-select">
                 <option value="">Все годы</option>
@@ -39,7 +39,7 @@
             <td>{{ feedback.job_field or '-' }}</td>
             <td>{{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
             <td>
-                <a href="/feedbacks/{{ feedback.id }}" class="btn btn-sm btn-info">Просмотр</a>
+                <a href="/admin/feedbacks/{{ feedback.id }}" class="btn btn-sm btn-info">Просмотр</a>
             </td>
         </tr>
         {% else %}

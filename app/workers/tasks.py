@@ -21,7 +21,7 @@ from datetime import datetime
 
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
-from app.db.database import get_session_maker
+from app.db.database import create_session_maker_for_worker
 from app.db.repositories import ChunkRepository, RawFeedbackRepository
 from app.services.chunking import ChunkingService, EmbeddingService
 from app.workers.celery import celery_app
@@ -87,7 +87,8 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 
     # Обрабатываем в асинхронном контексте
     async def _process():
-        async with get_session_maker()() as session:
+        session_maker = create_session_maker_for_worker()
+        async with session_maker() as session:
             feedback_repo = RawFeedbackRepository(session)
 
             for row in rows:
@@ -110,6 +111,9 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 
                 # Ставим задачу на обработку в очередь
                 process_feedback_chunking.delay(feedback.id)
+
+            # Коммитим транзакцию после создания всех отзывов
+            await session.commit()
 
     asyncio.run(_process())
 
@@ -137,7 +141,8 @@ def process_feedback_chunking(self, feedback_id: int):
     logger.info("processing_feedback", feedback_id=feedback_id)
 
     async def _process():
-        async with get_session_maker()() as session:
+        session_maker = create_session_maker_for_worker()
+        async with session_maker() as session:
             feedback_repo = RawFeedbackRepository(session)
             chunk_repo = ChunkRepository(session)
 
@@ -222,7 +227,8 @@ def generate_embeddings_batch(self, chunk_ids: list[int]):
     logger.info("generating_embeddings_batch", chunk_count=len(chunk_ids))
 
     async def _process():
-        async with get_session_maker()() as session:
+        session_maker = create_session_maker_for_worker()
+        async with session_maker() as session:
             chunk_repo = ChunkRepository(session)
             embedding_service = EmbeddingService()
 

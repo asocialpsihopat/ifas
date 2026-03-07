@@ -139,6 +139,7 @@ Record key architectural decisions in `ARCHITECTURE_DECISIONS.md`. New decisions
 - Use `dist-packages` instead of `site-packages` (correct path for Debian 13 with `--break-system-packages`)
 - Use `python3` instead of `python` command (Debian 13 default)
 - Do NOT use editable install (`-e .`) in Dockerfile — it breaks multi-stage builds
+- Copy both `/usr/local/lib/python3.13/dist-packages` AND `/usr/lib/python3/dist-packages` to capture system packages installed by pip in Debian
 
 #### Building
 ```bash
@@ -158,6 +159,40 @@ REDIS_HOST=redis
 DATABASE_URL=postgresql+asyncpg://user:pass@db:5432/ifas
 CELERY_BROKER_URL=redis://redis:6379/0
 ```
+
+### 13. Celery Worker Database Connections
+
+#### The Fork Problem
+Celery workers use `fork()` to create worker processes. This causes issues with asyncpg:
+- Database connections from parent process become invalid in child processes
+- Error: "another operation is in progress" or "connection already closed"
+
+#### Solution
+Create isolated database connections for each worker task:
+
+```python
+# In app/db/database.py
+def create_session_maker_for_worker() -> async_sessionmaker[AsyncSession]:
+    """Create new session maker for Celery workers (isolated from parent)."""
+    engine = create_async_engine(
+        settings.database_url,
+        pool_size=5,  # Smaller pool for workers
+        max_overflow=10,
+    )
+    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+# In tasks.py
+async def _process():
+    session_maker = create_session_maker_for_worker()  # Fresh connection!
+    async with session_maker() as session:
+        # ... do work ...
+        await session.commit()  # Always commit!
+```
+
+#### Common Mistakes to Avoid
+1. **Don't use singleton session maker in Celery** - connections are invalid after fork()
+2. **Always commit transactions** - SQLAlchemy auto-rolls back on session exit if not committed
+3. **Add packaging dependency** - required by kombu (Celery Redis broker)
 
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.

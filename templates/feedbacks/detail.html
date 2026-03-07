@@ -60,10 +60,10 @@
         
         <hr>
         
-        <form method="post" action="/feedbacks/{{ feedback.id }}/delete" style="display: inline;">
+        <form method="post" action="/admin/feedbacks/{{ feedback.id }}/delete" style="display: inline;">
             <button type="submit" class="btn btn-danger" onclick="return confirm('Вы уверены?')">Удалить</button>
         </form>
-        <a href="/feedbacks" class="btn btn-secondary">Назад</a>
+        <a href="/admin/feedbacks" class="btn btn-secondary">Назад</a>
     </div>
 </div>
 {% endblock %}

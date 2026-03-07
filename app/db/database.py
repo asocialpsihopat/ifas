@@ -199,3 +199,36 @@ async def close_db() -> None:
 
 
 async_session_maker = get_session_maker
+
+
+def create_session_maker_for_worker() -> async_sessionmaker[AsyncSession]:
+    """
+    Создает новую фабрику сессий для Celery worker процессов.
+
+    Важно: Celery использует fork(), после чего соединения с БД
+    из родительского процесса становятся невалидными.
+    Эта функция создает изолированный движок для каждого worker процесса.
+
+    Returns:
+        async_sessionmaker: Новая фабрика сессий для worker.
+    """
+    settings = get_settings()
+    app_settings = get_app_settings()
+    db_config = app_settings.database
+
+    engine = create_async_engine(
+        settings.database_url,
+        pool_size=db_config.get("pool_size", 5),
+        max_overflow=db_config.get("max_overflow", 10),
+        pool_timeout=db_config.get("pool_timeout", 30),
+        pool_recycle=db_config.get("pool_recycle", 1800),
+        echo=db_config.get("echo", False),
+    )
+
+    session_maker = async_sessionmaker(
+        engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+
+    return session_maker

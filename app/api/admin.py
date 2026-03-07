@@ -108,7 +108,7 @@ async def delete_feedback(feedback_id: int, authenticated: bool = Depends(verify
 
         await session.commit()
 
-    return RedirectResponse(url="/feedbacks", status_code=303)
+    return RedirectResponse(url="/admin/feedbacks", status_code=303)
 
 
 @router.get("/upload", response_class=HTMLResponse)
@@ -136,4 +136,4 @@ async def upload_csv(
 
     logger.info("csv_uploaded", filename=filename, year=year)
 
-    return RedirectResponse(url=f"/feedbacks?year={year}", status_code=303)
+    return RedirectResponse(url=f"/admin/feedbacks?year={year}", status_code=303)
