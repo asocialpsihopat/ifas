@@ -61,3 +61,45 @@ New decisions should be added with date, context, decision, and consequences.
 - [ ] **AD-005**: Celery tasks architecture - текущая реализация с `asyncio.run()` внутри синхронных функций затрудняет тестирование. Рассмотреть рефакторинг на чистые async функции или улучшенные моки.
 - [ ] **AD-006**: Telegram bot state management - текущая реализация использует aiogram FSM. Проверить соответствие best practices 2026.
 - [ ] **AD-007**: Database session management - использовать session per request или явные транзакции?
+
+---
+
+## Additional Decisions (2026-03-07)
+
+### AD-008: Database Error Handling and Resilience
+
+- **Date**: 2026-03-07
+- **Context**: Application must handle database unavailability gracefully (at startup and runtime)
+- **Decision**:
+  - Lazy initialization of database engine (created on first use, not at module import)
+  - Graceful startup: logs WARNING if DB unavailable, app continues running
+  - Health check endpoint `/health` verifies DB connection, returns 503 if unavailable
+  - Retry logic for critical operations (RAG search uses `@async_retry` decorator)
+  - Custom exceptions: `DatabaseError`, `DatabaseConnectionError`, `DatabaseOperationError`
+  - Database metrics: `ifas_database_errors_total`, `ifas_database_query_duration_seconds`
+- **Consequences**:
+  - ✅ App starts even without DB running
+  - ✅ Clear, informative logs when DB issues occur
+  - ✅ Automatic retry on transient failures
+  - ✅ 503 status from `/health` when DB is down
+
+### AD-009: Docker Configuration for Debian 13
+
+- **Date**: 2026-03-07
+- **Context**: Multi-stage Docker build failed with editable install (`-e .`)
+- **Decision**:
+  - Use `dist-packages` instead of `site-packages` (correct path for Debian 13 with `--break-system-packages`)
+  - Use `python3` instead of `python` (Debian 13 default)
+  - Remove `-e .` (editable install) — use `.` instead for regular installation
+- **Dockerfile key changes**:
+  ```dockerfile
+  # Use dist-packages
+  COPY --from=builder /usr/local/lib/python3.13/dist-packages /usr/local/lib/python3.13/dist-packages
+  
+  # Use python3
+  CMD ["python3", "-m", "uvicorn", "app.core.main:app", ...]
+  ```
+- **Consequences**:
+  - ✅ Docker images build correctly with multi-stage build
+  - ⚠️ Must rebuild image when dependencies change (no editable install)
+- **Related**: `.env` updated with Docker network hostnames (`db`, `redis` instead of `localhost`)

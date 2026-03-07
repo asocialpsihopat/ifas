@@ -133,5 +133,31 @@ Record key architectural decisions in `ARCHITECTURE_DECISIONS.md`. New decisions
 - Making trade-offs (e.g., simplicity vs. performance)
 - Deferring work to future iterations
 
+### 12. Docker
+
+#### Debian 13 Specifics
+- Use `dist-packages` instead of `site-packages` (correct path for Debian 13 with `--break-system-packages`)
+- Use `python3` instead of `python` command (Debian 13 default)
+- Do NOT use editable install (`-e .`) in Dockerfile — it breaks multi-stage builds
+
+#### Building
+```bash
+docker compose build
+```
+
+#### Running
+```bash
+docker compose up -d
+```
+
+#### Environment
+Update `.env` with Docker network hostnames:
+```bash
+POSTGRES_HOST=db
+REDIS_HOST=redis
+DATABASE_URL=postgresql+asyncpg://user:pass@db:5432/ifas
+CELERY_BROKER_URL=redis://redis:6379/0
+```
+
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.

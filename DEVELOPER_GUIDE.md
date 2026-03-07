@@ -30,21 +30,27 @@ ifas/
 │   │   ├── logging.py     # Логирование
 │   │   └── main.py        # Создание FastAPI app
 │   ├── db/                # Работа с БД
-│   │   ├── database.py    # Подключение к БД
+│   │   ├── database.py    # Подключение к БД (lazy init)
+│   │   ├── exceptions.py  # Кастомные исключения БД
 │   │   ├── models.py      # SQLAlchemy модели
-│   │   └── repositories.py # Репозитории
+│   │   └── repositories.py # Репозитории с обработкой ошибок
 │   ├── llm/               # LLM провайдеры
 │   │   ├── base.py        # Базовый класс
 │   │   └── deepseek.py    # DeepSeek реализация
 │   ├── services/          # Бизнес-логика
-│   │   ├── chunking.py    # Разбиение на чанки
-│   │   └── rag.py         # RAG сервис
-│   └── workers/           # Celery задачи
-│       ├── celery.py      # Celery конфиг
-│       └── tasks.py       # Задачи
+│   │   ├── chunking.py   # Разбиение на чанки
+│   │   └── rag.py        # RAG сервис с retry логикой
+│   ├── utils/            # Утилиты
+│   │   ├── __init__.py
+│   │   └── retry.py      # Декоратор async_retry для повторных попыток
+│   └── workers/          # Celery задачи
+│       ├── celery.py     # Celery конфиг
+│       └── tasks.py      # Задачи
 ├── tests/                 # Тесты
 ├── docs/                  # Документация Sphinx
 ├── alembic/               # Миграции БД
+├── Dockerfile             # Multi-stage Docker образ
+├── docker-compose.yml     # Docker Compose конфигурация
 └── pyproject.toml         # Зависимости и настройки
 ```
 
@@ -391,6 +397,136 @@ ADMIN_PASSWORD=secret
 
 В `config/prompts.yaml`:
 - Промпты для LLM (разбиение на чанки, анализ тональности)
+
+---
+
+## Устойчивость к ошибкам БД
+
+Система спроектирована для грациозной обработки проблем с базой данных.
+
+### Lazy Initialization
+
+Движок БД создается при первом обращении, а не при импорте модуля:
+
+```python
+# app/db/database.py
+_db_manager = _DatabaseManager()
+
+def get_engine() -> AsyncEngine:
+    """Lazy creation of database engine."""
+    if self._engine is None:
+        logger.info("creating_database_engine")
+        self._engine = self._create_engine()
+    return self._engine
+```
+
+### Graceful Startup
+
+При недоступности БД при старте приложение продолжает работу:
+
+```python
+async def init_db() -> bool:
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        return True
+    except Exception as e:
+        logger.warning(
+            "database_connection_skipped",
+            reason="unavailable_at_startup",
+            error=str(e),
+            hint="Check DATABASE_URL and ensure PostgreSQL is running",
+        )
+        return False
+```
+
+### Retry Logic
+
+Для критических операций используется декоратор `@async_retry`:
+
+```python
+# app/utils/retry.py
+@async_retry(max_attempts=3, delay=1.0, backoff=2.0)
+async def _search_chunks_with_retry(self, embedding, top_k):
+    # ... RAG search with automatic retry on failure
+```
+
+### Custom Exceptions
+
+Кастомные исключения в `app/db/exceptions.py`:
+
+- `DatabaseError` — базовое исключение
+- `DatabaseConnectionError` — ошибка подключения
+- `DatabaseOperationError` — ошибка операции с оригинальной ошибкой
+
+### Health Check
+
+Эндпоинт `/health` проверяет подключение к БД:
+
+```python
+@app.get("/health")
+async def health_check(db: AsyncSession = Depends(get_db)):
+    db_connected = await check_db_connection()
+    if db_connected:
+        return {"status": "healthy", "database": "connected"}
+    return JSONResponse(
+        status_code=503,
+        content={"status": "unhealthy", "database": "disconnected"},
+    )
+```
+
+### Database Metrics
+
+Метрики в Prometheus:
+
+- `ifas_database_errors_total` — счетчик ошибок БД по операциям
+- `ifas_database_query_duration_seconds` — гистограмма времени запросов
+
+---
+
+## Docker
+
+### Особенности Debian 13
+
+В Dockerfile используются специфичные для Debian 13 настройки:
+
+```dockerfile
+# Используем dist-packages вместо site-packages
+COPY --from=builder /usr/local/lib/python3.13/dist-packages /usr/local/lib/python3.13/dist-packages
+
+# Используем python3 вместо python
+CMD ["python3", "-m", "uvicorn", "app.core.main:app", ...]
+```
+
+### Сборка
+
+```bash
+# Собрать образы
+docker compose build
+
+# Запустить
+docker compose up -d
+
+# Остановить и удалить
+docker compose down --volumes --rmi local
+```
+
+### Переменные окружения
+
+Для Docker Compose используются сетевые имена сервисов:
+
+```bash
+# PostgreSQL
+POSTGRES_HOST=db
+POSTGRES_PORT=5432
+DATABASE_URL=postgresql+asyncpg://ifas:ifas_password@db:5432/ifas
+
+# Redis
+REDIS_HOST=redis
+CELERY_BROKER_URL=redis://redis:6379/0
+```
+
+См. `.env` файл для полной конфигурации.
 
 ---
 
