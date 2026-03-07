@@ -194,5 +194,41 @@ async def _process():
 2. **Always commit transactions** - SQLAlchemy auto-rolls back on session exit if not committed
 3. **Add packaging dependency** - required by kombu (Celery Redis broker)
 
+### 14. Manual Testing Utilities
+
+For manual testing without real LLM API (e.g., DeepSeek balance exhausted):
+
+#### Generate LLM Prompts from CSV
+```bash
+# Output all prompts (JSONL format)
+python -m app.utils.generate_chunk_prompt sample.csv > prompts.jsonl
+
+# Output only user prompts (for manual copy-paste)
+python -m app.utils.generate_chunk_prompt sample.csv --raw > prompts.txt
+```
+
+Workflow:
+1. Generate prompts: `python -m app.utils.generate_chunk_prompt sample.csv --raw > prompts.txt`
+2. Copy prompts from `prompts.txt` and paste into DeepSeek chat
+3. Save LLM response to file (e.g., `response.jsonl`)
+4. Import chunks: `python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type philosophy`
+
+#### Import Chunks from LLM Response
+```bash
+# Dry run (show what would be imported)
+python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type philosophy --dry-run
+
+# Actually import to database
+python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type philosophy
+```
+
+Expected LLM response format (JSON array):
+```json
+[
+  {"text": "...", "sentiment": "positive", "topics": ["атмосфера"], "type": "philosophy"},
+  {"text": "...", "sentiment": "negative", "topics": ["очереди"], "type": "problem"}
+]
+```
+
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.
