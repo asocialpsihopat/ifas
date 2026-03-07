@@ -43,6 +43,13 @@ if app_settings.metrics.get("enabled", True):
         ["operation"],
     )
 
+    # Метрики LLM ошибок
+    LLM_ERRORS = Counter(
+        "ifas_llm_errors_total",
+        "Total number of LLM errors",
+        ["type"],  # balance, rate_limit, auth, connection, server, other
+    )
+
     # Гистограммы
     LLM_REQUEST_DURATION = Histogram(
         "ifas_llm_request_duration_seconds", "LLM request duration in seconds", ["type"]
@@ -60,6 +67,7 @@ else:
     ERRORS = None  # type: ignore[assignment]
     DATABASE_ERRORS = None  # type: ignore[assignment]
     DATABASE_QUERY_DURATION = None  # type: ignore[assignment]
+    LLM_ERRORS = None  # type: ignore[assignment]
     LLM_REQUEST_DURATION = None  # type: ignore[assignment]
     RAG_REQUEST_DURATION = None  # type: ignore[assignment]
 
@@ -164,3 +172,14 @@ def observe_database_query_duration(operation: str, duration: float) -> None:
     """
     if app_settings.metrics.get("enabled", True) and DATABASE_QUERY_DURATION:
         DATABASE_QUERY_DURATION.labels(operation=operation).observe(duration)
+
+
+def increment_llm_error(error_type: str) -> None:
+    """
+    Увеличивает счетчик ошибок LLM.
+
+    Args:
+        error_type: Тип ошибки (balance, rate_limit, auth, connection, server, other).
+    """
+    if app_settings.metrics.get("enabled", True) and LLM_ERRORS:
+        LLM_ERRORS.labels(type=error_type).inc()

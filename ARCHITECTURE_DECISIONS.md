@@ -103,3 +103,28 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Docker images build correctly with multi-stage build
   - ⚠️ Must rebuild image when dependencies change (no editable install)
 - **Related**: `.env` updated with Docker network hostnames (`db`, `redis` instead of `localhost`)
+
+---
+
+### AD-010: LLM Error Handling in Telegram Bot
+
+- **Date**: 2026-03-07
+- **Context**: Bot must inform users when LLM is unavailable, especially for insufficient balance (402)
+- **Decision**:
+  - Create custom exceptions in `app/llm/exceptions.py`: LLMError, LLMBalanceError (402), LLMRateLimitError (429), LLMConnectionError, LLMAuthenticationError (401), LLMServerError (5xx)
+  - Create error messages config `config/error_messages.yaml` for user-friendly messages
+  - Create `app/utils/error_messages.py` loader for YAML messages
+  - Update DeepSeekProvider to catch APIStatusError, APIConnectionError, RateLimitError and raise appropriate exceptions
+  - Update bot handler to catch specific exceptions and show user-friendly messages from config
+  - Add `LLM_ERRORS` Prometheus metric with labels for error types (balance, rate_limit, auth, connection, server, other)
+- **User Messages**:
+  - 402 (balance): "Извините, на счете недостаточно средств для использования нейросети. Пожалуйста, пополните баланс в личном кабинете DeepSeek."
+  - 429 (rate limit): "Слишком много запросов. Пожалуйста, подождите немного и попробуйте снова."
+  - 401 (auth): "Ошибка аутентификации. Проверьте API ключ в настройках."
+  - Connection: "Не удалось подключиться к нейросети. Проверьте интернет-соединение и попробуйте позже."
+  - Server (5xx): "Нейросеть временно недоступна. Попробуйте позже."
+- **Consequences**:
+  - ✅ Users get clear messages about why LLM is unavailable
+  - ✅ Different messages for different error types
+  - ✅ Metrics track LLM errors by type
+  - ✅ Error messages are configurable via YAML without code changes

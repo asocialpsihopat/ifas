@@ -17,12 +17,21 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
+from app.api import metrics as app_metrics
 from app.bot.context import ConversationContext
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import ChunkRepository, RawFeedbackRepository
+from app.llm.exceptions import (
+    LLMAuthenticationError,
+    LLMBalanceError,
+    LLMConnectionError,
+    LLMRateLimitError,
+    LLMServerError,
+)
 from app.services.rag import RagService
+from app.utils.error_messages import get_error_message
 
 logger = get_logger(__name__)
 
@@ -214,9 +223,41 @@ async def handle_question(message: Message, state: FSMContext) -> None:
 
         logger.info("answer_sent", user_id=user_id, chunk_count=len(chunk_ids))
 
+    except LLMBalanceError:
+        error_message = get_error_message("llm", "balance_error")
+        await message.answer(error_message)
+        logger.warning("llm_balance_error", user_id=user_id)
+        app_metrics.increment_llm_error("balance")
+
+    except LLMRateLimitError:
+        error_message = get_error_message("llm", "rate_limit_error")
+        await message.answer(error_message)
+        logger.warning("llm_rate_limit_error", user_id=user_id)
+        app_metrics.increment_llm_error("rate_limit")
+
+    except LLMAuthenticationError:
+        error_message = get_error_message("llm", "auth_error")
+        await message.answer(error_message)
+        logger.error("llm_auth_error", user_id=user_id)
+        app_metrics.increment_llm_error("auth")
+
+    except LLMServerError:
+        error_message = get_error_message("llm", "server_error")
+        await message.answer(error_message)
+        logger.error("llm_server_error", user_id=user_id)
+        app_metrics.increment_llm_error("server")
+
+    except LLMConnectionError:
+        error_message = get_error_message("llm", "connection_error")
+        await message.answer(error_message)
+        logger.error("llm_connection_error", user_id=user_id)
+        app_metrics.increment_llm_error("connection")
+
     except Exception as e:
+        error_message = get_error_message("llm", "generic_error")
+        await message.answer(error_message)
         logger.error("answer_error", user_id=user_id, error=str(e))
-        await message.answer("Произошла ошибка при обработке вашего вопроса. Попробуйте позже.")
+        app_metrics.increment_llm_error("other")
 
 
 def get_bot() -> Bot:

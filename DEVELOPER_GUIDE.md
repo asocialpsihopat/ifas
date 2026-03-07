@@ -36,7 +36,8 @@ ifas/
 │   │   └── repositories.py # Репозитории с обработкой ошибок
 │   ├── llm/               # LLM провайдеры
 │   │   ├── base.py        # Базовый класс
-│   │   └── deepseek.py    # DeepSeek реализация
+│   │   ├── deepseek.py    # DeepSeek реализация
+│   │   └── exceptions.py  # Кастомные исключения LLM
 │   ├── services/          # Бизнес-логика
 │   │   ├── chunking.py   # Разбиение на чанки
 │   │   └── rag.py        # RAG сервис с retry логикой
@@ -458,6 +459,17 @@ async def _search_chunks_with_retry(self, embedding, top_k):
 - `DatabaseError` — базовое исключение
 - `DatabaseConnectionError` — ошибка подключения
 - `DatabaseOperationError` — ошибка операции с оригинальной ошибкой
+
+Кастомные исключения LLM в `app/llm/exceptions.py`:
+
+- `LLMError` — базовое исключение
+- `LLMBalanceError` — недостаточный баланс (HTTP 402)
+- `LLMRateLimitError` — превышен лимит запросов (HTTP 429)
+- `LLMAuthenticationError` — ошибка аутентификации (HTTP 401)
+- `LLMServerError` — ошибка сервера (HTTP 5xx)
+- `LLMConnectionError` — ошибка подключения
+
+Сообщения об ошибках для пользователей хранятся в `config/error_messages.yaml`.
 
 ### Health Check
 

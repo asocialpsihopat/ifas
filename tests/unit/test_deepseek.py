@@ -163,3 +163,186 @@ class TestGetLLMProvider:
                 provider = get_llm_provider()
 
                 assert provider is not None
+
+
+class TestDeepSeekProviderErrorHandling:
+    """Тесты для обработки ошибок в DeepSeek провайдере."""
+
+    @pytest.fixture
+    def provider(self):
+        """Фикстура для создания провайдера с замоканным клиентом."""
+        with patch("app.llm.deepseek.get_settings") as mock_settings:
+            mock_settings.return_value.openai_api_key = "test-key"
+            mock_settings.return_value.openai_base_url = "https://api.deepseek.com"
+            mock_settings.return_value.openai_model = "deepseek-chat"
+            mock_settings.return_value.openai_embedding_model = "deepseek-embedding"
+            mock_settings.return_value.openai_embedding_dim = 1536
+
+            from app.llm.deepseek import DeepSeekProvider
+
+            with patch("app.llm.deepseek.openai.AsyncOpenAI") as mock_client_class:
+                mock_client = MagicMock()
+                mock_client_class.return_value = mock_client
+                provider = DeepSeekProvider(api_key="test-key")
+                provider._client = mock_client
+                return provider
+
+    @pytest.mark.asyncio
+    async def test_chat_raises_balance_error_on_402(self, provider):
+        """Тест: chat поднимает LLMBalanceError при HTTP 402."""
+        from app.llm.base import ChatMessage
+        from app.llm.exceptions import LLMBalanceError
+        from openai import APIStatusError
+
+        provider._client.chat.completions.create = AsyncMock(
+            side_effect=APIStatusError(
+                message="Insufficient balance",
+                response=MagicMock(status_code=402),
+                body=None,
+            )
+        )
+
+        with pytest.raises(LLMBalanceError):
+            await provider.chat([ChatMessage(role="user", content="test")])
+
+    @pytest.mark.asyncio
+    async def test_chat_raises_rate_limit_error_on_429(self, provider):
+        """Тест: chat поднимает LLMRateLimitError при HTTP 429."""
+        from app.llm.base import ChatMessage
+        from app.llm.exceptions import LLMRateLimitError
+        from openai import APIStatusError
+
+        provider._client.chat.completions.create = AsyncMock(
+            side_effect=APIStatusError(
+                message="Rate limit exceeded",
+                response=MagicMock(status_code=429),
+                body=None,
+            )
+        )
+
+        with pytest.raises(LLMRateLimitError):
+            await provider.chat([ChatMessage(role="user", content="test")])
+
+    @pytest.mark.asyncio
+    async def test_chat_raises_auth_error_on_401(self, provider):
+        """Тест: chat поднимает LLMAuthenticationError при HTTP 401."""
+        from app.llm.base import ChatMessage
+        from app.llm.exceptions import LLMAuthenticationError
+        from openai import APIStatusError
+
+        provider._client.chat.completions.create = AsyncMock(
+            side_effect=APIStatusError(
+                message="Authentication failed",
+                response=MagicMock(status_code=401),
+                body=None,
+            )
+        )
+
+        with pytest.raises(LLMAuthenticationError):
+            await provider.chat([ChatMessage(role="user", content="test")])
+
+    @pytest.mark.asyncio
+    async def test_chat_raises_server_error_on_500(self, provider):
+        """Тест: chat поднимает LLMServerError при HTTP 500."""
+        from app.llm.base import ChatMessage
+        from app.llm.exceptions import LLMServerError
+        from openai import APIStatusError
+
+        provider._client.chat.completions.create = AsyncMock(
+            side_effect=APIStatusError(
+                message="Internal server error",
+                response=MagicMock(status_code=500),
+                body=None,
+            )
+        )
+
+        with pytest.raises(LLMServerError):
+            await provider.chat([ChatMessage(role="user", content="test")])
+
+    @pytest.mark.asyncio
+    async def test_chat_raises_server_error_on_503(self, provider):
+        """Тест: chat поднимает LLMServerError при HTTP 503."""
+        from app.llm.base import ChatMessage
+        from app.llm.exceptions import LLMServerError
+        from openai import APIStatusError
+
+        provider._client.chat.completions.create = AsyncMock(
+            side_effect=APIStatusError(
+                message="Service unavailable",
+                response=MagicMock(status_code=503),
+                body=None,
+            )
+        )
+
+        with pytest.raises(LLMServerError):
+            await provider.chat([ChatMessage(role="user", content="test")])
+
+    @pytest.mark.asyncio
+    async def test_embed_raises_connection_error(self, provider):
+        """Тест: embed поднимает LLMConnectionError при ошибке подключения."""
+        from app.llm.exceptions import LLMConnectionError
+        from openai import APIConnectionError
+        from openai._models import FinalRequestOptions
+
+        provider._client.embeddings.create = AsyncMock(
+            side_effect=APIConnectionError(
+                message="Connection timeout",
+                request=MagicMock(spec=FinalRequestOptions, url="http://test"),
+            )
+        )
+
+        with pytest.raises(LLMConnectionError):
+            await provider.embed("test text")
+
+    @pytest.mark.asyncio
+    async def test_embed_raises_balance_error_on_402(self, provider):
+        """Тест: embed поднимает LLMBalanceError при HTTP 402."""
+        from app.llm.exceptions import LLMBalanceError
+        from openai import APIStatusError
+
+        provider._client.embeddings.create = AsyncMock(
+            side_effect=APIStatusError(
+                message="Insufficient balance",
+                response=MagicMock(status_code=402),
+                body=None,
+            )
+        )
+
+        with pytest.raises(LLMBalanceError):
+            await provider.embed("test text")
+
+    @pytest.mark.asyncio
+    async def test_embed_batch_raises_rate_limit_error(self, provider):
+        """Тест: embed_batch поднимает LLMRateLimitError при HTTP 429."""
+        from app.llm.exceptions import LLMRateLimitError
+        from openai import APIStatusError
+
+        provider._client.embeddings.create = AsyncMock(
+            side_effect=APIStatusError(
+                message="Rate limit exceeded",
+                response=MagicMock(status_code=429),
+                body=None,
+            )
+        )
+
+        with pytest.raises(LLMRateLimitError):
+            await provider.embed_batch(["text1", "text2"])
+
+    @pytest.mark.asyncio
+    async def test_chat_error_preserves_original_exception(self, provider):
+        """Тест: кастомное исключение сохраняет связь с оригинальной ошибкой."""
+        from app.llm.base import ChatMessage
+        from app.llm.exceptions import LLMBalanceError
+        from openai import APIStatusError
+
+        original_error = APIStatusError(
+            message="Insufficient balance",
+            response=MagicMock(status_code=402),
+            body=None,
+        )
+        provider._client.chat.completions.create = AsyncMock(side_effect=original_error)
+
+        with pytest.raises(LLMBalanceError) as exc_info:
+            await provider.chat([ChatMessage(role="user", content="test")])
+
+        assert exc_info.value.__cause__ is original_error

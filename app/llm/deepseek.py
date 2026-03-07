@@ -15,8 +15,10 @@ from pathlib import Path
 
 import openai
 import yaml
+from openai import APIConnectionError, APIStatusError, RateLimitError
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.llm.base import (
     ChatMessage,
     ChatResult,
@@ -24,6 +26,15 @@ from app.llm.base import (
     EmbeddingResult,
     LLMProvider,
 )
+from app.llm.exceptions import (
+    LLMAuthenticationError,
+    LLMBalanceError,
+    LLMConnectionError,
+    LLMRateLimitError,
+    LLMServerError,
+)
+
+logger = get_logger(__name__)
 
 
 class DeepSeekProvider(LLMProvider):
@@ -79,6 +90,46 @@ class DeepSeekProvider(LLMProvider):
         else:
             self._prompts = {}
 
+    def _handle_api_error(self, error: Exception) -> None:
+        """
+        Обрабатывает ошибки API и поднимает соответствующие исключения.
+
+        Args:
+            error: Перехваченная ошибка.
+
+        Raises:
+            LLMBalanceError: При HTTP 402.
+            LLMRateLimitError: При HTTP 429.
+            LLMAuthenticationError: При HTTP 401.
+            LLMServerError: При HTTP 5xx.
+            LLMConnectionError: При ошибках подключения.
+        """
+        if isinstance(error, APIStatusError):
+            status_code = error.status_code
+
+            if status_code == 402:
+                logger.error("llm_insufficient_balance", error=str(error))
+                raise LLMBalanceError(str(error)) from error
+
+            if status_code == 429:
+                logger.warning("llm_rate_limit_exceeded", error=str(error))
+                raise LLMRateLimitError(str(error)) from error
+
+            if status_code == 401:
+                logger.error("llm_authentication_failed", error=str(error))
+                raise LLMAuthenticationError(str(error)) from error
+
+            if status_code and 500 <= status_code < 600:
+                logger.error("llm_server_error", status_code=status_code, error=str(error))
+                raise LLMServerError(str(error), status_code=status_code) from error
+
+        if isinstance(error, (APIConnectionError, RateLimitError)):
+            logger.error("llm_connection_error", error=str(error))
+            raise LLMConnectionError(str(error)) from error
+
+        logger.error("llm_unexpected_error", error=str(error))
+        raise error
+
     async def chat(
         self,
         messages: list[ChatMessage],
@@ -95,28 +146,38 @@ class DeepSeekProvider(LLMProvider):
 
         Returns:
             ChatResult: Ответ от модели.
+
+        Raises:
+            LLMBalanceError: При недостаточном балансе.
+            LLMRateLimitError: При превышении лимита запросов.
+            LLMAuthenticationError: При ошибке аутентификации.
+            LLMServerError: При ошибке сервера.
+            LLMConnectionError: При ошибке подключения.
         """
-        # Добавляем системный промпт в начало
-        if system_prompt:
-            messages = [ChatMessage(role="system", content=system_prompt), *messages]
+        try:
+            # Добавляем системный промпт в начало
+            if system_prompt:
+                messages = [ChatMessage(role="system", content=system_prompt), *messages]
 
-        # Вызываем API
-        response = await self._client.chat.completions.create(
-            model=self._model,
-            messages=[{"role": m.role, "content": m.content} for m in messages],
-            temperature=temperature,
-        )
+            # Вызываем API
+            response = await self._client.chat.completions.create(
+                model=self._model,
+                messages=[{"role": m.role, "content": m.content} for m in messages],
+                temperature=temperature,
+            )
 
-        # Извлекаем данные из ответа
-        return ChatResult(
-            content=response.choices[0].message.content or "",
-            model=response.model,
-            usage={
-                "prompt_tokens": response.usage.prompt_tokens if response.usage else 0,
-                "completion_tokens": response.usage.completion_tokens if response.usage else 0,
-                "total_tokens": response.usage.total_tokens if response.usage else 0,
-            },
-        )
+            # Извлекаем данные из ответа
+            return ChatResult(
+                content=response.choices[0].message.content or "",
+                model=response.model,
+                usage={
+                    "prompt_tokens": response.usage.prompt_tokens if response.usage else 0,
+                    "completion_tokens": response.usage.completion_tokens if response.usage else 0,
+                    "total_tokens": response.usage.total_tokens if response.usage else 0,
+                },
+            )
+        except (APIStatusError, APIConnectionError, RateLimitError) as e:
+            self._handle_api_error(e)
 
     async def embed(self, text: str) -> EmbeddingResult:
         """
@@ -127,16 +188,26 @@ class DeepSeekProvider(LLMProvider):
 
         Returns:
             EmbeddingResult: Векторное представление.
-        """
-        response = await self._client.embeddings.create(
-            model=self._embedding_model,
-            input=text,
-        )
 
-        return EmbeddingResult(
-            embedding=response.data[0].embedding,
-            model=self._embedding_model,
-        )
+        Raises:
+            LLMBalanceError: При недостаточном балансе.
+            LLMRateLimitError: При превышении лимита запросов.
+            LLMAuthenticationError: При ошибке аутентификации.
+            LLMServerError: При ошибке сервера.
+            LLMConnectionError: При ошибке подключения.
+        """
+        try:
+            response = await self._client.embeddings.create(
+                model=self._embedding_model,
+                input=text,
+            )
+
+            return EmbeddingResult(
+                embedding=response.data[0].embedding,
+                model=self._embedding_model,
+            )
+        except (APIStatusError, APIConnectionError, RateLimitError) as e:
+            self._handle_api_error(e)
 
     async def embed_batch(self, texts: list[str]) -> list[EmbeddingResult]:
         """
@@ -147,26 +218,36 @@ class DeepSeekProvider(LLMProvider):
 
         Returns:
             list[EmbeddingResult]: Список векторных представлений.
+
+        Raises:
+            LLMBalanceError: При недостаточном балансе.
+            LLMRateLimitError: При превышении лимита запросов.
+            LLMAuthenticationError: При ошибке аутентификации.
+            LLMServerError: При ошибке сервера.
+            LLMConnectionError: При ошибке подключения.
         """
         if not texts:
             return []
 
-        response = await self._client.embeddings.create(
-            model=self._embedding_model,
-            input=texts,
-        )
-
-        results = []
-        for item in response.data:
-            results.append(
-                EmbeddingResult(
-                    embedding=item.embedding,
-                    model=self._embedding_model,
-                )
+        try:
+            response = await self._client.embeddings.create(
+                model=self._embedding_model,
+                input=texts,
             )
 
-        results.sort(key=lambda x: x.embedding[0])
-        return results
+            results = []
+            for item in response.data:
+                results.append(
+                    EmbeddingResult(
+                        embedding=item.embedding,
+                        model=self._embedding_model,
+                    )
+                )
+
+            results.sort(key=lambda x: x.embedding[0])
+            return results
+        except (APIStatusError, APIConnectionError, RateLimitError) as e:
+            self._handle_api_error(e)
 
     async def parse_chunks(
         self,
