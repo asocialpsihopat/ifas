@@ -20,6 +20,7 @@ from openai import APIConnectionError, APIStatusError, RateLimitError
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.llm.base import (
+    TOOL_ANALYZE_CHUNKS,
     ChatMessage,
     ChatResult,
     ChunkResult,
@@ -249,6 +250,46 @@ class DeepSeekProvider(LLMProvider):
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
 
+    async def _chat_with_tools(
+        self,
+        messages: list[ChatMessage],
+        system_prompt: str | None = None,
+        temperature: float = 0.7,
+    ) -> dict:
+        """
+        Отправляет сообщения в DeepSeek с function calling и получает результат.
+
+        Args:
+            messages: Список сообщений.
+            system_prompt: Системный промпт.
+            temperature: Температура генерации.
+
+        Returns:
+            dict: Словарь с данными из function call.
+        """
+        try:
+            if system_prompt:
+                messages = [ChatMessage(role="system", content=system_prompt), *messages]
+
+            response = await self._client.chat.completions.create(
+                model=self._model,
+                messages=[{"role": m.role, "content": m.content} for m in messages],
+                tools=[TOOL_ANALYZE_CHUNKS],
+                temperature=temperature,
+            )
+
+            message = response.choices[0].message
+
+            if message.tool_calls:
+                tool_call = message.tool_calls[0]
+                return json.loads(tool_call.function.arguments)
+
+            logger.warning("no_tool_call_response", content=message.content)
+            return {}
+
+        except (APIStatusError, APIConnectionError, RateLimitError) as e:
+            self._handle_api_error(e)
+
     async def parse_chunks(
         self,
         answer: str,
@@ -257,7 +298,7 @@ class DeepSeekProvider(LLMProvider):
         user_template: str,
     ) -> list[ChunkResult]:
         """
-        Разбивает ответ на смысловые чанки.
+        Разбивает ответ на смысловые чанки с помощью function calling.
 
         Args:
             answer: Текст ответа.
@@ -271,20 +312,21 @@ class DeepSeekProvider(LLMProvider):
         user_content = user_template.format(question=question, answer=answer)
 
         messages = [ChatMessage(role="user", content=user_content)]
-        result = await self.chat(messages, system_prompt=system_prompt)
+        result = await self._chat_with_tools(messages, system_prompt=system_prompt)
 
         try:
-            chunks_data = json.loads(result.content)
+            chunks_data = result.get("chunks", [])
             return [
                 ChunkResult(
                     text=chunk["text"],
-                    sentiment=chunk["sentiment"],
+                    sentiment=float(chunk["sentiment"]),
                     topics=chunk.get("topics", [])[:3],
-                    chunk_type=chunk.get("type", "general"),
+                    chunk_type=chunk.get("chunk_type", "общее"),
                 )
                 for chunk in chunks_data
             ]
-        except (json.JSONDecodeError, KeyError):
+        except (KeyError, TypeError, ValueError) as e:
+            logger.error("chunk_parsing_failed", error=str(e), result=result)
             return []
 
     async def parse_philosophy(
@@ -294,7 +336,7 @@ class DeepSeekProvider(LLMProvider):
         user_template: str,
     ) -> list[ChunkResult]:
         """
-        Извлекает философские метафоры и ценности.
+        Извлекает философские метафоры и ценности с помощью function calling.
 
         Args:
             answer: Текст ответа.
@@ -307,20 +349,21 @@ class DeepSeekProvider(LLMProvider):
         user_content = user_template.format(answer=answer)
 
         messages = [ChatMessage(role="user", content=user_content)]
-        result = await self.chat(messages, system_prompt=system_prompt)
+        result = await self._chat_with_tools(messages, system_prompt=system_prompt)
 
         try:
-            chunks_data = json.loads(result.content)
+            chunks_data = result.get("chunks", [])
             return [
                 ChunkResult(
                     text=chunk["text"],
-                    sentiment=chunk.get("sentiment", "positive"),
-                    topics=chunk.get("topics", []),
-                    chunk_type="philosophy",
+                    sentiment=float(chunk.get("sentiment", 0.0)),
+                    topics=chunk.get("topics", [])[:3],
+                    chunk_type="философия",
                 )
                 for chunk in chunks_data
             ]
-        except (json.JSONDecodeError, KeyError):
+        except (KeyError, TypeError, ValueError) as e:
+            logger.error("philosophy_parsing_failed", error=str(e), result=result)
             return []
 
 

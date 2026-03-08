@@ -222,13 +222,20 @@ python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type
 python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type philosophy
 ```
 
-Expected LLM response format (JSON array):
+Expected LLM response format (function calling - JSON object with chunks array):
 ```json
-[
-  {"text": "...", "sentiment": "positive", "topics": ["атмосфера"], "type": "philosophy"},
-  {"text": "...", "sentiment": "negative", "topics": ["очереди"], "type": "problem"}
-]
+{
+  "chunks": [
+    {"text": "...", "sentiment": 0.8, "topics": ["атмосфера"], "chunk_type": "похвала"},
+    {"text": "...", "sentiment": -0.6, "topics": ["очереди"], "chunk_type": "проблема"}
+  ]
+}
 ```
+
+Where:
+- **sentiment**: float from -1 (very negative) to 1 (very positive)
+- **topics**: array of strings in Russian (max 3)
+- **chunk_type**: проблема / похвала / идея / философия / общее
 
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.

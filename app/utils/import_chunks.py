@@ -5,8 +5,8 @@
     python -m app.utils.import_chunks response.jsonl --feedback-id 1
     python -m app.utils.import_chunks response.jsonl --feedback-id 1 --dry-run
 
-Ожидаемый формат JSONL (каждая строка - JSON массив чанков):
-    [{"text": "...", "sentiment": "positive", "topics": [...], "type": "..."}]
+Ожидаемый формат JSONL (ответ от function calling):
+    {"chunks": [{"text": "...", "sentiment": 0.8, "topics": [...], "chunk_type": "похвала"}]}
 """
 
 import argparse
@@ -21,16 +21,18 @@ from app.db.repositories import ChunkRepository
 
 def parse_llm_response(response_json: str) -> list[dict]:
     """
-    Парсит ответ LLM в формате, близком к API DeepSeek.
+    Парсит ответ LLM из function calling.
 
-    Ожидает JSON массив объектов с полями:
+    Ожидает JSON объект с полем "chunks":
     - text: текст чанка
-    - sentiment: positive/neutral/negative
-    - topics: массив тем
-    - type: тип чанка (problem/praise/idea/philosophy/general)
+    - sentiment: число от -1 до 1
+    - topics: массив тем на русском языке
+    - chunk_type: тип чанка (проблема/похвала/идея/философия/общее)
     """
     try:
         data = json.loads(response_json)
+        if isinstance(data, dict):
+            return data.get("chunks", [])
         if isinstance(data, list):
             return data
         return []
@@ -70,9 +72,9 @@ async def import_chunks(
         for i, chunk in enumerate(chunks_data, 1):
             print(f"\n--- Чанк {i} ---")
             print(f"  text: {chunk.get('text', '')[:100]}...")
-            print(f"  sentiment: {chunk.get('sentiment', 'neutral')}")
+            print(f"  sentiment: {chunk.get('sentiment', 0.0)}")
             print(f"  topics: {chunk.get('topics', [])}")
-            print(f"  type: {chunk.get('type', 'general')}")
+            print(f"  type: {chunk.get('chunk_type', question_type)}")
         return
 
     session_maker = create_session_maker_for_worker()
@@ -82,14 +84,18 @@ async def import_chunks(
 
         chunks_to_create = []
         for chunk in chunks_data:
+            sentiment = chunk.get("sentiment", 0.0)
+            if isinstance(sentiment, str):
+                sentiment = float(sentiment)
+
             chunks_to_create.append(
                 {
                     "raw_feedback_id": feedback_id,
                     "text": chunk.get("text", ""),
                     "embedding": None,
-                    "sentiment": chunk.get("sentiment", "neutral"),
+                    "sentiment": sentiment,
                     "topics": chunk.get("topics", [])[:3],
-                    "chunk_type": chunk.get("type", question_type),
+                    "chunk_type": chunk.get("chunk_type", question_type),
                     "chunk_metadata": {
                         "question": question,
                         "question_type": question_type,

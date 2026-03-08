@@ -242,9 +242,9 @@ class ChunkRepository:
         raw_feedback_id: int,
         text: str,
         embedding: list[float] | None = None,
-        sentiment: str = "neutral",
+        sentiment: float = 0.0,
         topics: list[str] | None = None,
-        chunk_type: str = "general",
+        chunk_type: str = "общее",
         chunk_metadata: dict | None = None,
     ) -> Chunk:
         """
@@ -254,9 +254,9 @@ class ChunkRepository:
             raw_feedback_id: ID связанного сырого отзыва.
             text: Текст чанка.
             embedding: Векторное представление (опционально).
-            sentiment: Сентимент (positive/neutral/negative).
-            topics: Список тем.
-            chunk_type: Тип чанка.
+            sentiment: Сентимент (от -1 до 1).
+            topics: Список тем на русском языке.
+            chunk_type: Тип чанка (проблема/похвала/идея/философия/общее).
             chunk_metadata: Дополнительные метаданные.
 
         Returns:
@@ -311,9 +311,9 @@ class ChunkRepository:
                     raw_feedback_id=data["raw_feedback_id"],
                     text=data["text"],
                     embedding=data.get("embedding"),
-                    sentiment=data.get("sentiment", "neutral"),
+                    sentiment=data.get("sentiment", 0.0),
                     topics=data.get("topics", []),
-                    chunk_type=data.get("chunk_type", "general"),
+                    chunk_type=data.get("chunk_type", "общее"),
                     chunk_metadata=data.get("chunk_metadata", {}),
                     created_at=datetime.utcnow(),
                 )

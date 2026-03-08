@@ -12,7 +12,7 @@ Classes:
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -116,20 +116,20 @@ class Chunk(Base):
     embedding: Mapped[list[float] | None] = mapped_column(
         ARRAY(String), nullable=True, doc="Векторное представление для семантического поиска"
     )
-    sentiment: Mapped[str] = mapped_column(
-        String(20),
+    sentiment: Mapped[float] = mapped_column(
+        Float,
         nullable=False,
-        default="neutral",
-        doc="Сентимент: positive, neutral или negative",
+        default=0.0,
+        doc="Сентимент: от -1 (очень негативная) до 1 (очень позитивная)",
     )
     topics: Mapped[list[str]] = mapped_column(
-        ARRAY(String), nullable=False, default=list, doc="Массив тем/тегов (до 3)"
+        ARRAY(String), nullable=False, default=list, doc="Массив тем/тегов на русском языке (до 3)"
     )
     chunk_type: Mapped[str] = mapped_column(
         String(20),
         nullable=False,
-        default="general",
-        doc="Тип: problem, praise, idea, philosophy или general",
+        default="общее",
+        doc="Тип: проблема, похвала, идея, философия или общее",
     )
     chunk_metadata: Mapped[dict] = mapped_column(
         "metadata",  # Имя колонки в БД

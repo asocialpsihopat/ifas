@@ -13,10 +13,51 @@ Dataclasses:
     EmbeddingResult: Результат генерации эмбеддинга.
     ChatMessage: Сообщение для чата.
     ChatResult: Результат чата с LLM.
+
+Constants:
+    TOOL_ANALYZE_CHUNKS: Schema для function calling анализа чанков.
 """
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+
+
+TOOL_ANALYZE_CHUNKS = {
+    "type": "function",
+    "function": {
+        "name": "analyze_chunks",
+        "description": "Анализирует текст и разбивает на смысловые чанки",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "chunks": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "text": {"type": "string"},
+                            "sentiment": {
+                                "type": "number",
+                                "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)",
+                            },
+                            "topics": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "До 3 тем на русском языке",
+                            },
+                            "chunk_type": {
+                                "type": "string",
+                                "enum": ["проблема", "похвала", "идея", "философия", "общее"],
+                            },
+                        },
+                        "required": ["text", "sentiment", "topics", "chunk_type"],
+                    },
+                }
+            },
+            "required": ["chunks"],
+        },
+    },
+}
 
 
 @dataclass
@@ -26,13 +67,13 @@ class ChunkResult:
 
     Attributes:
         text: Текст чанка.
-        sentiment: Сентимент (positive/neutral/negative).
-        topics: Список тем/тегов.
-        chunk_type: Тип чанка (problem/praise/idea/philosophy/general).
+        sentiment: Сентимент (-1.0 до 1.0).
+        topics: Список тем на русском языке (до 3).
+        chunk_type: Тип чанка (проблема/похвала/идея/философия/общее).
     """
 
     text: str
-    sentiment: str
+    sentiment: float
     topics: list[str]
     chunk_type: str
 

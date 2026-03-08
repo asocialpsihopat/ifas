@@ -23,6 +23,34 @@ from app.llm.deepseek import get_llm_provider
 from app.utils.retry import async_retry
 
 
+def sentiment_to_str(sentiment: float | str) -> str:
+    """
+    Конвертирует числовое значение sentiment в строку на русском языке.
+
+    Args:
+        sentiment: Числовое значение от -1 до 1 или строка.
+
+    Returns:
+        str: Строковое представление (положительная/нейтральная/отрицательная).
+    """
+    if isinstance(sentiment, str):
+        mapping = {
+            "positive": "положительная",
+            "положительная": "положительная",
+            "negative": "отрицательная",
+            "отрицательная": "отрицательная",
+            "neutral": "нейтральная",
+            "нейтральная": "нейтральная",
+        }
+        return mapping.get(sentiment, "нейтральная")
+
+    if sentiment > 0.5:
+        return "положительная"
+    elif sentiment < -0.5:
+        return "отрицательная"
+    return "нейтральная"
+
+
 class RagService:
     """
     Сервис для обработки вопросов пользователей через RAG.
@@ -171,8 +199,9 @@ class RagService:
         context_parts = []
         for i, chunk in enumerate(chunks, 1):
             feedback_id = chunk.raw_feedback_id
+            sentiment_str = sentiment_to_str(chunk.sentiment)
             context_parts.append(
-                f"[{i}] (отзыв #{feedback_id}, {chunk.sentiment}, {chunk.chunk_type}): {chunk.text}"
+                f"[{i}] (отзыв #{feedback_id}, {sentiment_str}, {chunk.chunk_type}): {chunk.text}"
             )
         return "\n\n".join(context_parts)
 
