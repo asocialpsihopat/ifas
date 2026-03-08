@@ -118,7 +118,11 @@ def main():
                     user_prompt = user_template.format(question=question, answer=answer)
 
                 if args.raw:
+                    print("=== SYSTEM PROMPT ===")
+                    print(system_prompt)
+                    print("\n=== USER PROMPT ===")
                     print(user_prompt)
+                    print("\n" + "=" * 50 + "\n")
                 else:
                     output = {
                         "row": row_count,
