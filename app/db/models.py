@@ -32,7 +32,8 @@ class RawFeedback(Base):
         job_field: Сфера деятельности.
         position: Позиция/должность.
         answers: JSON-объект с ответами на все вопросы.
-        created_at: Дата и время создания записи.
+        feedback_datetime: Дата и время ответа из CSV (Москва).
+        uploaded_at: Дата и время загрузки в систему.
         chunks: Связанные чанки (удаляются каскадом).
     """
 
@@ -53,11 +54,16 @@ class RawFeedback(Base):
     answers: Mapped[dict] = mapped_column(
         JSONB, nullable=False, default=dict, doc="JSON-объект с ответами на все вопросы"
     )
-    created_at: Mapped[datetime] = mapped_column(
+    feedback_datetime: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        doc="Дата и время ответа из CSV (часовой пояс: Europe/Moscow)",
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         default=datetime.utcnow,
-        doc="Дата и время создания записи",
+        doc="Дата и время загрузки в систему",
     )
 
     # Связь с чанками - каскадное удаление
@@ -70,8 +76,8 @@ class RawFeedback(Base):
 
     # Индексы
     __table_args__ = (
-        # Составной индекс по году и дате создания для быстрой фильтрации
-        Index("ix_raw_feedbacks_year_created", "year", "created_at"),
+        # Составной индекс по году и дате загрузки для быстрой фильтрации
+        Index("ix_raw_feedbacks_year_uploaded", "year", "uploaded_at"),
     )
 
 

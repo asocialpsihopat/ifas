@@ -18,6 +18,7 @@ import asyncio
 import csv
 import io
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
@@ -98,6 +99,16 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                 age = answers.get("Сколько вам лет?")
                 job_field = answers.get("В какой сфере вы работаете?")
                 position = answers.get("Какая у вас позиция?")
+                timestamp_str = answers.get("Отметка времени")
+
+                # Парсим дату и время из CSV (формат: M/D/YYYY H:MM:SS)
+                feedback_datetime = None
+                if timestamp_str:
+                    try:
+                        dt = datetime.strptime(timestamp_str, "%m/%d/%Y %H:%M:%S")
+                        feedback_datetime = dt.replace(tzinfo=ZoneInfo("Europe/Moscow"))
+                    except ValueError:
+                        logger.warning("failed_parse_timestamp", value=timestamp_str)
 
                 # Создаем запись в БД
                 feedback = await feedback_repo.create(
@@ -106,6 +117,7 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                     job_field=job_field,
                     position=position,
                     answers=answers,
+                    feedback_datetime=feedback_datetime,
                 )
                 feedback_ids.append(feedback.id)
 
@@ -168,7 +180,7 @@ def process_feedback_chunking(self, feedback_id: int):
                 if question_type == "philosophy":
                     chunks = await chunking_service.chunk_philosophy(answer)
                 else:
-                    chunks = await chunking_service.chunk_answer(answer, question)
+                    chunks = await chunking_service.chunk_answer(answer, question, question_type)
 
                 if not chunks:
                     continue

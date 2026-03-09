@@ -14,7 +14,8 @@
         <p><strong>Возраст:</strong> {{ feedback.age or 'не указан' }}</p>
         <p><strong>Сфера:</strong> {{ feedback.job_field or 'не указана' }}</p>
         <p><strong>Позиция:</strong> {{ feedback.position or 'не указана' }}</p>
-        <p><strong>Дата:</strong> {{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</p>
+        <p><strong>Дата отзыва:</strong> {{ feedback.feedback_datetime.strftime('%d.%m.%Y %H:%M') if feedback.feedback_datetime else 'не указана' }}</p>
+        <p><strong>Дата загрузки:</strong> {{ feedback.uploaded_at.strftime('%d.%m.%Y %H:%M') }}</p>
         
         <hr>
         

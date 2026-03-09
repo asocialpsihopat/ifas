@@ -48,6 +48,7 @@ class RawFeedbackRepository:
         age: str | None = None,
         job_field: str | None = None,
         position: str | None = None,
+        feedback_datetime: datetime | None = None,
     ) -> RawFeedback:
         """
         Создает новую запись отзыва.
@@ -58,6 +59,7 @@ class RawFeedbackRepository:
             age: Возрастная группа (опционально).
             job_field: Сфера деятельности (опционально).
             position: Позиция/должность (опционально).
+            feedback_datetime: Дата и время ответа из CSV (опционально).
 
         Returns:
             RawFeedback: Созданная запись с заполненным id.
@@ -72,7 +74,8 @@ class RawFeedbackRepository:
                 job_field=job_field,
                 position=position,
                 answers=answers,
-                created_at=datetime.utcnow(),
+                feedback_datetime=feedback_datetime,
+                uploaded_at=datetime.utcnow(),
             )
             self.session.add(feedback)
             await self.session.flush()
@@ -137,7 +140,7 @@ class RawFeedbackRepository:
             list[RawFeedback]: Список отзывов.
         """
         try:
-            query = select(RawFeedback).order_by(RawFeedback.created_at.desc())
+            query = select(RawFeedback).order_by(RawFeedback.uploaded_at.desc())
             if year is not None:
                 query = query.where(RawFeedback.year == year)
             query = query.limit(limit).offset(offset)
