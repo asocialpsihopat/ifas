@@ -115,6 +115,12 @@ def main():
     prompts = load_prompts()
     questions_map = get_csv_questions_mapping()
 
+    # Собираем все JSONL данные для вывода
+    all_outputs = []
+    first_system_prompt = None
+    first_function_schema_printed = False
+    first_user_prompt = None
+
     with open(args.csv_file, encoding="utf-8") as f:
         reader = csv.DictReader(f)
         row_count = 0
@@ -142,25 +148,42 @@ def main():
                 else:
                     user_prompt = user_template.format(question=question, answer=answer)
 
-                if args.raw:
-                    if row_count == 1 and list(questions_map.keys()).index(question) == 0:
-                        print("=== FUNCTION SCHEMA ===")
-                        print(FUNCTION_SCHEMA)
-                        print("\n")
-                    print("=== USER PROMPT ===")
-                    print(user_prompt)
-                    print("\n" + "=" * 50 + "\n")
-                else:
-                    combined_system = system_prompt + "\n\n" + FUNCTION_SCHEMA
-                    output = {
-                        "row": row_count,
-                        "question_type": qtype,
-                        "question": question,
-                        "answer": answer,
-                        "system_prompt": combined_system,
-                        "user_prompt": user_prompt,
-                    }
-                    print(json.dumps(output, ensure_ascii=False))
+                # Сохраняем первый system_prompt для --raw режима
+                if first_system_prompt is None:
+                    first_system_prompt = system_prompt
+                    first_user_prompt = user_prompt
+
+                # Для JSONL режима: только user_prompt (без system_prompt в JSON)
+                output = {
+                    "row": row_count,
+                    "question_type": qtype,
+                    "question": question,
+                    "answer": answer,
+                    "user_prompt": user_prompt,
+                }
+                all_outputs.append(output)
+
+    # Вывод в зависимости от режима
+    if args.raw:
+        # --raw режим: system_prompt + function schema + user prompts
+        print("=== SYSTEM PROMPT ===")
+        print(first_system_prompt)
+        print("\n=== FUNCTION SCHEMA ===")
+        print(FUNCTION_SCHEMA)
+        print("\n")
+
+        for output in all_outputs:
+            print("=== USER PROMPT ===")
+            print(output["user_prompt"])
+            print("\n" + "=" * 50 + "\n")
+    else:
+        # JSONL режим: function schema + JSONL данные
+        print("=== FUNCTION SCHEMA ===")
+        print(FUNCTION_SCHEMA)
+        print("\n=== JSONL ===\n")
+
+        for output in all_outputs:
+            print(json.dumps(output, ensure_ascii=False))
 
 
 if __name__ == "__main__":
