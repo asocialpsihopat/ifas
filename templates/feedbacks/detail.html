@@ -49,10 +49,10 @@
                 {% for chunk in chunks %}
                 <tr>
                     <td>{{ chunk.id }}</td>
-                    <td>{{ chunk.text[:100] }}...</td>
+                    <td>{{ chunk.text }}</td>
                     <td>
-                        <span class="badge bg-{% if chunk.sentiment == 'positive' %}success{% elif chunk.sentiment == 'negative' %}danger{% else %}secondary{% endif %}">
-                            {{ chunk.sentiment }}
+                        <span style="background-color: {{ chunk.chunk_type | chunk_color(chunk.sentiment) }}; color: white; padding: 4px 8px; border-radius: 4px; display: inline-block;">
+                            {{ "%.2f"|format(chunk.sentiment) }}
                         </span>
                     </td>
                     <td>{{ chunk.chunk_type }}</td>

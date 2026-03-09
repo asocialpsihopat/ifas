@@ -49,3 +49,15 @@ metrics:
 logging:
   format: "json"
   level: "INFO"
+
+colors:
+  chunks:
+    # Фиксированные цвета для типов чанков
+    ideas: "#3b82f6"      # синий
+    philosophy: "#f97316"  # рыжий/оранжевый
+    
+    # Граничные цвета для сентимента
+    sentiment:
+      positive: "#22c55e"  # зелёный (sentiment = 1.0)
+      neutral: "#6b7280"   # серый (sentiment = 0.0)
+      negative: "#ef4444"  # красный (sentiment = -1.0)

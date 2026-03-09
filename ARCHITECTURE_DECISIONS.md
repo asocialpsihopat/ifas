@@ -247,3 +247,26 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ No horizontal scrolling
   - ✅ Better UX with 100 items per page
   - ✅ Clear navigation for large datasets
+
+---
+
+### AD-019: Chunk Display Colors
+
+- **Date**: 2026-03-10
+- **Context**: Need to display chunks with colored badges in admin panel and future Telegram bot
+- **Decision**:
+  - Add colors configuration to `config/settings.yaml` under `colors.chunks`
+  - Create `app/utils/colors.py` with `get_chunk_color()` function
+  - Use linear RGB interpolation for sentiment-based colors
+  - Register Jinja2 filter in admin.py templates
+  - Fixed colors: ideas=blue, philosophy=orange
+  - Sentiment colors: -1.0=red, 0.0=gray, +1.0=green
+- **Color Logic**:
+  - Ideas: always #3b82f6 (blue)
+  - Philosophy: always #f97316 (orange)
+  - Praise/Problems: interpolated based on sentiment value
+- **Why**: Linear RGB is simple and sufficient for 3-point gradient
+- **Consequences**:
+  - ✅ Color-coded chunks in admin panel
+  - ✅ Same logic can be reused in Telegram bot (future)
+  - ✅ Colors configurable via YAML without code changes

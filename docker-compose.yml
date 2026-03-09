@@ -42,6 +42,7 @@ services:
         condition: service_healthy
     volumes:
       - ./config:/app/config:ro
+      - ./test_data:/app/test_data:ro
 
   worker:
     build:

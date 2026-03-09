@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import ChunkRepository, RawFeedbackRepository
+from app.utils.colors import get_chunk_color
 from app.workers.tasks import get_current_year, process_csv_upload
 
 logger = get_logger(__name__)
@@ -14,6 +15,9 @@ router = APIRouter()
 
 security = HTTPBasic()
 templates = Jinja2Templates(directory="templates")
+
+# Регистрируем фильтр для расчёта цвета чанка
+templates.env.filters["chunk_color"] = get_chunk_color
 
 settings = get_settings()
 

@@ -139,7 +139,22 @@ Admin panel uses smart pagination:
 - Includes "Previous" / "Next" buttons
 - CSS prevents horizontal scrolling on mobile
 
-### 10.1 Future Static Analysis Enhancements
+### 10.3 Chunk Display Colors
+
+Admin panel displays chunks with colored badges based on chunk type and sentiment:
+- **Ideas**: Always blue (#3b82f6)
+- **Philosophy**: Always orange (#f97316)
+- **Praise/Problems**: Color interpolated based on sentiment
+  - -1.0 → red (#ef4444)
+  -  0.0 → gray (#6b7280)
+  - +1.0 → green (#22c55e)
+  - Linear RGB interpolation between endpoints
+- Colors are configured in `config/settings.yaml` under `colors.chunks`
+- Function `get_chunk_color()` in `app/utils/colors.py` handles calculation
+- Jinja2 filter `chunk_color` registered for templates
+- Same logic will be used for Telegram bot display (future)
+
+### 10.4 Future Static Analysis Enhancements
 See `FUTURE_PLANS.md` for detailed roadmap on:
 - Enabling MyPy strict mode
 - Adding more Ruff rules

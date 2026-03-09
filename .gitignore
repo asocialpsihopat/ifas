@@ -38,3 +38,4 @@ dmypy.json
 *.log
 .DS_Store
 .opencode
+test_data/
