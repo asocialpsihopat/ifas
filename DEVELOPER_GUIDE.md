@@ -264,6 +264,28 @@ ifas/
 pip install -e ".[dev]"
 ```
 
+### Команды для работы с БД
+
+```bash
+# Очистить все данные (удалить чанки и отзывы)
+docker compose exec db psql -U ifas -d ifas -c "DELETE FROM chunks; DELETE FROM raw_feedbacks;"
+
+# Изменить тип колонки sentiment (float)
+docker compose exec db psql -U ifas -d ifas -c "ALTER TABLE chunks ALTER COLUMN sentiment TYPE float8 USING sentiment::double precision;"
+
+# Переименовать колонку created_at -> uploaded_at
+docker compose exec db psql -U ifas -d ifas -c "ALTER TABLE raw_feedbacks RENAME COLUMN created_at TO uploaded_at;"
+
+# Добавить колонку feedback_datetime
+docker compose exec db psql -U ifas -d ifas -c "ALTER TABLE raw_feedbacks ADD COLUMN feedback_datetime TIMESTAMP WITH TIME ZONE;"
+
+# Переименовать индекс
+docker compose exec db psql -U ifas -d ifas -c "ALTER INDEX ix_raw_feedbacks_year_created RENAME TO ix_raw_feedbacks_year_uploaded;"
+
+# Подключиться к БД в интерактивном режиме
+docker compose exec db psql -U ifas -d ifas
+```
+
 ### Запуск тестов
 
 ```bash
