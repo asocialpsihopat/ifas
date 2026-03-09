@@ -40,7 +40,7 @@ Review these files carefully — they contain all requirements:
 - sphinx-celery 2.0.0 (for documentation)
 
 **Python packages (from PyPI, latest stable as of Spring 2026):**
-- aiogram >=3.4.0 (not in Debian repos)
+- aiogram >=3.25.0 (not in Debian repos) - Bot API 9.5 support
 - prometheus-client >=0.20.0 (only Rust version in Debian, need Python package)
 - structlog >=24.0.0 (not in Debian repos)
 - python-json-logger >=2.0.0 (not in Debian repos)
@@ -121,6 +121,24 @@ Static analysis uses **minimal configuration** now, with plans for stricter rule
 - **CI**: Forgejo Actions workflow at `.forgejo/workflows/static-analysis.yml`
 - **Deferred**: MyPy strict mode (`disallow_untyped_defs = true`) requires ~25 fixes and is postponed until codebase is more mature
 
+### 10.1 Feedback Date Handling
+
+Each feedback record has two timestamps:
+- **feedback_datetime**: Date/time from CSV ("Отметка времени" column). Parsed with format `%m/%d/%Y %H:%M:%S` (e.g., "7/21/2025 12:34:31"), stored with Moscow timezone (Europe/Moscow).
+- **uploaded_at**: Date/time when the feedback was uploaded to the system (UTC).
+
+These are displayed in the admin interface:
+- List view: "Дата отзыва" (from CSV) and "Дата загрузки" (system upload)
+- Detail view: Both dates shown
+
+### 10.2 Pagination
+
+Admin panel uses smart pagination:
+- **100 items per page** (configurable in `app/api/admin.py`)
+- Shows window around current page (±2 pages)
+- Includes "Previous" / "Next" buttons
+- CSS prevents horizontal scrolling on mobile
+
 ### 10.1 Future Static Analysis Enhancements
 See `FUTURE_PLANS.md` for detailed roadmap on:
 - Enabling MyPy strict mode
@@ -200,7 +218,7 @@ For manual testing without real LLM API (e.g., DeepSeek balance exhausted):
 
 #### Generate LLM Prompts from CSV
 ```bash
-# Output all prompts (JSONL format)
+# Output all prompts (JSONL format, includes function schema)
 python -m app.utils.generate_chunk_prompt sample.csv > prompts.jsonl
 
 # Output only user prompts (for manual copy-paste)
@@ -222,20 +240,31 @@ python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type
 python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type philosophy
 ```
 
-Expected LLM response format (function calling - JSON object with chunks array):
+Expected LLM response format (function calling - supports two variants):
 ```json
+// Variant 1: Direct format
 {
   "chunks": [
-    {"text": "...", "sentiment": 0.8, "topics": ["атмосфера"], "chunk_type": "похвала"},
-    {"text": "...", "sentiment": -0.6, "topics": ["очереди"], "chunk_type": "проблема"}
+    {"text": "...", "sentiment": 0.8, "topics": ["атмосфера"]},
+    {"text": "...", "sentiment": -0.6, "topics": ["очереди"]}
   ]
+}
+
+// Variant 2: DeepSeek function calling format
+{
+  "name": "analyze_chunks",
+  "arguments": {
+    "chunks": [
+      {"text": "...", "sentiment": 0.8, "topics": ["атмосфера"]}
+    ]
+  }
 }
 ```
 
 Where:
 - **sentiment**: float from -1 (very negative) to 1 (very positive)
 - **topics**: array of strings in Russian (max 3)
-- **chunk_type**: проблема / похвала / идея / философия / общее
+- **chunk_type**: NOT required - determined by code based on question_type (philosophy/praise/problems/ideas)
 
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.

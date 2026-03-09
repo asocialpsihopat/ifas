@@ -59,7 +59,7 @@ New decisions should be added with date, context, decision, and consequences.
 ## Pending Decisions
 
 - [ ] **AD-005**: Celery tasks architecture - текущая реализация с `asyncio.run()` внутри синхронных функций затрудняет тестирование. Рассмотреть рефакторинг на чистые async функции или улучшенные моки.
-- [ ] **AD-006**: Telegram bot state management - текущая реализация использует aiogram FSM. Проверить соответствие best practices 2026.
+- [x] **AD-006**: Telegram bot state management - aiogram updated to 3.25.0, supports latest Bot API
 - [ ] **AD-007**: Database session management - использовать session per request или явные транзакции?
 
 ---
@@ -200,3 +200,50 @@ New decisions should be added with date, context, decision, and consequences.
 - **Consequences**:
   - ✅ All tests pass
   - ✅ Container rebuilt successfully
+
+---
+
+### AD-016: Function Calling for LLM Chunking
+
+- **Date**: 2026-03-09
+- **Context**: Needed structured JSON responses from LLM instead of parsing raw text
+- **Decision**:
+  - Use DeepSeek API `tools` parameter for function calling
+  - Define `TOOL_ANALYZE_CHUNKS` schema in `app/llm/base.py`
+  - Use `_chat_with_tools()` method instead of raw chat
+- **Why**: Function calling provides structured output, eliminates parsing errors
+- **Consequences**:
+  - ✅ LLM returns valid JSON with chunks array
+  - ✅ Better error handling and validation
+
+---
+
+### AD-017: Chunk Type Determination in Code
+
+- **Date**: 2026-03-09
+- **Context**: LLM was incorrectly determining chunk_type (e.g., returning "похвала" for philosophy questions)
+- **Decision**:
+  - Remove chunk_type from function calling schema
+  - Determine chunk_type in code based on question_type parameter
+  - Use mapping: philosophy→философия, praise→похвала, problems→проблема, ideas→идея
+- **Why**: We already know the question type when calling LLM, no need to ask LLM
+- **Consequences**:
+  - ✅ Correct chunk_type for all chunks
+  - ✅ Simpler LLM schema (fewer fields)
+  - ✅ Works correctly for manual testing import
+
+---
+
+### AD-018: Pagination Improvement
+
+- **Date**: 2026-03-09
+- **Context**: Pagination was showing all page numbers, causing horizontal scroll on admin panel
+- **Decision**:
+  - Increase limit from 20 to 100 per page
+  - Implement smart pagination with window around current page (±2)
+  - Add Previous/Next buttons
+  - Add CSS for wrapping pagination controls
+- **Consequences**:
+  - ✅ No horizontal scrolling
+  - ✅ Better UX with 100 items per page
+  - ✅ Clear navigation for large datasets
