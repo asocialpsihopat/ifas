@@ -58,6 +58,7 @@ class ChunkingService:
         self,
         answer: str,
         question: str,
+        question_type: str,
     ) -> list[ChunkResult]:
         """
         Разбивает ответ на вопрос на смысловые чанки.
@@ -65,6 +66,7 @@ class ChunkingService:
         Args:
             answer: Текст ответа респондента.
             question: Вопрос, на который был дан ответ.
+            question_type: Тип вопроса (philosophy/praise/problems/ideas).
 
         Returns:
             list[ChunkResult]: Список чанков с извлеченными данными.
@@ -79,6 +81,7 @@ class ChunkingService:
         return await self._provider.parse_chunks(
             answer=answer,
             question=question,
+            question_type=question_type,
             system_prompt=system,
             user_template=user_template,
         )

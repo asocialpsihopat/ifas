@@ -57,6 +57,14 @@ class DeepSeekProvider(LLMProvider):
         result = await provider.chat([ChatMessage(role="user", content="Привет")])
     """
 
+    QUESTION_TYPE_TO_CHUNK_TYPE = {
+        "philosophy": "философия",
+        "praise": "похвала",
+        "problems": "проблема",
+        "ideas": "идея",
+        "general": "общее",
+    }
+
     def __init__(
         self,
         api_key: str | None = None,
@@ -294,6 +302,7 @@ class DeepSeekProvider(LLMProvider):
         self,
         answer: str,
         question: str,
+        question_type: str,
         system_prompt: str,
         user_template: str,
     ) -> list[ChunkResult]:
@@ -303,6 +312,7 @@ class DeepSeekProvider(LLMProvider):
         Args:
             answer: Текст ответа.
             question: Вопрос, на который дан ответ.
+            question_type: Тип вопроса (philosophy/praise/problems/ideas).
             system_prompt: Системный промпт.
             user_template: Шаблон для форматирования.
 
@@ -314,6 +324,8 @@ class DeepSeekProvider(LLMProvider):
         messages = [ChatMessage(role="user", content=user_content)]
         result = await self._chat_with_tools(messages, system_prompt=system_prompt)
 
+        chunk_type = self.QUESTION_TYPE_TO_CHUNK_TYPE.get(question_type, "общее")
+
         try:
             chunks_data = result.get("chunks", [])
             return [
@@ -321,7 +333,7 @@ class DeepSeekProvider(LLMProvider):
                     text=chunk["text"],
                     sentiment=float(chunk["sentiment"]),
                     topics=chunk.get("topics", [])[:3],
-                    chunk_type=chunk.get("chunk_type", "общее"),
+                    chunk_type=chunk_type,
                 )
                 for chunk in chunks_data
             ]

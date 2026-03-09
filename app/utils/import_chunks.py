@@ -27,11 +27,18 @@ def parse_llm_response(response_json: str) -> list[dict]:
     - text: текст чанка
     - sentiment: число от -1 до 1
     - topics: массив тем на русском языке
-    - chunk_type: тип чанка (проблема/похвала/идея/философия/общее)
+
+    Поддерживает два формата:
+    1. {"chunks": [...]}
+    2. {"name": "analyze_chunks", "arguments": {"chunks": [...]}}
     """
     try:
         data = json.loads(response_json)
         if isinstance(data, dict):
+            # Формат DeepSeek function calling: {"name": "...", "arguments": {"chunks": [...]}}
+            if "arguments" in data and isinstance(data["arguments"], dict):
+                return data["arguments"].get("chunks", [])
+            # Прямой формат: {"chunks": [...]}
             return data.get("chunks", [])
         if isinstance(data, list):
             return data
@@ -48,18 +55,39 @@ async def import_chunks(
     dry_run: bool = False,
 ) -> None:
     """
-    Импортирует чанки из JSONL файла в базу данных.
+    Импортирует чанки из JSON/JSONL файла в базу данных.
+
+    Поддерживает:
+    - JSONL формат (по одному JSON на строку)
+    - Одиночный JSON объект
     """
     chunks_data = []
 
     with open(jsonl_file, encoding="utf-8") as f:
-        for line in f:
+        content = f.read().strip()
+        if not content:
+            print("Файл пустой", file=sys.stderr)
+            return
+
+        # Пробуем JSONL формат (несколько объектов, по одному на строку)
+        lines = content.split("\n")
+        has_jsonl = False
+
+        for line in lines:
             line = line.strip()
             if not line:
                 continue
 
             parsed = parse_llm_response(line)
-            chunks_data.extend(parsed)
+            if parsed:
+                chunks_data.extend(parsed)
+                has_jsonl = True
+
+        # Если не удалось распарсить как JSONL, пробуем как одиночный JSON
+        if not has_jsonl and not chunks_data:
+            parsed = parse_llm_response(content)
+            if parsed:
+                chunks_data.extend(parsed)
 
     if not chunks_data:
         print("Не удалось распарсить чанки из файла", file=sys.stderr)
@@ -79,8 +107,18 @@ async def import_chunks(
 
     session_maker = create_session_maker_for_worker()
 
+    QUESTION_TYPE_TO_CHUNK_TYPE = {
+        "philosophy": "философия",
+        "praise": "похвала",
+        "problems": "проблема",
+        "ideas": "идея",
+        "general": "общее",
+    }
+
     async with session_maker() as session:
         chunk_repo = ChunkRepository(session)
+
+        chunk_type = QUESTION_TYPE_TO_CHUNK_TYPE.get(question_type, "общее")
 
         chunks_to_create = []
         for chunk in chunks_data:
@@ -95,7 +133,7 @@ async def import_chunks(
                     "embedding": None,
                     "sentiment": sentiment,
                     "topics": chunk.get("topics", [])[:3],
-                    "chunk_type": chunk.get("chunk_type", question_type),
+                    "chunk_type": chunk_type,
                     "chunk_metadata": {
                         "question": question,
                         "question_type": question_type,

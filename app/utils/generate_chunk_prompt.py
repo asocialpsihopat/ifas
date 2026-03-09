@@ -11,10 +11,35 @@
 import argparse
 import csv
 import json
-import sys
 from pathlib import Path
 
 import yaml
+
+FUNCTION_SCHEMA = """Определение функции analyze_chunks:
+{
+  "name": "analyze_chunks",
+  "description": "Анализирует текст и разбивает на смысловые чанки",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "chunks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {"type": "string"},
+            "sentiment": {"type": "number", "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)"},
+            "topics": {"type": "array", "items": {"type": "string"}, "description": "До 3 тем на русском языке"}
+          },
+          "required": ["text", "sentiment", "topics"]
+        }
+      }
+    },
+    "required": ["chunks"]
+  }
+}
+
+Вызови функцию analyze_chunks с результатами анализа."""
 
 
 def get_csv_questions_mapping() -> dict:
@@ -118,18 +143,21 @@ def main():
                     user_prompt = user_template.format(question=question, answer=answer)
 
                 if args.raw:
-                    print("=== SYSTEM PROMPT ===")
-                    print(system_prompt)
-                    print("\n=== USER PROMPT ===")
+                    if row_count == 1 and list(questions_map.keys()).index(question) == 0:
+                        print("=== FUNCTION SCHEMA ===")
+                        print(FUNCTION_SCHEMA)
+                        print("\n")
+                    print("=== USER PROMPT ===")
                     print(user_prompt)
                     print("\n" + "=" * 50 + "\n")
                 else:
+                    combined_system = system_prompt + "\n\n" + FUNCTION_SCHEMA
                     output = {
                         "row": row_count,
                         "question_type": qtype,
                         "question": question,
                         "answer": answer,
-                        "system_prompt": system_prompt,
+                        "system_prompt": combined_system,
                         "user_prompt": user_prompt,
                     }
                     print(json.dumps(output, ensure_ascii=False))

@@ -1,33 +1,6 @@
 chunking:
   system: |
-    Ты — эксперт по анализу обратной связи с фестиваля. Твоя задача — разбить ответ респондента на смысловые части (чанки).
-    
-    Определение функции analyze_chunks:
-    {
-      "name": "analyze_chunks",
-      "description": "Анализирует текст и разбивает на смысловые чанки",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "chunks": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "text": {"type": "string"},
-                "sentiment": {"type": "number", "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)"},
-                "topics": {"type": "array", "items": {"type": "string"}, "description": "До 3 тем на русском языке"},
-                "chunk_type": {"type": "string", "enum": ["проблема", "похвала", "идея", "философия", "общее"]}
-              },
-              "required": ["text", "sentiment", "topics", "chunk_type"]
-            }
-          }
-        },
-        "required": ["chunks"]
-      }
-    }
-    
-    Вызови функцию analyze_chunks с результатами анализа.
+    Ты — эксперт по анализу обратной связи с фестивалями. Твоя задача — разбить ответ респондента на смысловые части (чанки).
 
   user_template: |
     Ответ респондента на вопрос "{question}":
@@ -39,34 +12,7 @@ chunking:
 
 philosophy:
   system: |
-    Ты — эксперт по анализу обратной связи с фестиваля. Твоя задача — извлечь ключевые метафоры и ценности из ответа на вопрос "Что такое Бессонница для вас?".
-    
-    Определение функции analyze_chunks:
-    {
-      "name": "analyze_chunks",
-      "description": "Анализирует текст и разбивает на смысловые чанки",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "chunks": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "text": {"type": "string"},
-                "sentiment": {"type": "number", "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)"},
-                "topics": {"type": "array", "items": {"type": "string"}, "description": "До 3 тем на русском языке"},
-                "chunk_type": {"type": "string", "enum": ["проблема", "похвала", "идея", "философия", "общее"]}
-              },
-              "required": ["text", "sentiment", "topics", "chunk_type"]
-            }
-          }
-        },
-        "required": ["chunks"]
-      }
-    }
-    
-    Вызови функцию analyze_chunks с результатами анализа. Всегда указывай chunk_type = "философия".
+    Ты — эксперт по анализу обратной связи с фестивалями. Твоя задача — извлечь ключевые метафоры и ценности из ответа на вопрос "Что такое Бессонница для вас?".
 
   user_template: |
     Ответ респондента на вопрос "Что такое «Бессонница» для вас?":

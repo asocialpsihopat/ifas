@@ -23,7 +23,7 @@ class MockLLMProvider(LLMProvider):
         return [EmbeddingResult(embedding=[0.1, 0.2, 0.3], model="mock") for _ in texts]
 
     async def parse_chunks(
-        self, answer: str, question: str, system_prompt: str, user_template: str
+        self, answer: str, question: str, question_type: str, system_prompt: str, user_template: str
     ) -> list[ChunkResult]:
         return [
             ChunkResult(
@@ -53,6 +53,7 @@ class TestChunkingService:
         chunks = await service.chunk_answer(
             answer="Все было круто! Особенно понравилась атмосфера.",
             question="Что вам понравилось?",
+            question_type="praise",
         )
 
         assert len(chunks) > 0
@@ -65,7 +66,7 @@ class TestChunkingService:
         from app.services.chunking import ChunkingService
 
         service = ChunkingService(provider=MockLLMProvider())
-        chunks = await service.chunk_answer(answer="", question="test")
+        chunks = await service.chunk_answer(answer="", question="test", question_type="praise")
 
         assert chunks == []
 
@@ -75,7 +76,7 @@ class TestChunkingService:
         from app.services.chunking import ChunkingService
 
         service = ChunkingService(provider=MockLLMProvider())
-        chunks = await service.chunk_answer(answer="   ", question="test")
+        chunks = await service.chunk_answer(answer="   ", question="test", question_type="praise")
 
         assert chunks == []
 

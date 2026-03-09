@@ -45,12 +45,8 @@ TOOL_ANALYZE_CHUNKS = {
                                 "items": {"type": "string"},
                                 "description": "До 3 тем на русском языке",
                             },
-                            "chunk_type": {
-                                "type": "string",
-                                "enum": ["проблема", "похвала", "идея", "философия", "общее"],
-                            },
                         },
-                        "required": ["text", "sentiment", "topics", "chunk_type"],
+                        "required": ["text", "sentiment", "topics"],
                     },
                 }
             },
@@ -189,6 +185,7 @@ class LLMProvider(ABC):
         self,
         answer: str,
         question: str,
+        question_type: str,
         system_prompt: str,
         user_template: str,
     ) -> list[ChunkResult]:
@@ -198,6 +195,7 @@ class LLMProvider(ABC):
         Args:
             answer: Текст ответа респондента.
             question: Вопрос, на который был дан ответ.
+            question_type: Тип вопроса (philosophy/praise/problems/ideas).
             system_prompt: Системный промпт с инструкциями.
             user_template: Шаблон пользовательского промпта.
 
