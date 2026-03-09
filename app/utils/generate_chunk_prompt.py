@@ -115,11 +115,12 @@ def main():
     prompts = load_prompts()
     questions_map = get_csv_questions_mapping()
 
+    # Получаем system prompt для чанкинга (один для всех типов вопросов)
+    chunking_config = prompts.get("chunking", {})
+    system_prompt = chunking_config.get("system", "")
+
     # Собираем все JSONL данные для вывода
     all_outputs = []
-    first_system_prompt = None
-    first_function_schema_printed = False
-    first_user_prompt = None
 
     with open(args.csv_file, encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -135,23 +136,8 @@ def main():
             for question, qtype in questions_map.items():
                 answer = answers.get(question, "")
 
-                if qtype == "philosophy":
-                    config = prompts.get("philosophy", {})
-                else:
-                    config = prompts.get("chunking", {})
-
-                system_prompt = config.get("system", "")
-                user_template = config.get("user_template", "")
-
-                if qtype == "philosophy":
-                    user_prompt = user_template.format(answer=answer)
-                else:
-                    user_prompt = user_template.format(question=question, answer=answer)
-
-                # Сохраняем первый system_prompt для --raw режима
-                if first_system_prompt is None:
-                    first_system_prompt = system_prompt
-                    first_user_prompt = user_prompt
+                user_template = chunking_config.get("user_template", "")
+                user_prompt = user_template.format(question=question, answer=answer)
 
                 # Для JSONL режима: только user_prompt (без system_prompt в JSON)
                 output = {
@@ -167,7 +153,7 @@ def main():
     if args.raw:
         # --raw режим: system_prompt + function schema + user prompts
         print("=== SYSTEM PROMPT ===")
-        print(first_system_prompt)
+        print(system_prompt)
         print("\n=== FUNCTION SCHEMA ===")
         print(FUNCTION_SCHEMA)
         print("\n")
@@ -177,8 +163,10 @@ def main():
             print(output["user_prompt"])
             print("\n" + "=" * 50 + "\n")
     else:
-        # JSONL режим: function schema + JSONL данные
-        print("=== FUNCTION SCHEMA ===")
+        # JSONL режим: system prompt + function schema + JSONL данные
+        print("=== SYSTEM PROMPT ===")
+        print(system_prompt)
+        print("\n=== FUNCTION SCHEMA ===")
         print(FUNCTION_SCHEMA)
         print("\n=== JSONL ===\n")
 

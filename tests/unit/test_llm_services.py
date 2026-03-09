@@ -31,18 +31,6 @@ class MockLLMProvider(LLMProvider):
             )
         ]
 
-    async def parse_philosophy(
-        self, answer: str, system_prompt: str, user_template: str
-    ) -> list[ChunkResult]:
-        return [
-            ChunkResult(
-                text="Freedom and self-expression",
-                sentiment="positive",
-                topics=["freedom", "creativity"],
-                chunk_type="philosophy",
-            )
-        ]
-
 
 class TestChunkingService:
     @pytest.mark.asyncio
@@ -86,21 +74,9 @@ class TestChunkingService:
         from app.services.chunking import ChunkingService
 
         service = ChunkingService(provider=MockLLMProvider())
-        chunks = await service.chunk_philosophy(answer="")
+        chunks = await service.chunk_answer(answer="   ", question="test", question_type="praise")
 
         assert chunks == []
-
-    @pytest.mark.asyncio
-    async def test_chunk_philosophy(self):
-        from app.services.chunking import ChunkingService
-
-        service = ChunkingService(provider=MockLLMProvider())
-        chunks = await service.chunk_philosophy(
-            answer="Бессонница для меня - это свобода и самовыражение"
-        )
-
-        assert len(chunks) > 0
-        assert chunks[0].chunk_type == "philosophy"
 
 
 class TestEmbeddingService:

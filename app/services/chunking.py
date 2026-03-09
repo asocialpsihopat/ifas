@@ -86,32 +86,6 @@ class ChunkingService:
             user_template=user_template,
         )
 
-    async def chunk_philosophy(self, answer: str) -> list[ChunkResult]:
-        """
-        Извлекает философские метафоры и ценности из ответа.
-
-        Использует специальный промпт для обработки вопроса
-        "Что такое Бессонница для вас?"
-
-        Args:
-            answer: Текст ответа на философский вопрос.
-
-        Returns:
-            list[ChunkResult]: Список метафор/ценностей.
-        """
-        philosophy_config = self._prompts.get("philosophy", {})
-        system = philosophy_config.get("system", "")
-        user_template = philosophy_config.get("user_template", "")
-
-        if not answer or not answer.strip():
-            return []
-
-        return await self._provider.parse_philosophy(
-            answer=answer,
-            system_prompt=system,
-            user_template=user_template,
-        )
-
 
 class EmbeddingService:
     """

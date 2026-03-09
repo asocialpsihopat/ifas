@@ -176,11 +176,8 @@ def process_feedback_chunking(self, feedback_id: int):
             for question, question_type in questions_map.items():
                 answer = feedback.answers.get(question, "")
 
-                # Выбираем тип обработки
-                if question_type == "philosophy":
-                    chunks = await chunking_service.chunk_philosophy(answer)
-                else:
-                    chunks = await chunking_service.chunk_answer(answer, question, question_type)
+                # Обрабатываем все вопросы через chunk_answer
+                chunks = await chunking_service.chunk_answer(answer, question, question_type)
 
                 if not chunks:
                     continue

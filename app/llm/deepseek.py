@@ -341,43 +341,6 @@ class DeepSeekProvider(LLMProvider):
             logger.error("chunk_parsing_failed", error=str(e), result=result)
             return []
 
-    async def parse_philosophy(
-        self,
-        answer: str,
-        system_prompt: str,
-        user_template: str,
-    ) -> list[ChunkResult]:
-        """
-        Извлекает философские метафоры и ценности с помощью function calling.
-
-        Args:
-            answer: Текст ответа.
-            system_prompt: Системный промпт.
-            user_template: Шаблон для форматирования.
-
-        Returns:
-            list[ChunkResult]: Список метафор/ценностей.
-        """
-        user_content = user_template.format(answer=answer)
-
-        messages = [ChatMessage(role="user", content=user_content)]
-        result = await self._chat_with_tools(messages, system_prompt=system_prompt)
-
-        try:
-            chunks_data = result.get("chunks", [])
-            return [
-                ChunkResult(
-                    text=chunk["text"],
-                    sentiment=float(chunk.get("sentiment", 0.0)),
-                    topics=chunk.get("topics", [])[:3],
-                    chunk_type="философия",
-                )
-                for chunk in chunks_data
-            ]
-        except (KeyError, TypeError, ValueError) as e:
-            logger.error("philosophy_parsing_failed", error=str(e), result=result)
-            return []
-
 
 def get_llm_provider() -> LLMProvider:
     """

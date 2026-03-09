@@ -250,6 +250,22 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
+### AD-020: Remove Separate Philosophy Prompt
+
+- **Date**: 2026-03-10
+- **Context**: Separate "philosophy" prompt was originally used for extracting metaphors from the "What is Insomnia for you?" question. But processing is the same (text + sentiment + topics), and chunk_type is determined by code.
+- **Decision**:
+  - Remove separate philosophy prompt from prompts.yaml
+  - Remove chunk_philosophy() method from code
+  - Use single chunking.system for all question types
+- **Why**: Simplified architecture - no functional difference in processing
+- **Consequences**:
+  - ✅ Single prompt for all question types
+  - ✅ Less code to maintain
+  - ✅ generate_chunk_prompt now includes system prompt in output
+
+---
+
 ### AD-019: Chunk Display Colors
 
 - **Date**: 2026-03-10

@@ -48,7 +48,6 @@ def mock_llm_provider() -> AsyncMock:
     provider.embed = AsyncMock()
     provider.embed_batch = AsyncMock()
     provider.parse_chunks = AsyncMock()
-    provider.parse_philosophy = AsyncMock()
     return provider
 
 

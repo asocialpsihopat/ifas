@@ -203,23 +203,3 @@ class LLMProvider(ABC):
             list[ChunkResult]: Список чанков.
         """
         pass
-
-    @abstractmethod
-    async def parse_philosophy(
-        self,
-        answer: str,
-        system_prompt: str,
-        user_template: str,
-    ) -> list[ChunkResult]:
-        """
-        Извлекает философские метафоры и ценности из ответа.
-
-        Args:
-            answer: Текст ответа на вопрос о философии.
-            system_prompt: Системный промпт.
-            user_template: Шаблон пользовательского промпта.
-
-        Returns:
-            list[ChunkResult]: Список метафор/ценностей.
-        """
-        pass

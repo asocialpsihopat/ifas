@@ -281,5 +281,7 @@ Where:
 - **topics**: array of strings in Russian (max 3)
 - **chunk_type**: NOT required - determined by code based on question_type (philosophy/praise/problems/ideas)
 
+Note: The separate "philosophy" prompt was removed - all question types now use the same chunking prompt.
+
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.
