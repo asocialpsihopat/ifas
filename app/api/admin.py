@@ -42,7 +42,7 @@ async def list_feedbacks(
     message: str | None = None,
     authenticated: bool = Depends(verify_credentials),
 ):
-    limit = 20
+    limit = 100
     offset = (page - 1) * limit
 
     async with get_session_maker()() as session:
