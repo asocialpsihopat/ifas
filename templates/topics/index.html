@@ -35,7 +35,7 @@
             <thead>
                 <tr>
                     <th data-col="0">Тема <span class="sort-indicator"></span></th>
-                    <th data-col="1" data-numeric="true">Количество <span class="sort-indicator"></span></th>
+                    <th data-col="1" data-numeric="true" data-default-desc="true">Количество <span class="sort-indicator"></span></th>
                     {% if current_type in ['praise', 'problems'] %}
                     <th data-col="2" data-numeric="true">Медианный сентимент <span class="sort-indicator"></span></th>
                     {% endif %}
@@ -73,11 +73,11 @@
             <thead>
                 <tr>
                     <th data-col="0">Тема <span class="sort-indicator"></span></th>
-                    <th data-col="1" data-numeric="true">Всего <span class="sort-indicator"></span></th>
-                    <th data-col="2" data-numeric="true">Похвала <span class="sort-indicator"></span></th>
-                    <th data-col="3" data-numeric="true">Проблемы <span class="sort-indicator"></span></th>
-                    <th data-col="4" data-numeric="true">Идеи <span class="sort-indicator"></span></th>
-                    <th data-col="5" data-numeric="true">Философия <span class="sort-indicator"></span></th>
+                    <th data-col="1" data-numeric="true" data-default-desc="true">Всего <span class="sort-indicator"></span></th>
+                    <th data-col="2" data-numeric="true" data-default-desc="true">Похвала <span class="sort-indicator"></span></th>
+                    <th data-col="3" data-numeric="true" data-default-desc="true">Проблемы <span class="sort-indicator"></span></th>
+                    <th data-col="4" data-numeric="true" data-default-desc="true">Идеи <span class="sort-indicator"></span></th>
+                    <th data-col="5" data-numeric="true" data-default-desc="true">Философия <span class="sort-indicator"></span></th>
                 </tr>
             </thead>
             <tbody>
@@ -135,9 +135,15 @@ document.addEventListener('DOMContentLoaded', function() {
             header.addEventListener('click', function() {
                 const colIndex = this.dataset.col;
                 const isNumeric = this.dataset.numeric === 'true';
+                const defaultDesc = this.dataset.defaultDesc === 'true';
                 const indicator = this.querySelector('.sort-indicator');
                 
-                const isAscending = !this.classList.contains('sorted-asc');
+                let isAscending;
+                if (!this.classList.contains('sorted-asc') && !this.classList.contains('sorted-desc')) {
+                    isAscending = !defaultDesc;
+                } else {
+                    isAscending = !this.classList.contains('sorted-asc');
+                }
                 
                 headers.forEach(h => {
                     h.classList.remove('sorted-asc', 'sorted-desc');
