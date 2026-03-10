@@ -34,20 +34,20 @@
         <table class="table table-striped" data-sortable>
             <thead>
                 <tr>
-                    <th data-sort="topic">Тема <span class="sort-indicator"></span></th>
-                    <th data-sort="count" data-numeric="true">Количество <span class="sort-indicator"></span></th>
+                    <th data-col="0">Тема <span class="sort-indicator"></span></th>
+                    <th data-col="1" data-numeric="true">Количество <span class="sort-indicator"></span></th>
                     {% if current_type in ['praise', 'problems'] %}
-                    <th data-sort="sentiment" data-numeric="true">Медианный сентимент <span class="sort-indicator"></span></th>
+                    <th data-col="2" data-numeric="true">Медианный сентимент <span class="sort-indicator"></span></th>
                     {% endif %}
                 </tr>
             </thead>
             <tbody>
                 {% for topic in filtered_topics %}
                 <tr>
-                    <td data-sort-value="{{ topic.topic }}">{{ topic.topic }}</td>
-                    <td data-sort-value="{{ topic.count }}">{{ topic.count }}</td>
+                    <td data-col="0">{{ topic.topic }}</td>
+                    <td data-col="1">{{ topic.count }}</td>
                     {% if current_type in ['praise', 'problems'] %}
-                    <td>
+                    <td data-col="2">
                         <span class="badge" style="background-color: {{ topic.median_sentiment | sentiment_color }};">
                             {{ "%.2f"|format(topic.median_sentiment) }}
                         </span>
@@ -72,39 +72,39 @@
         <table class="table table-striped" data-sortable>
             <thead>
                 <tr>
-                    <th data-sort="topic">Тема <span class="sort-indicator"></span></th>
-                    <th data-sort="total" data-numeric="true">Всего <span class="sort-indicator"></span></th>
-                    <th data-sort="praise" data-numeric="true">Похвала <span class="sort-indicator"></span></th>
-                    <th data-sort="problems" data-numeric="true">Проблемы <span class="sort-indicator"></span></th>
-                    <th data-sort="ideas" data-numeric="true">Идеи <span class="sort-indicator"></span></th>
-                    <th data-sort="philosophy" data-numeric="true">Философия <span class="sort-indicator"></span></th>
+                    <th data-col="0">Тема <span class="sort-indicator"></span></th>
+                    <th data-col="1" data-numeric="true">Всего <span class="sort-indicator"></span></th>
+                    <th data-col="2" data-numeric="true">Похвала <span class="sort-indicator"></span></th>
+                    <th data-col="3" data-numeric="true">Проблемы <span class="sort-indicator"></span></th>
+                    <th data-col="4" data-numeric="true">Идеи <span class="sort-indicator"></span></th>
+                    <th data-col="5" data-numeric="true">Философия <span class="sort-indicator"></span></th>
                 </tr>
             </thead>
             <tbody>
                 {% for topic in topics %}
                 <tr>
-                    <td data-sort-value="{{ topic.topic }}">{{ topic.topic }}</td>
-                    <td data-sort-value="{{ topic.total }}">
+                    <td data-col="0">{{ topic.topic }}</td>
+                    <td data-col="1">
                         <span class="badge" style="background-color: #6b7280;">
                             {{ topic.total }}
                         </span>
                     </td>
-                    <td data-sort-value="{{ topic.praise }}">
+                    <td data-col="2">
                         <span class="badge" style="background-color: {{ 'похвала' | chunk_color(topic.praise_median_sentiment) }};">
                             {{ topic.praise }}
                         </span>
                     </td>
-                    <td data-sort-value="{{ topic.problems }}">
+                    <td data-col="3">
                         <span class="badge" style="background-color: {{ 'проблема' | chunk_color(topic.problems_median_sentiment) }};">
                             {{ topic.problems }}
                         </span>
                     </td>
-                    <td data-sort-value="{{ topic.ideas }}">
+                    <td data-col="4">
                         <span class="badge" style="background-color: {{ 'идея' | chunk_color(0) }};">
                             {{ topic.ideas }}
                         </span>
                     </td>
-                    <td data-sort-value="{{ topic.philosophy }}">
+                    <td data-col="5">
                         <span class="badge" style="background-color: {{ 'философия' | chunk_color(0) }};">
                             {{ topic.philosophy }}
                         </span>
@@ -128,13 +128,12 @@ document.addEventListener('DOMContentLoaded', function() {
     const tables = document.querySelectorAll('table[data-sortable]');
     
     tables.forEach(table => {
-        const headers = table.querySelectorAll('th[data-sort]');
+        const headers = table.querySelectorAll('th[data-col]');
         const tbody = table.querySelector('tbody');
-        const rows = Array.from(tbody.querySelectorAll('tr'));
         
         headers.forEach(header => {
             header.addEventListener('click', function() {
-                const sortKey = this.dataset.sort;
+                const colIndex = this.dataset.col;
                 const isNumeric = this.dataset.numeric === 'true';
                 const indicator = this.querySelector('.sort-indicator');
                 
@@ -153,15 +152,22 @@ document.addEventListener('DOMContentLoaded', function() {
                     indicator.textContent = '↓';
                 }
                 
+                const rows = Array.from(tbody.querySelectorAll('tr'));
+                
                 rows.sort((a, b) => {
+                    const aCell = a.querySelector(`td[data-col="${colIndex}"]`);
+                    const bCell = b.querySelector(`td[data-col="${colIndex}"]`);
+                    
+                    if (!aCell || !bCell) return 0;
+                    
                     let aVal, bVal;
                     
                     if (isNumeric) {
-                        aVal = parseFloat(a.querySelector(`td[data-sort-value]`).dataset.sortValue) || 0;
-                        bVal = parseFloat(b.querySelector(`td[data-sort-value]`).dataset.sortValue) || 0;
+                        aVal = parseFloat(aCell.textContent) || 0;
+                        bVal = parseFloat(bCell.textContent) || 0;
                     } else {
-                        aVal = a.querySelector(`td[data-sort-value="${sortKey}"]`).textContent.toLowerCase();
-                        bVal = b.querySelector(`td[data-sort-value="${sortKey}"]`).textContent.toLowerCase();
+                        aVal = aCell.textContent.toLowerCase();
+                        bVal = bCell.textContent.toLowerCase();
                     }
                     
                     if (aVal < bVal) return isAscending ? -1 : 1;
