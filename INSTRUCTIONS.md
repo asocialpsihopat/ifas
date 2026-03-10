@@ -285,3 +285,28 @@ Note: The separate "philosophy" prompt was removed - all question types now use 
 
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.
+
+---
+
+## Topics Feature
+
+### Admin Panel
+- **URL**: `/admin/topics` — HTML page with all topics
+- Shows topics sorted by popularity (descending)
+- Format per row: `<topic_name>: <sum> (<praise>, <problems>, <ideas>, <philosophy>)`
+- Color of `<sum>` is determined by median sentiment of praise+problems
+- Color of `<praise>` and `<problems>` is determined by their respective median sentiments
+- Color of `<ideas>` and `<philosophy>` uses fixed colors (blue and orange)
+- Navigation tabs: All topics / Praise / Problems / Ideas / Philosophy
+
+### Telegram Bot Commands
+- `/topics` — all topics with breakdown
+- `/topic_praise` — topics from praise (count + median sentiment)
+- `/topic_problems` — topics from problems (count + median sentiment)
+- `/topic_ideas` — topics from ideas (count only)
+- `/topic_philosophy` — topics from philosophy (count only)
+
+### Implementation
+- Repository methods: `get_topics_summary()`, `get_topics_by_chunk_type()`
+- Color functions: `calculate_median()`, `get_sentiment_color()`, `get_chunk_color()`
+- All topics sorted by total count (descending)

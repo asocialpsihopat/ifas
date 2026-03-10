@@ -126,3 +126,49 @@ def get_chunk_color(chunk_type: str, sentiment: float) -> str:
         interpolated = interpolate_color(negative, neutral, t)
 
     return rgb_to_hex(interpolated)
+
+
+def calculate_median(values: list[float]) -> float:
+    """Вычисляет медиану списка значений.
+
+    Args:
+        values: Список числовых значений.
+
+    Returns:
+        Медиана списка. Если список пустой - возвращает 0.0.
+    """
+    if not values:
+        return 0.0
+    sorted_values = sorted(values)
+    n = len(sorted_values)
+    if n % 2 == 0:
+        return (sorted_values[n // 2 - 1] + sorted_values[n // 2]) / 2
+    return sorted_values[n // 2]
+
+
+def get_sentiment_color(sentiment: float) -> str:
+    """Возвращает цвет для отображения значения сентимента.
+
+    Используется для раскраски суммарных значений.
+
+    Args:
+        sentiment: Значение сентимента от -1.0 до 1.0.
+
+    Returns:
+        HEX цвет фона.
+    """
+    colors = _load_colors()
+
+    sentiment = max(-1.0, min(1.0, sentiment))
+
+    positive = hex_to_rgb(colors.get("sentiment", {}).get("positive", "#22c55e"))
+    neutral = hex_to_rgb(colors.get("sentiment", {}).get("neutral", "#6b7280"))
+    negative = hex_to_rgb(colors.get("sentiment", {}).get("negative", "#ef4444"))
+
+    if sentiment >= 0:
+        interpolated = interpolate_color(neutral, positive, sentiment)
+    else:
+        t = sentiment + 1.0
+        interpolated = interpolate_color(negative, neutral, t)
+
+    return rgb_to_hex(interpolated)

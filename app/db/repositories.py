@@ -490,3 +490,144 @@ class ChunkRepository:
                 operation="count_chunks",
                 original_error=e,
             ) from e
+
+    async def get_topics_summary(self) -> list[dict]:
+        """
+        Получает сводку по всем темам из чанков.
+
+        Для каждой темы подсчитывает общее количество упоминаний,
+        а также разбивку по типам чанков и медианный сентимент.
+
+        Returns:
+            list[dict]: Список тем с статистикой, отсортированный по убыванию total.
+        """
+        try:
+            query = select(Chunk.topics, Chunk.chunk_type, Chunk.sentiment)
+            result = await self.session.execute(query)
+            rows = result.all()
+
+            topic_stats: dict[str, dict] = {}
+
+            for topics_list, chunk_type, sentiment in rows:
+                if not topics_list:
+                    continue
+                for topic in topics_list:
+                    if topic not in topic_stats:
+                        topic_stats[topic] = {
+                            "topic": topic,
+                            "total": 0,
+                            "похвала": 0,
+                            "проблема": 0,
+                            "идея": 0,
+                            "философия": 0,
+                            "общее": 0,
+                            "praise_sentiments": [],
+                            "problems_sentiments": [],
+                        }
+
+                    topic_stats[topic]["total"] += 1
+                    topic_stats[topic][chunk_type] += 1
+
+                    if chunk_type == "похвала":
+                        topic_stats[topic]["praise_sentiments"].append(sentiment)
+                    elif chunk_type == "проблема":
+                        topic_stats[topic]["problems_sentiments"].append(sentiment)
+
+            from app.utils.colors import calculate_median
+
+            summary = []
+            for topic, stats in topic_stats.items():
+                praise_median = (
+                    calculate_median(stats["praise_sentiments"])
+                    if stats["praise_sentiments"]
+                    else 0.0
+                )
+                problems_median = (
+                    calculate_median(stats["problems_sentiments"])
+                    if stats["problems_sentiments"]
+                    else 0.0
+                )
+
+                all_sentiments = stats["praise_sentiments"] + stats["problems_sentiments"]
+                total_median = calculate_median(all_sentiments) if all_sentiments else 0.0
+
+                summary.append(
+                    {
+                        "topic": topic,
+                        "total": stats["total"],
+                        "praise": stats["похвала"],
+                        "problems": stats["проблема"],
+                        "ideas": stats["идея"],
+                        "philosophy": stats["философия"],
+                        "praise_median_sentiment": praise_median,
+                        "problems_median_sentiment": problems_median,
+                        "total_median_sentiment": total_median,
+                    }
+                )
+
+            summary.sort(key=lambda x: x["total"], reverse=True)
+            return summary
+
+        except Exception as e:
+            logger.error(
+                "topics_summary_failed",
+                operation="get_topics_summary",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить статистику по темам",
+                operation="get_topics_summary",
+                original_error=e,
+            ) from e
+
+    async def get_topics_by_chunk_type(self, chunk_type: str) -> list[dict]:
+        """
+        Получает статистику по темам для конкретного типа чанков.
+
+        Args:
+            chunk_type: Тип чанка (похвала, проблема, идея, философия).
+
+        Returns:
+            list[dict]: Список тем с количеством и медианным сентиментом.
+        """
+        try:
+            query = select(Chunk.topics, Chunk.sentiment).where(Chunk.chunk_type == chunk_type)
+            result = await self.session.execute(query)
+            rows = result.all()
+
+            topic_stats: dict[str, list[float]] = {}
+
+            for topics_list, sentiment in rows:
+                if not topics_list:
+                    continue
+                for topic in topics_list:
+                    if topic not in topic_stats:
+                        topic_stats[topic] = []
+                    topic_stats[topic].append(sentiment)
+
+            from app.utils.colors import calculate_median
+
+            summary = []
+            for topic, sentiments in topic_stats.items():
+                summary.append(
+                    {
+                        "topic": topic,
+                        "count": len(sentiments),
+                        "median_sentiment": calculate_median(sentiments),
+                    }
+                )
+
+            summary.sort(key=lambda x: x["count"], reverse=True)
+            return summary
+
+        except Exception as e:
+            logger.error(
+                "topics_by_type_failed",
+                operation="get_topics_by_chunk_type",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить статистику по темам",
+                operation="get_topics_by_chunk_type",
+                original_error=e,
+            ) from e

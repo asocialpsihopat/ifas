@@ -5,7 +5,9 @@
 import pytest
 
 from app.utils.colors import (
+    calculate_median,
     get_chunk_color,
+    get_sentiment_color,
     hex_to_rgb,
     interpolate_color,
     lerp,
@@ -100,4 +102,42 @@ class TestGetChunkColor:
 
     def test_fractional_sentiment(self):
         color = get_chunk_color("похвала", 0.5)
+        assert color == "#469b6f"
+
+
+class TestCalculateMedian:
+    def test_median_odd(self):
+        assert calculate_median([1, 2, 3]) == 2
+
+    def test_median_even(self):
+        assert calculate_median([1, 2, 3, 4]) == 2.5
+
+    def test_median_single(self):
+        assert calculate_median([5]) == 5
+
+    def test_median_empty(self):
+        assert calculate_median([]) == 0.0
+
+    def test_median_negative(self):
+        assert calculate_median([-1, 0, 1]) == 0
+
+    def test_median_sorted(self):
+        assert calculate_median([1, 3, 2]) == 2
+
+
+class TestGetSentimentColor:
+    def test_positive_sentiment(self):
+        color = get_sentiment_color(1.0)
+        assert color == "#22c55e"
+
+    def test_negative_sentiment(self):
+        color = get_sentiment_color(-1.0)
+        assert color == "#ef4444"
+
+    def test_neutral_sentiment(self):
+        color = get_sentiment_color(0.0)
+        assert color == "#6b7280"
+
+    def test_fractional_sentiment(self):
+        color = get_sentiment_color(0.5)
         assert color == "#469b6f"

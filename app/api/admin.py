@@ -7,7 +7,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import ChunkRepository, RawFeedbackRepository
-from app.utils.colors import get_chunk_color
+from app.utils.colors import get_chunk_color, get_sentiment_color
 from app.workers.tasks import get_current_year, process_csv_upload
 
 logger = get_logger(__name__)
@@ -18,6 +18,7 @@ templates = Jinja2Templates(directory="templates")
 
 # Регистрируем фильтр для расчёта цвета чанка
 templates.env.filters["chunk_color"] = get_chunk_color
+templates.env.filters["sentiment_color"] = get_sentiment_color
 
 settings = get_settings()
 
@@ -144,4 +145,29 @@ async def upload_csv(
 
     return RedirectResponse(
         url=f"/admin/feedbacks?year={year}&message=upload_success", status_code=303
+    )
+
+
+@router.get("/topics", response_class=HTMLResponse)
+async def list_topics(request: Request, authenticated: bool = Depends(verify_credentials)):
+    """Отображает страницу со списком всех тем."""
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        all_topics = await chunk_repo.get_topics_summary()
+        topics_praise = await chunk_repo.get_topics_by_chunk_type("похвала")
+        topics_problems = await chunk_repo.get_topics_by_chunk_type("проблема")
+        topics_ideas = await chunk_repo.get_topics_by_chunk_type("идея")
+        topics_philosophy = await chunk_repo.get_topics_by_chunk_type("философия")
+
+    return templates.TemplateResponse(
+        "topics/index.html",
+        {
+            "request": request,
+            "title": "Темы",
+            "topics": all_topics,
+            "topics_praise": topics_praise,
+            "topics_problems": topics_problems,
+            "topics_ideas": topics_ideas,
+            "topics_philosophy": topics_philosophy,
+        },
     )

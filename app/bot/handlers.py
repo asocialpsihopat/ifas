@@ -54,6 +54,11 @@ HELP_TEXT = """
 /help — показать эту справку
 /sources — показать источники последнего ответа
 /feedback_<id> — показать полный отзыв по ID
+/topics — показать все темы
+/topic_praise — темы в похвале
+/topic_problems — темы в проблемах
+/topic_ideas — темы в идеях
+/topic_philosophy — темы в философии
 
 Вы можете задавать вопросы в свободной форме, например:
 — «Что больше всего понравилось гостям?»
@@ -180,6 +185,103 @@ async def cmd_feedback(message: Message) -> None:
             response += f"Ответ: {answer}\n\n"
 
     await message.answer(response)
+
+
+async def format_topics_message(topics: list[dict], include_sentiment: bool = False) -> str:
+    """Форматирует список тем для вывода в боте.
+
+    Args:
+        topics: Список тем с данными.
+        include_sentiment: Включать ли медианный сентимент в скобках.
+
+    Returns:
+        Отформатированная строка для вывода.
+    """
+    if not topics:
+        return "Нет данных"
+
+    lines = []
+    for topic in topics:
+        if include_sentiment:
+            lines.append(
+                f"{topic['topic']}: {topic['count']} (med={topic['median_sentiment']:.2f})"
+            )
+        else:
+            lines.append(
+                f"{topic['topic']}: {topic['total']} ({topic['praise']}, {topic['problems']}, {topic['ideas']}, {topic['philosophy']})"
+            )
+
+    return "\n".join(lines)
+
+
+@router.message(Command("topics"))
+async def cmd_topics(message: Message) -> None:
+    """Обработчик команды /topics.
+
+    Показывает список всех тем с разбивкой по типам.
+    """
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        topics = await chunk_repo.get_topics_summary()
+
+    result = await format_topics_message(topics)
+    await message.answer(f"Все темы:\n\n{result}")
+
+
+@router.message(Command("topic_praise"))
+async def cmd_topic_praise(message: Message) -> None:
+    """Обработчик команды /topic_praise.
+
+    Показывает темы только из похвалы.
+    """
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        topics = await chunk_repo.get_topics_by_chunk_type("похвала")
+
+    result = await format_topics_message(topics, include_sentiment=True)
+    await message.answer(f"Темы в похвале:\n\n{result}")
+
+
+@router.message(Command("topic_problems"))
+async def cmd_topic_problems(message: Message) -> None:
+    """Обработчик команды /topic_problems.
+
+    Показывает темы только из проблем.
+    """
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        topics = await chunk_repo.get_topics_by_chunk_type("проблема")
+
+    result = await format_topics_message(topics, include_sentiment=True)
+    await message.answer(f"Темы в проблемах:\n\n{result}")
+
+
+@router.message(Command("topic_ideas"))
+async def cmd_topic_ideas(message: Message) -> None:
+    """Обработчик команды /topic_ideas.
+
+    Показывает темы только из идей.
+    """
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        topics = await chunk_repo.get_topics_by_chunk_type("идея")
+
+    result = await format_topics_message(topics, include_sentiment=True)
+    await message.answer(f"Темы в идеях:\n\n{result}")
+
+
+@router.message(Command("topic_philosophy"))
+async def cmd_topic_philosophy(message: Message) -> None:
+    """Обработчик команды /topic_philosophy.
+
+    Показывает темы только из философии.
+    """
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        topics = await chunk_repo.get_topics_by_chunk_type("философия")
+
+    result = await format_topics_message(topics, include_sentiment=True)
+    await message.answer(f"Темы в философии:\n\n{result}")
 
 
 @router.message()

@@ -286,3 +286,23 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Color-coded chunks in admin panel
   - ✅ Same logic can be reused in Telegram bot (future)
   - ✅ Colors configurable via YAML without code changes
+
+---
+
+### AD-021: Topics Overview Feature
+
+- **Date**: 2026-03-10
+- **Context**: Need to display aggregated topics from all chunks with statistics
+- **Decision**:
+  - Add `/admin/topics` HTML page with all topics
+  - Add bot commands: /topics, /topic_praise, /topic_problems, /topic_ideas, /topic_philosophy
+  - Use median sentiment for coloring (not average)
+  - Fixed colors for ideas/philosophy, sentiment-based for praise/problems
+- **Format**:
+  - All topics: `<topic>: <sum> (<praise>, <problems>, <ideas>, <philosophy>)`
+  - By type: `<topic>: <count> (med=<sentiment>)`
+- **Sorting**: By total count descending
+- **Consequences**:
+  - ✅ Admin can see topic statistics
+  - ✅ Telegram bot users can query topics
+  - ✅ Color coding helps visualize sentiment trends

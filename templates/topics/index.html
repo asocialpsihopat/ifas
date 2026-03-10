@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <h2>Темы</h2>
+        
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item">
+                <a class="nav-link active" href="/admin/topics">Все темы</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" href="/admin/topics/praise">Похвала</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" href="/admin/topics/problems">Проблемы</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" href="/admin/topics/ideas">Идеи</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" href="/admin/topics/philosophy">Философия</a>
+            </li>
+        </ul>
+
+        <h3>Все темы</h3>
+        <p class="text-muted">Темы отсортированы по популярности. Цвет числа показывает общий сентимент (красный = негативный, зелёный = позитивный).</p>
+        
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Тема</th>
+                    <th>Всего</th>
+                    <th>Похвала</th>
+                    <th>Проблемы</th>
+                    <th>Идеи</th>
+                    <th>Философия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for topic in topics %}
+                <tr>
+                    <td>{{ topic.topic }}</td>
+                    <td>
+                        <span class="badge" style="background-color: {{ topic.total_median_sentiment | sentiment_color }};">
+                            {{ topic.total }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge" style="background-color: {{ 'похвала' | chunk_color(topic.praise_median_sentiment) }};">
+                            {{ topic.praise }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge" style="background-color: {{ 'проблема' | chunk_color(topic.problems_median_sentiment) }};">
+                            {{ topic.problems }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge" style="background-color: {{ 'идея' | chunk_color(0) }};">
+                            {{ topic.ideas }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge" style="background-color: {{ 'философия' | chunk_color(0) }};">
+                            {{ topic.philosophy }}
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center">Темы не найдены</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <hr>
+
+        <h3>По темам</h3>
+        <div class="row">
+            <div class="col-md-6">
+                <h4>Похвала</h4>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Тема</th>
+                            <th>Количество (med сентимент)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for topic in topics_praise %}
+                        <tr>
+                            <td>{{ topic.topic }}</td>
+                            <td>{{ topic.count }} ({{ "%.2f"|format(topic.median_sentiment) }})</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2">Нет данных</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <h4>Проблемы</h4>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Тема</th>
+                            <th>Количество (med сентимент)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for topic in topics_problems %}
+                        <tr>
+                            <td>{{ topic.topic }}</td>
+                            <td>{{ topic.count }} ({{ "%.2f"|format(topic.median_sentiment) }})</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2">Нет данных</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div class="row mt-3">
+            <div class="col-md-6">
+                <h4>Идеи</h4>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Тема</th>
+                            <th>Количество</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for topic in topics_ideas %}
+                        <tr>
+                            <td>{{ topic.topic }}</td>
+                            <td>{{ topic.count }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2">Нет данных</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <h4>Философия</h4>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Тема</th>
+                            <th>Количество</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for topic in topics_philosophy %}
+                        <tr>
+                            <td>{{ topic.topic }}</td>
+                            <td>{{ topic.count }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2">Нет данных</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <a href="/admin/feedbacks" class="btn btn-secondary">Назад к отзывам</a>
+    </div>
+</div>
+{% endblock %}
