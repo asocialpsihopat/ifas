@@ -21,7 +21,6 @@ Constants:
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-
 TOOL_ANALYZE_CHUNKS = {
     "type": "function",
     "function": {

@@ -2,13 +2,12 @@
 Тесты для кастомных исключений LLM.
 """
 
-import pytest
 
 from app.llm.exceptions import (
-    LLMError,
     LLMAuthenticationError,
     LLMBalanceError,
     LLMConnectionError,
+    LLMError,
     LLMRateLimitError,
     LLMServerError,
 )

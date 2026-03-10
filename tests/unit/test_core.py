@@ -2,8 +2,9 @@
 Тесты для core модуля.
 """
 
+from unittest.mock import patch
+
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
 
 
 class TestCreateApp:
@@ -50,8 +51,8 @@ class TestCreateApp:
         mock_app_settings.return_value.app = {"name": "Test", "version": "1.0"}
         mock_app_settings.return_value.metrics = {"enabled": False}
 
-        from app.core.main import create_app
         from app.api import feedback
+        from app.core.main import create_app
 
         app = create_app()
 

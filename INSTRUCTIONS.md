@@ -300,13 +300,23 @@ Generate all project files in a structured manner. I will review and test locall
 - Navigation tabs: All topics / Praise / Problems / Ideas / Philosophy
 
 ### Telegram Bot Commands
-- `/topics` — all topics with breakdown
-- `/topic_praise` — topics from praise (count + median sentiment)
-- `/topic_problems` — topics from problems (count + median sentiment)
+- `/topics` — all topics with breakdown (no scale)
+- `/topic_praise` — topics from praise with scale and median sentiment
+- `/topic_problems` — topics from problems with scale and median sentiment
 - `/topic_ideas` — topics from ideas (count only)
 - `/topic_philosophy` — topics from philosophy (count only)
+
+### Scale Visualization
+Telegram bot uses 7-character scale to visualize sentiment:
+- 🔴────── negative (-1.0)
+- ───⚪─── neutral (0.0)
+- ─────🟢 positive (1.0)
+
+Format: `<scale> <topic> <bold_sum> (breakdown)`
 
 ### Implementation
 - Repository methods: `get_topics_summary()`, `get_topics_by_chunk_type()`
 - Color functions: `calculate_median()`, `get_sentiment_color()`, `get_chunk_color()`
 - All topics sorted by total count (descending)
+- Uses SQL aggregation (`unnest()`, `GROUP BY`, `FILTER WHERE`) for performance
+- Maximum 15 topics per message with "... ещё N тем" indicator

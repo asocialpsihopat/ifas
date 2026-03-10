@@ -2,7 +2,6 @@
 Тесты для утилит работы с цветами.
 """
 
-import pytest
 
 from app.utils.colors import (
     calculate_median,

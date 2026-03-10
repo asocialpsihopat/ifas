@@ -44,7 +44,7 @@ def rgb_to_hex(rgb: tuple[int, int, int]) -> str:
     Returns:
         HEX цвет (например, "#ff0000").
     """
-    return "#{:02x}{:02x}{:02x}".format(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+    return f"#{int(rgb[0]):02x}{int(rgb[1]):02x}{int(rgb[2]):02x}"
 
 
 def lerp(a: float, b: float, t: float) -> float:

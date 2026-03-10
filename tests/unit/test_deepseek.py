@@ -190,9 +190,10 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_chat_raises_balance_error_on_402(self, provider):
         """Тест: chat поднимает LLMBalanceError при HTTP 402."""
+        from openai import APIStatusError
+
         from app.llm.base import ChatMessage
         from app.llm.exceptions import LLMBalanceError
-        from openai import APIStatusError
 
         provider._client.chat.completions.create = AsyncMock(
             side_effect=APIStatusError(
@@ -208,9 +209,10 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_chat_raises_rate_limit_error_on_429(self, provider):
         """Тест: chat поднимает LLMRateLimitError при HTTP 429."""
+        from openai import APIStatusError
+
         from app.llm.base import ChatMessage
         from app.llm.exceptions import LLMRateLimitError
-        from openai import APIStatusError
 
         provider._client.chat.completions.create = AsyncMock(
             side_effect=APIStatusError(
@@ -226,9 +228,10 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_chat_raises_auth_error_on_401(self, provider):
         """Тест: chat поднимает LLMAuthenticationError при HTTP 401."""
+        from openai import APIStatusError
+
         from app.llm.base import ChatMessage
         from app.llm.exceptions import LLMAuthenticationError
-        from openai import APIStatusError
 
         provider._client.chat.completions.create = AsyncMock(
             side_effect=APIStatusError(
@@ -244,9 +247,10 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_chat_raises_server_error_on_500(self, provider):
         """Тест: chat поднимает LLMServerError при HTTP 500."""
+        from openai import APIStatusError
+
         from app.llm.base import ChatMessage
         from app.llm.exceptions import LLMServerError
-        from openai import APIStatusError
 
         provider._client.chat.completions.create = AsyncMock(
             side_effect=APIStatusError(
@@ -262,9 +266,10 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_chat_raises_server_error_on_503(self, provider):
         """Тест: chat поднимает LLMServerError при HTTP 503."""
+        from openai import APIStatusError
+
         from app.llm.base import ChatMessage
         from app.llm.exceptions import LLMServerError
-        from openai import APIStatusError
 
         provider._client.chat.completions.create = AsyncMock(
             side_effect=APIStatusError(
@@ -280,9 +285,10 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_embed_raises_connection_error(self, provider):
         """Тест: embed поднимает LLMConnectionError при ошибке подключения."""
-        from app.llm.exceptions import LLMConnectionError
         from openai import APIConnectionError
         from openai._models import FinalRequestOptions
+
+        from app.llm.exceptions import LLMConnectionError
 
         provider._client.embeddings.create = AsyncMock(
             side_effect=APIConnectionError(
@@ -297,8 +303,9 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_embed_raises_balance_error_on_402(self, provider):
         """Тест: embed поднимает LLMBalanceError при HTTP 402."""
-        from app.llm.exceptions import LLMBalanceError
         from openai import APIStatusError
+
+        from app.llm.exceptions import LLMBalanceError
 
         provider._client.embeddings.create = AsyncMock(
             side_effect=APIStatusError(
@@ -314,8 +321,9 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_embed_batch_raises_rate_limit_error(self, provider):
         """Тест: embed_batch поднимает LLMRateLimitError при HTTP 429."""
-        from app.llm.exceptions import LLMRateLimitError
         from openai import APIStatusError
+
+        from app.llm.exceptions import LLMRateLimitError
 
         provider._client.embeddings.create = AsyncMock(
             side_effect=APIStatusError(
@@ -331,9 +339,10 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_chat_error_preserves_original_exception(self, provider):
         """Тест: кастомное исключение сохраняет связь с оригинальной ошибкой."""
+        from openai import APIStatusError
+
         from app.llm.base import ChatMessage
         from app.llm.exceptions import LLMBalanceError
-        from openai import APIStatusError
 
         original_error = APIStatusError(
             message="Insufficient balance",

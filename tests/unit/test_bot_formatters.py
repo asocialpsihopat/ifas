@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.bot.handlers import render_scale, format_topics_message
+from app.bot.handlers import format_topics_message, render_scale
 
 
 class TestRenderScale:

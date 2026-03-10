@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 
 class TestCeleryTasks:
@@ -130,6 +130,7 @@ class TestProcessCSVUpload:
     def test_process_csv_upload_function_signature(self):
         """Тест сигнатуры функции process_csv_upload."""
         import inspect
+
         from app.workers.tasks import process_csv_upload
 
         sig = inspect.signature(process_csv_upload)
@@ -152,6 +153,7 @@ class TestProcessFeedbackChunking:
     def test_process_feedback_chunking_function_signature(self):
         """Тест сигнатуры функции process_feedback_chunking."""
         import inspect
+
         from app.workers.tasks import process_feedback_chunking
 
         sig = inspect.signature(process_feedback_chunking)
@@ -172,6 +174,7 @@ class TestGenerateEmbeddingsBatch:
     def test_generate_embeddings_batch_function_signature(self):
         """Тест сигнатуры функции generate_embeddings_batch."""
         import inspect
+
         from app.workers.tasks import generate_embeddings_batch
 
         sig = inspect.signature(generate_embeddings_batch)
