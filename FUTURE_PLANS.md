@@ -1,40 +1,39 @@
-# Future Enhancements (Post‑MVP)
+# Будущие улучшения (после MVP)
 
-## Short‑term
-- [ ] **5‑scale sentiment**: Upgrade sentiment field to store more granular values (e.g., integer 1‑5 or float -1..1). Update chunking prompts and database accordingly.
-- [ ] **Auto‑extraction of filters from user questions**: Use LLM to detect mentions of year, age group, job field, etc., and apply as metadata filters before vector search (if cost‑effective).
-- [ ] **React admin panel**: Replace Jinja2 templates with a modern React frontend for better UX.
-- [ ] **More messengers**: Add bots for VK, WhatsApp, etc. (using appropriate libraries).
-- [ ] **Static analysis (enhanced)**:
-  - Enable MyPy strict mode (`disallow_untyped_defs = true`) - ~25 fixes needed
-  - Add more Ruff rules for stricter linting
-  - Integrate mutation testing with `mutmut`
-  - Current status: basic configuration working
+## Краткосрочные
+- [ ] **JSON API**: Добавить REST API эндпоинты для получения данных в JSON формате (/api/feedbacks, /api/topics). Это упростит разработку React фронтенда и обеспечит separation of concerns.
+- [ ] **Авто-фильтры из вопросов пользователей**: Использовать LLM для определения упоминаний года, возрастной группы, сферы деятельности и т.д., и применять их как фильтры перед векторным поиском.
+- [ ] **React админ-панель**: Заменить Jinja2 шаблоны на современный React фронтенд для лучшего UX.
+- [ ] **Улучшенный статический анализ**:
+  - Включить MyPy strict mode (`disallow_untyped_defs = true`) - нужно ~25 исправлений
+  - Добавить больше правил Ruff для более строгого линтинга
+  - Интегрировать mutation testing с `mutmut`
+  - Текущий статус: базовая конфигурация работает
 
-## Medium‑term
-- [ ] **Link chunks to festival services**:
-  - Create descriptions of all festival services (about 100, each with a few paragraphs).
-  - Index service descriptions as another vector collection.
-  - For each chunk, compute similarity to service descriptions and propose automatic tagging.
-  - Allow manual correction in admin panel.
-  - Answer questions like "what are the main problems for the water service?".
-- [ ] **Blind spot detection**:
-  - Analyze chunks of type "problem" or "idea" that have low similarity to any service description.
-  - Flag them as potential blind spots (needs new service or attention).
-- [ ] **Volunteer feedback**:
-  - Import volunteer feedback (different CSV schema).
-  - Store with a `source_type` field ('guest' or 'volunteer') and additional metadata (service name, role).
-  - Allow cross‑analysis (e.g., "what do volunteers complain about that guests also mention?").
-- [ ] **Integrate mutation testing** into CI pipeline using `mutmut` to automatically improve test quality and catch weak tests.
+## Среднесрочные
+- [ ] **Связь чанков с сервисами фестиваля**:
+  - Создать описания всех сервисов фестиваля (около 100, каждый с несколькими абзацами).
+  - Индексировать описания сервисов как отдельную векторную коллекцию.
+  - Для каждого чанка вычислять similarity к описаниям сервисов и предлагать автоматическое тегирование.
+  - Разрешить ручную корректировку в админ панели.
+  - Отвечать на вопросы типа "какие основные проблемы у сервиса воды?".
+- [ ] **Обнаружение слепых зон**:
+  - Анализировать чанки типа "проблема" или "идея" с низкой similarity к любому описанию сервиса.
+  - Помечать их как потенциальные слепые зоны (нужен новый сервис или внимание).
+- [ ] **Обратная связь от волонтёров**:
+  - Импортировать обратную связь от волонтёров (другой CSV формат).
+  - Хранить с полем `source_type` ('guest' или 'volunteer') и дополнительными метаданными (название сервиса, роль).
+  - Разрешить кросс-анализ (например, "о чём жалуются волонтёры, что упоминают и гости?").
+- [ ] **Интегрировать mutation testing** в CI pipeline используя `mutmut` для автоматического улучшения качества тестов.
 
-## Long‑term
-- [ ] **Feedback trends over years**: More sophisticated comparison (e.g., "how did the sentiment about food change from 2023 to 2025?").
-- [ ] **Anomaly detection**: Find unusually negative or positive chunks for a given topic.
-- [ ] **Automated report generation**: Weekly/monthly summaries for organizers.
-- [ ] **Integration with other internal tools** (e.g., task trackers).
+## Долгосрочные
+- [ ] **Тренды обратной связи по годам**: Более сложное сравнение (например, "как изменилось отношение к еде с 2023 по 2025?").
+- [ ] **Обнаружение аномалий**: Найти необычно негативные или позитивные чанки для заданной темы.
+- [ ] **Автоматическая генерация отчётов**: Еженедельные/ежемесячные сводки для организаторов.
+- [ ] **Интеграция с другими внутренними инструментами** (например, трекерами задач).
 
-## Architectural Notes for Future
-- The `chunks.metadata` JSONB field can accommodate new attributes without schema changes.
-- The abstract LLM provider allows switching models or adding new ones.
-- The vector index in pgvector supports multiple collections (e.g., service descriptions) via separate tables or partitioning.
-- Use Alembic for all schema migrations.
+## Архитектурные заметки для будущего
+- Поле `chunks.metadata` JSONB может вместить новые атрибуты без изменения схемы.
+- Абстрактный LLM провайдер позволяет переключаться между моделями или добавлять новые.
+- Векторный индекс в pgvector поддерживает несколько коллекций (например, описания сервисов) через отдельные таблицы или партиционирование.
+- Использовать Alembic для всех миграций схемы.

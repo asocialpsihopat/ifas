@@ -88,7 +88,7 @@ class Chunk(Base):
     Представляет один семантический чанк с:
     - Текстом
     - Векторным представлением (эмбеддингом)
-    - Сентиментом
+    - Сентиментом (float от -1 до 1)
     - Темами
     - Типом чанка
 
@@ -97,7 +97,7 @@ class Chunk(Base):
         raw_feedback_id: ID связанного сырого отзыва.
         text: Текст чанка.
         embedding: Векторное представление (для поиска).
-        sentiment: Сентимент (positive/neutral/negative).
+        sentiment: Сентимент (float от -1 до 1).
         topics: Массив тем/тегов.
         chunk_type: Тип чанка (problem/praise/idea/philosophy/general).
         chunk_metadata: Дополнительные метаданные (JSON).
@@ -126,7 +126,7 @@ class Chunk(Base):
         Float,
         nullable=False,
         default=0.0,
-        doc="Сентимент: от -1 (очень негативная) до 1 (очень позитивная)",
+        doc="Сентимент: от -1 (очень негативный) до 1 (очень позитивный)",
     )
     topics: Mapped[list[str]] = mapped_column(
         ARRAY(String), nullable=False, default=list, doc="Массив тем/тегов на русском языке (до 3)"
