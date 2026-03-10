@@ -51,7 +51,7 @@
                     <td>{{ chunk.id }}</td>
                     <td>{{ chunk.text }}</td>
                     <td>
-                        <span style="background-color: {{ chunk.chunk_type | chunk_color(chunk.sentiment) }}; color: white; padding: 4px 8px; border-radius: 4px; display: inline-block;">
+                        <span class="badge" style="background-color: {{ chunk.chunk_type | chunk_color(chunk.sentiment) }};">
                             {{ "%.2f"|format(chunk.sentiment) }}
                         </span>
                     </td>
