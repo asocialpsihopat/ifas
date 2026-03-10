@@ -306,3 +306,20 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Admin can see topic statistics
   - ✅ Telegram bot users can query topics
   - ✅ Color coding helps visualize sentiment trends
+
+---
+
+### AD-022: SQL-агрегация для получения статистики по темам
+
+- **Дата**: 2026-03-10
+- **Контекст**: Функции `get_topics_summary()` и `get_topics_by_chunk_type()` загружали все чанки в память и агрегировали в Python, что медленно при большом объёме данных.
+- **Решение**:
+  - Использовать PostgreSQL `unnest()` для разворачивания массива тем
+  - Использовать `GROUP BY` и `COUNT(*)` для агрегации
+  - Использовать `FILTER (WHERE ...)` для подсчёта по типам
+  - Медианный сентимент вычисляется в Python (вторая выборка с sentiment)
+- **Почему**: SQL-агрегация работает быстрее чем Python-цикл для больших объёмов данных
+- **Последствия**:
+  - ✅ Запросы выполняются на уровне БД, а не в приложении
+  - ⚠️ При очень больших объёмах (сотни тысяч чанков) потребуется материализованное представление
+

@@ -59,47 +59,6 @@ def load_prompts() -> dict:
     return {}
 
 
-def generate_prompts(csv_file: str, year: int | None = None) -> None:
-    """Генерирует промпты для всех вопросов из CSV файла."""
-    prompts = load_prompts()
-    questions_map = get_csv_questions_mapping()
-
-    with open(csv_file, encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for row_num, row in enumerate(reader, start=1):
-            if year and int(row.get(" год", year)) != year:
-                continue
-
-            answers = dict(row)
-
-            for question, qtype in questions_map.items():
-                answer = answers.get(question, "")
-
-                if qtype == "philosophy":
-                    config = prompts.get("philosophy", {})
-                else:
-                    config = prompts.get("chunking", {})
-
-                system_prompt = config.get("system", "")
-                user_template = config.get("user_template", "")
-
-                if qtype == "philosophy":
-                    user_prompt = user_template.format(answer=answer)
-                else:
-                    user_prompt = user_template.format(question=question, answer=answer)
-
-                output = {
-                    "row": row_num,
-                    "question_type": qtype,
-                    "question": question,
-                    "answer": answer,
-                    "system_prompt": system_prompt,
-                    "user_prompt": user_prompt,
-                }
-
-                print(json.dumps(output, ensure_ascii=False))
-
-
 def main():
     parser = argparse.ArgumentParser(description="Генерирует промпты для LLM из CSV файла")
     parser.add_argument("csv_file", help="Путь к CSV файлу")

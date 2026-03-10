@@ -495,77 +495,92 @@ class ChunkRepository:
         """
         Получает сводку по всем темам из чанков.
 
-        Для каждой темы подсчитывает общее количество упоминаний,
-        а также разбивку по типам чанков и медианный сентимент.
+        Использует SQL-агрегацию для эффективного подсчёта.
 
         Returns:
             list[dict]: Список тем с статистикой, отсортированный по убыванию total.
         """
+        from sqlalchemy import text
+
         try:
-            query = select(Chunk.topics, Chunk.chunk_type, Chunk.sentiment)
+            query = text("""
+                SELECT
+                    topic,
+                    COUNT(*) as total,
+                    COUNT(*) FILTER (WHERE chunk_type = 'похвала') as praise_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'проблема') as problems_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'идея') as ideas_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'философия') as philosophy_count
+                FROM chunks,
+                     unnest(topics) as topic
+                GROUP BY topic
+                ORDER BY total DESC
+            """)
             result = await self.session.execute(query)
-            rows = result.all()
+            rows = result.fetchall()
 
-            topic_stats: dict[str, dict] = {}
+            topic_counts = {}
+            for row in rows:
+                topic_counts[row.topic] = {
+                    "topic": row.topic,
+                    "total": row.total,
+                    "praise": row.praise_count or 0,
+                    "problems": row.problems_count or 0,
+                    "ideas": row.ideas_count or 0,
+                    "philosophy": row.philosophy_count or 0,
+                }
 
-            for topics_list, chunk_type, sentiment in rows:
-                if not topics_list:
-                    continue
-                for topic in topics_list:
-                    if topic not in topic_stats:
-                        topic_stats[topic] = {
-                            "topic": topic,
-                            "total": 0,
-                            "похвала": 0,
-                            "проблема": 0,
-                            "идея": 0,
-                            "философия": 0,
-                            "общее": 0,
-                            "praise_sentiments": [],
-                            "problems_sentiments": [],
-                        }
+            sentiment_query = text("""
+                SELECT
+                    topic,
+                    chunk_type,
+                    sentiment
+                FROM chunks,
+                     unnest(topics) as topic
+                WHERE chunk_type IN ('похвала', 'проблема')
+            """)
+            result = await self.session.execute(sentiment_query)
+            rows = result.fetchall()
 
-                    topic_stats[topic]["total"] += 1
-                    topic_stats[topic][chunk_type] += 1
+            praise_sentiments: dict[str, list[float]] = {}
+            problems_sentiments: dict[str, list[float]] = {}
 
-                    if chunk_type == "похвала":
-                        topic_stats[topic]["praise_sentiments"].append(sentiment)
-                    elif chunk_type == "проблема":
-                        topic_stats[topic]["problems_sentiments"].append(sentiment)
+            for row in rows:
+                if row.chunk_type == "похвала":
+                    if row.topic not in praise_sentiments:
+                        praise_sentiments[row.topic] = []
+                    praise_sentiments[row.topic].append(row.sentiment)
+                elif row.chunk_type == "проблема":
+                    if row.topic not in problems_sentiments:
+                        problems_sentiments[row.topic] = []
+                    problems_sentiments[row.topic].append(row.sentiment)
 
             from app.utils.colors import calculate_median
 
             summary = []
-            for topic, stats in topic_stats.items():
-                praise_median = (
-                    calculate_median(stats["praise_sentiments"])
-                    if stats["praise_sentiments"]
-                    else 0.0
-                )
-                problems_median = (
-                    calculate_median(stats["problems_sentiments"])
-                    if stats["problems_sentiments"]
-                    else 0.0
-                )
+            for topic, stats in topic_counts.items():
+                praise_median = calculate_median(praise_sentiments.get(topic, []))
+                problems_median = calculate_median(problems_sentiments.get(topic, []))
 
-                all_sentiments = stats["praise_sentiments"] + stats["problems_sentiments"]
-                total_median = calculate_median(all_sentiments) if all_sentiments else 0.0
+                all_sentiments = praise_sentiments.get(topic, []) + problems_sentiments.get(
+                    topic, []
+                )
+                total_median = calculate_median(all_sentiments)
 
                 summary.append(
                     {
                         "topic": topic,
                         "total": stats["total"],
-                        "praise": stats["похвала"],
-                        "problems": stats["проблема"],
-                        "ideas": stats["идея"],
-                        "philosophy": stats["философия"],
+                        "praise": stats["praise"],
+                        "problems": stats["problems"],
+                        "ideas": stats["ideas"],
+                        "philosophy": stats["philosophy"],
                         "praise_median_sentiment": praise_median,
                         "problems_median_sentiment": problems_median,
                         "total_median_sentiment": total_median,
                     }
                 )
 
-            summary.sort(key=lambda x: x["total"], reverse=True)
             return summary
 
         except Exception as e:
@@ -584,40 +599,60 @@ class ChunkRepository:
         """
         Получает статистику по темам для конкретного типа чанков.
 
+        Использует SQL-агрегацию для эффективного подсчёта.
+
         Args:
             chunk_type: Тип чанка (похвала, проблема, идея, философия).
 
         Returns:
             list[dict]: Список тем с количеством и медианным сентиментом.
         """
+        from sqlalchemy import text
+
         try:
-            query = select(Chunk.topics, Chunk.sentiment).where(Chunk.chunk_type == chunk_type)
-            result = await self.session.execute(query)
-            rows = result.all()
+            query = text("""
+                SELECT
+                    topic,
+                    COUNT(*) as count
+                FROM chunks,
+                     unnest(topics) as topic
+                WHERE chunk_type = :chunk_type
+                GROUP BY topic
+                ORDER BY count DESC
+            """)
+            result = await self.session.execute(query, {"chunk_type": chunk_type})
+            rows = result.fetchall()
 
-            topic_stats: dict[str, list[float]] = {}
-
-            for topics_list, sentiment in rows:
-                if not topics_list:
-                    continue
-                for topic in topics_list:
-                    if topic not in topic_stats:
-                        topic_stats[topic] = []
-                    topic_stats[topic].append(sentiment)
+            sentiment_query = text("""
+                SELECT
+                    topic,
+                    sentiment
+                FROM chunks,
+                     unnest(topics) as topic
+                WHERE chunk_type = :chunk_type
+            """)
+            result = await self.session.execute(sentiment_query, {"chunk_type": chunk_type})
+            sentiment_rows = result.fetchall()
 
             from app.utils.colors import calculate_median
 
+            topic_sentiments: dict[str, list[float]] = {}
+            for row in sentiment_rows:
+                if row.topic not in topic_sentiments:
+                    topic_sentiments[row.topic] = []
+                topic_sentiments[row.topic].append(row.sentiment)
+
             summary = []
-            for topic, sentiments in topic_stats.items():
+            for row in rows:
+                median = calculate_median(topic_sentiments.get(row.topic, []))
                 summary.append(
                     {
-                        "topic": topic,
-                        "count": len(sentiments),
-                        "median_sentiment": calculate_median(sentiments),
+                        "topic": row.topic,
+                        "count": row.count,
+                        "median_sentiment": median,
                     }
                 )
 
-            summary.sort(key=lambda x: x["count"], reverse=True)
             return summary
 
         except Exception as e:

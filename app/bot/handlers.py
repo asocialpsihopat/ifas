@@ -32,7 +32,6 @@ from app.llm.exceptions import (
     LLMServerError,
 )
 from app.services.rag import RagService
-from app.utils.colors import get_sentiment_color
 from app.utils.error_messages import get_error_message
 
 logger = get_logger(__name__)
@@ -189,15 +188,52 @@ async def cmd_feedback(message: Message) -> None:
     await message.answer(response)
 
 
+def render_scale(sentiment: float) -> str:
+    """Рендерит шкалу сентимента из 7 символов.
+
+    Args:
+        sentiment: Значение сентимента от -1 до 1.
+
+    Returns:
+        Строка из 7 символов: emoji + 6 dashes, позиция emoji зависит от сентимента.
+    """
+    scale_positions = 6
+
+    position = round((sentiment + 1) * 3)
+    position = max(0, min(scale_positions, position))
+
+    if sentiment < -0.05:
+        emoji = "🔴"
+    elif sentiment > 0.05:
+        emoji = "🟢"
+    else:
+        emoji = "⚪"
+
+    dashes_before = position
+    dashes_after = scale_positions - position
+
+    return "─" * dashes_before + emoji + "─" * dashes_after
+
+
+TOPIC_WIDTH = 25
+MAX_TOPICS_PER_MESSAGE = 15
+
+
 async def format_topics_message(
-    topics: list[dict], include_sentiment: bool = False, chunk_type: str | None = None
+    topics: list[dict],
+    include_sentiment: bool = False,
+    show_scale: bool = True,
+    show_breakdown: bool = True,
+    limit: int = MAX_TOPICS_PER_MESSAGE,
 ) -> str:
-    """Форматирует список тем для вывода в боте с HTML цветами.
+    """Форматирует список тем для вывода в боте.
 
     Args:
         topics: Список тем с данными.
-        include_sentiment: Включать ли медианный сентимент в скобках.
-        chunk_type: Тип чанка для определения цвета (для похвалы/проблем).
+        include_sentiment: Включать ли медианный сентимент (для похвалы/проблем).
+        show_scale: Показывать ли шкалу сентимента.
+        show_breakdown: Показывать ли разбивку по типам.
+        limit: Максимальное количество тем для отображения.
 
     Returns:
         Отформатированная строка для вывода.
@@ -205,21 +241,47 @@ async def format_topics_message(
     if not topics:
         return "Нет данных"
 
+    total_topics = len(topics)
+    total_mentions = sum(t.get("total", t.get("count", 0)) for t in topics)
+    display_topics = topics[:limit]
+    remaining = total_topics - limit
+
     lines = []
-    for topic in topics:
-        if include_sentiment:
+    lines.append(f"Всего тем: <b>{total_topics}</b>")
+    lines.append(f"Всего упоминаний: <b>{total_mentions}</b>")
+    lines.append("")
+
+    for topic in display_topics:
+        topic_name = topic["topic"]
+        total = topic.get("total", topic.get("count", 0))
+
+        if show_scale and include_sentiment:
             sentiment = topic.get("median_sentiment", 0)
-            color = get_sentiment_color(sentiment)
+            scale = render_scale(sentiment)
+            lines.append(f"{scale} {topic_name} <b>{total}</b> med={sentiment:>+.2f}")
+        elif show_scale:
+            total_sentiment = topic.get("total_median_sentiment", 0)
+            scale = render_scale(total_sentiment)
             lines.append(
-                f"{topic['topic']}: <span style='color:{color}'>{topic['count']}</span> (med={sentiment:.2f})"
+                f"{scale} {topic_name} <b>{total}</b> "
+                f"(👏 {topic['praise']}, 😡 {topic['problems']}, 💡 {topic['ideas']}, 🤔 {topic['philosophy']})"
+            )
+        elif show_breakdown and "praise" in topic:
+            lines.append(
+                f"{topic_name} <b>{total}</b> "
+                f"(👏 {topic['praise']}, 😡 {topic['problems']}, 💡 {topic['ideas']}, 🤔 {topic['philosophy']})"
             )
         else:
-            total = topic["total"]
-            total_sentiment = topic.get("total_median_sentiment", 0)
-            total_color = get_sentiment_color(total_sentiment)
-            lines.append(
-                f"{topic['topic']}: <span style='color:{total_color}'>{total}</span> ({topic['praise']}, {topic['problems']}, {topic['ideas']}, {topic['philosophy']})"
-            )
+            lines.append(f"{topic_name} <b>{total}</b>")
+
+    if remaining > 0:
+        lines.append("")
+        lines.append(f"<i>... и ещё {remaining} тем</i>")
+
+    if show_scale:
+        lines.append("")
+        lines.append("Легенда: 🔴 негатив  ⚪ нейтрально  🟢 позитив")
+        lines.append("         👏 похвала  😡 проблема  💡 идея  🤔 философия")
 
     return "\n".join(lines)
 
@@ -234,7 +296,7 @@ async def cmd_topics(message: Message) -> None:
         chunk_repo = ChunkRepository(session)
         topics = await chunk_repo.get_topics_summary()
 
-    result = await format_topics_message(topics)
+    result = await format_topics_message(topics, show_scale=False, show_breakdown=True)
     await message.answer(f"Все темы:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
@@ -276,7 +338,7 @@ async def cmd_topic_ideas(message: Message) -> None:
         chunk_repo = ChunkRepository(session)
         topics = await chunk_repo.get_topics_by_chunk_type("идея")
 
-    result = await format_topics_message(topics, include_sentiment=True)
+    result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
     await message.answer(f"Темы в идеях:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
@@ -290,7 +352,7 @@ async def cmd_topic_philosophy(message: Message) -> None:
         chunk_repo = ChunkRepository(session)
         topics = await chunk_repo.get_topics_by_chunk_type("философия")
 
-    result = await format_topics_message(topics, include_sentiment=True)
+    result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
     await message.answer(f"Темы в философии:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
