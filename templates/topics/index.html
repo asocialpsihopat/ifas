@@ -7,22 +7,57 @@
         
         <ul class="nav nav-tabs mb-3">
             <li class="nav-item">
-                <a class="nav-link active" href="/admin/topics">Все темы</a>
+                <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/topics">Все темы</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link" href="/admin/topics/praise">Похвала</a>
+                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/topics?type=praise">Похвала</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link" href="/admin/topics/problems">Проблемы</a>
+                <a class="nav-link{% if current_type == 'problems' %} active{% endif %}" href="/admin/topics?type=problems">Проблемы</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link" href="/admin/topics/ideas">Идеи</a>
+                <a class="nav-link{% if current_type == 'ideas' %} active{% endif %}" href="/admin/topics?type=ideas">Идеи</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link" href="/admin/topics/philosophy">Философия</a>
+                <a class="nav-link{% if current_type == 'philosophy' %} active{% endif %}" href="/admin/topics?type=philosophy">Философия</a>
             </li>
         </ul>
 
+        {% if current_type %}
+        <h3>{{ {'praise': 'Похвала', 'problems': 'Проблемы', 'ideas': 'Идеи', 'philosophy': 'Философия'}[current_type] }}</h3>
+        <p class="text-muted">Темы отсортированы по популярности.</p>
+        
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Тема</th>
+                    <th>Количество</th>
+                    {% if current_type in ['praise', 'problems'] %}
+                    <th>Медианный сентимент</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for topic in filtered_topics %}
+                <tr>
+                    <td>{{ topic.topic }}</td>
+                    <td>{{ topic.count }}</td>
+                    {% if current_type in ['praise', 'problems'] %}
+                    <td>
+                        <span class="badge" style="background-color: {{ topic.median_sentiment | sentiment_color }};">
+                            {{ "%.2f"|format(topic.median_sentiment) }}
+                        </span>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="3" class="text-center">Темы не найдены</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
         <h3>Все темы</h3>
         <p class="text-muted">Темы отсортированы по популярности. Цвет числа показывает общий сентимент (красный = негативный, зелёный = позитивный).</p>
         
@@ -74,6 +109,7 @@
                 {% endfor %}
             </tbody>
         </table>
+        {% endif %}
 
         <hr>
 

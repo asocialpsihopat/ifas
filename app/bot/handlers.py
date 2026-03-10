@@ -13,6 +13,7 @@ Variables:
 import re
 
 from aiogram import Bot, F, Router
+from aiogram.enums import ParseMode
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
@@ -31,6 +32,7 @@ from app.llm.exceptions import (
     LLMServerError,
 )
 from app.services.rag import RagService
+from app.utils.colors import get_sentiment_color
 from app.utils.error_messages import get_error_message
 
 logger = get_logger(__name__)
@@ -187,12 +189,15 @@ async def cmd_feedback(message: Message) -> None:
     await message.answer(response)
 
 
-async def format_topics_message(topics: list[dict], include_sentiment: bool = False) -> str:
-    """Форматирует список тем для вывода в боте.
+async def format_topics_message(
+    topics: list[dict], include_sentiment: bool = False, chunk_type: str | None = None
+) -> str:
+    """Форматирует список тем для вывода в боте с HTML цветами.
 
     Args:
         topics: Список тем с данными.
         include_sentiment: Включать ли медианный сентимент в скобках.
+        chunk_type: Тип чанка для определения цвета (для похвалы/проблем).
 
     Returns:
         Отформатированная строка для вывода.
@@ -203,12 +208,17 @@ async def format_topics_message(topics: list[dict], include_sentiment: bool = Fa
     lines = []
     for topic in topics:
         if include_sentiment:
+            sentiment = topic.get("median_sentiment", 0)
+            color = get_sentiment_color(sentiment)
             lines.append(
-                f"{topic['topic']}: {topic['count']} (med={topic['median_sentiment']:.2f})"
+                f"{topic['topic']}: <span style='color:{color}'>{topic['count']}</span> (med={sentiment:.2f})"
             )
         else:
+            total = topic["total"]
+            total_sentiment = topic.get("total_median_sentiment", 0)
+            total_color = get_sentiment_color(total_sentiment)
             lines.append(
-                f"{topic['topic']}: {topic['total']} ({topic['praise']}, {topic['problems']}, {topic['ideas']}, {topic['philosophy']})"
+                f"{topic['topic']}: <span style='color:{total_color}'>{total}</span> ({topic['praise']}, {topic['problems']}, {topic['ideas']}, {topic['philosophy']})"
             )
 
     return "\n".join(lines)
@@ -225,7 +235,7 @@ async def cmd_topics(message: Message) -> None:
         topics = await chunk_repo.get_topics_summary()
 
     result = await format_topics_message(topics)
-    await message.answer(f"Все темы:\n\n{result}")
+    await message.answer(f"Все темы:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
 @router.message(Command("topic_praise"))
@@ -239,7 +249,7 @@ async def cmd_topic_praise(message: Message) -> None:
         topics = await chunk_repo.get_topics_by_chunk_type("похвала")
 
     result = await format_topics_message(topics, include_sentiment=True)
-    await message.answer(f"Темы в похвале:\n\n{result}")
+    await message.answer(f"Темы в похвале:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
 @router.message(Command("topic_problems"))
@@ -253,7 +263,7 @@ async def cmd_topic_problems(message: Message) -> None:
         topics = await chunk_repo.get_topics_by_chunk_type("проблема")
 
     result = await format_topics_message(topics, include_sentiment=True)
-    await message.answer(f"Темы в проблемах:\n\n{result}")
+    await message.answer(f"Темы в проблемах:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
 @router.message(Command("topic_ideas"))
@@ -267,7 +277,7 @@ async def cmd_topic_ideas(message: Message) -> None:
         topics = await chunk_repo.get_topics_by_chunk_type("идея")
 
     result = await format_topics_message(topics, include_sentiment=True)
-    await message.answer(f"Темы в идеях:\n\n{result}")
+    await message.answer(f"Темы в идеях:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
 @router.message(Command("topic_philosophy"))
@@ -281,7 +291,7 @@ async def cmd_topic_philosophy(message: Message) -> None:
         topics = await chunk_repo.get_topics_by_chunk_type("философия")
 
     result = await format_topics_message(topics, include_sentiment=True)
-    await message.answer(f"Темы в философии:\n\n{result}")
+    await message.answer(f"Темы в философии:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
 @router.message()

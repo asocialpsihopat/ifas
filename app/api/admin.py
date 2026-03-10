@@ -149,11 +149,34 @@ async def upload_csv(
 
 
 @router.get("/topics", response_class=HTMLResponse)
-async def list_topics(request: Request, authenticated: bool = Depends(verify_credentials)):
-    """Отображает страницу со списком всех тем."""
+async def list_topics(
+    request: Request,
+    type: str | None = None,
+    authenticated: bool = Depends(verify_credentials),
+):
+    """Отображает страницу со списком тем.
+
+    Args:
+        type: Тип фильтрации (None - все, praise - похвала, problems - проблемы, ideas - идеи, philosophy - философия).
+    """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
+
+        # Все темы (для основной таблицы)
         all_topics = await chunk_repo.get_topics_summary()
+
+        # Фильтрованные темы
+        filtered_topics = None
+        if type == "praise":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("похвала")
+        elif type == "problems":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("проблема")
+        elif type == "ideas":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("идея")
+        elif type == "philosophy":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("философия")
+
+        # Для боковых панелей (всегда загружаем)
         topics_praise = await chunk_repo.get_topics_by_chunk_type("похвала")
         topics_problems = await chunk_repo.get_topics_by_chunk_type("проблема")
         topics_ideas = await chunk_repo.get_topics_by_chunk_type("идея")
@@ -165,6 +188,8 @@ async def list_topics(request: Request, authenticated: bool = Depends(verify_cre
             "request": request,
             "title": "Темы",
             "topics": all_topics,
+            "filtered_topics": filtered_topics,
+            "current_type": type,
             "topics_praise": topics_praise,
             "topics_problems": topics_problems,
             "topics_ideas": topics_ideas,
