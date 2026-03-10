@@ -401,3 +401,123 @@ class TestChunkRepository:
         result = await repo.delete_by_feedback_id(1)
 
         assert result == 3
+
+
+class TestChunkRepositoryTopics:
+    @pytest.mark.asyncio
+    async def test_get_topics_summary(self):
+        mock_session = AsyncMock()
+
+        mock_result = MagicMock()
+        mock_result.fetchall.return_value = [
+            MagicMock(
+                topic="атмосфера",
+                total=5,
+                praise_count=3,
+                problems_count=1,
+                ideas_count=1,
+                philosophy_count=0,
+            ),
+            MagicMock(
+                topic="очереди",
+                total=3,
+                praise_count=0,
+                problems_count=3,
+                ideas_count=0,
+                philosophy_count=0,
+            ),
+        ]
+
+        mock_sentiment_result = MagicMock()
+        mock_sentiment_result.fetchall.return_value = [
+            MagicMock(topic="атмосфера", chunk_type="похвала", sentiment=0.8),
+            MagicMock(topic="атмосфера", chunk_type="похвала", sentiment=0.6),
+            MagicMock(topic="атмосфера", chunk_type="похвала", sentiment=0.9),
+            MagicMock(topic="атмосфера", chunk_type="проблема", sentiment=-0.3),
+            MagicMock(topic="очереди", chunk_type="проблема", sentiment=-0.8),
+            MagicMock(topic="очереди", chunk_type="проблема", sentiment=-0.6),
+            MagicMock(topic="очереди", chunk_type="проблема", sentiment=-0.9),
+        ]
+
+        mock_session.execute = AsyncMock(side_effect=[mock_result, mock_sentiment_result])
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        results = await repo.get_topics_summary()
+
+        assert len(results) == 2
+        assert results[0]["topic"] == "атмосфера"
+        assert results[0]["total"] == 5
+        assert results[0]["praise"] == 3
+        assert results[0]["problems"] == 1
+        assert results[0]["ideas"] == 1
+        assert results[0]["philosophy"] == 0
+
+    @pytest.mark.asyncio
+    async def test_get_topics_summary_empty(self):
+        mock_session = AsyncMock()
+
+        mock_result = MagicMock()
+        mock_result.fetchall.return_value = []
+
+        mock_sentiment_result = MagicMock()
+        mock_sentiment_result.fetchall.return_value = []
+
+        mock_session.execute = AsyncMock(side_effect=[mock_result, mock_sentiment_result])
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        results = await repo.get_topics_summary()
+
+        assert results == []
+
+    @pytest.mark.asyncio
+    async def test_get_topics_by_chunk_type(self):
+        mock_session = AsyncMock()
+
+        mock_result = MagicMock()
+        mock_result.fetchall.return_value = [
+            MagicMock(topic="атмосфера", count=5),
+            MagicMock(topic="музыка", count=3),
+        ]
+
+        mock_sentiment_result = MagicMock()
+        mock_sentiment_result.fetchall.return_value = [
+            MagicMock(topic="атмосфера", sentiment=0.8),
+            MagicMock(topic="атмосфера", sentiment=0.6),
+            MagicMock(topic="музыка", sentiment=0.9),
+            MagicMock(topic="музыка", sentiment=0.7),
+        ]
+
+        mock_session.execute = AsyncMock(side_effect=[mock_result, mock_sentiment_result])
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        results = await repo.get_topics_by_chunk_type("похвала")
+
+        assert len(results) == 2
+        assert results[0]["topic"] == "атмосфера"
+        assert results[0]["count"] == 5
+        assert "median_sentiment" in results[0]
+
+    @pytest.mark.asyncio
+    async def test_get_topics_by_chunk_type_empty(self):
+        mock_session = AsyncMock()
+
+        mock_result = MagicMock()
+        mock_result.fetchall.return_value = []
+
+        mock_sentiment_result = MagicMock()
+        mock_sentiment_result.fetchall.return_value = []
+
+        mock_session.execute = AsyncMock(side_effect=[mock_result, mock_sentiment_result])
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        results = await repo.get_topics_by_chunk_type("похвала")
+
+        assert results == []

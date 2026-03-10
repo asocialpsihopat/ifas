@@ -37,7 +37,7 @@
                     <th data-col="0">Тема <span class="sort-indicator"></span></th>
                     <th data-col="1" data-numeric="true" data-default-desc="true">Количество <span class="sort-indicator"></span></th>
                     {% if current_type in ['praise', 'problems'] %}
-                    <th data-col="2" data-numeric="true">Медианный сентимент <span class="sort-indicator"></span></th>
+                    <th data-col="2" data-numeric="true" data-default-desc="{% if current_type == 'praise' %}true{% else %}false{% endif %}">Медианный сентимент <span class="sort-indicator"></span></th>
                     {% endif %}
                 </tr>
             </thead>
