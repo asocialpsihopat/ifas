@@ -176,12 +176,6 @@ async def list_topics(
         elif type == "philosophy":
             filtered_topics = await chunk_repo.get_topics_by_chunk_type("философия")
 
-        # Для боковых панелей (всегда загружаем)
-        topics_praise = await chunk_repo.get_topics_by_chunk_type("похвала")
-        topics_problems = await chunk_repo.get_topics_by_chunk_type("проблема")
-        topics_ideas = await chunk_repo.get_topics_by_chunk_type("идея")
-        topics_philosophy = await chunk_repo.get_topics_by_chunk_type("философия")
-
     return templates.TemplateResponse(
         "topics/index.html",
         {
@@ -190,9 +184,5 @@ async def list_topics(
             "topics": all_topics,
             "filtered_topics": filtered_topics,
             "current_type": type,
-            "topics_praise": topics_praise,
-            "topics_problems": topics_problems,
-            "topics_ideas": topics_ideas,
-            "topics_philosophy": topics_philosophy,
         },
     )

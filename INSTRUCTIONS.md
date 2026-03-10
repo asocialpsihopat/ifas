@@ -292,12 +292,15 @@ Generate all project files in a structured manner. I will review and test locall
 
 ### Admin Panel
 - **URL**: `/admin/topics` — HTML page with all topics
-- Shows topics sorted by popularity (descending)
-- Format per row: `<topic_name>: <sum> (<praise>, <problems>, <ideas>, <philosophy>)`
-- Color of `<sum>` is determined by median sentiment of praise+problems
+- Shows topics sorted by popularity (descending) initially
+- **Sorting**: Click on column headers to sort (ascending/descending toggle)
+- **Format**: Each table shows topic counts and median sentiments
+- **Neutral color** for "Total" column (all topics)
 - Color of `<praise>` and `<problems>` is determined by their respective median sentiments
 - Color of `<ideas>` and `<philosophy>` uses fixed colors (blue and orange)
 - Navigation tabs: All topics / Praise / Problems / Ideas / Philosophy
+- Each table shows: "Всего тем: X, Всего упоминаний: Y" header
+- Removed duplicate "По темам" section (already available via tabs)
 
 ### Telegram Bot Commands
 - `/topics` — all topics with breakdown (no scale)
