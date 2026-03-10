@@ -340,3 +340,23 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Удобная сортировка без перезагрузки страницы
   - ✅ Понятные итоговые цифры перед каждой таблицей
 
+---
+
+### AD-024: Подключение метрик Prometheus
+
+- **Дата**: 2026-03-10
+- **Контекст**: Для мониторинга системы и отладки необходимо отслеживать производительность.
+- **Решения**:
+  - Убраны dummy None объекты, добавлена проверка через METRICS_ENABLED
+  - Добавлены метрики LLM: счётчик запросов + длительность (chat, embed, embed_batch)
+  - Добавлены метрики БД: длительность запросов (get_topics_summary, get_topics_by_chunk_type)
+  - Добавлены метрики Celery: success/fail счётчик + длительность для всех задач
+- **Метрики**:
+  - `ifas_llm_requests_total` + `ifas_llm_request_duration_seconds`
+  - `ifas_database_query_duration_seconds`
+  - `ifas_celery_task_total` + `ifas_celery_task_duration_seconds`
+- **Последствия**:
+  - ✅ Видна производительность LLM запросов
+  - ✅ Видна производительность запросов к БД
+  - ✅ Видна успешность выполнения Celery задач
+
