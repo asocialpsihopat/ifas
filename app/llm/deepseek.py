@@ -11,6 +11,7 @@ Classes:
 """
 
 import json
+import time
 from pathlib import Path
 
 import openai
@@ -34,6 +35,7 @@ from app.llm.exceptions import (
     LLMRateLimitError,
     LLMServerError,
 )
+from app.api import metrics as app_metrics
 
 logger = get_logger(__name__)
 
@@ -164,6 +166,8 @@ class DeepSeekProvider(LLMProvider):
             LLMConnectionError: При ошибке подключения.
         """
         try:
+            start_time = time.time()
+
             # Добавляем системный промпт в начало
             if system_prompt:
                 messages = [ChatMessage(role="system", content=system_prompt), *messages]
@@ -174,6 +178,12 @@ class DeepSeekProvider(LLMProvider):
                 messages=[{"role": m.role, "content": m.content} for m in messages],
                 temperature=temperature,
             )
+
+            duration = time.time() - start_time
+
+            # Записываем метрики
+            app_metrics.increment_llm_requests("chat")
+            app_metrics.observe_llm_duration("chat", duration)
 
             # Извлекаем данные из ответа
             return ChatResult(
@@ -206,10 +216,18 @@ class DeepSeekProvider(LLMProvider):
             LLMConnectionError: При ошибке подключения.
         """
         try:
+            start_time = time.time()
+
             response = await self._client.embeddings.create(
                 model=self._embedding_model,
                 input=text,
             )
+
+            duration = time.time() - start_time
+
+            # Записываем метрики
+            app_metrics.increment_llm_requests("embedding")
+            app_metrics.observe_llm_duration("embedding", duration)
 
             return EmbeddingResult(
                 embedding=response.data[0].embedding,
@@ -239,10 +257,18 @@ class DeepSeekProvider(LLMProvider):
             return []
 
         try:
+            start_time = time.time()
+
             response = await self._client.embeddings.create(
                 model=self._embedding_model,
                 input=texts,
             )
+
+            duration = time.time() - start_time
+
+            # Записываем метрики
+            app_metrics.increment_llm_requests("embedding_batch")
+            app_metrics.observe_llm_duration("embedding_batch", duration)
 
             results = []
             for item in response.data:

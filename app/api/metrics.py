@@ -7,6 +7,10 @@ Classes:
     Инкрементные функции для счетчиков и гистограмм.
 """
 
+import time
+from functools import wraps
+from typing import Callable
+
 from fastapi import APIRouter, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
@@ -18,58 +22,80 @@ router = APIRouter()
 app_settings = get_app_settings()
 
 # Проверяем включены ли метрики
-if app_settings.metrics.get("enabled", True):
-    # Счетчики
-    PROCESSED_FEEDBACKS = Counter(
-        "ifas_feedbacks_processed_total", "Total number of processed feedbacks"
-    )
+METRICS_ENABLED = app_settings.metrics.get("enabled", True)
 
-    CREATED_CHUNKS = Counter("ifas_chunks_created_total", "Total number of created chunks")
+# Счетчики
+PROCESSED_FEEDBACKS = Counter(
+    "ifas_feedbacks_processed_total",
+    "Total number of processed feedbacks",
+)
 
-    LLM_REQUESTS = Counter("ifas_llm_requests_total", "Total number of LLM requests", ["type"])
+CREATED_CHUNKS = Counter(
+    "ifas_chunks_created_total",
+    "Total number of created chunks",
+)
 
-    RAG_REQUESTS = Counter("ifas_rag_requests_total", "Total number of RAG requests")
+LLM_REQUESTS = Counter(
+    "ifas_llm_requests_total",
+    "Total number of LLM requests",
+    ["type"],
+)
 
-    ERRORS = Counter("ifas_errors_total", "Total number of errors", ["type"])
+RAG_REQUESTS = Counter(
+    "ifas_rag_requests_total",
+    "Total number of RAG requests",
+)
 
-    # Метрики базы данных
-    DATABASE_ERRORS = Counter(
-        "ifas_database_errors_total", "Total number of database errors", ["operation"]
-    )
+ERRORS = Counter(
+    "ifas_errors_total",
+    "Total number of errors",
+    ["type"],
+)
 
-    DATABASE_QUERY_DURATION = Histogram(
-        "ifas_database_query_duration_seconds",
-        "Database query duration in seconds",
-        ["operation"],
-    )
+# Метрики базы данных
+DATABASE_ERRORS = Counter(
+    "ifas_database_errors_total",
+    "Total number of database errors",
+    ["operation"],
+)
 
-    # Метрики LLM ошибок
-    LLM_ERRORS = Counter(
-        "ifas_llm_errors_total",
-        "Total number of LLM errors",
-        ["type"],  # balance, rate_limit, auth, connection, server, other
-    )
+DATABASE_QUERY_DURATION = Histogram(
+    "ifas_database_query_duration_seconds",
+    "Database query duration in seconds",
+    ["operation"],
+)
 
-    # Гистограммы
-    LLM_REQUEST_DURATION = Histogram(
-        "ifas_llm_request_duration_seconds", "LLM request duration in seconds", ["type"]
-    )
+# Метрики LLM ошибок
+LLM_ERRORS = Counter(
+    "ifas_llm_errors_total",
+    "Total number of LLM errors",
+    ["type"],
+)
 
-    RAG_REQUEST_DURATION = Histogram(
-        "ifas_rag_request_duration_seconds", "RAG request duration in seconds"
-    )
-else:
-    # Если метрики выключены - создаем dummy объекты
-    PROCESSED_FEEDBACKS = None  # type: ignore[assignment]
-    CREATED_CHUNKS = None  # type: ignore[assignment]
-    LLM_REQUESTS = None  # type: ignore[assignment]
-    RAG_REQUESTS = None  # type: ignore[assignment]
-    ERRORS = None  # type: ignore[assignment]
-    DATABASE_ERRORS = None  # type: ignore[assignment]
-    DATABASE_QUERY_DURATION = None  # type: ignore[assignment]
-    LLM_ERRORS = None  # type: ignore[assignment]
-    LLM_REQUEST_DURATION = None  # type: ignore[assignment]
-    RAG_REQUEST_DURATION = None  # type: ignore[assignment]
+# Метрики Celery
+CELERY_TASK_DURATION = Histogram(
+    "ifas_celery_task_duration_seconds",
+    "Celery task duration in seconds",
+    ["task_name", "status"],
+)
+
+CELERY_TASK_TOTAL = Counter(
+    "ifas_celery_task_total",
+    "Total number of Celery tasks",
+    ["task_name", "status"],
+)
+
+# Гистограммы
+LLM_REQUEST_DURATION = Histogram(
+    "ifas_llm_request_duration_seconds",
+    "LLM request duration in seconds",
+    ["type"],
+)
+
+RAG_REQUEST_DURATION = Histogram(
+    "ifas_rag_request_duration_seconds",
+    "RAG request duration in seconds",
+)
 
 
 @router.get("/metrics")
@@ -83,9 +109,14 @@ async def metrics():
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
+def is_metrics_enabled() -> bool:
+    """Проверяет, включены ли метрики."""
+    return METRICS_ENABLED
+
+
 def increment_processed_feedbacks() -> None:
     """Увеличивает счетчик обработанных отзывов."""
-    if app_settings.metrics.get("enabled", True) and PROCESSED_FEEDBACKS:
+    if METRICS_ENABLED:
         PROCESSED_FEEDBACKS.inc()
 
 
@@ -96,7 +127,7 @@ def increment_created_chunks(count: int = 1) -> None:
     Args:
         count: Количество созданных чанков.
     """
-    if app_settings.metrics.get("enabled", True) and CREATED_CHUNKS:
+    if METRICS_ENABLED:
         CREATED_CHUNKS.inc(count)
 
 
@@ -107,13 +138,13 @@ def increment_llm_requests(request_type: str) -> None:
     Args:
         request_type: Тип запроса (chat/embedding/chunking).
     """
-    if app_settings.metrics.get("enabled", True) and LLM_REQUESTS:
+    if METRICS_ENABLED:
         LLM_REQUESTS.labels(type=request_type).inc()
 
 
 def increment_rag_requests() -> None:
     """Увеличивает счетчик RAG запросов."""
-    if app_settings.metrics.get("enabled", True) and RAG_REQUESTS:
+    if METRICS_ENABLED:
         RAG_REQUESTS.inc()
 
 
@@ -124,7 +155,7 @@ def increment_errors(error_type: str) -> None:
     Args:
         error_type: Тип ошибки.
     """
-    if app_settings.metrics.get("enabled", True) and ERRORS:
+    if METRICS_ENABLED:
         ERRORS.labels(type=error_type).inc()
 
 
@@ -136,7 +167,7 @@ def observe_llm_duration(request_type: str, duration: float) -> None:
         request_type: Тип запроса.
         duration: Длительность в секундах.
     """
-    if app_settings.metrics.get("enabled", True) and LLM_REQUEST_DURATION:
+    if METRICS_ENABLED:
         LLM_REQUEST_DURATION.labels(type=request_type).observe(duration)
 
 
@@ -147,7 +178,7 @@ def observe_rag_duration(duration: float) -> None:
     Args:
         duration: Длительность в секундах.
     """
-    if app_settings.metrics.get("enabled", True) and RAG_REQUEST_DURATION:
+    if METRICS_ENABLED:
         RAG_REQUEST_DURATION.observe(duration)
 
 
@@ -158,7 +189,7 @@ def increment_database_error(operation: str) -> None:
     Args:
         operation: Операция, вызвавшая ошибку.
     """
-    if app_settings.metrics.get("enabled", True) and DATABASE_ERRORS:
+    if METRICS_ENABLED:
         DATABASE_ERRORS.labels(operation=operation).inc()
 
 
@@ -170,7 +201,7 @@ def observe_database_query_duration(operation: str, duration: float) -> None:
         operation: Тип операции.
         duration: Длительность в секундах.
     """
-    if app_settings.metrics.get("enabled", True) and DATABASE_QUERY_DURATION:
+    if METRICS_ENABLED:
         DATABASE_QUERY_DURATION.labels(operation=operation).observe(duration)
 
 
@@ -181,5 +212,75 @@ def increment_llm_error(error_type: str) -> None:
     Args:
         error_type: Тип ошибки (balance, rate_limit, auth, connection, server, other).
     """
-    if app_settings.metrics.get("enabled", True) and LLM_ERRORS:
+    if METRICS_ENABLED:
         LLM_ERRORS.labels(type=error_type).inc()
+
+
+def increment_celery_task(task_name: str, status: str) -> None:
+    """
+    Увеличивает счетчик выполненных Celery задач.
+
+    Args:
+        task_name: Название задачи.
+        status: Статус выполнения (success/fail).
+    """
+    if METRICS_ENABLED:
+        CELERY_TASK_TOTAL.labels(task_name=task_name, status=status).inc()
+
+
+def observe_celery_task_duration(task_name: str, status: str, duration: float) -> None:
+    """
+    Записывает длительность выполнения Celery задачи.
+
+    Args:
+        task_name: Название задачи.
+        status: Статус выполнения (success/fail).
+        duration: Длительность в секундах.
+    """
+    if METRICS_ENABLED:
+        CELERY_TASK_DURATION.labels(task_name=task_name, status=status).observe(duration)
+
+
+def time_metric(metric_func: Callable, metric_name: str, *args, **kwargs):
+    """
+    Декоратор для автоматического замера времени выполнения функции.
+
+    Args:
+        metric_func: Функция метрики для записи длительности.
+        metric_name: Название метрики (для передачи в metric_func).
+        *args, **kwargs: Аргументы для metric_func.
+
+    Usage:
+        @time_metric(observe_llm_duration, "chat")
+        async def chat(...):
+            ...
+    """
+
+    def decorator(func: Callable):
+        @wraps(func)
+        async def async_wrapper(*args, **kwargs):
+            start = time.time()
+            try:
+                result = await func(*args, **kwargs)
+                duration = time.time() - start
+                metric_func(metric_name, duration)
+                return result
+            finally:
+                pass
+
+        @wraps(func)
+        def sync_wrapper(*args, **kwargs):
+            start = time.time()
+            try:
+                result = func(*args, **kwargs)
+                duration = time.time() - start
+                metric_func(metric_name, duration)
+                return result
+            finally:
+                pass
+
+        if hasattr(func, "__await__"):
+            return async_wrapper
+        return sync_wrapper
+
+    return decorator

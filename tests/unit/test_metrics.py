@@ -132,23 +132,23 @@ class TestMetrics:
         import app.api.metrics as metrics_module
         from app.api.metrics import increment_processed_feedbacks
 
-        original_processed = metrics_module.PROCESSED_FEEDBACKS
-        metrics_module.PROCESSED_FEEDBACKS = None
+        original_enabled = metrics_module.METRICS_ENABLED
+        metrics_module.METRICS_ENABLED = False
 
         try:
             increment_processed_feedbacks()
         finally:
-            metrics_module.PROCESSED_FEEDBACKS = original_processed
+            metrics_module.METRICS_ENABLED = original_enabled
 
     def test_increment_created_chunks_metrics_disabled(self):
         """Тест: метрики выключены - инкремент не вызывается."""
         import app.api.metrics as metrics_module
         from app.api.metrics import increment_created_chunks
 
-        original_chunks = metrics_module.CREATED_CHUNKS
-        metrics_module.CREATED_CHUNKS = None
+        original_enabled = metrics_module.METRICS_ENABLED
+        metrics_module.METRICS_ENABLED = False
 
         try:
             increment_created_chunks(5)
         finally:
-            metrics_module.CREATED_CHUNKS = original_chunks
+            metrics_module.METRICS_ENABLED = original_enabled

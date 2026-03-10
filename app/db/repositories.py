@@ -10,6 +10,7 @@ Classes:
 """
 
 from datetime import datetime
+import time
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
 from app.db.models import Chunk, RawFeedback
+from app.api import metrics as app_metrics
 
 logger = get_logger(__name__)
 
@@ -503,6 +505,8 @@ class ChunkRepository:
         from sqlalchemy import text
 
         try:
+            start_time = time.time()
+
             query = text("""
                 SELECT
                     topic,
@@ -518,6 +522,9 @@ class ChunkRepository:
             """)
             result = await self.session.execute(query)
             rows = result.fetchall()
+
+            duration = time.time() - start_time
+            app_metrics.observe_database_query_duration("get_topics_summary_counts", duration)
 
             topic_counts = {}
             for row in rows:
@@ -539,8 +546,11 @@ class ChunkRepository:
                      unnest(topics) as topic
                 WHERE chunk_type IN ('похвала', 'проблема')
             """)
+            start_time = time.time()
             result = await self.session.execute(sentiment_query)
             rows = result.fetchall()
+            duration = time.time() - start_time
+            app_metrics.observe_database_query_duration("get_topics_summary_sentiments", duration)
 
             praise_sentiments: dict[str, list[float]] = {}
             problems_sentiments: dict[str, list[float]] = {}
@@ -620,8 +630,13 @@ class ChunkRepository:
                 GROUP BY topic
                 ORDER BY count DESC
             """)
+            start_time = time.time()
             result = await self.session.execute(query, {"chunk_type": chunk_type})
             rows = result.fetchall()
+            duration = time.time() - start_time
+            app_metrics.observe_database_query_duration(
+                f"get_topics_by_{chunk_type}_counts", duration
+            )
 
             sentiment_query = text("""
                 SELECT
@@ -631,8 +646,13 @@ class ChunkRepository:
                      unnest(topics) as topic
                 WHERE chunk_type = :chunk_type
             """)
+            start_time = time.time()
             result = await self.session.execute(sentiment_query, {"chunk_type": chunk_type})
             sentiment_rows = result.fetchall()
+            duration = time.time() - start_time
+            app_metrics.observe_database_query_duration(
+                f"get_topics_by_{chunk_type}_sentiments", duration
+            )
 
             from app.utils.colors import calculate_median
 
