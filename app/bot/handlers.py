@@ -186,7 +186,7 @@ async def cmd_feedback(message: Message) -> None:
             response += f"<b><i>{question}</i></b>\n"
             response += f"{answer}\n\n"
 
-    await message.answer(response)
+    await message.answer(response, parse_mode=ParseMode.HTML)
 
 
 def render_scale(sentiment: float) -> str:
