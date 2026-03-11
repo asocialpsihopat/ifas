@@ -2,10 +2,11 @@
 Репозитории для работы с базой данных.
 
 Содержит классы для выполнения CRUD операций над моделями
-RawFeedback и Chunk. Использует асинхронный SQLAlchemy.
+RawFeedback, Feedback и Chunk. Использует асинхронный SQLAlchemy.
 
 Classes:
-    RawFeedbackRepository: Репозиторий для работы с сырыми отзывами.
+    RawFeedbackRepository: Репозиторий для работы с сырыми отзывами (архив).
+    FeedbackRepository: Репозиторий для работы с нормализованными отзывами.
     ChunkRepository: Репозиторий для работы с чанками.
 """
 
@@ -17,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
-from app.db.models import Chunk, RawFeedback
+from app.db.models import Chunk, Feedback, RawFeedback
 from app.api import metrics as app_metrics
 
 logger = get_logger(__name__)
@@ -47,21 +48,13 @@ class RawFeedbackRepository:
         self,
         year: int,
         answers: dict,
-        age: str | None = None,
-        job_field: str | None = None,
-        position: str | None = None,
-        feedback_datetime: datetime | None = None,
     ) -> RawFeedback:
         """
-        Создает новую запись отзыва.
+        Создает новую запись сырого отзыва (архив).
 
         Args:
             year: Год фестиваля.
-            answers: Словарь с ответами на вопросы.
-            age: Возрастная группа (опционально).
-            job_field: Сфера деятельности (опционально).
-            position: Позиция/должность (опционально).
-            feedback_datetime: Дата и время ответа из CSV (опционально).
+            answers: JSON-строка с ответами на вопросы.
 
         Returns:
             RawFeedback: Созданная запись с заполненным id.
@@ -72,11 +65,7 @@ class RawFeedbackRepository:
         try:
             feedback = RawFeedback(
                 year=year,
-                age=age,
-                job_field=job_field,
-                position=position,
                 answers=answers,
-                feedback_datetime=feedback_datetime,
                 uploaded_at=datetime.utcnow(),
             )
             self.session.add(feedback)
@@ -244,50 +233,47 @@ class ChunkRepository:
 
     async def create(
         self,
-        raw_feedback_id: int,
+        feedback_id: int,
         text: str,
         embedding: list[float] | None = None,
         sentiment: float = 0.0,
         topics: list[str] | None = None,
         chunk_type: str = "общее",
-        chunk_metadata: dict | None = None,
     ) -> Chunk:
         """
         Создает новый чанк.
 
         Args:
-            raw_feedback_id: ID связанного сырого отзыва.
+            feedback_id: ID связанного отзыва (из таблицы feedbacks).
             text: Текст чанка.
             embedding: Векторное представление (опционально).
             sentiment: Сентимент (от -1 до 1).
             topics: Список тем на русском языке.
-            chunk_type: Тип чанка (проблема/похвала/идея/философия/общее).
-            chunk_metadata: Дополнительные метаданные.
+            chunk_type: Тип чанка (похвала/проблема/предложение/решение/философия/общее).
 
         Returns:
             Chunk: Созданный чанк.
         """
         try:
             chunk = Chunk(
-                raw_feedback_id=raw_feedback_id,
+                feedback_id=feedback_id,
                 text=text,
                 embedding=embedding,
                 sentiment=sentiment,
                 topics=topics or [],
                 chunk_type=chunk_type,
-                chunk_metadata=chunk_metadata or {},
                 created_at=datetime.utcnow(),
             )
             self.session.add(chunk)
             await self.session.flush()
             await self.session.refresh(chunk)
-            logger.debug("chunk_created", chunk_id=chunk.id, feedback_id=raw_feedback_id)
+            logger.debug("chunk_created", chunk_id=chunk.id, feedback_id=feedback_id)
             return chunk
         except Exception as e:
             logger.error(
                 "chunk_creation_failed",
                 operation="create_chunk",
-                feedback_id=raw_feedback_id,
+                feedback_id=feedback_id,
                 error=str(e),
             )
             raise DatabaseOperationError(
@@ -313,13 +299,12 @@ class ChunkRepository:
             chunks = []
             for data in chunks_data:
                 chunk = Chunk(
-                    raw_feedback_id=data["raw_feedback_id"],
+                    feedback_id=data["feedback_id"],
                     text=data["text"],
                     embedding=data.get("embedding"),
                     sentiment=data.get("sentiment", 0.0),
                     topics=data.get("topics", []),
                     chunk_type=data.get("chunk_type", "общее"),
-                    chunk_metadata=data.get("chunk_metadata", {}),
                     created_at=datetime.utcnow(),
                 )
                 chunks.append(chunk)
@@ -379,7 +364,7 @@ class ChunkRepository:
         """
         try:
             result = await self.session.execute(
-                select(Chunk).where(Chunk.raw_feedback_id == feedback_id).order_by(Chunk.created_at)
+                select(Chunk).where(Chunk.feedback_id == feedback_id).order_by(Chunk.created_at)
             )
             return list(result.scalars().all())
         except Exception as e:
@@ -452,7 +437,7 @@ class ChunkRepository:
         """
         try:
             result = await self.session.execute(
-                delete(Chunk).where(Chunk.raw_feedback_id == feedback_id)
+                delete(Chunk).where(Chunk.feedback_id == feedback_id)
             )
             await self.session.flush()
             deleted_count = result.row_count if hasattr(result, "row_count") else result.rowcount
@@ -511,9 +496,10 @@ class ChunkRepository:
                 SELECT
                     topic,
                     COUNT(*) as total,
-                    COUNT(*) FILTER (WHERE chunk_type = 'похвала') as praise_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'похвала') as praises_count,
                     COUNT(*) FILTER (WHERE chunk_type = 'проблема') as problems_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'идея') as ideas_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'предложение') as proposals_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'решение') as solutions_count,
                     COUNT(*) FILTER (WHERE chunk_type = 'философия') as philosophy_count
                 FROM chunks,
                      unnest(topics) as topic
@@ -531,9 +517,10 @@ class ChunkRepository:
                 topic_counts[row.topic] = {
                     "topic": row.topic,
                     "total": row.total,
-                    "praise": row.praise_count or 0,
+                    "praises": row.praises_count or 0,
                     "problems": row.problems_count or 0,
-                    "ideas": row.ideas_count or 0,
+                    "proposals": row.proposals_count or 0,
+                    "solutions": row.solutions_count or 0,
                     "philosophy": row.philosophy_count or 0,
                 }
 
@@ -581,9 +568,10 @@ class ChunkRepository:
                     {
                         "topic": topic,
                         "total": stats["total"],
-                        "praise": stats["praise"],
+                        "praises": stats["praises"],
                         "problems": stats["problems"],
-                        "ideas": stats["ideas"],
+                        "proposals": stats["proposals"],
+                        "solutions": stats["solutions"],
                         "philosophy": stats["philosophy"],
                         "praise_median_sentiment": praise_median,
                         "problems_median_sentiment": problems_median,
@@ -715,13 +703,12 @@ class ChunkRepository:
 
             # Запрос на получение чанков с пагинацией
             chunks_query = text(f"""
-                SELECT
-                    c.id as chunk_id,
+ c.id as chunk                SELECT
+                   _id,
                     c.text,
                     c.chunk_type,
                     c.sentiment,
-                    c.metadata as chunk_metadata,
-                    c.raw_feedback_id,
+                    c.feedback_id,
                     c.created_at
                 FROM chunks c,
                      unnest(c.topics) as topic
@@ -748,7 +735,7 @@ class ChunkRepository:
 
             # Подсчёт уникальных feedback
             unique_feedbacks_query = text(f"""
-                SELECT COUNT(DISTINCT raw_feedback_id) as unique_feedbacks
+                SELECT COUNT(DISTINCT feedback_id) as unique_feedbacks
                 FROM chunks,
                      unnest(topics) as topic
                 {base_condition}
@@ -765,8 +752,7 @@ class ChunkRepository:
                         "text": row.text,
                         "chunk_type": row.chunk_type,
                         "sentiment": row.sentiment,
-                        "metadata": row.chunk_metadata or {},
-                        "feedback_id": row.raw_feedback_id,
+                        "feedback_id": row.feedback_id,
                         "created_at": row.created_at,
                     }
                 )
@@ -787,5 +773,143 @@ class ChunkRepository:
             raise DatabaseOperationError(
                 "Не удалось получить детали топика",
                 operation="get_topic_details",
+                original_error=e,
+            ) from e
+
+
+class FeedbackRepository:
+    """
+    Репозиторий для работы с нормализованными данными отзывов.
+
+    Предоставляет методы для создания и получения записей
+    в таблице feedbacks.
+
+    Attributes:
+        session: Асинхронная сессия SQLAlchemy.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        """
+        Инициализирует репозиторий.
+
+        Args:
+            session: Асинхронная сессия базы данных.
+        """
+        self.session = session
+
+    async def create(
+        self,
+        raw_feedback_id: int,
+        year: int,
+        age: str | None = None,
+        job_field: str | None = None,
+        position: str | None = None,
+        feedback_datetime: datetime | None = None,
+        first_time: bool | None = None,
+        willing_to_help: bool | None = None,
+    ) -> Feedback:
+        """
+        Создает новую запись нормализованного отзыва.
+
+        Args:
+            raw_feedback_id: ID связанной архивной записи raw_feedbacks.
+            year: Год фестиваля.
+            age: Возрастная группа (опционально).
+            job_field: Сфера деятельности (опционально).
+            position: Позиция/должность (опционально).
+            feedback_datetime: Дата и время ответа из CSV (опционально).
+            first_time: Первый раз на фестивале? (опционально).
+            willing_to_help: Готов помочь? (опционально).
+
+        Returns:
+            Feedback: Созданная запись с заполненным id.
+
+        Raises:
+            DatabaseOperationError: При ошибке создания записи.
+        """
+        try:
+            feedback = Feedback(
+                raw_feedback_id=raw_feedback_id,
+                year=year,
+                age=age,
+                job_field=job_field,
+                position=position,
+                feedback_datetime=feedback_datetime,
+                first_time=first_time,
+                willing_to_help=willing_to_help,
+                created_at=datetime.utcnow(),
+            )
+            self.session.add(feedback)
+            await self.session.flush()
+            await self.session.refresh(feedback)
+            logger.debug(
+                "feedback_normalized_created",
+                feedback_id=feedback.id,
+                raw_feedback_id=raw_feedback_id,
+            )
+            return feedback
+        except Exception as e:
+            logger.error(
+                "feedback_normalized_creation_failed",
+                operation="create_feedback_normalized",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать нормализованный отзыв",
+                operation="create_feedback_normalized",
+                original_error=e,
+            ) from e
+
+    async def get_by_id(self, feedback_id: int) -> Feedback | None:
+        """
+        Получает нормализованный отзыв по ID.
+
+        Args:
+            feedback_id: ID отзыва.
+
+        Returns:
+            Optional[Feedback]: Найденный отзыв или None.
+        """
+        try:
+            stmt = select(Feedback).where(Feedback.id == feedback_id)
+            result = await self.session.execute(stmt)
+            return result.scalar_one_or_none()
+        except Exception as e:
+            logger.error(
+                "feedback_get_by_id_failed",
+                operation="get_feedback_by_id",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить отзыв",
+                operation="get_feedback_by_id",
+                original_error=e,
+            ) from e
+
+    async def get_by_raw_feedback_id(self, raw_feedback_id: int) -> Feedback | None:
+        """
+        Получает нормализованный отзыв по ID архивной записи.
+
+        Args:
+            raw_feedback_id: ID архивной записи raw_feedbacks.
+
+        Returns:
+            Optional[Feedback]: Найденный отзыв или None.
+        """
+        try:
+            stmt = select(Feedback).where(Feedback.raw_feedback_id == raw_feedback_id)
+            result = await self.session.execute(stmt)
+            return result.scalar_one_or_none()
+        except Exception as e:
+            logger.error(
+                "feedback_get_by_raw_id_failed",
+                operation="get_feedback_by_raw_feedback_id",
+                raw_feedback_id=raw_feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить отзыв",
+                operation="get_feedback_by_raw_feedback_id",
                 original_error=e,
             ) from e

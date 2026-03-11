@@ -86,7 +86,8 @@ def get_chunk_color(chunk_type: str, sentiment: float) -> str:
     """Возвращает цвет для отображения чанка на основе типа и сентимента.
 
     Логика:
-    - Идеи (ideas): всегда синий (#3b82f6)
+    - Предложения (proposals): всегда синий (#3b82f6)
+    - Решения (solutions): всегда бирюзовый (#14b8a6)
     - Философия (philosophy): всегда рыжий (#f97316)
     - Похвала/проблема: интерполяция на основе сентимента
         - -1.0 -> красный (#ef4444)
@@ -94,7 +95,7 @@ def get_chunk_color(chunk_type: str, sentiment: float) -> str:
         - +1.0 -> зелёный (#22c55e)
 
     Args:
-        chunk_type: Тип чанка (идея/похвала/проблема/философия/общее).
+        chunk_type: Тип чанка (предложение/похвала/проблема/решение/философия/общее).
         sentiment: Значение сентимента от -1.0 до 1.0.
 
     Returns:
@@ -103,8 +104,10 @@ def get_chunk_color(chunk_type: str, sentiment: float) -> str:
     colors = _load_colors()
 
     # Фиксированные цвета для типов
-    if chunk_type == "идея":
-        return colors.get("ideas", "#3b82f6")
+    if chunk_type == "предложение":
+        return colors.get("proposals", "#3b82f6")
+    if chunk_type == "решение":
+        return colors.get("solutions", "#14b8a6")
     if chunk_type == "философия":
         return colors.get("philosophy", "#f97316")
 

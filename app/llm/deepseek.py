@@ -61,9 +61,10 @@ class DeepSeekProvider(LLMProvider):
 
     QUESTION_TYPE_TO_CHUNK_TYPE = {
         "philosophy": "философия",
-        "praise": "похвала",
+        "praises": "похвала",
         "problems": "проблема",
-        "ideas": "идея",
+        "proposals": "предложение",
+        "solutions": "решение",
         "general": "общее",
     }
 

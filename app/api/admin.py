@@ -157,7 +157,7 @@ async def list_topics(
     """Отображает страницу со списком тем.
 
     Args:
-        type: Тип фильтрации (None - все, praise - похвала, problems - проблемы, ideas - идеи, philosophy - философия).
+        type: Тип фильтрации (None - все, praises - похвала, problems - проблемы, proposals - предложения, solutions - решения, philosophy - философия).
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
@@ -167,12 +167,14 @@ async def list_topics(
 
         # Фильтрованные темы
         filtered_topics = None
-        if type == "praise":
+        if type == "praises":
             filtered_topics = await chunk_repo.get_topics_by_chunk_type("похвала")
         elif type == "problems":
             filtered_topics = await chunk_repo.get_topics_by_chunk_type("проблема")
-        elif type == "ideas":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("идея")
+        elif type == "proposals":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("предложение")
+        elif type == "solutions":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("решение")
         elif type == "philosophy":
             filtered_topics = await chunk_repo.get_topics_by_chunk_type("философия")
 

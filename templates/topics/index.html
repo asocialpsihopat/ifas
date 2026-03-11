@@ -10,13 +10,16 @@
                 <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/topics">Все темы</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/topics?type=praise">Похвала</a>
+                <a class="nav-link{% if current_type == 'praises' %} active{% endif %}" href="/admin/topics?type=praises">Похвала</a>
             </li>
             <li class="nav-item">
                 <a class="nav-link{% if current_type == 'problems' %} active{% endif %}" href="/admin/topics?type=problems">Проблемы</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'ideas' %} active{% endif %}" href="/admin/topics?type=ideas">Идеи</a>
+                <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/topics?type=proposals">Предложения</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'solutions' %} active{% endif %}" href="/admin/topics?type=solutions">Решения</a>
             </li>
             <li class="nav-item">
                 <a class="nav-link{% if current_type == 'philosophy' %} active{% endif %}" href="/admin/topics?type=philosophy">Философия</a>
@@ -24,7 +27,7 @@
         </ul>
 
         {% if current_type %}
-        <h3>{{ {'praise': 'Похвала', 'problems': 'Проблемы', 'ideas': 'Идеи', 'philosophy': 'Философия'}[current_type] }}</h3>
+        <h3>{{ {'praises': 'Похвала', 'problems': 'Проблемы', 'proposals': 'Предложения', 'solutions': 'Решения', 'philosophy': 'Философия'}[current_type] }}</h3>
         <p class="text-muted">Кликните по заголовку столбца для сортировки.</p>
         
         {% set total_topic_count = filtered_topics|length %}
@@ -36,8 +39,8 @@
                 <tr>
                     <th data-col="0">Тема <span class="sort-indicator"></span></th>
                     <th data-col="1" data-numeric="true" data-default-desc="true">Количество <span class="sort-indicator"></span></th>
-                    {% if current_type in ['praise', 'problems'] %}
-                    <th data-col="2" data-numeric="true" data-default-desc="{% if current_type == 'praise' %}true{% else %}false{% endif %}">Медианный сентимент <span class="sort-indicator"></span></th>
+                    {% if current_type in ['praises', 'problems'] %}
+                    <th data-col="2" data-numeric="true" data-default-desc="{% if current_type == 'praises' %}true{% else %}false{% endif %}">Медианный сентимент <span class="sort-indicator"></span></th>
                     {% endif %}
                 </tr>
             </thead>
@@ -76,8 +79,9 @@
                     <th data-col="1" data-numeric="true" data-default-desc="true">Всего <span class="sort-indicator"></span></th>
                     <th data-col="2" data-numeric="true" data-default-desc="true">Похвала <span class="sort-indicator"></span></th>
                     <th data-col="3" data-numeric="true" data-default-desc="true">Проблемы <span class="sort-indicator"></span></th>
-                    <th data-col="4" data-numeric="true" data-default-desc="true">Идеи <span class="sort-indicator"></span></th>
-                    <th data-col="5" data-numeric="true" data-default-desc="true">Философия <span class="sort-indicator"></span></th>
+                    <th data-col="4" data-numeric="true" data-default-desc="true">Предложения <span class="sort-indicator"></span></th>
+                    <th data-col="5" data-numeric="true" data-default-desc="true">Решения <span class="sort-indicator"></span></th>
+                    <th data-col="6" data-numeric="true" data-default-desc="true">Философия <span class="sort-indicator"></span></th>
                 </tr>
             </thead>
             <tbody>
@@ -91,7 +95,7 @@
                     </td>
                     <td data-col="2">
                         <span class="badge" style="background-color: {{ 'похвала' | chunk_color(topic.praise_median_sentiment) }};">
-                            {{ topic.praise }}
+                            {{ topic.praises }}
                         </span>
                     </td>
                     <td data-col="3">
@@ -100,11 +104,16 @@
                         </span>
                     </td>
                     <td data-col="4">
-                        <span class="badge" style="background-color: {{ 'идея' | chunk_color(0) }};">
-                            {{ topic.ideas }}
+                        <span class="badge" style="background-color: {{ 'предложение' | chunk_color(0) }};">
+                            {{ topic.proposals }}
                         </span>
                     </td>
                     <td data-col="5">
+                        <span class="badge" style="background-color: {{ 'решение' | chunk_color(0) }};">
+                            {{ topic.solutions }}
+                        </span>
+                    </td>
+                    <td data-col="6">
                         <span class="badge" style="background-color: {{ 'философия' | chunk_color(0) }};">
                             {{ topic.philosophy }}
                         </span>

@@ -41,9 +41,10 @@ def get_csv_questions_mapping() -> dict:
     """
     return {
         "Что такое «Бессонница» для вас?": "philosophy",
-        "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?": "praise",
+        "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?": "praises",
         "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?": "problems",
-        "Есть ли у вас новые идеи для фестиваля на следующий год?": "ideas",
+        "Есть ли у вас новые идеи для фестиваля на следующий год?": "proposals",
+        "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?": "solutions",
     }
 
 
@@ -101,14 +102,8 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                 for row in rows:
                     answers = dict(row)
 
-                    # Извлекаем метаданные
-                    age = answers.get("Сколько вам лет?")
-                    job_field = answers.get("В какой сфере вы работаете?")
-                    position = answers.get("Какая у вас позиция?")
-                    first_time = answers.get("Это ваш первый раз на Бессоннице?")
-                    timestamp_str = answers.get("Отметка времени")
-
                     # Парсим дату и время из CSV (формат: M/D/YYYY H:MM:SS)
+                    timestamp_str = answers.get("Отметка времени")
                     feedback_datetime = None
                     if timestamp_str:
                         try:
@@ -117,15 +112,46 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                         except ValueError:
                             logger.warning("failed_parse_timestamp", value=timestamp_str)
 
-                    # Создаем запись в БД
-                    feedback = await feedback_repo.create(
+                    # Извлекаем метаданные для нормализованной таблицы
+                    age = answers.get("Сколько вам лет?")
+                    job_field = answers.get("В какой сфере вы работаете?")
+                    position = answers.get("Какая у вас позиция?")
+
+                    # Парсим first_time в boolean
+                    first_time_str = answers.get("Вы были первый раз на «Бессоннице»?")
+                    first_time = None
+                    if first_time_str:
+                        first_time = first_time_str.strip().lower() == "да"
+
+                    # Парсим willing_to_help в boolean
+                    willing_to_help_str = answers.get(
+                        "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?"
+                    )
+                    willing_to_help = None
+                    if willing_to_help_str:
+                        willing_to_help = willing_to_help_str.strip().lower() == "да"
+
+                    # Создаем запись архивного отзыва (raw_feedback)
+                    raw_feedback = await feedback_repo.create(
+                        year=year,
+                        answers=answers,
+                    )
+
+                    # Создаем нормализованную запись отзыва (feedback)
+                    from app.db.repositories import FeedbackRepository
+
+                    feedback_repo_normalized = FeedbackRepository(session)
+                    feedback = await feedback_repo_normalized.create(
+                        raw_feedback_id=raw_feedback.id,
                         year=year,
                         age=age,
                         job_field=job_field,
                         position=position,
-                        answers=answers,
                         feedback_datetime=feedback_datetime,
+                        first_time=first_time,
+                        willing_to_help=willing_to_help,
                     )
+
                     feedback_ids.append(feedback.id)
 
                     # Ставим задачу на обработку в очередь
@@ -177,13 +203,24 @@ def process_feedback_chunking(self, feedback_id: int):
         async def _process():
             session_maker = create_session_maker_for_worker()
             async with session_maker() as session:
-                feedback_repo = RawFeedbackRepository(session)
+                from app.db.repositories import FeedbackRepository
+
+                feedback_repo = FeedbackRepository(session)
                 chunk_repo = ChunkRepository(session)
 
-                # Получаем отзыв
+                # Получаем нормализованный отзыв
                 feedback = await feedback_repo.get_by_id(feedback_id)
                 if not feedback:
                     logger.error("feedback_not_found", feedback_id=feedback_id)
+                    return
+
+                # Получаем архивный отзыв для доступа к answers
+                from app.db.repositories import RawFeedbackRepository
+
+                raw_feedback_repo = RawFeedbackRepository(session)
+                raw_feedback = await raw_feedback_repo.get_by_id(feedback.raw_feedback_id)
+                if not raw_feedback:
+                    logger.error("raw_feedback_not_found", raw_feedback_id=feedback.raw_feedback_id)
                     return
 
                 # Инициализируем сервисы
@@ -196,7 +233,15 @@ def process_feedback_chunking(self, feedback_id: int):
 
                 # Обрабатываем каждый вопрос
                 for question, question_type in questions_map.items():
-                    answer = feedback.answers.get(question, "")
+                    # answers в raw_feedback хранится как JSON строка
+                    import json
+
+                    answers_dict = (
+                        json.loads(raw_feedback.answers)
+                        if isinstance(raw_feedback.answers, str)
+                        else raw_feedback.answers
+                    )
+                    answer = answers_dict.get(question, "")
 
                     # Обрабатываем все вопросы через chunk_answer
                     chunks = await chunking_service.chunk_answer(answer, question, question_type)
@@ -212,20 +257,12 @@ def process_feedback_chunking(self, feedback_id: int):
                     for chunk, embedding in zip(chunks, embeddings, strict=True):
                         chunks_to_create.append(
                             {
-                                "raw_feedback_id": feedback_id,
+                                "feedback_id": feedback_id,
                                 "text": chunk.text,
                                 "embedding": embedding,
                                 "sentiment": chunk.sentiment,
                                 "topics": chunk.topics,
                                 "chunk_type": chunk.chunk_type,
-                                "chunk_metadata": {
-                                    "age": feedback.age,
-                                    "job_field": feedback.job_field,
-                                    "position": feedback.position,
-                                    "year": feedback.year,
-                                    "first_time": answers.get("Это ваш первый раз на Бессоннице?"),
-                                    "original_question": question,
-                                },
                             }
                         )
 

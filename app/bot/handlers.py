@@ -56,9 +56,10 @@ HELP_TEXT = """
 /sources — показать источники последнего ответа
 /feedback_<id> — показать полный отзыв по ID
 /topics — показать все темы
-/topic_praise — темы в похвале
+/topic_praises — темы в похвале
 /topic_problems — темы в проблемах
-/topic_ideas — темы в идеях
+/topic_proposals — темы в предложениях
+/topic_solutions — темы в решениях
 /topic_philosophy — темы в философии
 /topic <название> [тип] — детали темы
 
@@ -265,12 +266,12 @@ async def format_topics_message(
             scale = render_scale(total_sentiment)
             lines.append(
                 f"{scale} {topic_name} <b>{total}</b> "
-                f"(👏 {topic['praise']}, 😡 {topic['problems']}, 💡 {topic['ideas']}, 🤔 {topic['philosophy']})"
+                f"(👏 {topic['praises']}, 😡 {topic['problems']}, 💡 {topic['proposals']}, 💭 {topic['solutions']}, 🤔 {topic['philosophy']})"
             )
-        elif show_breakdown and "praise" in topic:
+        elif show_breakdown and "praises" in topic:
             lines.append(
                 f"{topic_name} <b>{total}</b> "
-                f"(👏 {topic['praise']}, 😡 {topic['problems']}, 💡 {topic['ideas']}, 🤔 {topic['philosophy']})"
+                f"(👏 {topic['praises']}, 😡 {topic['problems']}, 💡 {topic['proposals']}, 💭 {topic['solutions']}, 🤔 {topic['philosophy']})"
             )
         else:
             lines.append(f"{topic_name} <b>{total}</b>")
@@ -282,7 +283,7 @@ async def format_topics_message(
     if show_scale:
         lines.append("")
         lines.append("Легенда: 🔴 негатив  ⚪ нейтрально  🟢 позитив")
-        lines.append("         👏 похвала  😡 проблема  💡 идея  🤔 философия")
+        lines.append("         👏 похвала  😡 проблема  💡 предложение  💭 решение  🤔 философия")
 
     return "\n".join(lines)
 
@@ -301,9 +302,9 @@ async def cmd_topics(message: Message) -> None:
     await message.answer(f"Все темы:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
-@router.message(Command("topic_praise"))
-async def cmd_topic_praise(message: Message) -> None:
-    """Обработчик команды /topic_praise.
+@router.message(Command("topic_praises"))
+async def cmd_topic_praises(message: Message) -> None:
+    """Обработчик команды /topic_praises.
 
     Показывает темы только из похвалы.
     """
@@ -329,18 +330,32 @@ async def cmd_topic_problems(message: Message) -> None:
     await message.answer(f"Темы в проблемах:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
-@router.message(Command("topic_ideas"))
-async def cmd_topic_ideas(message: Message) -> None:
-    """Обработчик команды /topic_ideas.
+@router.message(Command("topic_proposals"))
+async def cmd_topic_proposals(message: Message) -> None:
+    """Обработчик команды /topic_proposals.
 
-    Показывает темы только из идей.
+    Показывает темы только из предложений.
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("идея")
+        topics = await chunk_repo.get_topics_by_chunk_type("предложение")
 
     result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
-    await message.answer(f"Темы в идеях:\n\n{result}", parse_mode=ParseMode.HTML)
+    await message.answer(f"Темы в предложениях:\n\n{result}", parse_mode=ParseMode.HTML)
+
+
+@router.message(Command("topic_solutions"))
+async def cmd_topic_solutions(message: Message) -> None:
+    """Обработчик команды /topic_solutions.
+
+    Показывает темы только из решений.
+    """
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        topics = await chunk_repo.get_topics_by_chunk_type("решение")
+
+    result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
+    await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
 @router.message(Command("topic_philosophy"))
