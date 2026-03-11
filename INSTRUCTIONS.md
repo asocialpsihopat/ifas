@@ -320,9 +320,10 @@ Generate all project files in a structured manner. I will review and test locall
 
 ### Telegram Bot Commands
 - `/topics` — all topics with breakdown (no scale)
-- `/topic_praise` — topics from praise with scale and median sentiment
+- `/topic_praises` — topics from praise with scale and median sentiment
 - `/topic_problems` — topics from problems with scale and median sentiment
-- `/topic_ideas` — topics from ideas (count only)
+- `/topic_proposals` — topics from proposals (count only)
+- `/topic_solutions` — topics from solutions (count only)
 - `/topic_philosophy` — topics from philosophy (count only)
 - `/topic <name> [type]` — details of a specific topic (optional type filter)
 

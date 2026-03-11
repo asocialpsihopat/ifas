@@ -383,3 +383,39 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Возможность получить детали темы через Telegram бот
   - ⚠️ Исправлены баги: имя колонки `chunk_metadata` -> `metadata`, двойной `fetchone()`
 
+---
+
+### AD-026: Нормализация данных и добавление типа чанков "solutions"
+
+- **Дата**: 2026-03-12
+- **Контекст**: 
+  - Требовалось добавить обработку нового вопроса из CSV "Готовы ли вы лично помочь..."
+  - Требовалось унифицировать именование типов чанков (praise->praises, ideas->proposals)
+  - Требовалось убрать дублирование данных (metadata в чанках)
+  - Требовалось заложить архитектуру для будущего сопоставления проблем и решений
+- **Решения**:
+  1. Добавлен новый тип чанков "solutions" (решения)
+  2. Переименование: ideas → proposals, praise → praises (единообразие)
+  3. Создана отдельная таблица `feedbacks` для нормализованных данных
+  4. Удалён `metadata` из `chunks` - данные теперь берутся из `feedbacks`
+  5. Добавлена таблица `problem_solution_mappings` для будущего matching
+- **Изменения**:
+  - `app/db/models.py`: новые модели Feedback, ProblemSolutionMapping
+  - `app/db/repositories.py`: FeedbackRepository, обновлены типы
+  - `app/workers/tasks.py`: разделение на raw_feedback + feedback
+  - `app/llm/deepseek.py`: обновлён маппинг типов
+  - `app/bot/handlers.py`: новые команды, обновлены типы
+  - `app/api/admin.py`: обновлены фильтры
+  - `app/utils/colors.py`: новые цвета для proposals/solutions
+  - `config/settings.yaml`: цвета и emojis
+  - Шаблоны: обновлены вкладки
+- **Причины решений**:
+  - Metadata дублировался для всех чанков одного отзыва - теперь достаточно одного запроса к feedback
+  - Единообразие именования: praise/praises (множественное), problems (множественное), proposals (множественное)
+  - solutions готов для будущего matching с problems
+- **Последствия**:
+  - ✅ Нормализованная структура БД
+  - ✅ Новый тип решений в анализе
+  - ⚠️ Требуется пересоздание БД и переимпорт данных
+  - ⚠️ Требуется обновление тестов
+
