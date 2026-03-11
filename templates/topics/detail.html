@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <h2>Топик: {{ topic_data.topic }}</h2>
+        
+        <p class="text-muted">
+            Всего чанков: <b>{{ topic_data.total_chunks }}</b> | 
+            Уникальных отзывов: <b>{{ topic_data.unique_feedbacks }}</b>
+        </p>
+
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item">
+                <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}">Все</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'похвала' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=похвала">Похвала</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'проблема' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=проблема">Проблемы</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'идея' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=идея">Идеи</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'философия' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=философия">Философия</a>
+            </li>
+        </ul>
+
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    {% if not current_type %}
+                    <th style="width: 50px;">Тип</th>
+                    {% endif %}
+                    <th>Текст чанка</th>
+                    <th style="width: 150px;">Возраст</th>
+                    <th style="width: 150px;">Сфера</th>
+                    <th style="width: 150px;">Позиция</th>
+                    <th style="width: 80px;">Первый раз</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for chunk in topic_data.chunks %}
+                <tr>
+                    {% if not current_type %}
+                    <td>{{ emojis.get(chunk.chunk_type, '') }}</td>
+                    {% endif %}
+                    <td>
+                        <a href="/admin/feedbacks/{{ chunk.feedback_id }}">{{ chunk.text[:200] }}{% if chunk.text|length > 200 %}...{% endif %}</a>
+                    </td>
+                    <td>{{ chunk.metadata.get('age', '-') }}</td>
+                    <td>{{ chunk.metadata.get('job_field', '-') }}</td>
+                    <td>{{ chunk.metadata.get('position', '-') }}</td>
+                    <td>
+                        {% if chunk.metadata.get('first_time') == 'Да' %}
+                        {{ emojis.first_time_yes }}
+                        {% elif chunk.metadata.get('first_time') == 'Нет' %}
+                        {{ emojis.first_time_no }}
+                        {% else %}
+                        -
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center">Чанки не найдены</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% if topic_data.total_chunks > limit %}
+        <nav>
+            <ul class="pagination">
+                {% if page > 1 %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page - 1 }}{% if current_type %}&type={{ current_type }}{% endif %}">Предыдущая</a>
+                </li>
+                {% endif %}
+                <li class="page-item disabled">
+                    <span class="page-link">Страница {{ page }} из {{ (topic_data.total_chunks / limit)|round|int }}</span>
+                </li>
+                {% if page * limit < topic_data.total_chunks %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page + 1 }}{% if current_type %}&type={{ current_type }}{% endif %}">Следующая</a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+
+        <a href="/admin/topics{% if current_type %}?type={{ current_type }}{% endif %}" class="btn btn-secondary">Назад к темам</a>
+    </div>
+</div>
+{% endblock %}

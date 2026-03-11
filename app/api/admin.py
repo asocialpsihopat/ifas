@@ -3,7 +3,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.templating import Jinja2Templates
 
-from app.core.config import get_settings
+from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import ChunkRepository, RawFeedbackRepository
@@ -184,5 +184,47 @@ async def list_topics(
             "topics": all_topics,
             "filtered_topics": filtered_topics,
             "current_type": type,
+        },
+    )
+
+
+@router.get("/topics/{topic_name}", response_class=HTMLResponse)
+async def get_topic_detail(
+    request: Request,
+    topic_name: str,
+    type: str | None = None,
+    page: int = 1,
+    authenticated: bool = Depends(verify_credentials),
+):
+    """
+    Отображает страницу с детальной информацией о топике.
+
+    Args:
+        topic_name: Имя топика.
+        type: Опциональный фильтр по типу чанка.
+        page: Номер страницы для пагинации.
+    """
+    limit = 50
+    offset = (page - 1) * limit
+
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        topic_data = await chunk_repo.get_topic_details(
+            topic_name, chunk_type=type, limit=limit, offset=offset
+        )
+
+    app_settings = get_app_settings()
+    emojis = app_settings.emojis
+
+    return templates.TemplateResponse(
+        "topics/detail.html",
+        {
+            "request": request,
+            "title": f"Топик: {topic_name}",
+            "topic_data": topic_data,
+            "current_type": type,
+            "page": page,
+            "limit": limit,
+            "emojis": emojis,
         },
     )

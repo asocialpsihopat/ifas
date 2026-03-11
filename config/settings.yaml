@@ -61,3 +61,11 @@ colors:
       positive: "#22c55e"  # зелёный (sentiment = 1.0)
       neutral: "#6b7280"   # серый (sentiment = 0.0)
       negative: "#ef4444"  # красный (sentiment = -1.0)
+
+emojis:
+  похвала: "👏"
+  проблема: "😡"
+  идея: "💡"
+  философия: "🤔"
+  first_time_yes: "🌟"
+  first_time_no: "🔄"

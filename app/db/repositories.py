@@ -686,3 +686,106 @@ class ChunkRepository:
                 operation="get_topics_by_chunk_type",
                 original_error=e,
             ) from e
+
+    async def get_topic_details(
+        self, topic_name: str, chunk_type: str | None = None, limit: int = 50, offset: int = 0
+    ) -> dict:
+        """
+        Получает детальную информацию о топике.
+
+        Args:
+            topic_name: Имя топика.
+            chunk_type: Опциональный фильтр по типу чанка.
+            limit: Количество чанков на страницу.
+            offset: Смещение для пагинации.
+
+        Returns:
+            dict: Словарь с total_chunks, unique_feedbacks, chunks.
+        """
+        from sqlalchemy import func, text
+
+        try:
+            # Базовый запрос для чанков
+            base_condition = "WHERE topic = :topic_name"
+            params = {"topic_name": topic_name, "limit": limit, "offset": offset}
+
+            if chunk_type:
+                base_condition += " AND chunk_type = :chunk_type"
+                params["chunk_type"] = chunk_type
+
+            # Запрос на получение чанков с пагинацией
+            chunks_query = text(f"""
+                SELECT
+                    c.id as chunk_id,
+                    c.text,
+                    c.chunk_type,
+                    c.sentiment,
+                    c.metadata as chunk_metadata,
+                    c.raw_feedback_id,
+                    c.created_at
+                FROM chunks c,
+                     unnest(c.topics) as topic
+                {base_condition}
+                ORDER BY ABS(c.sentiment) DESC
+                LIMIT :limit OFFSET :offset
+            """)
+            result = await self.session.execute(chunks_query, params)
+            chunks_rows = result.fetchall()
+
+            # Подсчёт общего количества чанков
+            count_query = text(f"""
+                SELECT COUNT(*) as total
+                FROM chunks,
+                     unnest(topics) as topic
+                {base_condition.replace("WHERE", "WHERE").replace("topic = :topic_name", "topic = :topic_name")}
+            """)
+            count_params = {"topic_name": topic_name}
+            if chunk_type:
+                count_params["chunk_type"] = chunk_type
+            result = await self.session.execute(count_query, count_params)
+            row = result.fetchone()
+            total_chunks = row.total if row else 0
+
+            # Подсчёт уникальных feedback
+            unique_feedbacks_query = text(f"""
+                SELECT COUNT(DISTINCT raw_feedback_id) as unique_feedbacks
+                FROM chunks,
+                     unnest(topics) as topic
+                {base_condition}
+            """)
+            result = await self.session.execute(unique_feedbacks_query, params)
+            row = result.fetchone()
+            unique_feedbacks = row.unique_feedbacks if row else 0
+
+            chunks = []
+            for row in chunks_rows:
+                chunks.append(
+                    {
+                        "chunk_id": row.chunk_id,
+                        "text": row.text,
+                        "chunk_type": row.chunk_type,
+                        "sentiment": row.sentiment,
+                        "metadata": row.chunk_metadata or {},
+                        "feedback_id": row.raw_feedback_id,
+                        "created_at": row.created_at,
+                    }
+                )
+
+            return {
+                "topic": topic_name,
+                "total_chunks": total_chunks,
+                "unique_feedbacks": unique_feedbacks,
+                "chunks": chunks,
+            }
+
+        except Exception as e:
+            logger.error(
+                "topic_details_failed",
+                operation="get_topic_details",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить детали топика",
+                operation="get_topic_details",
+                original_error=e,
+            ) from e

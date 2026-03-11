@@ -60,6 +60,7 @@ HELP_TEXT = """
 /topic_problems — темы в проблемах
 /topic_ideas — темы в идеях
 /topic_philosophy — темы в философии
+/topic <название> [тип] — детали темы
 
 Вы можете задавать вопросы в свободной форме, например:
 — «Что больше всего понравилось гостям?»
@@ -354,6 +355,126 @@ async def cmd_topic_philosophy(message: Message) -> None:
 
     result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
     await message.answer(f"Темы в философии:\n\n{result}", parse_mode=ParseMode.HTML)
+
+
+async def format_topic_details_message(
+    topic_name: str,
+    chunks: list[dict],
+    chunk_type: str | None = None,
+    total_count: int = 0,
+    unique_feedbacks: int = 0,
+) -> str:
+    """Форматирует детали темы для вывода в боте.
+
+    Args:
+        topic_name: Название темы.
+        chunks: Список чанков с данными.
+        chunk_type: Тип чанка (если есть фильтр).
+        total_count: Общее количество чанков.
+        unique_feedbacks: Количество уникальных отзывов.
+
+    Returns:
+        Отформатированная строка для вывода.
+    """
+    if not chunks:
+        return f"Тема «{topic_name}» не найдена."
+
+    lines = []
+    type_label = f" ({chunk_type})" if chunk_type else ""
+    lines.append(f"Тема: <b>{topic_name}{type_label}</b>")
+    lines.append(f"Всего чанков: <b>{total_count}</b>")
+    lines.append(f"Уникальных отзывов: <b>{unique_feedbacks}</b>")
+    lines.append("")
+
+    emoji_map = {
+        "похвала": "👏",
+        "проблема": "😡",
+        "идея": "💡",
+        "философия": "🤔",
+    }
+
+    for chunk in chunks:
+        sentiment = chunk.get("sentiment", 0)
+        sentiment_emoji = "🔴" if sentiment < -0.05 else ("🟢" if sentiment > 0.05 else "⚪")
+
+        chunk_type_emoji = emoji_map.get(chunk.get("chunk_type", ""), "")
+        if chunk_type_emoji and not chunk_type:
+            chunk_type_emoji = f"{chunk_type_emoji} "
+
+        age = chunk.get("age") or "-"
+        job_field = chunk.get("job_field") or "-"
+        position = chunk.get("position") or "-"
+        first_time = chunk.get("first_time")
+        first_time_emoji = "🆕" if first_time == "Да" else ""
+
+        text = chunk.get("text", "")[:100]
+        if len(chunk.get("text", "")) > 100:
+            text += "..."
+
+        feedback_id = chunk.get("raw_feedback_id", "")
+
+        lines.append(
+            f"{sentiment_emoji}{chunk_type_emoji}{first_time_emoji} /feedback_{feedback_id} | "
+            f"возраст: {age} | сфера: {job_field} | должность: {position}"
+        )
+        lines.append(f"   {text}")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+@router.message(F.text.regexp(r"^/topic\s+(.+)$", flags=re.IGNORECASE))
+async def cmd_topic(message: Message) -> None:
+    """Обработчик команды /topic <название> [тип].
+
+    Показывает детали конкретной темы.
+    Формат: /topic <название> [тип]
+    Примеры:
+        /topic еда
+        /topic еда похвала
+        /topic организация проблема
+    """
+    match = re.match(r"^/topic\s+(.+)$", message.text, flags=re.IGNORECASE)
+    if not match:
+        return
+
+    args = match.group(1).strip().split()
+    topic_name = args[0]
+    chunk_type = args[1] if len(args) > 1 else None
+
+    chunk_type_map = {
+        "похвала": "похвала",
+        "проблема": "проблема",
+        "проблемы": "проблема",
+        "идея": "идея",
+        "идеи": "идея",
+        "философия": "философия",
+    }
+
+    if chunk_type and chunk_type in chunk_type_map:
+        chunk_type = chunk_type_map[chunk_type]
+
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        topic_data = await chunk_repo.get_topic_details(
+            topic_name=topic_name,
+            chunk_type=chunk_type,
+            limit=20,
+            offset=0,
+        )
+
+    if not topic_data or not topic_data.get("chunks"):
+        await message.answer(f"Тема «{topic_name}» не найдена.")
+        return
+
+    result = await format_topic_details_message(
+        topic_name=topic_name,
+        chunks=topic_data["chunks"],
+        chunk_type=chunk_type,
+        total_count=topic_data["total_chunks"],
+        unique_feedbacks=topic_data["unique_feedbacks"],
+    )
+    await message.answer(result, parse_mode=ParseMode.HTML)
 
 
 @router.message()

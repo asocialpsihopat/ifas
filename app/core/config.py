@@ -176,6 +176,11 @@ class AppSettings:
         """Возвращает настройки логирования."""
         return self._data.get("logging", {})
 
+    @property
+    def emojis(self) -> dict:
+        """Возвращает маппинг emoji для типов чанков и метаданных."""
+        return self._data.get("emojis", {})
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -105,6 +105,7 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                     age = answers.get("Сколько вам лет?")
                     job_field = answers.get("В какой сфере вы работаете?")
                     position = answers.get("Какая у вас позиция?")
+                    first_time = answers.get("Это ваш первый раз на Бессоннице?")
                     timestamp_str = answers.get("Отметка времени")
 
                     # Парсим дату и время из CSV (формат: M/D/YYYY H:MM:SS)
@@ -220,7 +221,9 @@ def process_feedback_chunking(self, feedback_id: int):
                                 "chunk_metadata": {
                                     "age": feedback.age,
                                     "job_field": feedback.job_field,
+                                    "position": feedback.position,
                                     "year": feedback.year,
+                                    "first_time": answers.get("Это ваш первый раз на Бессоннице?"),
                                     "original_question": question,
                                 },
                             }
