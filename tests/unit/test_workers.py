@@ -17,7 +17,7 @@ class TestCeleryTasks:
             mapping[
                 "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?"
             ]
-            == "praise"
+            == "praises"
         )
 
     def test_get_csv_questions_mapping_all_types(self):
@@ -27,9 +27,10 @@ class TestCeleryTasks:
         mapping = get_csv_questions_mapping()
 
         assert "philosophy" in mapping.values()
-        assert "praise" in mapping.values()
+        assert "praises" in mapping.values()
         assert "problems" in mapping.values()
-        assert "ideas" in mapping.values()
+        assert "proposals" in mapping.values()
+        assert "solutions" in mapping.values()
 
     def test_get_current_year_july(self):
         from datetime import datetime

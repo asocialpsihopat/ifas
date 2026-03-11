@@ -2,7 +2,6 @@
 Тесты для утилит работы с цветами.
 """
 
-
 from app.utils.colors import (
     calculate_median,
     get_chunk_color,
@@ -63,8 +62,8 @@ class TestInterpolateColor:
 
 
 class TestGetChunkColor:
-    def test_ideas_color(self):
-        color = get_chunk_color("идея", 0.5)
+    def test_proposals_color(self):
+        color = get_chunk_color("предложение", 0.5)
         assert color == "#3b82f6"
 
     def test_philosophy_color(self):

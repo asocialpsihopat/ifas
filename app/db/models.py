@@ -17,7 +17,7 @@ Classes:
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
@@ -44,20 +44,13 @@ class RawFeedback(Base):
     )
     year: Mapped[int] = mapped_column(Integer, nullable=False, index=True, doc="Год фестиваля")
     answers: Mapped[dict] = mapped_column(
-        Text, nullable=False, default=dict, doc="JSON-объект с ответами на все вопросы"
+        JSONB, nullable=False, default=dict, doc="JSON-объект с ответами на все вопросы"
     )
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         default=datetime.utcnow,
         doc="Дата и время загрузки в систему",
-    )
-
-    chunks: Mapped[list["Chunk"]] = relationship(
-        "Chunk",
-        back_populates="raw_feedback",
-        cascade="all, delete-orphan",
-        doc="Связанные чанки этого отзыва",
     )
 
     __table_args__ = (Index("ix_raw_feedbacks_year_uploaded", "year", "uploaded_at"),)
@@ -120,6 +113,13 @@ class Feedback(Base):
         nullable=False,
         default=datetime.utcnow,
         doc="Дата и время создания записи",
+    )
+
+    chunks: Mapped[list["Chunk"]] = relationship(
+        "Chunk",
+        back_populates="feedback",
+        cascade="all, delete-orphan",
+        doc="Связанные чанки этого отзыва",
     )
 
     __table_args__ = (
@@ -196,8 +196,8 @@ class Chunk(Base):
         doc="Дата и время создания",
     )
 
-    raw_feedback: Mapped["RawFeedback"] = relationship(
-        "RawFeedback", back_populates="chunks", doc="Сырой отзыв, из которого получен этот чанк"
+    feedback: Mapped["Feedback"] = relationship(
+        "Feedback", back_populates="chunks", doc="Отзыв, из которого получен этот чанк"
     )
 
     __table_args__ = (

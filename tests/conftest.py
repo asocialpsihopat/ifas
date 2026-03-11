@@ -145,16 +145,12 @@ def sample_chunk_data() -> dict:
     """
     return {
         "id": 1,
-        "raw_feedback_id": 1,
+        "feedback_id": 1,
         "text": "Это свобода и самовыражение",
         "embedding": [0.1, 0.2, 0.3],
-        "sentiment": "positive",
+        "sentiment": 0.8,
         "topics": ["свобода", "творчество"],
         "chunk_type": "philosophy",
-        "metadata": {
-            "year": 2025,
-            "age": "18—24",
-        },
     }
 
 

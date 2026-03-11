@@ -122,7 +122,7 @@ class TestRagService:
         test_chunks = [
             Chunk(
                 id=1,
-                raw_feedback_id=1,
+                feedback_id=1,
                 text="Test feedback text",
                 sentiment="positive",
                 topics=["test"],
@@ -213,7 +213,7 @@ class TestRagService:
         test_chunks = [
             Chunk(
                 id=1,
-                raw_feedback_id=1,
+                feedback_id=1,
                 text="Test feedback text",
                 sentiment="positive",
                 topics=["test"],

@@ -77,15 +77,16 @@ class TestFormatTopicsMessage:
             {
                 "topic": "Тест",
                 "total": 4,
-                "praise": 0,
+                "praises": 0,
                 "problems": 1,
-                "ideas": 0,
+                "proposals": 0,
+                "solutions": 0,
                 "philosophy": 3,
                 "total_median_sentiment": 0.5,
             },
         ]
         result = await format_topics_message(topics)
-        assert "(👏 0, 😡 1, 💡 0, 🤔 3)" in result
+        assert "(👏 0, 😡 1, 💡 0, 💭 0, 🤔 3)" in result
 
     @pytest.mark.asyncio
     async def test_format_topics_header(self):
@@ -94,18 +95,20 @@ class TestFormatTopicsMessage:
             {
                 "topic": "Тема1",
                 "total": 10,
-                "praise": 5,
+                "praises": 5,
                 "problems": 3,
-                "ideas": 2,
+                "proposals": 2,
+                "solutions": 0,
                 "philosophy": 0,
                 "total_median_sentiment": 0.5,
             },
             {
                 "topic": "Тема2",
                 "total": 5,
-                "praise": 2,
+                "praises": 2,
                 "problems": 1,
-                "ideas": 1,
+                "proposals": 1,
+                "solutions": 0,
                 "philosophy": 1,
                 "total_median_sentiment": -0.3,
             },
@@ -121,9 +124,10 @@ class TestFormatTopicsMessage:
             {
                 "topic": "Тема",
                 "total": 1,
-                "praise": 1,
+                "praises": 1,
                 "problems": 0,
-                "ideas": 0,
+                "proposals": 0,
+                "solutions": 0,
                 "philosophy": 0,
                 "total_median_sentiment": 0.0,
             },
@@ -138,7 +142,15 @@ class TestFormatTopicsMessage:
     async def test_format_topics_no_legend_when_scale_hidden(self):
         """Легенда НЕ показывается когда show_scale=False."""
         topics = [
-            {"topic": "Идея", "total": 3, "praise": 0, "problems": 0, "ideas": 3, "philosophy": 0},
+            {
+                "topic": "Идея",
+                "total": 3,
+                "praises": 0,
+                "problems": 0,
+                "proposals": 3,
+                "solutions": 0,
+                "philosophy": 0,
+            },
         ]
         result = await format_topics_message(topics, show_scale=False)
         assert "Легенда:" not in result
@@ -156,9 +168,10 @@ class TestFormatTopicsMessage:
             {
                 "topic": f"Тема{i}",
                 "total": 1,
-                "praise": 0,
+                "praises": 0,
                 "problems": 0,
-                "ideas": 0,
+                "proposals": 0,
+                "solutions": 0,
                 "philosophy": 0,
                 "total_median_sentiment": 0.0,
             }
@@ -180,7 +193,15 @@ class TestFormatTopicsMessage:
     async def test_format_topics_no_scale(self):
         """Формат без шкалы для идей/философии."""
         topics = [
-            {"topic": "Идея", "total": 3, "praise": 0, "problems": 0, "ideas": 3, "philosophy": 0},
+            {
+                "topic": "Идея",
+                "total": 3,
+                "praises": 0,
+                "problems": 0,
+                "proposals": 3,
+                "solutions": 0,
+                "philosophy": 0,
+            },
         ]
         result = await format_topics_message(topics, show_scale=False)
         assert "Идея" in result

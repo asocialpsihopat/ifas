@@ -198,7 +198,7 @@ class RagService:
         """
         context_parts = []
         for i, chunk in enumerate(chunks, 1):
-            feedback_id = chunk.raw_feedback_id
+            feedback_id = chunk.feedback_id
             sentiment_str = sentiment_to_str(chunk.sentiment)
             context_parts.append(
                 f"[{i}] (отзыв #{feedback_id}, {sentiment_str}, {chunk.chunk_type}): {chunk.text}"

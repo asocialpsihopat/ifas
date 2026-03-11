@@ -23,7 +23,7 @@ from app.bot.context import ConversationContext
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
-from app.db.repositories import ChunkRepository, RawFeedbackRepository
+from app.db.repositories import ChunkRepository, FeedbackRepository, RawFeedbackRepository
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMBalanceError,
@@ -136,7 +136,7 @@ async def cmd_sources(message: Message) -> None:
         for chunk_id in sources:
             chunk = await chunk_repo.get_by_id(chunk_id)
             if chunk:
-                feedback_ids.add(chunk.raw_feedback_id)
+                feedback_ids.add(chunk.feedback_id)
 
     if not feedback_ids:
         await message.answer("Не удалось найти связанные отзывы.")
@@ -168,8 +168,12 @@ async def cmd_feedback(message: Message) -> None:
     feedback_id = int(match.group(1))
 
     async with get_session_maker()() as session:
-        feedback_repo = RawFeedbackRepository(session)
+        feedback_repo = FeedbackRepository(session)
         feedback = await feedback_repo.get_by_id(feedback_id)
+
+        # Также получаем raw_feedback для доступа к answers
+        raw_feedback_repo = RawFeedbackRepository(session)
+        raw_feedback = await raw_feedback_repo.get_by_id(feedback_id)
 
     if not feedback:
         await message.answer(FEEDBACK_NOT_FOUND)
@@ -179,9 +183,11 @@ async def cmd_feedback(message: Message) -> None:
     response = f"Отзыв #{feedback.id} (год: {feedback.year})\n\n"
     response += f"Возраст: {feedback.age or 'не указан'}\n"
     response += f"Сфера: {feedback.job_field or 'не указана'}\n"
-    response += f"Позиция: {feedback.position or 'не указана'}\n\n"
+    response += f"Позиция: {feedback.position or 'не указана'}\n"
+    response += f"Первый раз: {'Да' if feedback.first_time else 'Нет' if feedback.first_time is not None else 'не указано'}\n"
+    response += f"Готов помочь: {'Да' if feedback.willing_to_help else 'Нет' if feedback.willing_to_help is not None else 'не указано'}\n\n"
 
-    answers = feedback.answers
+    answers = raw_feedback.answers if raw_feedback else {}
     for question, answer in answers.items():
         if answer and answer.strip():
             response += f"<b><i>{question}</i></b>\n"

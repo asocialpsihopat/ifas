@@ -2,81 +2,69 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.db.models import Chunk, RawFeedback
+from app.db.models import Chunk, Feedback, RawFeedback
 
 
 class TestRawFeedbackModel:
     def test_create_raw_feedback(self):
         feedback = RawFeedback(
             year=2025,
-            age="18—24",
-            job_field="IT",
-            position="Руководитель",
             answers={"question1": "answer1"},
         )
 
         assert feedback.year == 2025
-        assert feedback.age == "18—24"
-        assert feedback.job_field == "IT"
-        assert feedback.position == "Руководитель"
         assert feedback.answers == {"question1": "answer1"}
 
     def test_default_values(self):
         feedback = RawFeedback(year=2025, answers={})
 
-        assert feedback.age is None
-        assert feedback.job_field is None
-        assert feedback.position is None
+        assert feedback.answers == {}
 
 
 class TestChunkModel:
     def test_create_chunk(self):
         chunk = Chunk(
-            raw_feedback_id=1,
+            feedback_id=1,
             text="Test text",
             embedding=[0.1, 0.2, 0.3],
-            sentiment="positive",
+            sentiment=0.8,
             topics=["topic1", "topic2"],
             chunk_type="praise",
-            chunk_metadata={"year": 2025, "age": "18—24"},
         )
 
-        assert chunk.raw_feedback_id == 1
+        assert chunk.feedback_id == 1
         assert chunk.text == "Test text"
         assert chunk.embedding == [0.1, 0.2, 0.3]
-        assert chunk.sentiment == "positive"
+        assert chunk.sentiment == 0.8
         assert chunk.topics == ["topic1", "topic2"]
         assert chunk.chunk_type == "praise"
-        assert chunk.chunk_metadata == {"year": 2025, "age": "18—24"}
 
     def test_default_values(self):
         chunk = Chunk(
-            raw_feedback_id=1,
+            feedback_id=1,
             text="Test",
-            sentiment="neutral",
+            sentiment=0.0,
             topics=[],
             chunk_type="general",
-            chunk_metadata={},
         )
 
-        assert chunk.sentiment == "neutral"
+        assert chunk.sentiment == 0.0
         assert chunk.topics == []
         assert chunk.chunk_type == "general"
-        assert chunk.chunk_metadata == {}
 
     def test_sentiment_values(self):
-        for sentiment in ["positive", "neutral", "negative"]:
+        for sentiment in [1.0, 0.0, -1.0]:
             chunk = Chunk(
-                raw_feedback_id=1,
+                feedback_id=1,
                 text="Test",
                 sentiment=sentiment,
             )
             assert chunk.sentiment == sentiment
 
     def test_chunk_type_values(self):
-        for chunk_type in ["problem", "praise", "idea", "philosophy", "general"]:
+        for chunk_type in ["problem", "praise", "proposal", "solution", "philosophy", "general"]:
             chunk = Chunk(
-                raw_feedback_id=1,
+                feedback_id=1,
                 text="Test",
                 chunk_type=chunk_type,
             )
@@ -96,9 +84,6 @@ class TestRawFeedbackRepository:
 
         await repo.create(
             year=2025,
-            age="18—24",
-            job_field="IT",
-            position="Руководитель",
             answers={"question1": "answer1"},
         )
 
@@ -119,16 +104,10 @@ class TestRawFeedbackRepository:
 
         _feedback = await repo.create(
             year=2025,
-            age="25—34",
-            job_field="Медицина",
-            position="Врач",
             answers={"Вопрос": "Ответ"},
         )
 
         assert _feedback.year == 2025
-        assert _feedback.age == "25—34"
-        assert _feedback.job_field == "Медицина"
-        assert _feedback.position == "Врач"
         assert _feedback.answers == {"Вопрос": "Ответ"}
 
     @pytest.mark.asyncio
@@ -275,13 +254,12 @@ class TestChunkRepository:
         repo = ChunkRepository(mock_session)
 
         _chunk = await repo.create(
-            raw_feedback_id=1,
+            feedback_id=1,
             text="Test chunk",
             embedding=[0.1, 0.2, 0.3],
-            sentiment="positive",
+            sentiment=0.8,
             topics=["topic1"],
             chunk_type="praise",
-            chunk_metadata={"year": 2025},
         )
 
         mock_session.add.assert_called_once()
@@ -299,9 +277,9 @@ class TestChunkRepository:
 
         chunks_data = [
             {
-                "raw_feedback_id": 1,
+                "feedback_id": 1,
                 "text": f"Chunk {i}",
-                "sentiment": "positive",
+                "sentiment": 0.8,
                 "topics": [],
                 "chunk_type": "praise",
             }
@@ -320,9 +298,9 @@ class TestChunkRepository:
         mock_result = MagicMock()
         mock_result.scalar_one_or_none.return_value = Chunk(
             id=1,
-            raw_feedback_id=1,
+            feedback_id=1,
             text="Test",
-            sentiment="positive",
+            sentiment=0.8,
             topics=[],
             chunk_type="praise",
         )
@@ -344,17 +322,17 @@ class TestChunkRepository:
         mock_result.scalars.return_value.all.return_value = [
             Chunk(
                 id=1,
-                raw_feedback_id=1,
+                feedback_id=1,
                 text="Chunk 1",
-                sentiment="positive",
+                sentiment=0.8,
                 topics=[],
                 chunk_type="praise",
             ),
             Chunk(
                 id=2,
-                raw_feedback_id=1,
+                feedback_id=1,
                 text="Chunk 2",
-                sentiment="negative",
+                sentiment=-0.5,
                 topics=[],
                 chunk_type="problem",
             ),
@@ -413,17 +391,19 @@ class TestChunkRepositoryTopics:
             MagicMock(
                 topic="атмосфера",
                 total=5,
-                praise_count=3,
+                praises_count=3,
                 problems_count=1,
-                ideas_count=1,
+                proposals_count=1,
+                solutions_count=0,
                 philosophy_count=0,
             ),
             MagicMock(
                 topic="очереди",
                 total=3,
-                praise_count=0,
+                praises_count=0,
                 problems_count=3,
-                ideas_count=0,
+                proposals_count=0,
+                solutions_count=0,
                 philosophy_count=0,
             ),
         ]
@@ -449,9 +429,10 @@ class TestChunkRepositoryTopics:
         assert len(results) == 2
         assert results[0]["topic"] == "атмосфера"
         assert results[0]["total"] == 5
-        assert results[0]["praise"] == 3
+        assert results[0]["praises"] == 3
         assert results[0]["problems"] == 1
-        assert results[0]["ideas"] == 1
+        assert results[0]["proposals"] == 1
+        assert results[0]["solutions"] == 0
         assert results[0]["philosophy"] == 0
 
     @pytest.mark.asyncio

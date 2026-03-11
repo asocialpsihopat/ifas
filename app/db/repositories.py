@@ -703,14 +703,19 @@ class ChunkRepository:
 
             # Запрос на получение чанков с пагинацией
             chunks_query = text(f"""
- c.id as chunk                SELECT
-                   _id,
+                SELECT
+                    c.id as chunk_id,
                     c.text,
                     c.chunk_type,
                     c.sentiment,
                     c.feedback_id,
-                    c.created_at
-                FROM chunks c,
+                    c.created_at,
+                    f.age,
+                    f.job_field,
+                    f.position,
+                    f.first_time
+                FROM chunks c
+                JOIN feedbacks f ON c.feedback_id = f.id,
                      unnest(c.topics) as topic
                 {base_condition}
                 ORDER BY ABS(c.sentiment) DESC
@@ -754,6 +759,14 @@ class ChunkRepository:
                         "sentiment": row.sentiment,
                         "feedback_id": row.feedback_id,
                         "created_at": row.created_at,
+                        "age": row.age,
+                        "job_field": row.job_field,
+                        "position": row.position,
+                        "first_time": "Да"
+                        if row.first_time
+                        else "Нет"
+                        if row.first_time is not None
+                        else None,
                     }
                 )
 
