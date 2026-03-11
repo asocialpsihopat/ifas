@@ -183,8 +183,8 @@ async def cmd_feedback(message: Message) -> None:
     answers = feedback.answers
     for question, answer in answers.items():
         if answer and answer.strip():
-            response += f"Вопрос: {question}\n"
-            response += f"Ответ: {answer}\n\n"
+            response += f"<b><i>{question}</i></b>\n"
+            response += f"{answer}\n\n"
 
     await message.answer(response)
 
