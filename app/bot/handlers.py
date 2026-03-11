@@ -411,10 +411,10 @@ async def format_topic_details_message(
         if len(chunk.get("text", "")) > 100:
             text += "..."
 
-        feedback_id = chunk.get("raw_feedback_id", "")
+        feedback_id = chunk.get("feedback_id", "")
 
         lines.append(
-            f"{sentiment_emoji}{chunk_type_emoji}{first_time_emoji} /feedback_{feedback_id} | "
+            f'{sentiment_emoji}{chunk_type_emoji}{first_time_emoji} <a href="/feedback_{feedback_id}">#{feedback_id}</a> | '
             f"возраст: {age} | сфера: {job_field} | должность: {position}"
         )
         lines.append(f"   {text}")
