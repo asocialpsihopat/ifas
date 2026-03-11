@@ -300,7 +300,23 @@ Generate all project files in a structured manner. I will review and test locall
 - Color of `<ideas>` and `<philosophy>` uses fixed colors (blue and orange)
 - Navigation tabs: All topics / Praise / Problems / Ideas / Philosophy
 - Each table shows: "Всего тем: X, Всего упоминаний: Y" header
+- **Topic names are clickable** - clicking a topic navigates to its detail page
 - Removed duplicate "По темам" section (already available via tabs)
+
+### Topic Detail Page
+- **URL**: `/admin/topics/<topic_name>` — detail page for a specific topic
+- **URL**: `/admin/topics/<topic_name>?type=<chunk_type>` — filtered by chunk type
+- **Shows**:
+  - Total chunks count
+  - Unique feedbacks count
+  - Paginated list (50 per page)
+- **Table columns** (sorted by absolute sentiment, descending):
+  - Emoji type (if no type filter)
+  - Text (link to feedback)
+  - Age
+  - Job field
+  - Position
+  - First time emoji (🆕 if first time)
 
 ### Telegram Bot Commands
 - `/topics` — all topics with breakdown (no scale)
@@ -308,6 +324,7 @@ Generate all project files in a structured manner. I will review and test locall
 - `/topic_problems` — topics from problems with scale and median sentiment
 - `/topic_ideas` — topics from ideas (count only)
 - `/topic_philosophy` — topics from philosophy (count only)
+- `/topic <name> [type]` — details of a specific topic (optional type filter)
 
 ### Scale Visualization
 Telegram bot uses 7-character scale to visualize sentiment:

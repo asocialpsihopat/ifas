@@ -360,3 +360,26 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Видна производительность запросов к БД
   - ✅ Видна успешность выполнения Celery задач
 
+---
+
+### AD-025: Страница деталей темы и команда Telegram бота
+
+- **Дата**: 2026-03-11
+- **Контекст**: Требовалось добавить возможность просмотра деталей конкретной темы: какие чанки относятся к теме, какие отзывы, демография.
+- **Решения**:
+  - Добавлена страница `/admin/topics/<topic_name>` с пагинацией
+  - Добавлена команда `/topic <name> [type]` в Telegram боте
+  - Добавлены поля `position` и `first_time` в metadata чанков при импорте CSV
+  - Добавлена конфигурация эмодзи в `settings.yaml`
+- **Изменения**:
+  - `app/db/repositories.py`: добавлен метод `get_topic_details()`
+  - `app/api/admin.py`: добавлен endpoint `/admin/topics/{topic_name}`
+  - `app/bot/handlers.py`: добавлена команда `/topic` и функция форматирования
+  - `app/workers/tasks.py`:提取 `first_time` и `position` из CSV
+  - `config/settings.yaml`: добавлена секция `emojis`
+  - `templates/topics/detail.html`: новый шаблон
+- **Последствия**:
+  - ✅ Возможность детального анализа каждой темы в админке
+  - ✅ Возможность получить детали темы через Telegram бот
+  - ⚠️ Исправлены баги: имя колонки `chunk_metadata` -> `metadata`, двойной `fetchone()`
+
