@@ -2,11 +2,11 @@
 Утилита для импорта чанков из ответа LLM в базу данных.
 
 Использование:
-    python -m app.utils.import_chunks response.jsonl --feedback-id 1
-    python -m app.utils.import_chunks response.jsonl --feedback-id 1 --dry-run
+    python -m app.utils.import_chunks response.jsonl
+    python -m app.utils.import_chunks response.jsonl --dry-run
 
-Ожидаемый формат JSONL (ответ от function calling):
-    {"chunks": [{"text": "...", "sentiment": 0.8, "topics": [...], "chunk_type": "похвала"}]}
+Ожидаемый формат JSONL:
+    {"feedback_id": 1, "chunk_type": "похвала", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
 """
 
 import argparse
@@ -15,53 +15,55 @@ import json
 import sys
 from pathlib import Path
 
+from sqlalchemy import select
+
 from app.db.database import create_session_maker_for_worker
+from app.db.models import Chunk, Feedback
 from app.db.repositories import ChunkRepository
 
 
-def parse_llm_response(response_json: str) -> list[dict]:
+def parse_llm_response(response_json: str) -> tuple[list[dict], int | None, str | None]:
     """
     Парсит ответ LLM из function calling.
 
-    Ожидает JSON объект с полем "chunks":
-    - text: текст чанка
-    - sentiment: число от -1 до 1
-    - topics: массив тем на русском языке
+    Ожидает JSON объект с полями:
+    - feedback_id: ID отзыва из raw_feedbacks
+    - chunk_type: тип чанка (похвала, проблема, предложение, решение, философия)
+    - chunks: массив чанков
 
     Поддерживает два формата:
-    1. {"chunks": [...]}
-    2. {"name": "analyze_chunks", "arguments": {"chunks": [...]}}
+    1. {"feedback_id": ..., "chunk_type": ..., "chunks": [...]}
+    2. {"name": "analyze_chunks", "arguments": {"feedback_id": ..., "chunk_type": ..., "chunks": [...]}}
     """
     try:
         data = json.loads(response_json)
         if isinstance(data, dict):
-            # Формат DeepSeek function calling: {"name": "...", "arguments": {"chunks": [...]}}
             if "arguments" in data and isinstance(data["arguments"], dict):
-                return data["arguments"].get("chunks", [])
-            # Прямой формат: {"chunks": [...]}
-            return data.get("chunks", [])
+                return (
+                    data["arguments"].get("chunks", []),
+                    data["arguments"].get("feedback_id"),
+                    data["arguments"].get("chunk_type"),
+                )
+            return data.get("chunks", []), data.get("feedback_id"), data.get("chunk_type")
         if isinstance(data, list):
-            return data
-        return []
+            return data, None, None
+        return [], None, None
     except json.JSONDecodeError:
-        return []
+        return [], None, None
 
 
 async def import_chunks(
     jsonl_file: str,
-    feedback_id: int,
-    question: str,
-    question_type: str,
     dry_run: bool = False,
 ) -> None:
     """
     Импортирует чанки из JSON/JSONL файла в базу данных.
 
     Поддерживает:
-    - JSONL формат (по одному JSON на строку)
+    - JSONL формат (несколько объектов, по одному на строку)
     - Одиночный JSON объект
     """
-    chunks_data = []
+    entries_data = []
 
     with open(jsonl_file, encoding="utf-8") as f:
         content = f.read().strip()
@@ -69,105 +71,100 @@ async def import_chunks(
             print("Файл пустой", file=sys.stderr)
             return
 
-        # Пробуем JSONL формат (несколько объектов, по одному на строку)
         lines = content.split("\n")
-        has_jsonl = False
 
         for line in lines:
             line = line.strip()
             if not line:
                 continue
 
-            parsed = parse_llm_response(line)
-            if parsed:
-                chunks_data.extend(parsed)
-                has_jsonl = True
+            chunks, feedback_id, chunk_type = parse_llm_response(line)
+            if chunks and feedback_id and chunk_type:
+                entries_data.append(
+                    {
+                        "feedback_id": feedback_id,
+                        "chunk_type": chunk_type,
+                        "chunks": chunks,
+                    }
+                )
 
-        # Если не удалось распарсить как JSONL, пробуем как одиночный JSON
-        if not has_jsonl and not chunks_data:
-            parsed = parse_llm_response(content)
-            if parsed:
-                chunks_data.extend(parsed)
-
-    if not chunks_data:
+    if not entries_data:
         print("Не удалось распарсить чанки из файла", file=sys.stderr)
         return
 
-    print(f"Найдено чанков: {len(chunks_data)}")
+    print(f"Найдено записей для импорта: {len(entries_data)}")
+    total_chunks = sum(len(entry["chunks"]) for entry in entries_data)
+    print(f"Всего чанков: {total_chunks}")
 
     if dry_run:
         print("\n[DRY RUN] Чанки, которые будут созданы:")
-        for i, chunk in enumerate(chunks_data, 1):
-            print(f"\n--- Чанк {i} ---")
-            print(f"  text: {chunk.get('text', '')[:100]}...")
-            print(f"  sentiment: {chunk.get('sentiment', 0.0)}")
-            print(f"  topics: {chunk.get('topics', [])}")
-            print(f"  type: {chunk.get('chunk_type', question_type)}")
+        for entry in entries_data:
+            print(
+                f"\n=== feedback_id: {entry['feedback_id']}, chunk_type: {entry['chunk_type']} ==="
+            )
+            for i, chunk in enumerate(entry["chunks"], 1):
+                print(f"  Чанк {i}: {chunk.get('text', '')[:80]}...")
+                print(
+                    f"    sentiment: {chunk.get('sentiment', 0.0)}, topics: {chunk.get('topics', [])}"
+                )
         return
 
     session_maker = create_session_maker_for_worker()
 
-    QUESTION_TYPE_TO_CHUNK_TYPE = {
-        "philosophy": "философия",
-        "praise": "похвала",
-        "problems": "проблема",
-        "ideas": "идея",
-        "general": "общее",
-    }
-
     async with session_maker() as session:
         chunk_repo = ChunkRepository(session)
 
-        chunk_type = QUESTION_TYPE_TO_CHUNK_TYPE.get(question_type, "общее")
+        raw_to_feedback_map = {}
+        all_raw_ids = set(entry["feedback_id"] for entry in entries_data)
+
+        stmt = select(Feedback).where(Feedback.raw_feedback_id.in_(all_raw_ids))
+        result = await session.execute(stmt)
+        feedbacks = result.scalars().all()
+
+        for fb in feedbacks:
+            raw_to_feedback_map[fb.raw_feedback_id] = fb.id
 
         chunks_to_create = []
-        for chunk in chunks_data:
-            sentiment = chunk.get("sentiment", 0.0)
-            if isinstance(sentiment, str):
-                sentiment = float(sentiment)
 
-            chunks_to_create.append(
-                {
-                    "raw_feedback_id": feedback_id,
-                    "text": chunk.get("text", ""),
-                    "embedding": None,
-                    "sentiment": sentiment,
-                    "topics": chunk.get("topics", [])[:3],
-                    "chunk_type": chunk_type,
-                    "chunk_metadata": {
-                        "question": question,
-                        "question_type": question_type,
-                    },
-                }
-            )
+        for entry in entries_data:
+            raw_feedback_id = entry["feedback_id"]
+            chunk_type = entry["chunk_type"]
 
-        created = await chunk_repo.create_batch(chunks_to_create)
-        await session.commit()
+            feedback_id = raw_to_feedback_map.get(raw_feedback_id)
+            if not feedback_id:
+                print(
+                    f"Предупреждение: не найден feedback для raw_feedback_id={raw_feedback_id}, пропускаем",
+                    file=sys.stderr,
+                )
+                continue
 
-        print(f"Успешно создано чанков: {len(created)}")
+            for chunk in entry["chunks"]:
+                sentiment = chunk.get("sentiment", 0.0)
+                if isinstance(sentiment, str):
+                    sentiment = float(sentiment)
+
+                chunks_to_create.append(
+                    {
+                        "feedback_id": feedback_id,
+                        "text": chunk.get("text", ""),
+                        "embedding": None,
+                        "sentiment": sentiment,
+                        "topics": chunk.get("topics", [])[:3],
+                        "chunk_type": chunk_type,
+                    }
+                )
+
+        if chunks_to_create:
+            created = await chunk_repo.create_batch(chunks_to_create)
+            await session.commit()
+            print(f"Успешно создано чанков: {len(created)}")
+        else:
+            print("Нет чанков для создания", file=sys.stderr)
 
 
 async def async_main():
     parser = argparse.ArgumentParser(description="Импортирует чанки из ответа LLM в базу данных")
     parser.add_argument("jsonl_file", help="Путь к JSONL файлу с ответами LLM")
-    parser.add_argument(
-        "--feedback-id",
-        type=int,
-        required=True,
-        help="ID feedback для связки чанков",
-    )
-    parser.add_argument(
-        "--question",
-        type=str,
-        default="",
-        help="Вопрос (для метаданных)",
-    )
-    parser.add_argument(
-        "--question-type",
-        type=str,
-        default="general",
-        help="Тип вопроса (philosophy/praise/problems/ideas)",
-    )
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -182,9 +179,6 @@ async def async_main():
 
     await import_chunks(
         args.jsonl_file,
-        args.feedback_id,
-        args.question,
-        args.question_type,
         args.dry_run,
     )
 

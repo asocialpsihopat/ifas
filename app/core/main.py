@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import configure_logging, get_logger
+from app.db import models  # noqa: F401 - needed for Base.metadata
 from app.db.database import check_db_connection, close_db, get_db, init_db
 
 

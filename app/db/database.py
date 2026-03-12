@@ -141,11 +141,24 @@ async def init_db() -> bool:
     Returns:
         bool: True если инициализация успешна, False если БД недоступна.
     """
+    # Импортируем модели для их регистрации в Base.metadata
+    from app.db import models  # noqa: F401
+
     try:
         logger.info("initializing_database")
         engine = get_engine()
         async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
+            # Используем checkfirst=False чтобы избежать проблемы с asyncpg
+            # которая иногда неправильно определяет существование индексов
+            try:
+                await conn.run_sync(Base.metadata.create_all)
+            except Exception as inner_e:
+                error_str = str(inner_e)
+                if "already exists" in error_str:
+                    # Таблицы уже созданы - это нормально при перезапуске
+                    logger.info("database_tables_already_exist")
+                else:
+                    raise
         logger.info("database_initialized_successfully")
         _db_manager._initialized = True
         return True

@@ -125,6 +125,8 @@ class Feedback(Base):
     __table_args__ = (
         Index("ix_feedbacks_year", "year"),
         Index("ix_feedbacks_raw_feedback_id", "raw_feedback_id", unique=True),
+        Index("ix_feedbacks_created_at", "created_at"),
+        Index("ix_feedbacks_feedback_datetime", "feedback_datetime"),
     )
 
 
@@ -204,6 +206,7 @@ class Chunk(Base):
         Index("ix_chunks_sentiment", "sentiment"),
         Index("ix_chunks_chunk_type", "chunk_type"),
         Index("ix_chunks_topics", "topics", postgresql_using="gin"),
+        Index("ix_chunks_created_at", "created_at"),
     )
 
 
