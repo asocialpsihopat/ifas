@@ -201,7 +201,24 @@ async def cmd_feedback(message: Message) -> None:
             response += f"<i><b>{questions_map[answer_type]}</b></i>\n"
             response += f"{answer}\n\n"
 
-    await message.answer(response, parse_mode=ParseMode.HTML)
+    MAX_MESSAGE_LENGTH = 4000
+
+    if len(response) <= MAX_MESSAGE_LENGTH:
+        await message.answer(response, parse_mode=ParseMode.HTML)
+    else:
+        parts = []
+        current_part = ""
+        for line in response.split("\n"):
+            if len(current_part) + len(line) + 1 > MAX_MESSAGE_LENGTH:
+                if current_part:
+                    parts.append(current_part)
+                    current_part = ""
+            current_part += line + "\n"
+        if current_part:
+            parts.append(current_part)
+
+        for part in parts:
+            await message.answer(part, parse_mode=ParseMode.HTML)
 
 
 def render_scale(sentiment: float) -> str:
@@ -232,7 +249,7 @@ def render_scale(sentiment: float) -> str:
 
 
 TOPIC_WIDTH = 25
-MAX_TOPICS_PER_MESSAGE = 15
+MAX_TOPICS_PER_MESSAGE = 50
 
 
 async def format_topics_message(
@@ -257,6 +274,9 @@ async def format_topics_message(
     if not topics:
         return "Нет данных"
 
+    settings = get_app_settings()
+    emojis = settings.emojis
+
     total_topics = len(topics)
     total_mentions = sum(t.get("total", t.get("count", 0)) for t in topics)
     display_topics = topics[:limit]
@@ -274,21 +294,21 @@ async def format_topics_message(
         if show_scale and include_sentiment:
             sentiment = topic.get("median_sentiment", 0)
             scale = render_scale(sentiment)
-            lines.append(f"{scale} {topic_name} <b>{total}</b> med={sentiment:>+.2f}")
+            lines.append(f"{scale} <b>{total}</b> {topic_name} med={sentiment:>+.2f}")
         elif show_scale:
             total_sentiment = topic.get("total_median_sentiment", 0)
             scale = render_scale(total_sentiment)
             lines.append(
-                f"{scale} {topic_name} <b>{total}</b> "
-                f"(👏 {topic['praises']}, 😡 {topic['problems']}, 💡 {topic['proposals']}, 💭 {topic['solutions']}, 🤔 {topic['philosophy']})"
+                f"{scale} <b>{total}</b> {topic_name} "
+                f"({emojis.get('praises', '👏')} {topic['praises']}, {emojis.get('problems', '😡')} {topic['problems']}, {emojis.get('proposals', '💡')} {topic['proposals']}, {emojis.get('solutions', '💭')} {topic['solutions']}, {emojis.get('philosophy', '🤔')} {topic['philosophy']})"
             )
         elif show_breakdown and "praises" in topic:
             lines.append(
-                f"{topic_name} <b>{total}</b> "
-                f"(👏 {topic['praises']}, 😡 {topic['problems']}, 💡 {topic['proposals']}, 💭 {topic['solutions']}, 🤔 {topic['philosophy']})"
+                f"<b>{total}</b> {topic_name} "
+                f"({emojis.get('praises', '👏')} {topic['praises']}, {emojis.get('problems', '😡')} {topic['problems']}, {emojis.get('proposals', '💡')} {topic['proposals']}, {emojis.get('solutions', '💭')} {topic['solutions']}, {emojis.get('philosophy', '🤔')} {topic['philosophy']})"
             )
         else:
-            lines.append(f"{topic_name} <b>{total}</b>")
+            lines.append(f"<b>{total}</b> {topic_name}")
 
     if remaining > 0:
         lines.append("")
@@ -297,7 +317,9 @@ async def format_topics_message(
     if show_scale:
         lines.append("")
         lines.append("Легенда: 🔴 негатив  ⚪ нейтрально  🟢 позитив")
-        lines.append("         👏 похвала  😡 проблема  💡 предложение  💭 решение  🤔 философия")
+        lines.append(
+            f"         {emojis.get('praises', '👏')} похвала  {emojis.get('problems', '😡')} проблема  {emojis.get('proposals', '💡')} предложение  {emojis.get('solutions', '💭')} решение  {emojis.get('philosophy', '🤔')} философия"
+        )
 
     return "\n".join(lines)
 
@@ -415,39 +437,21 @@ async def format_topic_details_message(
     lines.append(f"Уникальных отзывов: <b>{unique_feedbacks}</b>")
     lines.append("")
 
-    emoji_map = {
-        "praises": "👏",
-        "problems": "😡",
-        "proposals": "💡",
-        "solutions": "💭",
-        "philosophy": "🤔",
-    }
+    settings = get_app_settings()
+    emojis = settings.emojis
 
     for chunk in chunks:
         sentiment = chunk.get("sentiment", 0)
-        sentiment_emoji = "🔴" if sentiment < -0.05 else ("🟢" if sentiment > 0.05 else "⚪")
+        scale = render_scale(sentiment)
 
-        chunk_type_emoji = emoji_map.get(chunk.get("chunk_type", ""), "")
-        if chunk_type_emoji and not chunk_type:
-            chunk_type_emoji = f"{chunk_type_emoji} "
-
-        age = chunk.get("age") or "-"
-        job_field = chunk.get("job_field") or "-"
-        position = chunk.get("position") or "-"
-        first_time = chunk.get("first_time")
-        first_time_emoji = "🆕" if first_time == "Да" else ""
-
-        text = chunk.get("text", "")[:100]
-        if len(chunk.get("text", "")) > 100:
-            text += "..."
+        chunk_type_key = chunk.get("chunk_type", "")
+        chunk_type_emoji = emojis.get(chunk_type_key, "")
 
         feedback_id = chunk.get("feedback_id", "")
+        text = chunk.get("text", "")
 
-        lines.append(
-            f"{sentiment_emoji}{chunk_type_emoji}{first_time_emoji}/feedback_{feedback_id} | "
-            f"возраст: {age} | сфера: {job_field} | должность: {position}"
-        )
-        lines.append(f"   {text}")
+        lines.append(f"{scale}{chunk_type_emoji}/feedback_{feedback_id}")
+        lines.append(f"{text}")
         lines.append("")
 
     return "\n".join(lines)

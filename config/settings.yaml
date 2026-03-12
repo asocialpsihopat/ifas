@@ -60,8 +60,8 @@ logging:
 colors:
   chunks:
     # Фиксированные цвета для типов чанков
-    proposals: "#3b82f6"   # синий (был ideas)
-    solutions: "#14b8a6"  # бирюзовый (новый)
+    proposals: "#a855f7"   # фиолетовый
+    solutions: "#3b82f6"  # синий
     philosophy: "#f97316"  # рыжий/оранжевый
     
     # Граничные цвета для сентимента
@@ -72,9 +72,9 @@ colors:
 
 emojis:
   praises: "👏"
-  problems: "😡"
+  problems: "😞"
   proposals: "💡"
-  solutions: "💭"
-  philosophy: "🤔"
+  solutions: "🛠️"
+  philosophy: "✨"
   first_time_yes: "🌟"
   first_time_no: "🔄"

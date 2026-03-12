@@ -51,7 +51,7 @@
                     <td>{{ emojis.get(chunk.chunk_type, '') }}</td>
                     {% endif %}
                     <td>
-                        <a href="/admin/feedbacks/{{ chunk.feedback_id }}">{{ chunk.text[:200] }}{% if chunk.text|length > 200 %}...{% endif %}</a>
+                        <a class="topic-link" href="/admin/feedbacks/{{ chunk.feedback_id }}">{{ chunk.text }}</a>
                     </td>
                     <td>{{ chunk.age or '-' }}</td>
                     <td>{{ chunk.job_field or '-' }}</td>
