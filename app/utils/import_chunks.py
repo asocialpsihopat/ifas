@@ -7,10 +7,10 @@
 
 Ожидаемый формат JSONL:
     # Прямой формат:
-    {"feedback_id": 1, "chunk_type": "похвала", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
+    {"feedback_id": 1, "chunk_type": "praises", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
 
     # Формат function calling:
-    {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}}
+    {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "praises", "chunks": [...]}}
 """
 
 import argparse
@@ -45,10 +45,10 @@ def parse_llm_response(response_json: str) -> tuple[list[dict], int | None, str 
 
     Поддерживает два формата:
     1. Прямой формат:
-       {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}
+       {"feedback_id": 1, "chunk_type": "praises", "chunks": [...]}
 
     2. Формат function calling:
-       {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}}
+       {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "praises", "chunks": [...]}}
 
     Returns:
         tuple: (chunks, feedback_id, chunk_type)
@@ -187,12 +187,12 @@ async def async_main():
 
 Ожидаемый формат JSONL:
   # Прямой формат:
-  {"feedback_id": 1, "chunk_type": "похвала", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
-  {"feedback_id": 1, "chunk_type": "проблема", "chunks": [...]}
-  {"feedback_id": 2, "chunk_type": "философия", "chunks": [...]}
+  {"feedback_id": 1, "chunk_type": "praises", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
+  {"feedback_id": 1, "chunk_type": "problems", "chunks": [...]}
+  {"feedback_id": 2, "chunk_type": "philosophy", "chunks": [...]}
 
   # Формат function calling (также поддерживается):
-  {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}}
+  {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "praises", "chunks": [...]}}
 
 Сценарии запуска:
   ----- Сценарий 1: Изнутри докер-контейнера -----

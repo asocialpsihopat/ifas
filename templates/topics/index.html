@@ -49,7 +49,7 @@
             <tbody>
                 {% for topic in filtered_topics %}
                 <tr>
-                    <td data-col="0"><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ type_translation.get(current_type, current_type) }}{% endif %}">{{ topic.topic }}</a></td>
+                    <td data-col="0"><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ current_type }}{% endif %}">{{ topic.topic }}</a></td>
                     <td data-col="1">{{ topic.count }}</td>
                     {% if current_type in ['praises', 'problems'] %}
                     <td data-col="2">

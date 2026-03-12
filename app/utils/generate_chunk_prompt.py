@@ -36,7 +36,7 @@ FUNCTION_SCHEMA = """Определение функции analyze_chunks:
           "type": "object",
           "properties": {
             "feedback_id": {"type": "number", "description": "ID отзыва из таблицы feedbacks"},
-            "chunk_type": {"type": "string", "description": "Тип чанка: похвала, проблема, предложение, решение, философия"},
+            "chunk_type": {"type": "string", "description": "Тип чанка: philosophy, praises, problems, proposals, solutions"},
             "text": {"type": "string"},
             "sentiment": {"type": "number", "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)"},
             "topics": {"type": "array", "items": {"type": "string"}, "description": "До 3 тем на русском языке"}
