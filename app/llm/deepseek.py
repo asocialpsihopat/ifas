@@ -60,12 +60,12 @@ class DeepSeekProvider(LLMProvider):
     """
 
     QUESTION_TYPE_TO_CHUNK_TYPE = {
-        "philosophy": "философия",
-        "praises": "похвала",
-        "problems": "проблема",
-        "proposals": "предложение",
-        "solutions": "решение",
-        "general": "общее",
+        "philosophy": "philosophy",
+        "praises": "praises",
+        "problems": "problems",
+        "proposals": "proposals",
+        "solutions": "solutions",
+        "general": "general",
     }
 
     def __init__(

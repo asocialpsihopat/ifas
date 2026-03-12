@@ -319,7 +319,7 @@ class ChunkRepository:
             embedding: Векторное представление (опционально).
             sentiment: Сентимент (от -1 до 1).
             topics: Список тем на русском языке.
-            chunk_type: Тип чанка (похвала/проблема/предложение/решение/философия/общее).
+            chunk_type: Тип чанка (praises/problems/proposals/solutions/philosophy/general).
 
         Returns:
             Chunk: Созданный чанк.
@@ -566,11 +566,11 @@ class ChunkRepository:
                 SELECT
                     topic,
                     COUNT(*) as total,
-                    COUNT(*) FILTER (WHERE chunk_type = 'похвала') as praises_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'проблема') as problems_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'предложение') as proposals_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'решение') as solutions_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'философия') as philosophy_count
+                    COUNT(*) FILTER (WHERE chunk_type = 'praises') as praises_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'problems') as problems_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'proposals') as proposals_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'solutions') as solutions_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'philosophy') as philosophy_count
                 FROM chunks,
                      unnest(topics) as topic
                 GROUP BY topic
@@ -601,7 +601,7 @@ class ChunkRepository:
                     sentiment
                 FROM chunks,
                      unnest(topics) as topic
-                WHERE chunk_type IN ('похвала', 'проблема')
+                WHERE chunk_type IN ('praises', 'problems')
             """)
             start_time = time.time()
             result = await self.session.execute(sentiment_query)
@@ -613,11 +613,11 @@ class ChunkRepository:
             problems_sentiments: dict[str, list[float]] = {}
 
             for row in rows:
-                if row.chunk_type == "похвала":
+                if row.chunk_type == "praises":
                     if row.topic not in praise_sentiments:
                         praise_sentiments[row.topic] = []
                     praise_sentiments[row.topic].append(row.sentiment)
-                elif row.chunk_type == "проблема":
+                elif row.chunk_type == "problems":
                     if row.topic not in problems_sentiments:
                         problems_sentiments[row.topic] = []
                     problems_sentiments[row.topic].append(row.sentiment)
@@ -670,7 +670,7 @@ class ChunkRepository:
         Использует SQL-агрегацию для эффективного подсчёта.
 
         Args:
-            chunk_type: Тип чанка (похвала, проблема, идея, философия).
+            chunk_type: Тип чанка (praises, problems, proposals, solutions, philosophy).
 
         Returns:
             list[dict]: Список тем с количеством и медианным сентиментом.
@@ -1069,12 +1069,27 @@ class FeedbackRepository:
             total_result = await self.session.execute(count_stmt)
             total = total_result.scalar() or 0
 
+            chunks_count_stmt = (
+                select(Chunk.feedback_id, func.count(Chunk.id).label("chunks_count"))
+                .group_by(Chunk.feedback_id)
+                .subquery()
+            )
+
+            stmt = select(
+                Feedback, func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count")
+            ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
+
+            if year is not None:
+                stmt = stmt.where(Feedback.year == year)
+
             stmt = stmt.limit(limit).offset(offset)
             result = await self.session.execute(stmt)
-            rows = result.scalars().all()
+            rows = result.all()
 
             feedbacks = []
-            for feedback in rows:
+            for row in rows:
+                feedback = row[0]
+                chunks_count = row[1]
                 feedbacks.append(
                     {
                         "id": feedback.id,
@@ -1086,7 +1101,7 @@ class FeedbackRepository:
                         "first_time": feedback.first_time,
                         "willing_to_help": feedback.willing_to_help,
                         "created_at": feedback.created_at,
-                        "chunks_count": 0,
+                        "chunks_count": chunks_count,
                     }
                 )
 

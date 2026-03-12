@@ -410,13 +410,13 @@ class TestChunkRepositoryTopics:
 
         mock_sentiment_result = MagicMock()
         mock_sentiment_result.fetchall.return_value = [
-            MagicMock(topic="атмосфера", chunk_type="похвала", sentiment=0.8),
-            MagicMock(topic="атмосфера", chunk_type="похвала", sentiment=0.6),
-            MagicMock(topic="атмосфера", chunk_type="похвала", sentiment=0.9),
-            MagicMock(topic="атмосфера", chunk_type="проблема", sentiment=-0.3),
-            MagicMock(topic="очереди", chunk_type="проблема", sentiment=-0.8),
-            MagicMock(topic="очереди", chunk_type="проблема", sentiment=-0.6),
-            MagicMock(topic="очереди", chunk_type="проблема", sentiment=-0.9),
+            MagicMock(topic="атмосфера", chunk_type="praises", sentiment=0.8),
+            MagicMock(topic="атмосфера", chunk_type="praises", sentiment=0.6),
+            MagicMock(topic="атмосфера", chunk_type="praises", sentiment=0.9),
+            MagicMock(topic="атмосфера", chunk_type="problems", sentiment=-0.3),
+            MagicMock(topic="очереди", chunk_type="problems", sentiment=-0.8),
+            MagicMock(topic="очереди", chunk_type="problems", sentiment=-0.6),
+            MagicMock(topic="очереди", chunk_type="problems", sentiment=-0.9),
         ]
 
         mock_session.execute = AsyncMock(side_effect=[mock_result, mock_sentiment_result])
@@ -477,7 +477,7 @@ class TestChunkRepositoryTopics:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        results = await repo.get_topics_by_chunk_type("похвала")
+        results = await repo.get_topics_by_chunk_type("praises")
 
         assert len(results) == 2
         assert results[0]["topic"] == "атмосфера"
@@ -499,6 +499,6 @@ class TestChunkRepositoryTopics:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        results = await repo.get_topics_by_chunk_type("похвала")
+        results = await repo.get_topics_by_chunk_type("praises")
 
         assert results == []

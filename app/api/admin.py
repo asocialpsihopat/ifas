@@ -174,15 +174,15 @@ async def list_topics(
         # Фильтрованные темы
         filtered_topics = None
         if type == "praises":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("похвала")
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("praises")
         elif type == "problems":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("проблема")
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("problems")
         elif type == "proposals":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("предложение")
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("proposals")
         elif type == "solutions":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("решение")
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("solutions")
         elif type == "philosophy":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("философия")
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("philosophy")
 
     return templates.TemplateResponse(
         "topics/index.html",

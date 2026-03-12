@@ -95,7 +95,7 @@ def get_chunk_color(chunk_type: str, sentiment: float) -> str:
         - +1.0 -> зелёный (#22c55e)
 
     Args:
-        chunk_type: Тип чанка (предложение/похвала/проблема/решение/философия/общее).
+        chunk_type: Тип чанка (proposals/praises/problems/solutions/philosophy/general).
         sentiment: Значение сентимента от -1.0 до 1.0.
 
     Returns:
@@ -104,11 +104,11 @@ def get_chunk_color(chunk_type: str, sentiment: float) -> str:
     colors = _load_colors()
 
     # Фиксированные цвета для типов
-    if chunk_type == "предложение":
+    if chunk_type == "proposals":
         return colors.get("proposals", "#3b82f6")
-    if chunk_type == "решение":
+    if chunk_type == "solutions":
         return colors.get("solutions", "#14b8a6")
-    if chunk_type == "философия":
+    if chunk_type == "philosophy":
         return colors.get("philosophy", "#f97316")
 
     # Для похвалы и проблем - интерполяция по сентименту

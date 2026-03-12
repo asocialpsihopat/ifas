@@ -89,12 +89,23 @@
                     <td>{{ chunk.id }}</td>
                     <td>{{ chunk.text }}</td>
                     <td>
-                        <span class="badge" style="background-color: {{ chunk.chunk_type | chunk_color(chunk.sentiment) }};">
+                        {% set sentiment_color %}
+                        {% if chunk.chunk_type in ['problems', 'praises'] %}
+                        {{ chunk.chunk_type | chunk_color(chunk.sentiment) }}
+                        {% else %}
+                        {{ chunk.chunk_type | chunk_color(0) }}
+                        {% endif %}
+                        {% endset %}
+                        <span class="badge" style="background-color: {{ sentiment_color }};">
                             {{ "%.2f"|format(chunk.sentiment) }}
                         </span>
                     </td>
                     <td>{{ chunk.chunk_type }}</td>
-                    <td>{{ chunk.topics|join(', ') }}</td>
+                    <td>
+                        {% for topic in chunk.topics %}
+                        <a class="badge bg-secondary" style="text-decoration: none;" href="/admin/topics/{{ topic|urlencode }}">{{ topic }}</a>
+                        {% endfor %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

@@ -324,7 +324,7 @@ async def cmd_topic_praises(message: Message) -> None:
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("похвала")
+        topics = await chunk_repo.get_topics_by_chunk_type("praises")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в похвале:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -338,7 +338,7 @@ async def cmd_topic_problems(message: Message) -> None:
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("проблема")
+        topics = await chunk_repo.get_topics_by_chunk_type("problems")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в проблемах:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -352,7 +352,7 @@ async def cmd_topic_proposals(message: Message) -> None:
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("предложение")
+        topics = await chunk_repo.get_topics_by_chunk_type("proposals")
 
     result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
     await message.answer(f"Темы в предложениях:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -366,7 +366,7 @@ async def cmd_topic_solutions(message: Message) -> None:
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("решение")
+        topics = await chunk_repo.get_topics_by_chunk_type("solutions")
 
     result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
     await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -380,7 +380,7 @@ async def cmd_topic_philosophy(message: Message) -> None:
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("философия")
+        topics = await chunk_repo.get_topics_by_chunk_type("philosophy")
 
     result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
     await message.answer(f"Темы в философии:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -416,10 +416,11 @@ async def format_topic_details_message(
     lines.append("")
 
     emoji_map = {
-        "похвала": "👏",
-        "проблема": "😡",
-        "идея": "💡",
-        "философия": "🤔",
+        "praises": "👏",
+        "problems": "😡",
+        "proposals": "💡",
+        "solutions": "💭",
+        "philosophy": "🤔",
     }
 
     for chunk in chunks:
@@ -472,12 +473,19 @@ async def cmd_topic(message: Message) -> None:
     chunk_type = args[1] if len(args) > 1 else None
 
     chunk_type_map = {
-        "похвала": "похвала",
-        "проблема": "проблема",
-        "проблемы": "проблема",
-        "идея": "идея",
-        "идеи": "идея",
-        "философия": "философия",
+        "похвала": "praises",
+        "praises": "praises",
+        "проблема": "problems",
+        "проблемы": "problems",
+        "problems": "problems",
+        "предложение": "proposals",
+        "предложения": "proposals",
+        "proposals": "proposals",
+        "решение": "solutions",
+        "решения": "solutions",
+        "solutions": "solutions",
+        "философия": "philosophy",
+        "philosophy": "philosophy",
     }
 
     if chunk_type and chunk_type in chunk_type_map:

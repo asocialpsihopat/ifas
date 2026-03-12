@@ -71,10 +71,10 @@ colors:
       negative: "#ef4444"  # красный (sentiment = -1.0)
 
 emojis:
-  похвала: "👏"
-  проблема: "😡"
-  предложение: "💡"
-  решение: "💭"
-  философия: "🤔"
+  praises: "👏"
+  problems: "😡"
+  proposals: "💡"
+  solutions: "💭"
+  philosophy: "🤔"
   first_time_yes: "🌟"
   first_time_no: "🔄"
