@@ -294,7 +294,7 @@ async def format_topics_message(
         if show_scale and include_sentiment:
             sentiment = topic.get("median_sentiment", 0)
             scale = render_scale(sentiment)
-            lines.append(f"{scale} <b>{total}</b> {topic_name} med={sentiment:>+.2f}")
+            lines.append(f"{scale} <b>{total}</b> {topic_name}")
         elif show_scale:
             total_sentiment = topic.get("total_median_sentiment", 0)
             scale = render_scale(total_sentiment)

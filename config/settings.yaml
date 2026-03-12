@@ -78,3 +78,10 @@ emojis:
   philosophy: "✨"
   first_time_yes: "🌟"
   first_time_no: "🔄"
+
+chunk_type_names:
+  praises: "Похвала"
+  problems: "Проблема"
+  proposals: "Предложение"
+  solutions: "Решение"
+  philosophy: "Философия"

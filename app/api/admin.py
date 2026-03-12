@@ -102,6 +102,8 @@ async def view_feedback(
             "feedback": feedback,
             "chunks": chunks,
             "title": f"Отзыв #{feedback_id}",
+            "emojis": get_app_settings().emojis,
+            "chunk_type_names": get_app_settings().chunk_type_names,
         },
     )
 

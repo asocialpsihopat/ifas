@@ -126,16 +126,14 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                     job_field = csv_answers.get("В какой сфере вы работаете?")
                     position = csv_answers.get("Какая у вас позиция?")
 
-                    # Парсим first_time в boolean
-                    first_time_str = answers.get("Вы были первый раз на «Бессоннице»?")
+                    # Парсим first_time в boolean (колонка "Первый раз?")
+                    first_time_str = csv_answers.get("Первый раз?")
                     first_time = None
                     if first_time_str:
                         first_time = first_time_str.strip().lower() == "да"
 
-                    # Парсим willing_to_help в boolean
-                    willing_to_help_str = answers.get(
-                        "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?"
-                    )
+                    # Парсим willing_to_help в boolean (колонка "Готов помочь?")
+                    willing_to_help_str = csv_answers.get("Готов помочь?")
                     willing_to_help = None
                     if willing_to_help_str:
                         willing_to_help = willing_to_help_str.strip().lower() == "да"

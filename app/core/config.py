@@ -181,6 +181,11 @@ class AppSettings:
         """Возвращает маппинг emoji для типов чанков и метаданных."""
         return self._data.get("emojis", {})
 
+    @property
+    def chunk_type_names(self) -> dict:
+        """Возвращает маппинг русских названий для типов чанков."""
+        return self._data.get("chunk_type_names", {})
+
 
 @lru_cache
 def get_settings() -> Settings:
