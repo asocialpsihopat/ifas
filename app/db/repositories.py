@@ -926,3 +926,106 @@ class FeedbackRepository:
                 operation="get_feedback_by_raw_feedback_id",
                 original_error=e,
             ) from e
+
+    async def list_with_raw(
+        self,
+        year: int | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[dict]:
+        """
+        Получает список отзывов с данными из raw_feedbacks.
+
+        Args:
+            year: Год для фильтрации (опционально).
+            limit: Максимальное количество записей.
+            offset: Смещение для пагинации.
+
+        Returns:
+            list[dict]: Список отзывов с объединенными данными.
+        """
+        from sqlalchemy import func
+
+        try:
+            stmt = (
+                select(Feedback, RawFeedback)
+                .join(RawFeedback, Feedback.raw_feedback_id == RawFeedback.id)
+                .order_by(RawFeedback.uploaded_at.desc())
+            )
+            if year is not None:
+                stmt = stmt.where(Feedback.year == year)
+
+            # Сначала считаем общее количество
+            count_stmt = select(func.count(Feedback.id)).join(
+                RawFeedback, Feedback.raw_feedback_id == RawFeedback.id
+            )
+            if year is not None:
+                count_stmt = count_stmt.where(Feedback.year == year)
+
+            total_result = await self.session.execute(count_stmt)
+            total = total_result.scalar() or 0
+
+            # Теперь получаем данные с пагинацией
+            stmt = stmt.limit(limit).offset(offset)
+            result = await self.session.execute(stmt)
+            rows = result.all()
+
+            feedbacks = []
+            for feedback, raw in rows:
+                feedbacks.append(
+                    {
+                        "id": feedback.id,
+                        "year": feedback.year,
+                        "age": feedback.age,
+                        "job_field": feedback.job_field,
+                        "position": feedback.position,
+                        "feedback_datetime": feedback.feedback_datetime,
+                        "first_time": feedback.first_time,
+                        "willing_to_help": feedback.willing_to_help,
+                        "uploaded_at": raw.uploaded_at,
+                    }
+                )
+
+            return feedbacks, total
+        except Exception as e:
+            logger.error(
+                "feedback_list_with_raw_failed",
+                operation="list_feedbacks_with_raw",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить список отзывов",
+                operation="list_feedbacks_with_raw",
+                original_error=e,
+            ) from e
+
+    async def delete(self, feedback_id: int) -> bool:
+        """
+        Удаляет отзыв по ID.
+
+        Args:
+            feedback_id: ID отзыва для удаления.
+
+        Returns:
+            bool: True если отзыв был удален, False если не найден.
+        """
+        try:
+            feedback = await self.get_by_id(feedback_id)
+            if feedback:
+                await self.session.delete(feedback)
+                await self.session.flush()
+                logger.debug("feedback_deleted", feedback_id=feedback_id)
+                return True
+            return False
+        except Exception as e:
+            logger.error(
+                "feedback_delete_failed",
+                operation="delete_feedback",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось удалить отзыв",
+                operation="delete_feedback",
+                original_error=e,
+            ) from e

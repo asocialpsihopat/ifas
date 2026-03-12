@@ -6,7 +6,11 @@
     python -m app.utils.import_chunks response.jsonl --dry-run
 
 Ожидаемый формат JSONL:
+    # Прямой формат:
     {"feedback_id": 1, "chunk_type": "похвала", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
+
+    # Формат function calling:
+    {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}}
 """
 
 import argparse
@@ -24,26 +28,30 @@ from app.db.repositories import ChunkRepository
 
 def parse_llm_response(response_json: str) -> tuple[list[dict], int | None, str | None]:
     """
-    Парсит ответ LLM из function calling.
-
-    Ожидает JSON объект с полями:
-    - feedback_id: ID отзыва из raw_feedbacks
-    - chunk_type: тип чанка (похвала, проблема, предложение, решение, философия)
-    - chunks: массив чанков
+    Парсит ответ LLM.
 
     Поддерживает два формата:
-    1. {"feedback_id": ..., "chunk_type": ..., "chunks": [...]}
-    2. {"name": "analyze_chunks", "arguments": {"feedback_id": ..., "chunk_type": ..., "chunks": [...]}}
+    1. Прямой формат:
+       {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}
+
+    2. Формат function calling:
+       {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}}
+
+    Returns:
+        tuple: (chunks, feedback_id, chunk_type)
     """
     try:
         data = json.loads(response_json)
         if isinstance(data, dict):
+            # Формат function calling: {"name": "...", "arguments": {...}}
             if "arguments" in data and isinstance(data["arguments"], dict):
+                args = data["arguments"]
                 return (
-                    data["arguments"].get("chunks", []),
-                    data["arguments"].get("feedback_id"),
-                    data["arguments"].get("chunk_type"),
+                    args.get("chunks", []),
+                    args.get("feedback_id"),
+                    args.get("chunk_type"),
                 )
+            # Прямой формат: {"feedback_id": ..., "chunk_type": ..., "chunks": ...}
             return data.get("chunks", []), data.get("feedback_id"), data.get("chunk_type")
         if isinstance(data, list):
             return data, None, None
@@ -163,7 +171,68 @@ async def import_chunks(
 
 
 async def async_main():
-    parser = argparse.ArgumentParser(description="Импортирует чанки из ответа LLM в базу данных")
+    parser = argparse.ArgumentParser(
+        description="Импортирует чанки из ответа LLM в базу данных",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Примеры использования:
+  # Импорт чанков (сначала проверить в dry-run режиме)
+  python -m app.utils.import_chunks response.jsonl --dry-run
+
+  # Импорт в базу данных
+  python -m app.utils.import_chunks response.jsonl
+
+Ожидаемый формат JSONL:
+  # Прямой формат:
+  {"feedback_id": 1, "chunk_type": "похвала", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
+  {"feedback_id": 1, "chunk_type": "проблема", "chunks": [...]}
+  {"feedback_id": 2, "chunk_type": "философия", "chunks": [...]}
+
+  # Формат function calling (также поддерживается):
+  {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}}
+
+Сценарии запуска:
+  ----- Сценарий 1: Изнутри докер-контейнера -----
+  # Поднять контейнер с базой данных
+  docker-compose up -d db
+
+  # Зайти в контейнер app
+  docker-compose exec app bash
+
+  # Сгенерировать промпты
+  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o /app/test_data/prompts.jsonl
+
+  # Скопировать файл на хост (из другого терминала)
+  docker-compose cp app:/app/test_data/prompts.jsonl ./test_data/
+
+  # После обработки в DeepSeek, положить response.jsonl в ./test_data/
+
+  # Импортировать (проверить в dry-run режиме)
+  docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl --dry-run
+  docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl
+
+  ----- Сценарий 2: С хост-машины (только БД в контейнере) -----
+  # Поднять только БД
+  docker-compose up -d db
+
+  # Установить зависимости локально (требуется Python 3.13+)
+  pip install -e .
+
+  # Сгенерировать промпты
+  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
+
+  # Обработать в DeepSeek (через браузер)
+
+  # Импортировать
+  python -m app.utils.import_chunks response.jsonl --dry-run
+  python -m app.utils.import_chunks response.jsonl
+
+  # Остановить БД
+  docker-compose down
+
+Подробнее см. в docs/chunking_manual.md
+""",
+    )
     parser.add_argument("jsonl_file", help="Путь к JSONL файлу с ответами LLM")
     parser.add_argument(
         "--dry-run",

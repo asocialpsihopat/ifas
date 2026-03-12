@@ -1,0 +1,185 @@
+# Ручное разбиение отзывов на чанки через DeepSeek
+
+Вспомогательная утилита для ручного тестирования и получения тестовых данных без использования DeepSeek API.
+
+## Обзор
+
+Утилита состоит из двух скриптов:
+
+1. **generate_chunk_prompt.py** — экспортирует отзывы из БД в формате, удобном для отправки в DeepSeek
+2. **import_chunks.py** — импортирует результаты анализа из DeepSeek обратно в БД
+
+## Workflow
+
+```
+┌─────────────────┐     ┌──────────────┐     ┌─────────────┐     ┌────────────────┐
+│  generate       │     │   DeepSeek   │     │   import    │     │     БД        │
+│  chunk_prompt   │────▶│   (браузер)  │────▶│   chunks    │────▶│   (chunks)    │
+└─────────────────┘     └──────────────┘     └─────────────┘     └────────────────┘
+```
+
+## Сценарии запуска
+
+### Сценарий 1: Изнутри докер-контейнера
+
+```bash
+# 1. Поднять контейнер с базой данных
+docker-compose up -d db
+
+# 2. Зайти в контейнер app
+docker-compose exec app bash
+
+# 3. Сгенерировать промпты (сохраняем в test_data)
+python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o /app/test_data/prompts.jsonl
+
+# 4. Скопировать файл на хост (из другого терминала)
+docker-compose cp app:/app/test_data/prompts.jsonl ./test_data/
+
+# 5. Открыть deepseek.com в браузере, создать новый чат
+#    Приложить файл prompts.jsonl к окну ввода
+
+# 6. После получения ответа от DeepSeek:
+#    - Сохранить ответ как response.jsonl в ./test_data/
+
+# 7. Скопировать файл в контейнер (из другого терминала)
+docker-compose cp ./test_data/response.jsonl app:/app/test_data/
+
+# 8. Импортировать (сначала проверить в dry-run)
+docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl --dry-run
+docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl
+```
+
+### Сценарий 2: С хост-машины (только БД в контейнере)
+
+```bash
+# 1. Поднять только БД
+docker-compose up -d db
+
+# 2. Убедиться что .env содержит правильные настройки для подключения к контейнеру
+# POSTGRES_HOST=localhost
+# POSTGRES_PORT=5432
+
+# 3. Установить зависимости локально (требуется Python 3.13+)
+pip install -e .
+
+# 4. Сгенерировать промпты
+python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
+
+# 5. Обработать в DeepSeek (через браузер)
+
+# 6. Импортировать
+python -m app.utils.import_chunks response.jsonl --dry-run
+python -m app.utils.import_chunks response.jsonl
+
+# 7. Остановить БД
+docker-compose down
+```
+
+## Использование скриптов
+
+### generate_chunk_prompt.py
+
+```bash
+python -m app.utils.generate_chunk_prompt --first-id 1 [опции]
+
+Опции:
+  --first-id ID       Первый ID feedback для экспорта (обязательно)
+  --last-id ID        Последний ID feedback (по умолчанию: first-id + 19)
+  -o, --output FILE   Путь для сохранения JSONL файла
+  --raw               Режим для ручного копирования (без JSON)
+
+Примеры:
+  # Экспорт 20 отзывов (с 1 по 20)
+  python -m app.utils.generate_chunk_prompt --first-id 1 > prompts.jsonl
+
+  # Экспорт 10 отзывов с сохранением в файл
+  python -m app.utils.generate_chunk_prompt --first-id 5 --last-id 14 -o prompts.jsonl
+
+  # Режим для ручного копирования
+  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 5 --raw > prompts.txt
+```
+
+### import_chunks.py
+
+```bash
+python -m app.utils.import_chunks FILE [опции]
+
+Позиционные аргументы:
+  FILE              Путь к JSONL файлу с ответами LLM
+
+Опции:
+  --dry-run         Показать чанки без записи в БД
+
+Примеры:
+  # Проверить результат без записи
+  python -m app.utils.import_chunks response.jsonl --dry-run
+
+  # Импортировать в базу данных
+  python -m app.utils.import_chunks response.jsonl
+```
+
+## Форматы данных
+
+### Входной файл для generate_chunk_prompt (генерируется автоматически)
+
+```json
+{"feedback_id": 1, "chunk_type": "похвала", "question": "...", "answer": "...", "user_prompt": "..."}
+{"feedback_id": 1, "chunk_type": "проблема", "question": "...", "answer": "...", "user_prompt": "..."}
+{"feedback_id": 1, "chunk_type": "философия", "question": "...", "answer": "...", "user_prompt": "..."}
+{"feedback_id": 2, "chunk_type": "похвала", "question": "...", "answer": "...", "user_prompt": "..."}
+```
+
+### Формат для отправки в DeepSeek
+
+Скрипт генерирует:
+1. **System prompt** — инструкции для LLM
+2. **Function schema** — описание функции `analyze_chunks`
+3. **User prompts** — промпты с вопросами и ответами
+
+### Ожидаемый ответ от DeepSeek (JSONL)
+
+Поддерживается два формата:
+
+**Прямой формат:**
+```json
+{"feedback_id": 1, "chunk_type": "похвала", "chunks": [{"text": "...", "sentiment": 0.8, "topics": ["атмосфера"]}]}
+{"feedback_id": 1, "chunk_type": "проблема", "chunks": [{"text": "...", "sentiment": -0.5, "topics": ["очереди"]}]}
+```
+
+**Формат function calling:**
+```json
+{"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}}
+```
+
+## Типы чанков
+
+| question_type (CSV) | chunk_type (БД) | Описание |
+|---------------------|-----------------|----------|
+| philosophy | философия | Философские размышления о фестивале |
+| praises | похвала | Положительная обратная связь |
+| problems | проблема | Отрицательная обратная связь |
+| proposals | предложение | Идеи и предложения |
+| solutions | решение | Понимание как решить проблему |
+
+## Требования
+
+- PostgreSQL с загруженными отзывами в таблице `raw_feedbacks`
+- Соответствующие записи в таблице `feedbacks` (для импорта чанков)
+- Python 3.13+ (для запуска с хост-машины)
+- Доступ к БД через переменные окружения (POSTGRES_HOST, POSTGRES_USER и т.д.)
+
+## Устранение проблем
+
+### Ошибка "Не найден feedback для raw_feedback_id"
+
+Убедитесь, что в таблице `feedbacks` есть записи с соответствующими `raw_feedback_id`. Скриgenerate_chunk_prompt`пт ` работает с `raw_feedbacks`, а `import_chunks` создаёт чанки через `feedbacks`.
+
+### Ошибка подключения к БД
+
+Проверьте переменные окружения:
+```bash
+echo $POSTGRES_HOST
+echo $POSTGRES_PORT
+```
+
+Для сценария 2 убедитесь, что порт 5432 доступен и БД запущена.

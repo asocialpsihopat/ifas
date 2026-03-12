@@ -6,7 +6,7 @@ from starlette.templating import Jinja2Templates
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
-from app.db.repositories import ChunkRepository, RawFeedbackRepository
+from app.db.repositories import ChunkRepository, FeedbackRepository
 from app.utils.colors import get_chunk_color, get_sentiment_color
 from app.workers.tasks import get_current_year, process_csv_upload
 
@@ -51,10 +51,9 @@ async def list_feedbacks(
     offset = (page - 1) * limit
 
     async with get_session_maker()() as session:
-        feedback_repo = RawFeedbackRepository(session)
+        feedback_repo = FeedbackRepository(session)
 
-        feedbacks = await feedback_repo.list_(year=year, limit=limit, offset=offset)
-        total = await feedback_repo.count(year=year)
+        feedbacks, total = await feedback_repo.list_with_raw(year=year, limit=limit, offset=offset)
 
     pages = (total + limit - 1) // limit
 
@@ -80,7 +79,7 @@ async def view_feedback(
     request: Request, feedback_id: int, authenticated: bool = Depends(verify_credentials)
 ):
     async with get_session_maker()() as session:
-        feedback_repo = RawFeedbackRepository(session)
+        feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
 
         feedback = await feedback_repo.get_by_id(feedback_id)
@@ -103,7 +102,7 @@ async def view_feedback(
 @router.post("/feedbacks/{feedback_id}/delete")
 async def delete_feedback(feedback_id: int, authenticated: bool = Depends(verify_credentials)):
     async with get_session_maker()() as session:
-        feedback_repo = RawFeedbackRepository(session)
+        feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
 
         await chunk_repo.delete_by_feedback_id(feedback_id)
