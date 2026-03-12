@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
-from app.db.models import RawFeedback
+from app.db.models import Feedback
 
 
 FUNCTION_SCHEMA = """Определение функции analyze_chunks:
@@ -35,7 +35,7 @@ FUNCTION_SCHEMA = """Определение функции analyze_chunks:
         "items": {
           "type": "object",
           "properties": {
-            "feedback_id": {"type": "number", "description": "ID отзыва из raw_feedbacks"},
+            "feedback_id": {"type": "number", "description": "ID отзыва из таблицы feedbacks"},
             "chunk_type": {"type": "string", "description": "Тип чанка: похвала, проблема, предложение, решение, философия"},
             "text": {"type": "string"},
             "sentiment": {"type": "number", "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)"},
@@ -52,14 +52,21 @@ FUNCTION_SCHEMA = """Определение функции analyze_chunks:
 Вызови функцию analyze_chunks с результатами анализа."""
 
 
-def get_questions_mapping() -> dict:
-    return {
-        "Что такое «Бессонница» для вас?": "философия",
-        "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?": "похвала",
-        "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?": "проблема",
-        "Есть ли у вас новые идеи для фестиваля на следующий год?": "предложение",
-        "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?": "решение",
-    }
+def load_questions_mapping() -> dict:
+    """Загружает маппинг вопросов из конфига.
+
+    Returns:
+        dict: {chunk_type: question_text}, например:
+              {"philosophy": "Что такое «Бессонница» для вас?",
+               "praises": "Что на «Бессоннице—2025» было сделано особенно круто? ...",
+               ...}
+    """
+    settings_path = Path("config/settings.yaml")
+    with open(settings_path, encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+    questions = config.get("csv", {}).get("questions", {})
+    # Возвращаем как есть: {chunk_type: question_text}
+    return questions
 
 
 def load_prompts() -> dict:
@@ -83,7 +90,7 @@ def create_session_maker(db_host: str | None = None) -> async_sessionmaker[Async
 
 async def fetch_feedbacks(
     first_id: int, last_id: int | None, db_host: str | None = None
-) -> list[RawFeedback]:
+) -> list[Feedback]:
     session_maker = create_session_maker(db_host)
 
     if last_id is None:
@@ -91,9 +98,9 @@ async def fetch_feedbacks(
 
     async with session_maker() as session:
         stmt = (
-            select(RawFeedback)
-            .where(RawFeedback.id >= first_id, RawFeedback.id <= last_id)
-            .order_by(RawFeedback.id)
+            select(Feedback)
+            .where(Feedback.id >= first_id, Feedback.id <= last_id)
+            .order_by(Feedback.id)
         )
         result = await session.execute(stmt)
         return list(result.scalars().all())
@@ -103,10 +110,10 @@ def build_output(feedbacks: list, questions_map: dict, chunking_config: dict) ->
     all_outputs = []
 
     for feedback in feedbacks:
-        answers = feedback.answers
+        answers = feedback.answers or {}
 
-        for question, chunk_type in questions_map.items():
-            answer = answers.get(question, "")
+        for chunk_type, question in questions_map.items():
+            answer = answers.get(chunk_type, "")
 
             if not answer or not answer.strip():
                 continue
@@ -214,7 +221,7 @@ async def main():
     args = parser.parse_args()
 
     prompts = load_prompts()
-    questions_map = get_questions_mapping()
+    questions_map = load_questions_mapping()
 
     chunking_config = prompts.get("chunking", {})
     system_prompt = chunking_config.get("system", "")

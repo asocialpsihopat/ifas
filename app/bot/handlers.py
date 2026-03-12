@@ -171,13 +171,20 @@ async def cmd_feedback(message: Message) -> None:
         feedback_repo = FeedbackRepository(session)
         feedback = await feedback_repo.get_by_id(feedback_id)
 
-        # Также получаем raw_feedback для доступа к answers
-        raw_feedback_repo = RawFeedbackRepository(session)
-        raw_feedback = await raw_feedback_repo.get_by_id(feedback_id)
-
     if not feedback:
         await message.answer(FEEDBACK_NOT_FOUND)
         return
+
+    # Маппинг типов вопросов к тексту вопроса
+    questions_map = {
+        "philosophy": "Что такое «Бессонница» для вас?",
+        "praises": "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?",
+        "problems": "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?",
+        "solutions": "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?",
+        "proposals": "Есть ли у вас новые идеи для фестиваля на следующий год?",
+    }
+
+    answer_order = ["philosophy", "praises", "problems", "solutions", "proposals"]
 
     # Формируем ответ
     response = f"Отзыв #{feedback.id} (год: {feedback.year})\n\n"
@@ -187,10 +194,11 @@ async def cmd_feedback(message: Message) -> None:
     response += f"Первый раз: {'Да' if feedback.first_time else 'Нет' if feedback.first_time is not None else 'не указано'}\n"
     response += f"Готов помочь: {'Да' if feedback.willing_to_help else 'Нет' if feedback.willing_to_help is not None else 'не указано'}\n\n"
 
-    answers = raw_feedback.answers if raw_feedback else {}
-    for question, answer in answers.items():
-        if answer and answer.strip():
-            response += f"<b><i>{question}</i></b>\n"
+    answers = feedback.answers or {}
+    for answer_type in answer_order:
+        answer = answers.get(answer_type)
+        if answer:
+            response += f"<i><b>{questions_map[answer_type]}</b></i>\n"
             response += f"{answer}\n\n"
 
     await message.answer(response, parse_mode=ParseMode.HTML)

@@ -6,8 +6,8 @@
 
 Утилита состоит из двух скриптов:
 
-1. **generate_chunk_prompt.py** — экспортирует отзывы из БД в формате, удобном для отправки в DeepSeek
-2. **import_chunks.py** — импортирует результаты анализа из DeepSeek обратно в БД
+1. **generate_chunk_prompt.py** — экспортирует отзывы из таблицы `feedbacks` в формате, удобном для отправки в DeepSeek
+2. **import_chunks.py** — импортирует результаты анализа из DeepSeek обратно в БД с логикой upsert (пересоздание чанков)
 
 ## Workflow
 
@@ -125,13 +125,20 @@ python -m app.utils.import_chunks FILE [опции]
 
 ## Форматы данных
 
+### Источник данных
+
+- **Таблица:** `feedbacks`
+- **ID:** `feedback_id` в JSONL соответствует `Feedback.id` (не `raw_feedbacks.id`)
+- **Ответы:** поле `answers` содержит словарь `{philosophy: str, praises: str, problems: str, solutions: str, proposals: str}`
+- **Вопросы:** загружаются из `config/settings.yaml` (секция `csv.questions`)
+
 ### Входной файл для generate_chunk_prompt (генерируется автоматически)
 
 ```json
-{"feedback_id": 1, "chunk_type": "похвала", "question": "...", "answer": "...", "user_prompt": "..."}
-{"feedback_id": 1, "chunk_type": "проблема", "question": "...", "answer": "...", "user_prompt": "..."}
-{"feedback_id": 1, "chunk_type": "философия", "question": "...", "answer": "...", "user_prompt": "..."}
-{"feedback_id": 2, "chunk_type": "похвала", "question": "...", "answer": "...", "user_prompt": "..."}
+{"feedback_id": 1, "chunk_type": "philosophy", "question": "...", "answer": "...", "user_prompt": "..."}
+{"feedback_id": 1, "chunk_type": "praises", "question": "...", "answer": "...", "user_prompt": "..."}
+{"feedback_id": 1, "chunk_type": "problems", "question": "...", "answer": "...", "user_prompt": "..."}
+{"feedback_id": 2, "chunk_type": "philosophy", "question": "...", "answer": "...", "user_prompt": "..."}
 ```
 
 ### Формат для отправки в DeepSeek
@@ -143,23 +150,27 @@ python -m app.utils.import_chunks FILE [опции]
 
 ### Ожидаемый ответ от DeepSeek (JSONL)
 
+`feedback_id` — ID из таблицы `feedbacks`.
+
 Поддерживается два формата:
 
 **Прямой формат:**
 ```json
-{"feedback_id": 1, "chunk_type": "похвала", "chunks": [{"text": "...", "sentiment": 0.8, "topics": ["атмосфера"]}]}
-{"feedback_id": 1, "chunk_type": "проблема", "chunks": [{"text": "...", "sentiment": -0.5, "topics": ["очереди"]}]}
+{"feedback_id": 1, "chunk_type": "philosophy", "chunks": [{"text": "...", "sentiment": 0.8, "topics": ["атмосфера"]}]}
+{"feedback_id": 1, "chunk_type": "praises", "chunks": [{"text": "...", "sentiment": -0.5, "topics": ["очереди"]}]}
 ```
 
 **Формат function calling:**
 ```json
-{"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "похвала", "chunks": [...]}}
+{"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "philosophy", "chunks": [...]}}
 ```
 
 ## Типы чанков
 
-| question_type (CSV) | chunk_type (БД) | Описание |
-|---------------------|-----------------|----------|
+Типы чанков загружаются из `config/settings.yaml` (секция `csv.questions`). По умолчанию:
+
+| question_type | chunk_type (БД) | Описание |
+|---------------|-----------------|----------|
 | philosophy | философия | Философские размышления о фестивале |
 | praises | похвала | Положительная обратная связь |
 | problems | проблема | Отрицательная обратная связь |
@@ -168,16 +179,26 @@ python -m app.utils.import_chunks FILE [опции]
 
 ## Требования
 
-- PostgreSQL с загруженными отзывами в таблице `raw_feedbacks`
-- Соответствующие записи в таблице `feedbacks` (для импорта чанков)
+- PostgreSQL с загруженными отзывами в таблице `feedbacks`
 - Python 3.13+ (для запуска с хост-машины)
-- Доступ к БД через переменные окружения (POSTGRES_HOST, POSTGRES_USER и т.д.) или через параметр `--db-host`
+- Доступ к БД через переменные окружения или через параметр `--db-host`
+
+## Логика импорта (upsert)
+
+При импорте чанков выполняется следующая логика:
+
+1. Для каждой записи из JSONL (`feedback_id`, `chunk_type`):
+   - Находятся существующие чанки в БД с такой же парой `(feedback_id, chunk_type)`
+   - Все найденные чанки удаляются
+   - Создаются новые чанки из импорта
+
+Это позволяет повторно запускать импорт и перезаписывать данные.
 
 ## Устранение проблем
 
-### Ошибка "Не найден feedback для raw_feedback_id"
+### Ошибка "Не найден feedback"
 
-Убедитесь, что в таблице `feedbacks` есть записи с соответствующими `raw_feedback_id`. Скрипт `generate_chunk_prompt` работает с `raw_feedbacks`, а `import_chunks` создаёт чанки через `feedbacks`.
+Убедитесь, что в таблице `feedbacks` есть записи с указанным `id`. Параметр `--first-id` и `--last-id` работают с `Feedback.id`.
 
 ### Ошибка подключения к БД (сценарий 2)
 

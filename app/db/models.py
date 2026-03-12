@@ -90,10 +90,15 @@ class Feedback(Base):
         doc="Ссылка на архивную запись raw_feedbacks",
     )
     year: Mapped[int] = mapped_column(Integer, nullable=False, index=True, doc="Год фестиваля")
-    feedback_datetime: Mapped[datetime | None] = mapped_column(
+    interview_date: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
-        doc="Дата и время ответа из CSV (часовой пояс: Europe/Moscow)",
+        doc="Дата и время интервью/ответа из CSV (часовой пояс: Europe/Moscow)",
+    )
+    answers: Mapped[dict | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        doc="Ответы на вопросы: {philosophy: str, praises: str, problems: str, solutions: str, proposals: str}",
     )
     age: Mapped[str | None] = mapped_column(
         String(50), nullable=True, doc="Возрастная группа (например, '18—24')"
@@ -126,7 +131,7 @@ class Feedback(Base):
         Index("ix_feedbacks_year", "year"),
         Index("ix_feedbacks_raw_feedback_id", "raw_feedback_id", unique=True),
         Index("ix_feedbacks_created_at", "created_at"),
-        Index("ix_feedbacks_feedback_datetime", "feedback_datetime"),
+        Index("ix_feedbacks_interview_date", "interview_date"),
     )
 
 

@@ -118,25 +118,95 @@ class RawFeedbackRepository:
         year: int | None = None,
         limit: int = 50,
         offset: int = 0,
-    ) -> list[RawFeedback]:
+        sort_by: str = "id",
+        sort_order: str = "asc",
+    ) -> list[dict]:
         """
-        Получает список отзывов с пагинацией и фильтрацией.
+        Получает список отзывов.
 
         Args:
             year: Год для фильтрации (опционально).
             limit: Максимальное количество записей.
             offset: Смещение для пагинации.
+            sort_by: Поле для сортировки (id, year, age, job_field, interview_date, created_at).
+            sort_order: Направление сортировки (asc, desc).
 
         Returns:
-            list[RawFeedback]: Список отзывов.
+            list[dict]: Список отзывов.
         """
+        from sqlalchemy import func
+
         try:
-            query = select(RawFeedback).order_by(RawFeedback.uploaded_at.desc())
+            # Базовый запрос - только таблица feedbacks
+            stmt = select(Feedback)
+
+            # Применяем сортировку
+            if sort_by == "created_at":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.created_at.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.created_at.asc())
+            elif sort_by == "interview_date":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.interview_date.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.interview_date.asc())
+            elif sort_by == "id":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.id.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.id.asc())
+            elif sort_by == "year":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.year.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.year.asc())
+            elif sort_by == "age":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.age.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.age.asc())
+            elif sort_by == "job_field":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.job_field.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.job_field.asc())
+            else:
+                stmt = stmt.order_by(Feedback.id.asc())
+
             if year is not None:
-                query = query.where(RawFeedback.year == year)
-            query = query.limit(limit).offset(offset)
-            result = await self.session.execute(query)
-            return list(result.scalars().all())
+                stmt = stmt.where(Feedback.year == year)
+
+            # Сначала считаем общее количество
+            count_stmt = select(func.count(Feedback.id))
+            if year is not None:
+                count_stmt = count_stmt.where(Feedback.year == year)
+
+            total_result = await self.session.execute(count_stmt)
+            total = total_result.scalar() or 0
+
+            # Теперь получаем данные с пагинацией
+            stmt = stmt.limit(limit).offset(offset)
+            result = await self.session.execute(stmt)
+            rows = result.scalars().all()
+
+            feedbacks = []
+            for feedback in rows:
+                feedbacks.append(
+                    {
+                        "id": feedback.id,
+                        "year": feedback.year,
+                        "age": feedback.age,
+                        "job_field": feedback.job_field,
+                        "position": feedback.position,
+                        "interview_date": feedback.interview_date,
+                        "first_time": feedback.first_time,
+                        "willing_to_help": feedback.willing_to_help,
+                        "created_at": feedback.created_at,
+                    }
+                )
+
+            return feedbacks, total
         except Exception as e:
             logger.error(
                 "feedback_list_failed",
@@ -817,7 +887,8 @@ class FeedbackRepository:
         age: str | None = None,
         job_field: str | None = None,
         position: str | None = None,
-        feedback_datetime: datetime | None = None,
+        interview_date: datetime | None = None,
+        answers: dict | None = None,
         first_time: bool | None = None,
         willing_to_help: bool | None = None,
     ) -> Feedback:
@@ -830,7 +901,8 @@ class FeedbackRepository:
             age: Возрастная группа (опционально).
             job_field: Сфера деятельности (опционально).
             position: Позиция/должность (опционально).
-            feedback_datetime: Дата и время ответа из CSV (опционально).
+            interview_date: Дата и время интервью из CSV (опционально).
+            answers: Ответы на вопросы {type: answer} (опционально).
             first_time: Первый раз на фестивале? (опционально).
             willing_to_help: Готов помочь? (опционально).
 
@@ -847,7 +919,8 @@ class FeedbackRepository:
                 age=age,
                 job_field=job_field,
                 position=position,
-                feedback_datetime=feedback_datetime,
+                interview_date=interview_date,
+                answers=answers,
                 first_time=first_time,
                 willing_to_help=willing_to_help,
                 created_at=datetime.utcnow(),
@@ -927,95 +1000,42 @@ class FeedbackRepository:
                 original_error=e,
             ) from e
 
-    async def get_with_raw(self, feedback_id: int) -> tuple[Feedback, RawFeedback] | None:
-        """
-        Получает нормализованный отзыв вместе с архивным.
-
-        Args:
-            feedback_id: ID отзыва.
-
-        Returns:
-            Кортеж (Feedback, RawFeedback) или None если не найден.
-        """
-        try:
-            feedback = await self.get_by_id(feedback_id)
-            if not feedback:
-                return None
-
-            raw_repo = RawFeedbackRepository(self.session)
-            raw = await raw_repo.get_by_id(feedback.raw_feedback_id)
-            if not raw:
-                return None
-
-            return feedback, raw
-        except Exception as e:
-            logger.error(
-                "feedback_get_with_raw_failed",
-                operation="get_feedback_with_raw",
-                feedback_id=feedback_id,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить отзыв",
-                operation="get_feedback_with_raw",
-                original_error=e,
-            ) from e
-
-    async def list_with_raw(
+    async def list_(
         self,
         year: int | None = None,
         limit: int = 50,
         offset: int = 0,
         sort_by: str = "id",
         sort_order: str = "asc",
-    ) -> list[dict]:
+    ) -> tuple[list[dict], int]:
         """
-        Получает список отзывов с данными из raw_feedbacks.
+        Получает список отзывов.
 
         Args:
             year: Год для фильтрации (опционально).
             limit: Максимальное количество записей.
             offset: Смещение для пагинации.
-            sort_by: Поле для сортировки (id, year, age, job_field, feedback_datetime, uploaded_at).
+            sort_by: Поле для сортировки (id, year, age, job_field, interview_date, created_at).
             sort_order: Направление сортировки (asc, desc).
 
         Returns:
-            list[dict]: Список отзывов с объединенными данными.
+            tuple[list[dict], int]: Список отзывов и общее количество.
         """
         from sqlalchemy import func
 
-        # Маппинг полей на имена в БД
-        field_mapping = {
-            "id": "feedback.id",
-            "year": "feedback.year",
-            "age": "feedback.age",
-            "job_field": "feedback.job_field",
-            "position": "feedback.position",
-            "feedback_datetime": "feedback.feedback_datetime",
-            "first_time": "feedback.first_time",
-            "willing_to_help": "feedback.willing_to_help",
-            "uploaded_at": "raw_feedbacks.uploaded_at",
-        }
-
-        sort_column = field_mapping.get(sort_by, "feedback.id")
-        if sort_order.lower() == "desc":
-            sort_column = f"{sort_column} DESC"
-        else:
-            sort_column = f"{sort_column} ASC"
-
         try:
-            stmt = select(Feedback, RawFeedback).join(
-                RawFeedback, Feedback.raw_feedback_id == RawFeedback.id
-            )
+            stmt = select(Feedback)
 
-            # Применяем сортировку через text()
-            from sqlalchemy import text
-
-            if sort_by == "uploaded_at":
+            if sort_by == "created_at":
                 if sort_order.lower() == "desc":
-                    stmt = stmt.order_by(RawFeedback.uploaded_at.desc())
+                    stmt = stmt.order_by(Feedback.created_at.desc())
                 else:
-                    stmt = stmt.order_by(RawFeedback.uploaded_at.asc())
+                    stmt = stmt.order_by(Feedback.created_at.asc())
+            elif sort_by == "interview_date":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.interview_date.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.interview_date.asc())
             elif sort_by == "id":
                 if sort_order.lower() == "desc":
                     stmt = stmt.order_by(Feedback.id.desc())
@@ -1036,34 +1056,25 @@ class FeedbackRepository:
                     stmt = stmt.order_by(Feedback.job_field.desc())
                 else:
                     stmt = stmt.order_by(Feedback.job_field.asc())
-            elif sort_by == "feedback_datetime":
-                if sort_order.lower() == "desc":
-                    stmt = stmt.order_by(Feedback.feedback_datetime.desc())
-                else:
-                    stmt = stmt.order_by(Feedback.feedback_datetime.asc())
             else:
                 stmt = stmt.order_by(Feedback.id.asc())
 
             if year is not None:
                 stmt = stmt.where(Feedback.year == year)
 
-            # Сначала считаем общее количество
-            count_stmt = select(func.count(Feedback.id)).join(
-                RawFeedback, Feedback.raw_feedback_id == RawFeedback.id
-            )
+            count_stmt = select(func.count(Feedback.id))
             if year is not None:
                 count_stmt = count_stmt.where(Feedback.year == year)
 
             total_result = await self.session.execute(count_stmt)
             total = total_result.scalar() or 0
 
-            # Теперь получаем данные с пагинацией
             stmt = stmt.limit(limit).offset(offset)
             result = await self.session.execute(stmt)
-            rows = result.all()
+            rows = result.scalars().all()
 
             feedbacks = []
-            for feedback, raw in rows:
+            for feedback in rows:
                 feedbacks.append(
                     {
                         "id": feedback.id,
@@ -1071,23 +1082,23 @@ class FeedbackRepository:
                         "age": feedback.age,
                         "job_field": feedback.job_field,
                         "position": feedback.position,
-                        "feedback_datetime": feedback.feedback_datetime,
+                        "interview_date": feedback.interview_date,
                         "first_time": feedback.first_time,
                         "willing_to_help": feedback.willing_to_help,
-                        "uploaded_at": raw.uploaded_at,
+                        "created_at": feedback.created_at,
                     }
                 )
 
             return feedbacks, total
         except Exception as e:
             logger.error(
-                "feedback_list_with_raw_failed",
-                operation="list_feedbacks_with_raw",
+                "feedback_list_failed",
+                operation="list_feedbacks",
                 error=str(e),
             )
             raise DatabaseOperationError(
                 "Не удалось получить список отзывов",
-                operation="list_feedbacks_with_raw",
+                operation="list_feedbacks",
                 original_error=e,
             ) from e
 

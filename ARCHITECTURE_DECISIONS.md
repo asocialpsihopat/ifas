@@ -419,3 +419,28 @@ New decisions should be added with date, context, decision, and consequences.
   - ⚠️ Требуется пересоздание БД и переимпорт данных
   - ⚠️ Требуется обновление тестов
 
+### AD-013: Новая схема данных - нормализованные ответы в JSONB поле
+
+- **Дата**: 2026-03-12
+- **Контекст**: Требовалось упростить работу с ответами из CSV, уменьшить зависимость от raw_feedbacks таблицы
+- **Решение**:
+  - Хранить все ответы на вопросы в поле `answers` JSONB в таблице `feedbacks`
+  - Переименовать `feedback_datetime` → `interview_date` для ясности
+  - Убрать JOIN с raw_feedbacks для основных операций
+- **Изменения**:
+  - `app/db/models.py`: добавлено поле `answers` JSONB, переименовано `feedback_datetime` → `interview_date`
+  - `app/db/repositories.py`: FeedbackRepository.create() принимает `answers`, удалены методы с raw_feedbacks
+  - `app/workers/tasks.py`: CSV загрузка populates `feedbacks.answers`
+  - `app/api/admin.py`: обновлены endpoints
+  - `app/bot/handlers.py`: удалена зависимость от raw_feedbacks
+  - `templates/feedbacks/list.html`: обновлены поля на `interview_date`, `created_at`
+  - `templates/feedbacks/detail.html`: отображение interview формата (вопросы жирным-курсивом)
+- **Причины решений**:
+  - JSONB даёт гибкость - легко добавить новые типы вопросов без миграций
+  - Упрощённый data flow: CSV → feedbacks.answers (без raw_feedbacks для основного workflow)
+- **Последствия**:
+  - ✅ Упрощённая архитектура
+  - ✅ Гибкость для новых вопросов
+  - ⚠️ Требуется пересоздание БД
+  - ⚠️ SQLAlchemy asyncpg bug: удалять весь volume, не только таблицы
+

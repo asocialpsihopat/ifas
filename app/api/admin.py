@@ -55,7 +55,7 @@ async def list_feedbacks(
     async with get_session_maker()() as session:
         feedback_repo = FeedbackRepository(session)
 
-        feedbacks, total = await feedback_repo.list_with_raw(
+        feedbacks, total = await feedback_repo.list_(
             year=year, limit=limit, offset=offset, sort_by=sort, sort_order=order
         )
 
@@ -89,11 +89,10 @@ async def view_feedback(
         feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
 
-        result = await feedback_repo.get_with_raw(feedback_id)
-        if not result:
+        feedback = await feedback_repo.get_by_id(feedback_id)
+        if not feedback:
             raise HTTPException(status_code=404, detail="Отзыв не найден")
 
-        feedback, raw_feedback = result
         chunks = await chunk_repo.get_by_feedback_id(feedback_id)
 
     return templates.TemplateResponse(
@@ -101,7 +100,6 @@ async def view_feedback(
         {
             "request": request,
             "feedback": feedback,
-            "raw_feedback": raw_feedback,
             "chunks": chunks,
             "title": f"Отзыв #{feedback_id}",
         },

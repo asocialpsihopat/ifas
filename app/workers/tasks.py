@@ -39,13 +39,12 @@ def get_csv_questions_mapping() -> dict:
     Returns:
         dict: Словарь {вопрос: тип_обработки}.
     """
-    return {
-        "Что такое «Бессонница» для вас?": "philosophy",
-        "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?": "praises",
-        "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?": "problems",
-        "Есть ли у вас новые идеи для фестиваля на следующий год?": "proposals",
-        "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?": "solutions",
-    }
+    app_settings = get_app_settings()
+    csv_config = app_settings.csv
+
+    # Создаем обратный маппинг: тип -> вопрос
+    questions = csv_config.get("questions", {})
+    return {v: k for k, v in questions.items()}
 
 
 def get_current_year() -> int:
@@ -100,22 +99,32 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                 feedback_repo = RawFeedbackRepository(session)
 
                 for row in rows:
-                    answers = dict(row)
+                    csv_answers = dict(row)
 
                     # Парсим дату и время из CSV (формат: M/D/YYYY H:MM:SS)
-                    timestamp_str = answers.get("Отметка времени")
-                    feedback_datetime = None
+                    timestamp_str = csv_answers.get("Отметка времени")
+                    interview_date = None
                     if timestamp_str:
                         try:
                             dt = datetime.strptime(timestamp_str, "%m/%d/%Y %H:%M:%S")
-                            feedback_datetime = dt.replace(tzinfo=ZoneInfo("Europe/Moscow"))
+                            interview_date = dt.replace(tzinfo=ZoneInfo("Europe/Moscow"))
                         except ValueError:
                             logger.warning("failed_parse_timestamp", value=timestamp_str)
 
+                    # Получаем маппинг вопросов из конфигурации
+                    questions_mapping = get_csv_questions_mapping()
+
+                    # Собираем ответы на вопросы по типам
+                    answers = {}
+                    for question_text, answer_type in questions_mapping.items():
+                        answer = csv_answers.get(question_text)
+                        if answer and answer.strip():
+                            answers[answer_type] = answer.strip()
+
                     # Извлекаем метаданные для нормализованной таблицы
-                    age = answers.get("Сколько вам лет?")
-                    job_field = answers.get("В какой сфере вы работаете?")
-                    position = answers.get("Какая у вас позиция?")
+                    age = csv_answers.get("Сколько вам лет?")
+                    job_field = csv_answers.get("В какой сфере вы работаете?")
+                    position = csv_answers.get("Какая у вас позиция?")
 
                     # Парсим first_time в boolean
                     first_time_str = answers.get("Вы были первый раз на «Бессоннице»?")
@@ -147,7 +156,8 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                         age=age,
                         job_field=job_field,
                         position=position,
-                        feedback_datetime=feedback_datetime,
+                        interview_date=interview_date,
+                        answers=answers if answers else None,
                         first_time=first_time,
                         willing_to_help=willing_to_help,
                     )
@@ -214,37 +224,26 @@ def process_feedback_chunking(self, feedback_id: int):
                     logger.error("feedback_not_found", feedback_id=feedback_id)
                     return
 
-                # Получаем архивный отзыв для доступа к answers
-                from app.db.repositories import RawFeedbackRepository
-
-                raw_feedback_repo = RawFeedbackRepository(session)
-                raw_feedback = await raw_feedback_repo.get_by_id(feedback.raw_feedback_id)
-                if not raw_feedback:
-                    logger.error("raw_feedback_not_found", raw_feedback_id=feedback.raw_feedback_id)
-                    return
-
                 # Инициализируем сервисы
                 chunking_service = ChunkingService()
                 embedding_service = EmbeddingService()
 
-                # Получаем маппинг вопросов
+                # Получаем маппинг вопросов (обратный маппинг: вопрос -> тип)
                 questions_map = get_csv_questions_mapping()
+                # Создаем прямой маппинг: тип -> вопрос
+                type_to_question = {v: k for k, v in questions_map.items()}
                 chunks_to_create = []
 
-                # Обрабатываем каждый вопрос
-                for question, question_type in questions_map.items():
-                    # answers в raw_feedback хранится как JSON строка
-                    import json
-
-                    answers_dict = (
-                        json.loads(raw_feedback.answers)
-                        if isinstance(raw_feedback.answers, str)
-                        else raw_feedback.answers
-                    )
-                    answer = answers_dict.get(question, "")
+                # Обрабатываем каждый тип вопроса
+                for question_type, question_text in type_to_question.items():
+                    # answers в feedback хранится как JSONB
+                    answers_dict = feedback.answers or {}
+                    answer = answers_dict.get(question_type, "")
 
                     # Обрабатываем все вопросы через chunk_answer
-                    chunks = await chunking_service.chunk_answer(answer, question, question_type)
+                    chunks = await chunking_service.chunk_answer(
+                        answer, question_text, question_type
+                    )
 
                     if not chunks:
                         continue

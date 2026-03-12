@@ -44,8 +44,8 @@
             <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=year&order={% if sort_by == 'year' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Год {% if sort_by == 'year' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
             <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=age&order={% if sort_by == 'age' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Возраст {% if sort_by == 'age' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
             <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=job_field&order={% if sort_by == 'job_field' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Сфера {% if sort_by == 'job_field' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
-            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=feedback_datetime&order={% if sort_by == 'feedback_datetime' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Дата отзыва {% if sort_by == 'feedback_datetime' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
-            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=uploaded_at&order={% if sort_by == 'uploaded_at' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Дата загрузки {% if sort_by == 'uploaded_at' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
+            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=interview_date&order={% if sort_by == 'interview_date' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Дата отзыва {% if sort_by == 'interview_date' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
+            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=created_at&order={% if sort_by == 'created_at' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Дата загрузки {% if sort_by == 'created_at' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
             <th>Действия</th>
         </tr>
     </thead>
@@ -56,8 +56,8 @@
             <td>{{ feedback.year }}</td>
             <td>{{ feedback.age or '-' }}</td>
             <td>{{ feedback.job_field or '-' }}</td>
-            <td>{{ feedback.feedback_datetime.strftime('%d.%m.%Y %H:%M') if feedback.feedback_datetime else '-' }}</td>
-            <td>{{ feedback.uploaded_at.strftime('%d.%m.%Y %H:%M') }}</td>
+            <td>{{ feedback.interview_date.strftime('%d.%m.%Y %H:%M') if feedback.interview_date else '-' }}</td>
+            <td>{{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
             <td>
                 <a href="/admin/feedbacks/{{ feedback.id }}" class="btn btn-sm btn-info">Просмотр</a>
             </td>

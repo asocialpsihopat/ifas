@@ -18,14 +18,14 @@ import asyncio
 import json
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
-from app.db.models import Chunk, Feedback
-from app.db.repositories import ChunkRepository
+from app.db.models import Chunk
 
 
 def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
@@ -134,54 +134,43 @@ async def import_chunks(
     session_maker = create_session_maker(db_host)
 
     async with session_maker() as session:
-        chunk_repo = ChunkRepository(session)
-
-        raw_to_feedback_map = {}
-        all_raw_ids = set(entry["feedback_id"] for entry in entries_data)
-
-        stmt = select(Feedback).where(Feedback.raw_feedback_id.in_(all_raw_ids))
-        result = await session.execute(stmt)
-        feedbacks = result.scalars().all()
-
-        for fb in feedbacks:
-            raw_to_feedback_map[fb.raw_feedback_id] = fb.id
-
-        chunks_to_create = []
+        chunks_created = 0
+        chunks_deleted = 0
 
         for entry in entries_data:
-            raw_feedback_id = entry["feedback_id"]
+            feedback_id = entry["feedback_id"]
             chunk_type = entry["chunk_type"]
 
-            feedback_id = raw_to_feedback_map.get(raw_feedback_id)
-            if not feedback_id:
-                print(
-                    f"Предупреждение: не найден feedback для raw_feedback_id={raw_feedback_id}, пропускаем",
-                    file=sys.stderr,
-                )
-                continue
+            existing_stmt = select(Chunk).where(
+                Chunk.feedback_id == feedback_id, Chunk.chunk_type == chunk_type
+            )
+            result = await session.execute(existing_stmt)
+            existing_chunks = result.scalars().all()
+
+            for existing_chunk in existing_chunks:
+                await session.delete(existing_chunk)
+                chunks_deleted += 1
 
             for chunk in entry["chunks"]:
                 sentiment = chunk.get("sentiment", 0.0)
                 if isinstance(sentiment, str):
                     sentiment = float(sentiment)
 
-                chunks_to_create.append(
-                    {
-                        "feedback_id": feedback_id,
-                        "text": chunk.get("text", ""),
-                        "embedding": None,
-                        "sentiment": sentiment,
-                        "topics": chunk.get("topics", [])[:3],
-                        "chunk_type": chunk_type,
-                    }
+                new_chunk = Chunk(
+                    feedback_id=feedback_id,
+                    text=chunk.get("text", ""),
+                    embedding=None,
+                    sentiment=sentiment,
+                    topics=chunk.get("topics", [])[:3],
+                    chunk_type=chunk_type,
+                    created_at=datetime.utcnow(),
                 )
+                session.add(new_chunk)
+                chunks_created += 1
 
-        if chunks_to_create:
-            created = await chunk_repo.create_batch(chunks_to_create)
-            await session.commit()
-            print(f"Успешно создано чанков: {len(created)}")
-        else:
-            print("Нет чанков для создания", file=sys.stderr)
+        await session.commit()
+        print(f"Удалено чанков: {chunks_deleted}")
+        print(f"Создано чанков: {chunks_created}")
 
 
 async def async_main():
