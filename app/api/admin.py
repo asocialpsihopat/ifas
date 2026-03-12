@@ -192,6 +192,7 @@ async def list_topics(
             "topics": all_topics,
             "filtered_topics": filtered_topics,
             "current_type": type,
+            "emojis": get_app_settings().emojis,
         },
     )
 

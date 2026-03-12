@@ -1,6 +1,7 @@
 """Tests for bot formatters (render_scale, format_topics_message)."""
 
 import pytest
+from unittest.mock import MagicMock, patch
 
 from app.bot.handlers import format_topics_message, render_scale
 
@@ -67,11 +68,27 @@ class TestRenderScale:
             assert "⚪" in result
 
 
+@pytest.fixture
+def mock_settings():
+    """Mock app settings with emojis."""
+    mock = MagicMock()
+    mock.emojis = {
+        "praises": "👏",
+        "problems": "😡",
+        "proposals": "💡",
+        "solutions": "💭",
+        "philosophy": "🤔",
+        "first_time_yes": "🌟",
+        "first_time_no": "🔄",
+    }
+    return mock
+
+
+@pytest.mark.asyncio
 class TestFormatTopicsMessage:
     """Tests for format_topics_message function."""
 
-    @pytest.mark.asyncio
-    async def test_format_topics_with_parentheses(self):
+    async def test_format_topics_with_parentheses(self, mock_settings):
         """Скобки вокруг разбивки по типам."""
         topics = [
             {
@@ -85,11 +102,11 @@ class TestFormatTopicsMessage:
                 "total_median_sentiment": 0.5,
             },
         ]
-        result = await format_topics_message(topics)
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message(topics)
         assert "(👏 0, 😡 1, 💡 0, 💭 0, 🤔 3)" in result
 
-    @pytest.mark.asyncio
-    async def test_format_topics_header(self):
+    async def test_format_topics_header(self, mock_settings):
         """Заголовок с общим количеством тем и упоминаний."""
         topics = [
             {
@@ -113,12 +130,12 @@ class TestFormatTopicsMessage:
                 "total_median_sentiment": -0.3,
             },
         ]
-        result = await format_topics_message(topics)
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message(topics)
         assert "Всего тем: <b>2</b>" in result
         assert "Всего упоминаний: <b>15</b>" in result
 
-    @pytest.mark.asyncio
-    async def test_format_topics_legend(self):
+    async def test_format_topics_legend(self, mock_settings):
         """Легенда в конце вывода (только когда show_scale=True)."""
         topics = [
             {
@@ -132,14 +149,14 @@ class TestFormatTopicsMessage:
                 "total_median_sentiment": 0.0,
             },
         ]
-        result = await format_topics_message(topics)
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message(topics)
         assert "Легенда:" in result
         assert "🔴 негатив" in result
         assert "⚪ нейтрально" in result
         assert "🟢 позитив" in result
 
-    @pytest.mark.asyncio
-    async def test_format_topics_no_legend_when_scale_hidden(self):
+    async def test_format_topics_no_legend_when_scale_hidden(self, mock_settings):
         """Легенда НЕ показывается когда show_scale=False."""
         topics = [
             {
@@ -152,17 +169,17 @@ class TestFormatTopicsMessage:
                 "philosophy": 0,
             },
         ]
-        result = await format_topics_message(topics, show_scale=False)
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message(topics, show_scale=False)
         assert "Легенда:" not in result
 
-    @pytest.mark.asyncio
-    async def test_format_topics_empty(self):
+    async def test_format_topics_empty(self, mock_settings):
         """Пустой список тем."""
-        result = await format_topics_message([])
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message([])
         assert result == "Нет данных"
 
-    @pytest.mark.asyncio
-    async def test_format_topics_limit(self):
+    async def test_format_topics_limit(self, mock_settings):
         """Лимит количества тем."""
         topics = [
             {
@@ -177,20 +194,20 @@ class TestFormatTopicsMessage:
             }
             for i in range(20)
         ]
-        result = await format_topics_message(topics, limit=5)
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message(topics, limit=5)
         assert "и ещё 15 тем" in result
 
-    @pytest.mark.asyncio
-    async def test_format_topics_with_sentiment(self):
+    async def test_format_topics_with_sentiment(self, mock_settings):
         """Формат с med= для похвалы/проблем."""
         topics = [
             {"topic": "Проблема", "total": 5, "median_sentiment": -0.65},
         ]
-        result = await format_topics_message(topics, include_sentiment=True)
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message(topics, include_sentiment=True)
         assert "med=-0.65" in result
 
-    @pytest.mark.asyncio
-    async def test_format_topics_no_scale(self):
+    async def test_format_topics_no_scale(self, mock_settings):
         """Формат без шкалы для идей/философии."""
         topics = [
             {
@@ -203,7 +220,8 @@ class TestFormatTopicsMessage:
                 "philosophy": 0,
             },
         ]
-        result = await format_topics_message(topics, show_scale=False)
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message(topics, show_scale=False)
         assert "Идея" in result
         assert "<b>3</b>" in result
         assert "med=" not in result
