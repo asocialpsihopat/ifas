@@ -10,17 +10,42 @@
             <span class="badge bg-warning text-dark">Ожидает обработки</span>
             {% endif %}
         </h2>
-        <p><strong>Год:</strong> {{ feedback.year }}</p>
-        <p><strong>Возраст:</strong> {{ feedback.age or 'не указан' }}</p>
-        <p><strong>Сфера:</strong> {{ feedback.job_field or 'не указана' }}</p>
-        <p><strong>Позиция:</strong> {{ feedback.position or 'не указана' }}</p>
-        <p><strong>Дата отзыва:</strong> {{ feedback.feedback_datetime.strftime('%d.%m.%Y %H:%M') if feedback.feedback_datetime else 'не указана' }}</p>
-        <p><strong>Дата загрузки:</strong> {{ feedback.uploaded_at.strftime('%d.%m.%Y %H:%M') }}</p>
+        
+        <h3>Метаинформация</h3>
+        <div class="row mb-3">
+            <div class="col-md-3">
+                <p><strong>Год:</strong> {{ feedback.year }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Возраст:</strong> {{ feedback.age or 'не указан' }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Сфера:</strong> {{ feedback.job_field or 'не указана' }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Позиция:</strong> {{ feedback.position or 'не указана' }}</p>
+            </div>
+        </div>
+        <div class="row mb-3">
+            <div class="col-md-3">
+                <p><strong>Дата отзыва:</strong> {{ feedback.feedback_datetime.strftime('%d.%m.%Y %H:%M') if feedback.feedback_datetime else 'не указана' }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Первый раз:</strong> {{ 'Да' if feedback.first_time else ('Нет' if feedback.first_time is not none else 'не указано') }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Готов помочь:</strong> {{ 'Да' if feedback.willing_to_help else ('Нет' if feedback.willing_to_help is not none else 'не указано') }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Дата загрузки:</strong> {{ raw_feedback.uploaded_at.strftime('%d.%m.%Y %H:%M') }}</p>
+            </div>
+        </div>
         
         <hr>
         
         <h3>Ответы</h3>
-        {% for question, answer in feedback.answers.items() %}
+        {% if raw_feedback and raw_feedback.answers %}
+        {% for question, answer in raw_feedback.answers.items() %}
         {% if answer and answer.strip() %}
         <div class="card mb-3">
             <div class="card-body">
@@ -30,6 +55,9 @@
         </div>
         {% endif %}
         {% endfor %}
+        {% else %}
+        <p class="text-muted">Ответы не найдены</p>
+        {% endif %}
         
         <hr>
         

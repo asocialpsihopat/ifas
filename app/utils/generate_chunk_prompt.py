@@ -11,13 +11,15 @@
 import argparse
 import asyncio
 import json
+import re
 import sys
 from pathlib import Path
 
 import yaml
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.db.database import create_session_maker_for_worker
+from app.core.config import get_settings
 from app.db.models import RawFeedback
 
 
@@ -68,8 +70,21 @@ def load_prompts() -> dict:
     return {}
 
 
-async def fetch_feedbacks(first_id: int, last_id: int | None) -> list[RawFeedback]:
-    session_maker = create_session_maker_for_worker()
+def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
+    settings = get_settings()
+    url = settings.database_url
+
+    if db_host:
+        url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
+
+    engine = create_async_engine(url, echo=False)
+    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+async def fetch_feedbacks(
+    first_id: int, last_id: int | None, db_host: str | None = None
+) -> list[RawFeedback]:
+    session_maker = create_session_maker(db_host)
 
     if last_id is None:
         last_id = first_id + 19
@@ -153,14 +168,14 @@ async def main():
   # Установить зависимости локально (требуется Python 3.13+)
   pip install -e .
 
-  # Сгенерировать промпты
-  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
+  # Сгенерировать промпты (с --db-host localhost)
+  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
 
   # Обработать в DeepSeek (через браузер)
 
-  # Импортировать
-  python -m app.utils.import_chunks response.jsonl --dry-run
-  python -m app.utils.import_chunks response.jsonl
+  # Импортировать (с --db-host localhost)
+  python -m app.utils.import_chunks response.jsonl --dry-run --db-host localhost
+  python -m app.utils.import_chunks response.jsonl --db-host localhost
 
   # Остановить БД
   docker-compose down
@@ -189,6 +204,12 @@ async def main():
         action="store_true",
         help="Выводить только user_prompt (для ручного копирования)",
     )
+    parser.add_argument(
+        "--db-host",
+        type=str,
+        default=None,
+        help="Хост БД (по умолчанию: из DATABASE_URL, для запуска с хост-машины использовать localhost)",
+    )
 
     args = parser.parse_args()
 
@@ -198,7 +219,7 @@ async def main():
     chunking_config = prompts.get("chunking", {})
     system_prompt = chunking_config.get("system", "")
 
-    feedbacks = await fetch_feedbacks(args.first_id, args.last_id)
+    feedbacks = await fetch_feedbacks(args.first_id, args.last_id, args.db_host)
     if not feedbacks:
         print("Не найдены отзывы в указанном диапазоне ID", file=sys.stderr)
         return

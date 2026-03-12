@@ -45,6 +45,8 @@ async def list_feedbacks(
     year: int | None = None,
     page: int = 1,
     message: str | None = None,
+    sort: str = "id",
+    order: str = "asc",
     authenticated: bool = Depends(verify_credentials),
 ):
     limit = 100
@@ -53,7 +55,9 @@ async def list_feedbacks(
     async with get_session_maker()() as session:
         feedback_repo = FeedbackRepository(session)
 
-        feedbacks, total = await feedback_repo.list_with_raw(year=year, limit=limit, offset=offset)
+        feedbacks, total = await feedback_repo.list_with_raw(
+            year=year, limit=limit, offset=offset, sort_by=sort, sort_order=order
+        )
 
     pages = (total + limit - 1) // limit
 
@@ -68,6 +72,9 @@ async def list_feedbacks(
             "years": years,
             "page": page,
             "pages": pages,
+            "total": total,
+            "sort_by": sort,
+            "sort_order": order,
             "title": "Список отзывов",
             "message": message,
         },
@@ -82,10 +89,11 @@ async def view_feedback(
         feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
 
-        feedback = await feedback_repo.get_by_id(feedback_id)
-        if not feedback:
+        result = await feedback_repo.get_with_raw(feedback_id)
+        if not result:
             raise HTTPException(status_code=404, detail="Отзыв не найден")
 
+        feedback, raw_feedback = result
         chunks = await chunk_repo.get_by_feedback_id(feedback_id)
 
     return templates.TemplateResponse(
@@ -93,6 +101,7 @@ async def view_feedback(
         {
             "request": request,
             "feedback": feedback,
+            "raw_feedback": raw_feedback,
             "chunks": chunks,
             "title": f"Отзыв #{feedback_id}",
         },

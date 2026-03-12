@@ -927,11 +927,47 @@ class FeedbackRepository:
                 original_error=e,
             ) from e
 
+    async def get_with_raw(self, feedback_id: int) -> tuple[Feedback, RawFeedback] | None:
+        """
+        Получает нормализованный отзыв вместе с архивным.
+
+        Args:
+            feedback_id: ID отзыва.
+
+        Returns:
+            Кортеж (Feedback, RawFeedback) или None если не найден.
+        """
+        try:
+            feedback = await self.get_by_id(feedback_id)
+            if not feedback:
+                return None
+
+            raw_repo = RawFeedbackRepository(self.session)
+            raw = await raw_repo.get_by_id(feedback.raw_feedback_id)
+            if not raw:
+                return None
+
+            return feedback, raw
+        except Exception as e:
+            logger.error(
+                "feedback_get_with_raw_failed",
+                operation="get_feedback_with_raw",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить отзыв",
+                operation="get_feedback_with_raw",
+                original_error=e,
+            ) from e
+
     async def list_with_raw(
         self,
         year: int | None = None,
         limit: int = 50,
         offset: int = 0,
+        sort_by: str = "id",
+        sort_order: str = "asc",
     ) -> list[dict]:
         """
         Получает список отзывов с данными из raw_feedbacks.
@@ -940,18 +976,74 @@ class FeedbackRepository:
             year: Год для фильтрации (опционально).
             limit: Максимальное количество записей.
             offset: Смещение для пагинации.
+            sort_by: Поле для сортировки (id, year, age, job_field, feedback_datetime, uploaded_at).
+            sort_order: Направление сортировки (asc, desc).
 
         Returns:
             list[dict]: Список отзывов с объединенными данными.
         """
         from sqlalchemy import func
 
+        # Маппинг полей на имена в БД
+        field_mapping = {
+            "id": "feedback.id",
+            "year": "feedback.year",
+            "age": "feedback.age",
+            "job_field": "feedback.job_field",
+            "position": "feedback.position",
+            "feedback_datetime": "feedback.feedback_datetime",
+            "first_time": "feedback.first_time",
+            "willing_to_help": "feedback.willing_to_help",
+            "uploaded_at": "raw_feedbacks.uploaded_at",
+        }
+
+        sort_column = field_mapping.get(sort_by, "feedback.id")
+        if sort_order.lower() == "desc":
+            sort_column = f"{sort_column} DESC"
+        else:
+            sort_column = f"{sort_column} ASC"
+
         try:
-            stmt = (
-                select(Feedback, RawFeedback)
-                .join(RawFeedback, Feedback.raw_feedback_id == RawFeedback.id)
-                .order_by(RawFeedback.uploaded_at.desc())
+            stmt = select(Feedback, RawFeedback).join(
+                RawFeedback, Feedback.raw_feedback_id == RawFeedback.id
             )
+
+            # Применяем сортировку через text()
+            from sqlalchemy import text
+
+            if sort_by == "uploaded_at":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(RawFeedback.uploaded_at.desc())
+                else:
+                    stmt = stmt.order_by(RawFeedback.uploaded_at.asc())
+            elif sort_by == "id":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.id.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.id.asc())
+            elif sort_by == "year":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.year.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.year.asc())
+            elif sort_by == "age":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.age.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.age.asc())
+            elif sort_by == "job_field":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.job_field.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.job_field.asc())
+            elif sort_by == "feedback_datetime":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(Feedback.feedback_datetime.desc())
+                else:
+                    stmt = stmt.order_by(Feedback.feedback_datetime.asc())
+            else:
+                stmt = stmt.order_by(Feedback.id.asc())
+
             if year is not None:
                 stmt = stmt.where(Feedback.year == year)
 

@@ -16,14 +16,27 @@
 import argparse
 import asyncio
 import json
+import re
 import sys
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.db.database import create_session_maker_for_worker
+from app.core.config import get_settings
 from app.db.models import Chunk, Feedback
 from app.db.repositories import ChunkRepository
+
+
+def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
+    settings = get_settings()
+    url = settings.database_url
+
+    if db_host:
+        url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
+
+    engine = create_async_engine(url, echo=False)
+    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
 def parse_llm_response(response_json: str) -> tuple[list[dict], int | None, str | None]:
@@ -63,6 +76,7 @@ def parse_llm_response(response_json: str) -> tuple[list[dict], int | None, str 
 async def import_chunks(
     jsonl_file: str,
     dry_run: bool = False,
+    db_host: str | None = None,
 ) -> None:
     """
     Импортирует чанки из JSON/JSONL файла в базу данных.
@@ -117,7 +131,7 @@ async def import_chunks(
                 )
         return
 
-    session_maker = create_session_maker_for_worker()
+    session_maker = create_session_maker(db_host)
 
     async with session_maker() as session:
         chunk_repo = ChunkRepository(session)
@@ -218,14 +232,14 @@ async def async_main():
   # Установить зависимости локально (требуется Python 3.13+)
   pip install -e .
 
-  # Сгенерировать промпты
-  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
+  # Сгенерировать промпты (с --db-host localhost)
+  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
 
   # Обработать в DeepSeek (через браузер)
 
-  # Импортировать
-  python -m app.utils.import_chunks response.jsonl --dry-run
-  python -m app.utils.import_chunks response.jsonl
+  # Импортировать (с --db-host localhost)
+  python -m app.utils.import_chunks response.jsonl --dry-run --db-host localhost
+  python -m app.utils.import_chunks response.jsonl --db-host localhost
 
   # Остановить БД
   docker-compose down
@@ -239,6 +253,12 @@ async def async_main():
         action="store_true",
         help="Показать чанки без записи в БД",
     )
+    parser.add_argument(
+        "--db-host",
+        type=str,
+        default=None,
+        help="Хост БД (по умолчанию: из DATABASE_URL, для запуска с хост-машины использовать localhost)",
+    )
 
     args = parser.parse_args()
 
@@ -249,6 +269,7 @@ async def async_main():
     await import_chunks(
         args.jsonl_file,
         args.dry_run,
+        args.db_host,
     )
 
 
