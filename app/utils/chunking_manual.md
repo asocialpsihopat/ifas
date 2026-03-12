@@ -55,23 +55,19 @@ docker-compose exec app python -m app.utils.import_chunks /app/test_data/respons
 # 1. Поднять только БД
 docker-compose up -d db
 
-# 2. Убедиться что .env содержит правильные настройки для подключения к контейнеру
-# POSTGRES_HOST=localhost
-# POSTGRES_PORT=5432
-
-# 3. Установить зависимости локально (требуется Python 3.13+)
+# 2. Установить зависимости локально (требуется Python 3.13+)
 pip install -e .
 
-# 4. Сгенерировать промпты
-python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
+# 3. Сгенерировать промпты (с --db-host localhost)
+python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
 
-# 5. Обработать в DeepSeek (через браузер)
+# 4. Обработать в DeepSeek (через браузер)
 
-# 6. Импортировать
-python -m app.utils.import_chunks response.jsonl --dry-run
-python -m app.utils.import_chunks response.jsonl
+# 5. Импортировать (с --db-host localhost)
+python -m app.utils.import_chunks response.jsonl --dry-run --db-host localhost
+python -m app.utils.import_chunks response.jsonl --db-host localhost
 
-# 7. Остановить БД
+# 6. Остановить БД
 docker-compose down
 ```
 
@@ -87,6 +83,7 @@ python -m app.utils.generate_chunk_prompt --first-id 1 [опции]
   --last-id ID        Последний ID feedback (по умолчанию: first-id + 19)
   -o, --output FILE   Путь для сохранения JSONL файла
   --raw               Режим для ручного копирования (без JSON)
+  --db-host HOST      Хост БД (по умолчанию: из DATABASE_URL)
 
 Примеры:
   # Экспорт 20 отзывов (с 1 по 20)
@@ -97,6 +94,9 @@ python -m app.utils.generate_chunk_prompt --first-id 1 [опции]
 
   # Режим для ручного копирования
   python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 5 --raw > prompts.txt
+
+  # С хост-машины (с подключением к localhost)
+  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
 ```
 
 ### import_chunks.py
@@ -109,6 +109,7 @@ python -m app.utils.import_chunks FILE [опции]
 
 Опции:
   --dry-run         Показать чанки без записи в БД
+  --db-host HOST    Хост БД (по умолчанию: из DATABASE_URL)
 
 Примеры:
   # Проверить результат без записи
@@ -116,6 +117,10 @@ python -m app.utils.import_chunks FILE [опции]
 
   # Импортировать в базу данных
   python -m app.utils.import_chunks response.jsonl
+
+  # С хост-машины (с подключением к localhost)
+  python -m app.utils.import_chunks response.jsonl --dry-run --db-host localhost
+  python -m app.utils.import_chunks response.jsonl --db-host localhost
 ```
 
 ## Форматы данных
@@ -166,20 +171,20 @@ python -m app.utils.import_chunks FILE [опции]
 - PostgreSQL с загруженными отзывами в таблице `raw_feedbacks`
 - Соответствующие записи в таблице `feedbacks` (для импорта чанков)
 - Python 3.13+ (для запуска с хост-машины)
-- Доступ к БД через переменные окружения (POSTGRES_HOST, POSTGRES_USER и т.д.)
+- Доступ к БД через переменные окружения (POSTGRES_HOST, POSTGRES_USER и т.д.) или через параметр `--db-host`
 
 ## Устранение проблем
 
 ### Ошибка "Не найден feedback для raw_feedback_id"
 
-Убедитесь, что в таблице `feedbacks` есть записи с соответствующими `raw_feedback_id`. Скриgenerate_chunk_prompt`пт ` работает с `raw_feedbacks`, а `import_chunks` создаёт чанки через `feedbacks`.
+Убедитесь, что в таблице `feedbacks` есть записи с соответствующими `raw_feedback_id`. Скрипт `generate_chunk_prompt` работает с `raw_feedbacks`, а `import_chunks` создаёт чанки через `feedbacks`.
 
-### Ошибка подключения к БД
+### Ошибка подключения к БД (сценарий 2)
 
-Проверьте переменные окружения:
+При запуске с хост-машины используйте параметр `--db-host localhost`:
 ```bash
-echo $POSTGRES_HOST
-echo $POSTGRES_PORT
+python -m app.utils.generate_chunk_prompt --first-id 1 --db-host localhost -o prompts.jsonl
+python -m app.utils.import_chunks response.jsonl --db-host localhost
 ```
 
-Для сценария 2 убедитесь, что порт 5432 доступен и БД запущена.
+Убедитесь, что порт 5432 доступен и БД запущена.

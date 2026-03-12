@@ -21,7 +21,10 @@
                 <a class="nav-link{% if current_type == 'проблема' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=проблема">Проблемы</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'идея' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=идея">Идеи</a>
+                <a class="nav-link{% if current_type == 'предложение' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=предложение">Предложения</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'решение' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=решение">Решения</a>
             </li>
             <li class="nav-item">
                 <a class="nav-link{% if current_type == 'философия' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=философия">Философия</a>
@@ -50,13 +53,13 @@
                     <td>
                         <a href="/admin/feedbacks/{{ chunk.feedback_id }}">{{ chunk.text[:200] }}{% if chunk.text|length > 200 %}...{% endif %}</a>
                     </td>
-                    <td>{{ chunk.metadata.get('age', '-') }}</td>
-                    <td>{{ chunk.metadata.get('job_field', '-') }}</td>
-                    <td>{{ chunk.metadata.get('position', '-') }}</td>
+                    <td>{{ chunk.age or '-' }}</td>
+                    <td>{{ chunk.job_field or '-' }}</td>
+                    <td>{{ chunk.position or '-' }}</td>
                     <td>
-                        {% if chunk.metadata.get('first_time') == 'Да' %}
+                        {% if chunk.first_time == 'Да' %}
                         {{ emojis.first_time_yes }}
-                        {% elif chunk.metadata.get('first_time') == 'Нет' %}
+                        {% elif chunk.first_time == 'Нет' %}
                         {{ emojis.first_time_no }}
                         {% else %}
                         -
