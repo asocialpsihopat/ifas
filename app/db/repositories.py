@@ -1086,6 +1086,7 @@ class FeedbackRepository:
                         "first_time": feedback.first_time,
                         "willing_to_help": feedback.willing_to_help,
                         "created_at": feedback.created_at,
+                        "chunks_count": 0,
                     }
                 )
 

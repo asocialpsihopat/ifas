@@ -37,34 +37,38 @@
     </form>
 </div>
 
-<table class="table table-striped">
+<p class="text-muted">Кликните по заголовку столбца для сортировки.</p>
+
+<table class="table table-striped" data-sortable>
     <thead>
         <tr>
-            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=id&order={% if sort_by == 'id' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">ID {% if sort_by == 'id' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
-            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=year&order={% if sort_by == 'year' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Год {% if sort_by == 'year' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
-            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=age&order={% if sort_by == 'age' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Возраст {% if sort_by == 'age' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
-            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=job_field&order={% if sort_by == 'job_field' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Сфера {% if sort_by == 'job_field' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
-            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=interview_date&order={% if sort_by == 'interview_date' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Дата отзыва {% if sort_by == 'interview_date' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
-            <th><a href="?page={{ page }}{% if current_year %}&year={{ current_year }}{% endif %}&sort=created_at&order={% if sort_by == 'created_at' and sort_order == 'asc' %}desc{% else %}asc{% endif %}">Дата загрузки {% if sort_by == 'created_at' %}{% if sort_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a></th>
+            <th data-col="0">ID <span class="sort-indicator"></span></th>
+            <th data-col="1" data-numeric="true">Год <span class="sort-indicator"></span></th>
+            <th data-col="2">Возраст <span class="sort-indicator"></span></th>
+            <th data-col="3">Сфера <span class="sort-indicator"></span></th>
+            <th data-col="4" data-numeric="true" data-default-desc="true">Чанков <span class="sort-indicator"></span></th>
+            <th data-col="5" data-numeric="true" data-default-desc="true">Дата отзыва <span class="sort-indicator"></span></th>
+            <th data-col="6" data-numeric="true" data-default-desc="true">Дата загрузки <span class="sort-indicator"></span></th>
             <th>Действия</th>
         </tr>
     </thead>
     <tbody>
         {% for feedback in feedbacks %}
         <tr>
-            <td>{{ feedback.id }}</td>
-            <td>{{ feedback.year }}</td>
-            <td>{{ feedback.age or '-' }}</td>
-            <td>{{ feedback.job_field or '-' }}</td>
-            <td>{{ feedback.interview_date.strftime('%d.%m.%Y %H:%M') if feedback.interview_date else '-' }}</td>
-            <td>{{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+            <td data-col="0">{{ feedback.id }}</td>
+            <td data-col="1">{{ feedback.year }}</td>
+            <td data-col="2">{{ feedback.age or '-' }}</td>
+            <td data-col="3">{{ feedback.job_field or '-' }}</td>
+            <td data-col="4">{{ feedback.chunks_count }}</td>
+            <td data-col="5">{{ feedback.interview_date.strftime('%d.%m.%Y %H:%M') if feedback.interview_date else '-' }}</td>
+            <td data-col="6">{{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
             <td>
                 <a href="/admin/feedbacks/{{ feedback.id }}" class="btn btn-sm btn-info">Просмотр</a>
             </td>
         </tr>
         {% else %}
         <tr>
-            <td colspan="7" class="text-center">Отзывов не найдено</td>
+            <td colspan="8" class="text-center">Отзывов не найдено</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -99,4 +103,69 @@
     </ul>
 </nav>
 {% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const tables = document.querySelectorAll('table[data-sortable]');
+    
+    tables.forEach(table => {
+        const headers = table.querySelectorAll('th[data-col]');
+        const tbody = table.querySelector('tbody');
+        
+        headers.forEach(header => {
+            header.addEventListener('click', function() {
+                const colIndex = this.dataset.col;
+                const isNumeric = this.dataset.numeric === 'true';
+                const defaultDesc = this.dataset.defaultDesc === 'true';
+                const indicator = this.querySelector('.sort-indicator');
+                
+                let isAscending;
+                if (!this.classList.contains('sorted-asc') && !this.classList.contains('sorted-desc')) {
+                    isAscending = !defaultDesc;
+                } else {
+                    isAscending = !this.classList.contains('sorted-asc');
+                }
+                
+                headers.forEach(h => {
+                    h.classList.remove('sorted-asc', 'sorted-desc');
+                    h.querySelector('.sort-indicator').textContent = '';
+                });
+                
+                if (isAscending) {
+                    this.classList.add('sorted-asc');
+                    indicator.textContent = '↑';
+                } else {
+                    this.classList.add('sorted-desc');
+                    indicator.textContent = '↓';
+                }
+                
+                const rows = Array.from(tbody.querySelectorAll('tr'));
+                
+                rows.sort((a, b) => {
+                    const aCell = a.querySelector(`td[data-col="${colIndex}"]`);
+                    const bCell = b.querySelector(`td[data-col="${colIndex}"]`);
+                    
+                    if (!aCell || !bCell) return 0;
+                    
+                    let aVal, bVal;
+                    
+                    if (isNumeric) {
+                        aVal = parseFloat(aCell.textContent) || 0;
+                        bVal = parseFloat(bCell.textContent) || 0;
+                    } else {
+                        aVal = aCell.textContent.toLowerCase();
+                        bVal = bCell.textContent.toLowerCase();
+                    }
+                    
+                    if (aVal < bVal) return isAscending ? -1 : 1;
+                    if (aVal > bVal) return isAscending ? 1 : -1;
+                    return 0;
+                });
+                
+                rows.forEach(row => tbody.appendChild(row));
+            });
+        });
+    });
+});
+</script>
 {% endblock %}
