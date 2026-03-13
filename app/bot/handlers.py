@@ -18,6 +18,8 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
+from app.utils.translit import to_cyrillic, to_latin
+
 from app.api import metrics as app_metrics
 from app.bot.context import ConversationContext
 from app.core.config import get_app_settings, get_settings
@@ -33,7 +35,6 @@ from app.llm.exceptions import (
 )
 from app.services.rag import RagService
 from app.utils.error_messages import get_error_message
-from app.utils.translit import to_cyrillic, to_latin
 
 logger = get_logger(__name__)
 
@@ -307,7 +308,7 @@ async def format_topics_message(
     for topic in display_topics:
         topic_name = topic["topic"]
         total = topic.get("total", topic.get("count", 0))
-        topic_link = f"/topic_{to_latin(topic_name).replace(' ', '_')}"
+        topic_link = f"/topic_{to_latin(topic_name)}"
 
         if show_scale and include_sentiment:
             sentiment = topic.get("median_sentiment", 0)
@@ -554,7 +555,7 @@ async def cmd_topic_underscore(message: Message) -> None:
     if not match:
         return
 
-    topic_name = to_cyrillic(match.group(1).replace("_", " "))
+    topic_name = to_cyrillic(match.group(1))
     chunk_type = match.group(2)
 
     chunk_type_map = {
