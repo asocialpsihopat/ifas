@@ -62,6 +62,7 @@ HELP_TEXT = """
 /topic_solutions — темы в решениях
 /topic_philosophy — темы в философии
 /topic <название> [тип] — детали темы
+/topic_<название> — детали темы (альтернатива)
 
 Вы можете задавать вопросы в свободной форме, например:
 — «Что больше всего понравилось гостям?»
@@ -305,6 +306,7 @@ async def format_topics_message(
     for topic in display_topics:
         topic_name = topic["topic"]
         total = topic.get("total", topic.get("count", 0))
+        topic_link = f"/topic_{topic_name.replace(' ', '_')}"
 
         if show_scale and include_sentiment:
             sentiment = topic.get("median_sentiment", 0)
@@ -314,14 +316,17 @@ async def format_topics_message(
             total_sentiment = topic.get("total_median_sentiment", 0)
             scale = render_scale(total_sentiment)
             lines.append(
-                f"{scale} <b>{total}</b> {topic_name} "
-                f"({emojis.get('praises', '👏')} {topic['praises']}, {emojis.get('problems', '😡')} {topic['problems']}, {emojis.get('proposals', '💡')} {topic['proposals']}, {emojis.get('solutions', '💭')} {topic['solutions']}, {emojis.get('philosophy', '🤔')} {topic['philosophy']})"
+                f"{scale} <b>{total}</b> "
+                f"({emojis.get('praises', '👏')} {topic['praises']}|"
+                f"{emojis.get('problems', '😡')} {topic['problems']}|"
+                f"{emojis.get('solutions', '💭')} {topic['solutions']}|"
+                f"{emojis.get('proposals', '💡')} {topic['proposals']}|"
+                f"{emojis.get('philosophy', '🤔')} {topic['philosophy']})"
             )
+            lines.append(f"{topic_name} {topic_link}")
+            lines.append("")
         elif show_breakdown and "praises" in topic:
-            lines.append(
-                f"<b>{total}</b> {topic_name} "
-                f"({emojis.get('praises', '👏')} {topic['praises']}, {emojis.get('problems', '😡')} {topic['problems']}, {emojis.get('proposals', '💡')} {topic['proposals']}, {emojis.get('solutions', '💭')} {topic['solutions']}, {emojis.get('philosophy', '🤔')} {topic['philosophy']})"
-            )
+            lines.append(f"<b>{total}</b> {topic_name}")
         else:
             lines.append(f"<b>{total}</b> {topic_name}")
 
@@ -391,7 +396,7 @@ async def cmd_topic_proposals(message: Message) -> None:
         chunk_repo = ChunkRepository(session)
         topics = await chunk_repo.get_topics_by_chunk_type("proposals")
 
-    result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
+    result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в предложениях:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
@@ -405,7 +410,7 @@ async def cmd_topic_solutions(message: Message) -> None:
         chunk_repo = ChunkRepository(session)
         topics = await chunk_repo.get_topics_by_chunk_type("solutions")
 
-    result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
+    result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
@@ -419,7 +424,7 @@ async def cmd_topic_philosophy(message: Message) -> None:
         chunk_repo = ChunkRepository(session)
         topics = await chunk_repo.get_topics_by_chunk_type("philosophy")
 
-    result = await format_topics_message(topics, include_sentiment=False, show_scale=False)
+    result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в философии:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
@@ -490,6 +495,66 @@ async def cmd_topic(message: Message) -> None:
     args = match.group(1).strip().split()
     topic_name = args[0]
     chunk_type = args[1] if len(args) > 1 else None
+
+    chunk_type_map = {
+        "похвала": "praises",
+        "praises": "praises",
+        "проблема": "problems",
+        "проблемы": "problems",
+        "problems": "problems",
+        "предложение": "proposals",
+        "предложения": "proposals",
+        "proposals": "proposals",
+        "решение": "solutions",
+        "решения": "solutions",
+        "solutions": "solutions",
+        "философия": "philosophy",
+        "philosophy": "philosophy",
+    }
+
+    if chunk_type and chunk_type in chunk_type_map:
+        chunk_type = chunk_type_map[chunk_type]
+
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        topic_data = await chunk_repo.get_topic_details(
+            topic_name=topic_name,
+            chunk_type=chunk_type,
+            limit=10000,
+            offset=0,
+        )
+
+    if not topic_data or not topic_data.get("chunks"):
+        await message.answer(f"Тема «{topic_name}» не найдена.")
+        return
+
+    result = await format_topic_details_message(
+        topic_name=topic_name,
+        chunks=topic_data["chunks"],
+        chunk_type=chunk_type,
+        total_count=topic_data["total_chunks"],
+        unique_feedbacks=topic_data["unique_feedbacks"],
+    )
+    await send_long_message(message, result)
+
+
+@router.message(F.text.regexp(r"^/topic_(\S+)(?:\s+(\w+))?$", flags=re.IGNORECASE))
+async def cmd_topic_underscore(message: Message) -> None:
+    """Обработчик команды /topic_<название> [тип].
+
+    Показывает детали конкретной темы.
+    Формат: /topic_<название> [тип]
+    Примеры:
+        /topic_еда
+        /topic_еда_организация
+        /topic_еда похвала
+    """
+    match = re.match(r"^/topic_(\S+)(?:\s+(\w+))?$", message.text, flags=re.IGNORECASE)
+    if not match:
+        return
+
+    topic_name = match.group(1).replace("_", " ")
+    chunk_type = match.group(2)
 
     chunk_type_map = {
         "похвала": "praises",
