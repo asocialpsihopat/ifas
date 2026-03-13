@@ -186,7 +186,7 @@ async def cmd_feedback(message: Message) -> None:
 
     answer_order = ["philosophy", "praises", "problems", "solutions", "proposals"]
 
-    # Формируем ответ
+    response = ""
     response = f"Отзыв #{feedback.id} (год: {feedback.year})\n\n"
     response += f"Возраст: {feedback.age or 'не указан'}\n"
     response += f"Сфера: {feedback.job_field or 'не указана'}\n"
@@ -203,22 +203,7 @@ async def cmd_feedback(message: Message) -> None:
 
     MAX_MESSAGE_LENGTH = 4000
 
-    if len(response) <= MAX_MESSAGE_LENGTH:
-        await message.answer(response, parse_mode=ParseMode.HTML)
-    else:
-        parts = []
-        current_part = ""
-        for line in response.split("\n"):
-            if len(current_part) + len(line) + 1 > MAX_MESSAGE_LENGTH:
-                if current_part:
-                    parts.append(current_part)
-                    current_part = ""
-            current_part += line + "\n"
-        if current_part:
-            parts.append(current_part)
-
-        for part in parts:
-            await message.answer(part, parse_mode=ParseMode.HTML)
+    await send_long_message(message, response)
 
 
 def render_scale(sentiment: float) -> str:
@@ -246,6 +231,36 @@ def render_scale(sentiment: float) -> str:
     dashes_after = scale_positions - position
 
     return "─" * dashes_before + emoji + "─" * dashes_after
+
+
+async def send_long_message(message: Message, text: str) -> None:
+    """Отправляет длинное сообщение, разбивая на части если нужно.
+
+    Args:
+        message: Объект сообщения для ответа.
+        text: Текст для отправки.
+    """
+    MAX_LENGTH = 4000
+
+    has_html = "<" in text and ">" in text
+
+    if len(text) <= MAX_LENGTH:
+        await message.answer(text, parse_mode=ParseMode.HTML if has_html else None)
+        return
+
+    parts = []
+    current = ""
+    for line in text.split("\n"):
+        if len(current) + len(line) + 1 > MAX_LENGTH:
+            if current:
+                parts.append(current)
+                current = ""
+        current += line + "\n"
+    if current:
+        parts.append(current)
+
+    for part in parts:
+        await message.answer(part, parse_mode=ParseMode.HTML if has_html else None)
 
 
 TOPIC_WIDTH = 25
@@ -500,7 +515,7 @@ async def cmd_topic(message: Message) -> None:
         topic_data = await chunk_repo.get_topic_details(
             topic_name=topic_name,
             chunk_type=chunk_type,
-            limit=20,
+            limit=10000,
             offset=0,
         )
 
@@ -515,7 +530,7 @@ async def cmd_topic(message: Message) -> None:
         total_count=topic_data["total_chunks"],
         unique_feedbacks=topic_data["unique_feedbacks"],
     )
-    await message.answer(result, parse_mode=ParseMode.HTML)
+    await send_long_message(message, result)
 
 
 @router.message()
