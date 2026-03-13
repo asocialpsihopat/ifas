@@ -114,12 +114,11 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                     # Получаем маппинг вопросов из конфигурации
                     questions_mapping = get_csv_questions_mapping()
 
-                    # Собираем ответы на вопросы по типам
+                    # Сохраняем все поля CSV как есть (без преобразований)
                     answers = {}
-                    for question_text, answer_type in questions_mapping.items():
-                        answer = csv_answers.get(question_text)
-                        if answer and answer.strip():
-                            answers[answer_type] = answer.strip()
+                    for key, value in csv_answers.items():
+                        if value:
+                            answers[key] = value
 
                     # Извлекаем метаданные для нормализованной таблицы
                     age = csv_answers.get("Сколько вам лет?")
