@@ -98,7 +98,7 @@
                 <tr>
                     <td data-col="0"><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}">{{ topic.topic }}</a></td>
                     <td data-col="1">
-                        <span class="badge" style="background-color: #6b7280;">
+                        <span class="badge" style="background-color: {{ topic.total_median_sentiment | sentiment_color }};">
                             {{ topic.total }}
                         </span>
                     </td>

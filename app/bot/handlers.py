@@ -349,7 +349,7 @@ async def cmd_topics(message: Message) -> None:
         chunk_repo = ChunkRepository(session)
         topics = await chunk_repo.get_topics_summary()
 
-    result = await format_topics_message(topics, show_scale=False, show_breakdown=True)
+    result = await format_topics_message(topics, show_scale=True, show_breakdown=True)
     await message.answer(f"Все темы:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
