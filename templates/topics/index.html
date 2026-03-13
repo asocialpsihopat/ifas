@@ -2,12 +2,12 @@
 
 {% set type_translation = {'praises': 'похвала', 'problems': 'проблема', 'proposals': 'предложение', 'solutions': 'решение', 'philosophy': 'философия'} %}
 
-{% set total_praises = topics|sum(attribute='praises') if topics else 0 %}
-{% set total_problems = topics|sum(attribute='problems') if topics else 0 %}
-{% set total_proposals = topics|sum(attribute='proposals') if topics else 0 %}
-{% set total_solutions = topics|sum(attribute='solutions') if topics else 0 %}
-{% set total_philosophy = topics|sum(attribute='philosophy') if topics else 0 %}
-{% set total_all = topics|sum(attribute='total') if topics else 0 %}
+{% set total_praises = topics|selectattr('praises', '>', 0)|list|length %}
+{% set total_problems = topics|selectattr('problems', '>', 0)|list|length %}
+{% set total_proposals = topics|selectattr('proposals', '>', 0)|list|length %}
+{% set total_solutions = topics|selectattr('solutions', '>', 0)|list|length %}
+{% set total_philosophy = topics|selectattr('philosophy', '>', 0)|list|length %}
+{% set total_all = topics|length %}
 
 {% block content %}
 <div class="row">
