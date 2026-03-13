@@ -96,29 +96,59 @@
                         </span>
                     </td>
                     <td data-col="2">
-                        <span class="badge" style="background-color: {{ 'praises' | chunk_color(topic.praise_median_sentiment) }};">
-                            {{ topic.praises }}
-                        </span>
+                        {% if topic.praises > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=praises">
+                            <span class="badge" style="background-color: {{ 'praises' | chunk_color(topic.praise_median_sentiment) }};">
+                                {{ topic.praises }}
+                            </span>
+                        </a>
+                        {% else %}
+                        <span class="badge" style="background-color: #6b7280;">0</span>
+                        {% endif %}
                     </td>
                     <td data-col="3">
-                        <span class="badge" style="background-color: {{ 'problems' | chunk_color(topic.problems_median_sentiment) }};">
-                            {{ topic.problems }}
-                        </span>
+                        {% if topic.problems > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=problems">
+                            <span class="badge" style="background-color: {{ 'problems' | chunk_color(topic.problems_median_sentiment) }};">
+                                {{ topic.problems }}
+                            </span>
+                        </a>
+                        {% else %}
+                        <span class="badge" style="background-color: #6b7280;">0</span>
+                        {% endif %}
                     </td>
                     <td data-col="4">
-                        <span class="badge" style="background-color: {{ 'proposals' | chunk_color(0) }};">
-                            {{ topic.proposals }}
-                        </span>
+                        {% if topic.proposals > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=proposals">
+                            <span class="badge" style="background-color: {{ 'proposals' | chunk_color(0) }};">
+                                {{ topic.proposals }}
+                            </span>
+                        </a>
+                        {% else %}
+                        <span class="badge" style="background-color: #6b7280;">0</span>
+                        {% endif %}
                     </td>
                     <td data-col="5">
-                        <span class="badge" style="background-color: {{ 'solutions' | chunk_color(0) }};">
-                            {{ topic.solutions }}
-                        </span>
+                        {% if topic.solutions > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=solutions">
+                            <span class="badge" style="background-color: {{ 'solutions' | chunk_color(0) }};">
+                                {{ topic.solutions }}
+                            </span>
+                        </a>
+                        {% else %}
+                        <span class="badge" style="background-color: #6b7280;">0</span>
+                        {% endif %}
                     </td>
                     <td data-col="6">
-                        <span class="badge" style="background-color: {{ 'philosophy' | chunk_color(0) }};">
-                            {{ topic.philosophy }}
-                        </span>
+                        {% if topic.philosophy > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=philosophy">
+                            <span class="badge" style="background-color: {{ 'philosophy' | chunk_color(0) }};">
+                                {{ topic.philosophy }}
+                            </span>
+                        </a>
+                        {% else %}
+                        <span class="badge" style="background-color: #6b7280;">0</span>
+                        {% endif %}
                     </td>
                 </tr>
                 {% else %}
