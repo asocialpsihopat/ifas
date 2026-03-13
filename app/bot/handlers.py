@@ -455,29 +455,43 @@ async def format_topic_details_message(
     lines = []
     type_label = f" ({chunk_type})" if chunk_type else ""
     lines.append(f"Тема: <b>{topic_name}{type_label}</b>")
-    lines.append(f"Всего чанков: <b>{total_count}</b>")
-    lines.append(f"Уникальных отзывов: <b>{unique_feedbacks}</b>")
 
     if not chunk_type:
         type_counts = {"praises": 0, "problems": 0, "solutions": 0, "proposals": 0, "philosophy": 0}
+        sentiments = []
         for chunk in chunks:
             ct = chunk.get("chunk_type", "")
             if ct in type_counts:
                 type_counts[ct] += 1
+            sentiments.append(chunk.get("sentiment", 0))
         settings = get_app_settings()
         emojis = settings.emojis
+
+        from app.utils.colors import calculate_median
+
+        median_sentiment = calculate_median(sentiments)
+        scale = render_scale(median_sentiment)
+        lines.append(f"{scale} {median_sentiment:.2f}")
+
         lines.append(
+            f"Всего чанков: <b>{total_count}</b> "
             f"({emojis.get('praises', '👏')} {type_counts['praises']}; "
             f"{emojis.get('problems', '😡')} {type_counts['problems']}; "
             f"{emojis.get('solutions', '💭')} {type_counts['solutions']}; "
             f"{emojis.get('proposals', '💡')} {type_counts['proposals']}; "
             f"{emojis.get('philosophy', '🤔')} {type_counts['philosophy']})"
         )
+    else:
+        lines.append(f"Всего чанков: <b>{total_count}</b>")
+        settings = get_app_settings()
+        emojis = settings.emojis
 
+    lines.append(f"Уникальных отзывов: <b>{unique_feedbacks}</b>")
     lines.append("")
 
-    settings = get_app_settings()
-    emojis = settings.emojis
+    if chunk_type:
+        settings = get_app_settings()
+        emojis = settings.emojis
 
     for chunk in chunks:
         sentiment = chunk.get("sentiment", 0)
