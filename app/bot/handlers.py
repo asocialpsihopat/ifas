@@ -319,10 +319,10 @@ async def format_topics_message(
             scale = render_scale(total_sentiment)
             lines.append(
                 f"{scale} <b>{total}</b> "
-                f"({emojis.get('praises', '👏')} {topic['praises']}| "
-                f"{emojis.get('problems', '😡')} {topic['problems']}| "
-                f"{emojis.get('solutions', '💭')} {topic['solutions']}| "
-                f"{emojis.get('proposals', '💡')} {topic['proposals']}| "
+                f"({emojis.get('praises', '👏')} {topic['praises']}; "
+                f"{emojis.get('problems', '😡')} {topic['problems']}; "
+                f"{emojis.get('solutions', '💭')} {topic['solutions']}; "
+                f"{emojis.get('proposals', '💡')} {topic['proposals']}; "
                 f"{emojis.get('philosophy', '🤔')} {topic['philosophy']})"
             )
             lines.append(f"{topic_name} {topic_link}")
@@ -457,6 +457,23 @@ async def format_topic_details_message(
     lines.append(f"Тема: <b>{topic_name}{type_label}</b>")
     lines.append(f"Всего чанков: <b>{total_count}</b>")
     lines.append(f"Уникальных отзывов: <b>{unique_feedbacks}</b>")
+
+    if not chunk_type:
+        type_counts = {"praises": 0, "problems": 0, "solutions": 0, "proposals": 0, "philosophy": 0}
+        for chunk in chunks:
+            ct = chunk.get("chunk_type", "")
+            if ct in type_counts:
+                type_counts[ct] += 1
+        settings = get_app_settings()
+        emojis = settings.emojis
+        lines.append(
+            f"({emojis.get('praises', '👏')} {type_counts['praises']}; "
+            f"{emojis.get('problems', '😡')} {type_counts['problems']}; "
+            f"{emojis.get('solutions', '💭')} {type_counts['solutions']}; "
+            f"{emojis.get('proposals', '💡')} {type_counts['proposals']}; "
+            f"{emojis.get('philosophy', '🤔')} {type_counts['philosophy']})"
+        )
+
     lines.append("")
 
     settings = get_app_settings()
@@ -472,7 +489,7 @@ async def format_topic_details_message(
         feedback_id = chunk.get("feedback_id", "")
         text = chunk.get("text", "")
 
-        lines.append(f"{scale}{chunk_type_emoji}/feedback_{feedback_id}")
+        lines.append(f"{scale} {chunk_type_emoji} /feedback_{feedback_id}")
         lines.append(f"{text}")
         lines.append("")
 
@@ -555,7 +572,11 @@ async def cmd_topic_underscore(message: Message) -> None:
     if not match:
         return
 
-    topic_name = to_cyrillic(match.group(1).replace("_", " "))
+    topic_name_input = match.group(1)
+    topic_name_input = (
+        topic_name_input.replace("_", "\x00").replace("\x00\x00", "-").replace("\x00", " ")
+    )
+    topic_name = to_cyrillic(topic_name_input)
     chunk_type = match.group(2)
 
     chunk_type_map = {

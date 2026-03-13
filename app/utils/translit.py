@@ -48,6 +48,7 @@ RUSSIAN_TABLE = TransliterationTable(
         "ъ": "yy",  # уникальный маркер
         "ы": "yi",  # уникальный маркер
         "ь": "xx",  # уникальный маркер
+        "-": "__",  # дефис
         "э": "je",
         "ю": "yu",
         "я": "ya",
@@ -82,6 +83,7 @@ RUSSIAN_TABLE = TransliterationTable(
         "Ъ": "Yy",
         "Ы": "Yi",
         "Ь": "Xx",
+        "—": "__",
         "Э": "Je",
         "Ю": "Yu",
         "Я": "Ya",
@@ -139,6 +141,7 @@ RUSSIAN_TABLE = TransliterationTable(
         "yy": "ъ",
         "yi": "ы",
         "xx": "ь",
+        "__": "-",
         "kh": "х",
         "je": "э",
         "yu": "ю",
@@ -156,6 +159,7 @@ RUSSIAN_TABLE = TransliterationTable(
         "Yi": "Ы",
         "Xx": "Ь",
         "Kh": "Х",
+        "__": "-",
         "Je": "Э",
         "Yu": "Ю",
         "Ya": "Я",
