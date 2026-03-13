@@ -25,10 +25,10 @@
                 <a class="nav-link{% if current_type == 'problems' %} active{% endif %}" href="/admin/topics?type=problems">{{ emojis.problems }} Проблемы ({{ total_problems }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/topics?type=proposals">{{ emojis.proposals }} Предложения ({{ total_proposals }})</a>
+                <a class="nav-link{% if current_type == 'solutions' %} active{% endif %}" href="/admin/topics?type=solutions">{{ emojis.solutions }} Решения ({{ total_solutions }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'solutions' %} active{% endif %}" href="/admin/topics?type=solutions">{{ emojis.solutions }} Решения ({{ total_solutions }})</a>
+                <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/topics?type=proposals">{{ emojis.proposals }} Предложения ({{ total_proposals }})</a>
             </li>
             <li class="nav-item">
                 <a class="nav-link{% if current_type == 'philosophy' %} active{% endif %}" href="/admin/topics?type=philosophy">{{ emojis.philosophy }} Философия ({{ total_philosophy }})</a>
@@ -88,8 +88,8 @@
                     <th data-col="1" data-numeric="true" data-default-desc="true">Всего <span class="sort-indicator"></span></th>
                     <th data-col="2" data-numeric="true" data-default-desc="true">{{ emojis.praises }} Похвала <span class="sort-indicator"></span></th>
                     <th data-col="3" data-numeric="true" data-default-desc="true">{{ emojis.problems }} Проблемы <span class="sort-indicator"></span></th>
-                    <th data-col="4" data-numeric="true" data-default-desc="true">{{ emojis.proposals }} Предложения <span class="sort-indicator"></span></th>
-                    <th data-col="5" data-numeric="true" data-default-desc="true">{{ emojis.solutions }} Решения <span class="sort-indicator"></span></th>
+                    <th data-col="4" data-numeric="true" data-default-desc="true">{{ emojis.solutions }} Решения <span class="sort-indicator"></span></th>
+                    <th data-col="5" data-numeric="true" data-default-desc="true">{{ emojis.proposals }} Предложения <span class="sort-indicator"></span></th>
                     <th data-col="6" data-numeric="true" data-default-desc="true">{{ emojis.philosophy }} Философия <span class="sort-indicator"></span></th>
                 </tr>
             </thead>
@@ -125,10 +125,10 @@
                         {% endif %}
                     </td>
                     <td data-col="4">
-                        {% if topic.proposals > 0 %}
-                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=proposals">
-                            <span class="badge" style="background-color: {{ 'proposals' | chunk_color(0) }};">
-                                {{ topic.proposals }}
+                        {% if topic.solutions > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=solutions">
+                            <span class="badge" style="background-color: {{ 'solutions' | chunk_color(0) }};">
+                                {{ topic.solutions }}
                             </span>
                         </a>
                         {% else %}
@@ -136,10 +136,10 @@
                         {% endif %}
                     </td>
                     <td data-col="5">
-                        {% if topic.solutions > 0 %}
-                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=solutions">
-                            <span class="badge" style="background-color: {{ 'solutions' | chunk_color(0) }};">
-                                {{ topic.solutions }}
+                        {% if topic.proposals > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=proposals">
+                            <span class="badge" style="background-color: {{ 'proposals' | chunk_color(0) }};">
+                                {{ topic.proposals }}
                             </span>
                         </a>
                         {% else %}
