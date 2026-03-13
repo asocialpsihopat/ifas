@@ -2,6 +2,13 @@
 
 {% set type_translation = {'praises': 'похвала', 'problems': 'проблема', 'proposals': 'предложение', 'solutions': 'решение', 'philosophy': 'философия'} %}
 
+{% set total_praises = topics|sum(attribute='praises') if topics else 0 %}
+{% set total_problems = topics|sum(attribute='problems') if topics else 0 %}
+{% set total_proposals = topics|sum(attribute='proposals') if topics else 0 %}
+{% set total_solutions = topics|sum(attribute='solutions') if topics else 0 %}
+{% set total_philosophy = topics|sum(attribute='philosophy') if topics else 0 %}
+{% set total_all = topics|sum(attribute='total') if topics else 0 %}
+
 {% block content %}
 <div class="row">
     <div class="col-md-12">
@@ -9,22 +16,22 @@
         
         <ul class="nav nav-tabs mb-3">
             <li class="nav-item">
-                <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/topics">Все темы</a>
+                <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/topics">Все темы ({{ total_all }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'praises' %} active{% endif %}" href="/admin/topics?type=praises">Похвала</a>
+                <a class="nav-link{% if current_type == 'praises' %} active{% endif %}" href="/admin/topics?type=praises">{{ emojis.praises }} Похвала ({{ total_praises }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'problems' %} active{% endif %}" href="/admin/topics?type=problems">Проблемы</a>
+                <a class="nav-link{% if current_type == 'problems' %} active{% endif %}" href="/admin/topics?type=problems">{{ emojis.problems }} Проблемы ({{ total_problems }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/topics?type=proposals">Предложения</a>
+                <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/topics?type=proposals">{{ emojis.proposals }} Предложения ({{ total_proposals }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'solutions' %} active{% endif %}" href="/admin/topics?type=solutions">Решения</a>
+                <a class="nav-link{% if current_type == 'solutions' %} active{% endif %}" href="/admin/topics?type=solutions">{{ emojis.solutions }} Решения ({{ total_solutions }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'philosophy' %} active{% endif %}" href="/admin/topics?type=philosophy">Философия</a>
+                <a class="nav-link{% if current_type == 'philosophy' %} active{% endif %}" href="/admin/topics?type=philosophy">{{ emojis.philosophy }} Философия ({{ total_philosophy }})</a>
             </li>
         </ul>
 
