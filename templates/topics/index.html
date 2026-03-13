@@ -48,7 +48,7 @@
                 <tr>
                     <th data-col="0">Тема <span class="sort-indicator"></span></th>
                     <th data-col="1" data-numeric="true" data-default-desc="true">Количество <span class="sort-indicator"></span></th>
-                    {% if current_type in ['praises', 'problems'] %}
+                    {% if current_type in ['praises', 'problems', 'proposals', 'solutions', 'philosophy'] %}
                     <th data-col="2" data-numeric="true" data-default-desc="{% if current_type == 'praises' %}true{% else %}false{% endif %}">Медианный сентимент <span class="sort-indicator"></span></th>
                     {% endif %}
                 </tr>
@@ -58,7 +58,7 @@
                 <tr>
                     <td data-col="0"><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ current_type }}{% endif %}">{{ topic.topic }}</a></td>
                     <td data-col="1">{{ topic.count }}</td>
-                    {% if current_type in ['praises', 'problems'] %}
+                    {% if current_type in ['praises', 'problems', 'proposals', 'solutions', 'philosophy'] %}
                     <td data-col="2">
                         <span class="badge" style="background-color: {{ topic.median_sentiment | sentiment_color }};">
                             {{ "%.2f"|format(topic.median_sentiment) }}
