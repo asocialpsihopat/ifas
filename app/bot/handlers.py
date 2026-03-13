@@ -308,7 +308,7 @@ async def format_topics_message(
     for topic in display_topics:
         topic_name = topic["topic"]
         total = topic.get("total", topic.get("count", 0))
-        topic_link = f"/topic_{to_latin(topic_name)}"
+        topic_link = f"/topic_{to_latin(topic_name).replace(' ', '_')}"
 
         if show_scale and include_sentiment:
             sentiment = topic.get("median_sentiment", 0)
@@ -319,10 +319,10 @@ async def format_topics_message(
             scale = render_scale(total_sentiment)
             lines.append(
                 f"{scale} <b>{total}</b> "
-                f"({emojis.get('praises', '👏')} {topic['praises']}|"
-                f"{emojis.get('problems', '😡')} {topic['problems']}|"
-                f"{emojis.get('solutions', '💭')} {topic['solutions']}|"
-                f"{emojis.get('proposals', '💡')} {topic['proposals']}|"
+                f"({emojis.get('praises', '👏')} {topic['praises']}| "
+                f"{emojis.get('problems', '😡')} {topic['problems']}| "
+                f"{emojis.get('solutions', '💭')} {topic['solutions']}| "
+                f"{emojis.get('proposals', '💡')} {topic['proposals']}| "
                 f"{emojis.get('philosophy', '🤔')} {topic['philosophy']})"
             )
             lines.append(f"{topic_name} {topic_link}")
@@ -555,7 +555,7 @@ async def cmd_topic_underscore(message: Message) -> None:
     if not match:
         return
 
-    topic_name = to_cyrillic(match.group(1))
+    topic_name = to_cyrillic(match.group(1).replace("_", " "))
     chunk_type = match.group(2)
 
     chunk_type_map = {
