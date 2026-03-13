@@ -226,6 +226,7 @@ async def get_topic_detail(
 
     app_settings = get_app_settings()
     emojis = app_settings.emojis
+    chunk_type_names = app_settings.chunk_type_names
 
     return templates.TemplateResponse(
         "topics/detail.html",
@@ -237,5 +238,6 @@ async def get_topic_detail(
             "page": page,
             "limit": limit,
             "emojis": emojis,
+            "chunk_type_names": chunk_type_names,
         },
     )

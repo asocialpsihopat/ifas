@@ -819,6 +819,20 @@ class ChunkRepository:
             row = result.fetchone()
             unique_feedbacks = row.unique_feedbacks if row else 0
 
+            # Подсчёт по каждому типу чанка
+            counts_by_type_query = text(f"""
+                SELECT
+                    chunk_type,
+                    COUNT(*) as count
+                FROM chunks,
+                     unnest(topics) as topic
+                WHERE topic = :topic_name
+                GROUP BY chunk_type
+            """)
+            result = await self.session.execute(counts_by_type_query, {"topic_name": topic_name})
+            rows = result.fetchall()
+            counts_by_type = {row.chunk_type: row.count for row in rows}
+
             chunks = []
             for row in chunks_rows:
                 chunks.append(
@@ -845,6 +859,7 @@ class ChunkRepository:
                 "total_chunks": total_chunks,
                 "unique_feedbacks": unique_feedbacks,
                 "chunks": chunks,
+                "counts_by_type": counts_by_type,
             }
 
         except Exception as e:
