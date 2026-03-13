@@ -159,36 +159,6 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
-### AD-013: Transaction Commit in CSV Upload
-
-- **Date**: 2026-03-08
-- **Context**: Feedback records were created but never committed to database, causing data loss
-- **Decision**:
-  - Add `await session.commit()` after bulk insert loop in `process_csv_upload`
-- **Why**: SQLAlchemy async session auto-rolls back on exit if not committed
-- **Consequences**:
-  - ✅ Feedback records persist in database
-  - ✅ CSV upload actually saves data
-
----
-
-### AD-014: Two Dates for Feedback Records
-
-- **Date**: 2026-03-09
-- **Context**: Need to distinguish between when the feedback was given (from CSV) and when it was uploaded to the system
-- **Decision**:
-  - Rename `created_at` → `uploaded_at` (when uploaded to system)
-  - Add new field `feedback_datetime` (timestamp from CSV, Moscow timezone)
-- **Why**:
-  - Festival feedback has a specific date/time when it was collected
-  - Upload date is different and useful for admin tracking
-- **Consequences**:
-  - ✅ Admin can see both dates
-  - ✅ CSV timestamp parsed with format `%m/%d/%Y %H:%M:%S` and Moscow timezone
-  - ⚠️ Database migration required (already executed)
-
----
-
 ### AD-015: aiogram Version Update to 3.25.0
 
 - **Date**: 2026-03-09

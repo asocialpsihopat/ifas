@@ -124,8 +124,8 @@ Static analysis uses **minimal configuration** now, with plans for stricter rule
 ### 10.1 Feedback Date Handling
 
 Each feedback record has two timestamps:
-- **feedback_datetime**: Date/time from CSV ("Отметка времени" column). Parsed with format `%m/%d/%Y %H:%M:%S` (e.g., "7/21/2025 12:34:31"), stored with Moscow timezone (Europe/Moscow).
-- **uploaded_at**: Date/time when the feedback was uploaded to the system (UTC).
+- **interview_date**: Date/time from CSV ("Отметка времени" column). Parsed with format `%m/%d/%Y %H:%M:%S` (e.g., "7/21/2025 12:34:31"), stored with Moscow timezone (Europe/Moscow).
+- **created_at**: Date/time when the feedback was uploaded to the system (UTC).
 
 These are displayed in the admin interface:
 - List view: "Дата отзыва" (from CSV) and "Дата загрузки" (system upload)
@@ -279,7 +279,7 @@ Expected LLM response format (function calling - supports two variants):
 Where:
 - **sentiment**: float from -1 (very negative) to 1 (very positive)
 - **topics**: array of strings in Russian (max 3)
-- **chunk_type**: NOT required - determined by code based on question_type (philosophy/praise/problems/ideas)
+- **chunk_type**: NOT required - determined by code based on question_type (philosophy/praises/problems/proposals/solutions)
 
 Note: The separate "philosophy" prompt was removed - all question types now use the same chunking prompt.
 
@@ -296,7 +296,7 @@ Generate all project files in a structured manner. I will review and test locall
 - **Sorting**: Click on column headers to sort (ascending/descending toggle)
 - **Format**: Each table shows topic counts and median sentiments
 - **Neutral color** for "Total" column (all topics)
-- Color of `<praise>` and `<problems>` is determined by their respective median sentiments
+- Color of `<praises>` and `<problems>` is determined by their respective median sentiments
 - Color of `<ideas>` and `<philosophy>` uses fixed colors (blue and orange)
 - Navigation tabs: All topics / Praise / Problems / Ideas / Philosophy
 - Each table shows: "Всего тем: X, Всего упоминаний: Y" header
