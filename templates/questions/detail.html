@@ -72,7 +72,7 @@
                         </span>
                     </td>
                     <td>
-                        {% if chunk.embedding %}
+                        {% if chunk.embedding is not none %}
                         <span title="Эмбеддинг есть">✅</span>
                         {% else %}
                         <span title="Эмбеддинга нет">❌</span>

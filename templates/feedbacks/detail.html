@@ -111,7 +111,7 @@
                         </span>
                     </td>
                     <td>
-                        {% if chunk.embedding %}
+                        {% if chunk.embedding is not none %}
                         <span title="Эмбеддинг есть">✅</span>
                         {% else %}
                         <form method="post" action="/admin/chunks/{{ chunk.id }}/regenerate-embedding" style="display: inline;">

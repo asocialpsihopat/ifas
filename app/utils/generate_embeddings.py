@@ -79,7 +79,7 @@ async def process_chunks(session_maker, batch_size: int, dry_run: bool) -> tuple
 
             async with session_maker() as session:
                 for chunk, embedding in zip(batch, embeddings, strict=True):
-                    if embedding:
+                    if embedding is not None:
                         stmt = select(Chunk).where(Chunk.id == chunk.id)
                         result = await session.execute(stmt)
                         db_chunk = result.scalar_one_or_none()
@@ -156,7 +156,7 @@ async def process_questions(session_maker, batch_size: int, dry_run: bool) -> tu
 
             async with session_maker() as session:
                 for question, embedding in zip(batch, embeddings, strict=True):
-                    if embedding:
+                    if embedding is not None:
                         stmt = select(Question).where(Question.id == question.id)
                         result = await session.execute(stmt)
                         db_question = result.scalar_one_or_none()
