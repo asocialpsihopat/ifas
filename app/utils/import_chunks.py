@@ -189,7 +189,7 @@ async def async_main():
   # Прямой формат:
   {"feedback_id": 1, "chunk_type": "praises", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
   {"feedback_id": 1, "chunk_type": "problems", "chunks": [...]}
-  {"feedback_id": 2, "chunk_type": "philosophy", "chunks": [...]}
+  {"feedback_id": 2, "chunk_type": "vibe", "chunks": [...]}
 
   # Формат function calling (также поддерживается):
   {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "praises", "chunks": [...]}}

@@ -20,6 +20,7 @@ from app.db.models import Chunk
 from app.db.repositories import ChunkRepository
 from app.llm.base import ChatMessage, LLMProvider
 from app.llm.deepseek import get_llm_provider
+from app.utils.llm import skip_llm_call
 from app.utils.retry import async_retry
 
 
@@ -117,6 +118,7 @@ class RagService:
                 top_k=top_k,
             )
 
+    @skip_llm_call(default_return=("LLM отключён. Обратитесь к администратору.", []))
     async def answer_question(
         self,
         question: str,

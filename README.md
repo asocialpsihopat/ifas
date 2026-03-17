@@ -20,7 +20,7 @@
 - PostgreSQL 15+ с расширением pgvector
 - Redis
 - Telegram бот токен
-- OpenAI/DeepSeek API ключ
+- OpenRouter API ключ
 
 ### Установка
 

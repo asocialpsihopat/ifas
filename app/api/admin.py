@@ -126,6 +126,65 @@ async def delete_feedback(feedback_id: int, authenticated: bool = Depends(verify
     return RedirectResponse(url="/admin/feedbacks?message=delete_success", status_code=303)
 
 
+@router.post("/feedbacks/{feedback_id}/rechunk")
+async def rechunk_feedback(feedback_id: int, authenticated: bool = Depends(verify_credentials)):
+    from app.workers.tasks import process_feedback_chunking
+
+    settings = get_settings()
+    if not settings.llm_enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="LLM отключён. Включите LLM для переразбиения чанков.",
+        )
+
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        await chunk_repo.delete_by_feedback_id(feedback_id)
+        await session.commit()
+
+    process_feedback_chunking.delay(feedback_id)
+
+    logger.info("feedback_rechunked", feedback_id=feedback_id)
+
+    return RedirectResponse(
+        url=f"/admin/feedbacks/{feedback_id}?message=rechunk_started",
+        status_code=303,
+    )
+
+
+@router.post("/chunks/{chunk_id}/regenerate-embedding")
+async def regenerate_chunk_embedding(
+    chunk_id: int, authenticated: bool = Depends(verify_credentials)
+):
+    from app.workers.tasks import generate_embeddings_batch
+
+    settings = get_settings()
+    if not settings.llm_enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="LLM отключён. Включите LLM для генерации эмбеддинга.",
+        )
+
+    async with get_session_maker()() as session:
+        chunk_repo = ChunkRepository(session)
+        chunk = await chunk_repo.get_by_id(chunk_id)
+
+        if not chunk:
+            raise HTTPException(status_code=404, detail="Чанк не найден")
+
+        chunk.embedding = None
+        await session.commit()
+
+    generate_embeddings_batch.delay([chunk_id])
+
+    logger.info("chunk_embedding_regenerated", chunk_id=chunk_id)
+
+    return RedirectResponse(
+        url=f"/admin/feedbacks/{chunk.feedback_id}?message=embedding_regen_started",
+        status_code=303,
+    )
+
+
 @router.get("/upload", response_class=HTMLResponse)
 async def upload_page(request: Request, authenticated: bool = Depends(verify_credentials)):
     return templates.TemplateResponse(
@@ -165,7 +224,7 @@ async def list_topics(
     """Отображает страницу со списком тем.
 
     Args:
-        type: Тип фильтрации (None - все, praises - похвала, problems - проблемы, proposals - предложения, solutions - решения, philosophy - философия).
+        type: Тип фильтрации (None - все, praises - похвала, problems - проблемы, proposals - предложения, solutions - решения, vibe - вайбы).
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
@@ -183,8 +242,8 @@ async def list_topics(
             filtered_topics = await chunk_repo.get_topics_by_chunk_type("proposals")
         elif type == "solutions":
             filtered_topics = await chunk_repo.get_topics_by_chunk_type("solutions")
-        elif type == "philosophy":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("philosophy")
+        elif type == "vibe":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("vibe")
 
     return templates.TemplateResponse(
         "topics/index.html",

@@ -319,7 +319,7 @@ class ChunkRepository:
             embedding: Векторное представление (опционально).
             sentiment: Сентимент (от -1 до 1).
             topics: Список тем на русском языке.
-            chunk_type: Тип чанка (praises/problems/proposals/solutions/philosophy/general).
+            chunk_type: Тип чанка (praises/problems/proposals/solutions/vibe/general).
 
         Returns:
             Chunk: Созданный чанк.
@@ -570,7 +570,7 @@ class ChunkRepository:
                     COUNT(*) FILTER (WHERE chunk_type = 'problems') as problems_count,
                     COUNT(*) FILTER (WHERE chunk_type = 'proposals') as proposals_count,
                     COUNT(*) FILTER (WHERE chunk_type = 'solutions') as solutions_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'philosophy') as philosophy_count
+                    COUNT(*) FILTER (WHERE chunk_type = 'vibe') as vibe_count
                 FROM chunks,
                      unnest(topics) as topic
                 GROUP BY topic
@@ -591,7 +591,7 @@ class ChunkRepository:
                     "problems": row.problems_count or 0,
                     "proposals": row.proposals_count or 0,
                     "solutions": row.solutions_count or 0,
-                    "philosophy": row.philosophy_count or 0,
+                    "vibe": row.vibe_count or 0,
                 }
 
             sentiment_query = text("""
@@ -642,7 +642,7 @@ class ChunkRepository:
                         "problems": stats["problems"],
                         "proposals": stats["proposals"],
                         "solutions": stats["solutions"],
-                        "philosophy": stats["philosophy"],
+                        "vibe": stats["vibe"],
                         "praise_median_sentiment": praise_median,
                         "problems_median_sentiment": problems_median,
                         "total_median_sentiment": total_median,
@@ -670,7 +670,7 @@ class ChunkRepository:
         Использует SQL-агрегацию для эффективного подсчёта.
 
         Args:
-            chunk_type: Тип чанка (praises, problems, proposals, solutions, philosophy).
+            chunk_type: Тип чанка (praises, problems, proposals, solutions, vibe).
 
         Returns:
             list[dict]: Список тем с количеством и медианным сентиментом.

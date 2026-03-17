@@ -11,8 +11,8 @@
 
 ## LLM Integration
 - **LLM client**: python3-openai 1.69.0-1 (from Debian 13/trixie repositories)
-- **Abstract LLM provider** to support switching between DeepSeek, Yandex GPT, GigaChat, etc.
-- Embedding dimension: configurable (DeepSeek: 1536)
+- **Abstract LLM provider** to support switching between DeepSeek, Yandex GPT, GigaChat, etc. (via OpenRouter)
+- Embedding dimension: configurable (Qwen3-Embedding-8B: 1024)
 
 ## Frontend (Admin Panel)
 - **Templating**: Jinja2 (included with FastAPI)

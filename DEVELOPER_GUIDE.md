@@ -67,6 +67,8 @@ ifas/
   - `GET /admin/feedbacks` - список отзывов (пагинация, фильтр по году)
   - `GET /admin/feedbacks/{id}` - детали отзыва
   - `DELETE /admin/feedbacks/{id}/delete` - удаление отзыва (каскадное)
+  - `POST /admin/feedbacks/{id}/rechunk` - переразбить чанки (удаляет старые, создаёт новые через LLM)
+  - `POST /admin/chunks/{id}/regenerate-embedding` - перегенерировать эмбеддинг для чанка
   - `POST /admin/upload` - загрузка CSV файла
 
 #### metrics.py
@@ -392,12 +394,13 @@ tests/
 # База данных
 DATABASE_URL=postgresql+asyncpg://user:pass@localhost/ifas
 
-# LLM (DeepSeek)
+# LLM (via OpenRouter)
 OPENAI_API_KEY=sk-...
-OPENAI_BASE_URL=https://api.deepseek.com
-OPENAI_MODEL=deepseek-chat
-OPENAI_EMBEDDING_MODEL=deepseek-embedding
-OPENAI_EMBEDDING_DIM=1536
+OPENAI_BASE_URL=https://openrouter.ai/v1
+OPENAI_MODEL=deepseek/deepseek-chat
+OPENAI_EMBEDDING_MODEL=qwen/qwen3-embedding-8B
+OPENAI_EMBEDDING_DIM=1024
+LLM_ENABLED=false  # При false - обращения к LLM не происходят (для тестирования)
 
 # Telegram
 TELEGRAM_BOT_TOKEN=...

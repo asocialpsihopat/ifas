@@ -87,7 +87,7 @@ class TestChunkModel:
             assert chunk.sentiment == sentiment
 
     def test_chunk_type_values(self):
-        for chunk_type in ["problem", "praise", "proposal", "solution", "philosophy", "general"]:
+        for chunk_type in ["problem", "praise", "proposal", "solution", "vibe", "general"]:
             chunk = Chunk(
                 feedback_id=1,
                 text="Test",

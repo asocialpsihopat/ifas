@@ -60,7 +60,7 @@ class DeepSeekProvider(LLMProvider):
     """
 
     QUESTION_TYPE_TO_CHUNK_TYPE = {
-        "philosophy": "philosophy",
+        "vibe": "vibe",
         "praises": "praises",
         "problems": "problems",
         "proposals": "proposals",
@@ -224,6 +224,16 @@ class DeepSeekProvider(LLMProvider):
                 input=text,
             )
 
+            # OpenRouter может возвращать строку вместо объекта
+            # Парсим вручную если нужно
+            if isinstance(response, str):
+                import json
+
+                data = json.loads(response)
+                embedding = data["data"][0]["embedding"]
+            else:
+                embedding = response.data[0].embedding
+
             duration = time.time() - start_time
 
             # Записываем метрики
@@ -231,7 +241,7 @@ class DeepSeekProvider(LLMProvider):
             app_metrics.observe_llm_duration("embedding", duration)
 
             return EmbeddingResult(
-                embedding=response.data[0].embedding,
+                embedding=embedding,
                 model=self._embedding_model,
             )
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
@@ -265,6 +275,16 @@ class DeepSeekProvider(LLMProvider):
                 input=texts,
             )
 
+            # OpenRouter может возвращать строку вместо объекта
+            # Парсим вручную если нужно
+            if isinstance(response, str):
+                import json
+
+                data = json.loads(response)
+                items = data["data"]
+            else:
+                items = response.data
+
             duration = time.time() - start_time
 
             # Записываем метрики
@@ -272,10 +292,15 @@ class DeepSeekProvider(LLMProvider):
             app_metrics.observe_llm_duration("embedding_batch", duration)
 
             results = []
-            for item in response.data:
+            for item in items:
+                # Поддерживаем как объект (MagicMock в тестах), так и dict (реальный ответ)
+                if hasattr(item, "embedding"):
+                    embedding_value = item.embedding
+                else:
+                    embedding_value = item["embedding"]
                 results.append(
                     EmbeddingResult(
-                        embedding=item.embedding,
+                        embedding=embedding_value,
                         model=self._embedding_model,
                     )
                 )
@@ -339,7 +364,7 @@ class DeepSeekProvider(LLMProvider):
         Args:
             answer: Текст ответа.
             question: Вопрос, на который дан ответ.
-            question_type: Тип вопроса (philosophy/praise/problems/ideas).
+            question_type: Тип вопроса (vibe/praise/problems/ideas).
             system_prompt: Системный промпт.
             user_template: Шаблон для форматирования.
 

@@ -77,7 +77,7 @@ def mock_settings():
         "problems": "😡",
         "proposals": "💡",
         "solutions": "💭",
-        "philosophy": "🤔",
+        "vibe": "✨",
         "first_time_yes": "🌟",
         "first_time_no": "🔄",
     }
@@ -98,13 +98,13 @@ class TestFormatTopicsMessage:
                 "problems": 1,
                 "proposals": 0,
                 "solutions": 0,
-                "philosophy": 3,
+                "vibe": 3,
                 "total_median_sentiment": 0.5,
             },
         ]
         with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
             result = await format_topics_message(topics)
-        assert "(👏 0, 😡 1, 💡 0, 💭 0, 🤔 3)" in result
+        assert "(👏 0; 😡 1; 💭 0; 💡 0; ✨ 3)" in result
 
     async def test_format_topics_header(self, mock_settings):
         """Заголовок с общим количеством тем и упоминаний."""
@@ -116,7 +116,7 @@ class TestFormatTopicsMessage:
                 "problems": 3,
                 "proposals": 2,
                 "solutions": 0,
-                "philosophy": 0,
+                "vibe": 0,
                 "total_median_sentiment": 0.5,
             },
             {
@@ -126,7 +126,7 @@ class TestFormatTopicsMessage:
                 "problems": 1,
                 "proposals": 1,
                 "solutions": 0,
-                "philosophy": 1,
+                "vibe": 1,
                 "total_median_sentiment": -0.3,
             },
         ]
@@ -145,7 +145,7 @@ class TestFormatTopicsMessage:
                 "problems": 0,
                 "proposals": 0,
                 "solutions": 0,
-                "philosophy": 0,
+                "vibe": 0,
                 "total_median_sentiment": 0.0,
             },
         ]
@@ -166,7 +166,7 @@ class TestFormatTopicsMessage:
                 "problems": 0,
                 "proposals": 3,
                 "solutions": 0,
-                "philosophy": 0,
+                "vibe": 0,
             },
         ]
         with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
@@ -189,7 +189,7 @@ class TestFormatTopicsMessage:
                 "problems": 0,
                 "proposals": 0,
                 "solutions": 0,
-                "philosophy": 0,
+                "vibe": 0,
                 "total_median_sentiment": 0.0,
             }
             for i in range(20)
@@ -199,13 +199,14 @@ class TestFormatTopicsMessage:
         assert "и ещё 15 тем" in result
 
     async def test_format_topics_with_sentiment(self, mock_settings):
-        """Формат с med= для похвалы/проблем."""
+        """Формат с шкалой сентимента для похвалы/проблем."""
         topics = [
             {"topic": "Проблема", "total": 5, "median_sentiment": -0.65},
         ]
         with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
             result = await format_topics_message(topics, include_sentiment=True)
-        assert "med=-0.65" in result
+        assert "Проблема" in result
+        assert "🔴" in result
 
     async def test_format_topics_no_scale(self, mock_settings):
         """Формат без шкалы для идей/философии."""
@@ -217,7 +218,7 @@ class TestFormatTopicsMessage:
                 "problems": 0,
                 "proposals": 3,
                 "solutions": 0,
-                "philosophy": 0,
+                "vibe": 0,
             },
         ]
         with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):

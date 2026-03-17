@@ -1,0 +1,15 @@
+{% macro render_commands(commands) -%}
+{% for cmd in commands -%}
+{{ cmd.command }} — {{ cmd.description }}
+{% endfor %}
+{%- endmacro %}
+
+{{ messages.help.intro }}
+
+Команды:
+{{ render_commands(commands) }}
+
+{{ messages.help.outro }}
+{{ messages.help.example_1 }}
+{{ messages.help.example_2 }}
+{{ messages.help.example_3 }}

@@ -27,7 +27,7 @@
                 <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=proposals">{{ emojis.proposals }} {{ chunk_type_names.proposals }} ({{ topic_data.counts_by_type.get('proposals', 0) }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'philosophy' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=philosophy">{{ emojis.philosophy }} {{ chunk_type_names.philosophy }} ({{ topic_data.counts_by_type.get('philosophy', 0) }})</a>
+                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/topics/{{ topic_data.topic }}?type=vibe">{{ emojis.vibe }} {{ chunk_type_names.vibe }} ({{ topic_data.counts_by_type.get('vibe', 0) }})</a>
             </li>
         </ul>
 

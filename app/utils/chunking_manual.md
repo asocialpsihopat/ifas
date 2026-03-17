@@ -1,4 +1,4 @@
-# Ручное разбиение отзывов на чанки через DeepSeek
+# Ручное разбиение отзывов на чанки через LLM
 
 Вспомогательная утилита для ручного тестирования и получения тестовых данных без использования DeepSeek API.
 
@@ -79,8 +79,9 @@ docker-compose down
 python -m app.utils.generate_chunk_prompt --first-id 1 [опции]
 
 Опции:
-  --first-id ID       Первый ID feedback для экспорта (обязательно)
+  --first-id ID       Первый ID feedback для экспорта (диапазон)
   --last-id ID        Последний ID feedback (по умолчанию: first-id + 19)
+  --ids IDS           Список ID через запятую (например: 1,5,10,15)
   -o, --output FILE   Путь для сохранения JSONL файла
   --raw               Режим для ручного копирования (без JSON)
   --db-host HOST      Хост БД (по умолчанию: из DATABASE_URL)
@@ -91,6 +92,9 @@ python -m app.utils.generate_chunk_prompt --first-id 1 [опции]
 
   # Экспорт 10 отзывов с сохранением в файл
   python -m app.utils.generate_chunk_prompt --first-id 5 --last-id 14 -o prompts.jsonl
+
+  # Экспорт конкретных ID (через запятую)
+  python -m app.utils.generate_chunk_prompt --ids 1,5,10,15 -o prompts.jsonl
 
   # Режим для ручного копирования
   python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 5 --raw > prompts.txt

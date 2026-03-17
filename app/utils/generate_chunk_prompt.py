@@ -4,6 +4,7 @@
 Использование:
     python -m app.utils.generate_chunk_prompt --first-id 1
     python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10
+    python -m app.utils.generate_chunk_prompt --ids 1,5,10,15
 
 Вывод в JSONL формате (stdout), каждый вопрос - отдельная строка.
 """
@@ -36,7 +37,7 @@ FUNCTION_SCHEMA = """Определение функции analyze_chunks:
           "type": "object",
           "properties": {
             "feedback_id": {"type": "number", "description": "ID отзыва из таблицы feedbacks"},
-            "chunk_type": {"type": "string", "description": "Тип чанка: philosophy, praises, problems, proposals, solutions"},
+            "chunk_type": {"type": "string", "description": "Тип чанка: vibe, praises, problems, proposals, solutions"},
             "text": {"type": "string"},
             "sentiment": {"type": "number", "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)"},
             "topics": {"type": "array", "items": {"type": "string"}, "description": "До 3 тем на русском языке"}
@@ -57,7 +58,7 @@ def load_questions_mapping() -> dict:
 
     Returns:
         dict: {chunk_type: question_text}, например:
-              {"philosophy": "Что такое «Бессонница» для вас?",
+              {"vibe": "Что такое «Бессонница» для вас?",
                "praises": "Что на «Бессоннице—2025» было сделано особенно круто? ...",
                ...}
     """
@@ -86,6 +87,18 @@ def create_session_maker(db_host: str | None = None) -> async_sessionmaker[Async
 
     engine = create_async_engine(url, echo=False)
     return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+async def fetch_feedbacks_by_ids(
+    feedback_ids: list[int], db_host: str | None = None
+) -> list[Feedback]:
+    """Получает feedbacks по списку ID."""
+    session_maker = create_session_maker(db_host)
+
+    async with session_maker() as session:
+        stmt = select(Feedback).where(Feedback.id.in_(feedback_ids)).order_by(Feedback.id)
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
 
 
 async def fetch_feedbacks(
@@ -145,6 +158,9 @@ async def main():
   # Экспорт 10 отзывов (с 5 по 14) и сохранение в файл
   python -m app.utils.generate_chunk_prompt --first-id 5 --last-id 14 -o prompts.jsonl
 
+  # Экспорт конкретных ID (через запятую)
+  python -m app.utils.generate_chunk_prompt --ids 1,5,10,15 -o prompts.jsonl
+
   # Режим для ручного копирования в LLM (удобно для браузера)
   python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 5 --raw > prompts.txt
 
@@ -190,14 +206,18 @@ async def main():
 Подробнее см. в docs/chunking_manual.md
 """,
     )
-    parser.add_argument(
-        "--first-id", type=int, required=True, help="Первый ID feedback для экспорта"
-    )
+    parser.add_argument("--first-id", type=int, help="Первый ID feedback для экспорта (диапазон)")
     parser.add_argument(
         "--last-id",
         type=int,
         default=None,
         help="Последний ID feedback (по умолчанию: first-id + 19)",
+    )
+    parser.add_argument(
+        "--ids",
+        type=str,
+        default=None,
+        help="Список ID через запятую (например: 1,5,10,15)",
     )
     parser.add_argument(
         "-o",
@@ -220,13 +240,38 @@ async def main():
 
     args = parser.parse_args()
 
+    # Определяем режим работы: либо --ids, либо --first-id
+    use_ids = args.ids is not None
+
+    if use_ids:
+        # Режим: конкретные ID
+        try:
+            feedback_ids = [int(x.strip()) for x in args.ids.split(",") if x.strip()]
+        except ValueError:
+            print("Ошибка: некорректный формат --ids. Используйте: 1,5,10,15", file=sys.stderr)
+            sys.exit(1)
+
+        feedbacks = await fetch_feedbacks_by_ids(feedback_ids, args.db_host)
+
+        # Проверяем какие ID не найдены
+        found_ids = {fb.id for fb in feedbacks}
+        missing_ids = set(feedback_ids) - found_ids
+        if missing_ids:
+            print(
+                f"Предупреждение: не найдены feedbacks с ID: {sorted(missing_ids)}", file=sys.stderr
+            )
+    elif args.first_id is not None:
+        # Режим: диапазон
+        feedbacks = await fetch_feedbacks(args.first_id, args.last_id, args.db_host)
+    else:
+        print("Ошибка: укажите либо --first-id, либо --ids", file=sys.stderr)
+        sys.exit(1)
     prompts = load_prompts()
     questions_map = load_questions_mapping()
 
     chunking_config = prompts.get("chunking", {})
     system_prompt = chunking_config.get("system", "")
 
-    feedbacks = await fetch_feedbacks(args.first_id, args.last_id, args.db_host)
     if not feedbacks:
         print("Не найдены отзывы в указанном диапазоне ID", file=sys.stderr)
         return

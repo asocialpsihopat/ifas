@@ -88,14 +88,14 @@ def get_chunk_color(chunk_type: str, sentiment: float) -> str:
     Логика:
     - Предложения (proposals): всегда синий (#3b82f6)
     - Решения (solutions): всегда бирюзовый (#14b8a6)
-    - Философия (philosophy): всегда рыжий (#f97316)
+    - Вайб (vibe): всегда рыжий (#f97316)
     - Похвала/проблема: интерполяция на основе сентимента
         - -1.0 -> красный (#ef4444)
         -  0.0 -> серый (#6b7280)
         - +1.0 -> зелёный (#22c55e)
 
     Args:
-        chunk_type: Тип чанка (proposals/praises/problems/solutions/philosophy/general).
+        chunk_type: Тип чанка (proposals/praises/problems/solutions/vibe/general).
         sentiment: Значение сентимента от -1.0 до 1.0.
 
     Returns:
@@ -108,8 +108,8 @@ def get_chunk_color(chunk_type: str, sentiment: float) -> str:
         return colors.get("proposals", "#3b82f6")
     if chunk_type == "solutions":
         return colors.get("solutions", "#14b8a6")
-    if chunk_type == "philosophy":
-        return colors.get("philosophy", "#f97316")
+    if chunk_type == "vibe":
+        return colors.get("vibe", "#f97316")
 
     # Для похвалы и проблем - интерполяция по сентименту
     sentiment = max(-1.0, min(1.0, sentiment))  # ограничиваем диапазон

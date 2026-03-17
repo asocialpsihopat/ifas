@@ -69,12 +69,12 @@ class TestChunkingService:
         assert chunks == []
 
     @pytest.mark.asyncio
-    async def test_chunk_philosophy_empty(self):
-        """Тест: пустой ответ для философского вопроса."""
+    async def test_chunk_vibe_empty(self):
+        """Тест: пустой ответ для вопроса о вайбе."""
         from app.services.chunking import ChunkingService
 
         service = ChunkingService(provider=MockLLMProvider())
-        chunks = await service.chunk_answer(answer="   ", question="test", question_type="praise")
+        chunks = await service.chunk_answer(answer="   ", question="test", question_type="vibe")
 
         assert chunks == []
 

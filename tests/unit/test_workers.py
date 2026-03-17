@@ -4,33 +4,63 @@ from unittest.mock import patch
 class TestCeleryTasks:
     def test_get_csv_questions_mapping(self):
         from app.workers.tasks import get_csv_questions_mapping
+        from app.core.config import AppSettings
 
-        mapping = get_csv_questions_mapping()
+        csv_config = {
+            "questions": {
+                "vibe": "Что такое «Бессонница» для вас?",
+                "praises": "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?",
+                "problems": "Что на «Бессоннице—2025» вам категорически не понравилось?",
+                "solutions": "Есть ли у вас понимание, как именно можно решить?",
+                "proposals": "Есть ли у вас новые идеи для фестиваля?",
+            }
+        }
 
-        assert "Что такое «Бессонница» для вас?" in mapping
-        assert (
-            "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?"
-            in mapping
-        )
-        assert mapping["Что такое «Бессонница» для вас?"] == "philosophy"
-        assert (
-            mapping[
+        mock_app_settings = AppSettings.__new__(AppSettings)
+        mock_app_settings._data = {"csv": csv_config}
+
+        with patch("app.workers.tasks.get_app_settings", return_value=mock_app_settings):
+            mapping = get_csv_questions_mapping()
+
+            assert "Что такое «Бессонница» для вас?" in mapping
+            assert (
                 "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?"
-            ]
-            == "praises"
-        )
+                in mapping
+            )
+            assert mapping["Что такое «Бессонница» для вас?"] == "vibe"
+            assert (
+                mapping[
+                    "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?"
+                ]
+                == "praises"
+            )
 
     def test_get_csv_questions_mapping_all_types(self):
         """Тест всех типов вопросов в маппинге."""
         from app.workers.tasks import get_csv_questions_mapping
+        from app.core.config import AppSettings
 
-        mapping = get_csv_questions_mapping()
+        csv_config = {
+            "questions": {
+                "vibe": "Что такое «Бессонница» для вас?",
+                "praises": "Что на «Бессоннице—2025» было сделано особенно круто?",
+                "problems": "Что на «Бессоннице—2025» вам категорически не понравилось?",
+                "solutions": "Есть ли у вас понимание, как именно можно решить?",
+                "proposals": "Есть ли у вас новые идеи для фестиваля?",
+            }
+        }
 
-        assert "philosophy" in mapping.values()
-        assert "praises" in mapping.values()
-        assert "problems" in mapping.values()
-        assert "proposals" in mapping.values()
-        assert "solutions" in mapping.values()
+        mock_app_settings = AppSettings.__new__(AppSettings)
+        mock_app_settings._data = {"csv": csv_config}
+
+        with patch("app.workers.tasks.get_app_settings", return_value=mock_app_settings):
+            mapping = get_csv_questions_mapping()
+
+            assert "vibe" in mapping.values()
+            assert "praises" in mapping.values()
+            assert "problems" in mapping.values()
+            assert "proposals" in mapping.values()
+            assert "solutions" in mapping.values()
 
     def test_get_current_year_july(self):
         from datetime import datetime
@@ -99,6 +129,100 @@ class TestCeleryTasks:
             year = get_current_year()
 
             assert year == 2024
+
+
+class TestParseCSVRow:
+    """Tests for parse_csv_row function."""
+
+    def test_parse_csv_row_full(self):
+        """Тест полного разбора строки CSV."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {
+            "Отметка времени": "01/15/2025 14:30:00",
+            "Сколько вам лет?": "18-24",
+            "В какой сфере вы работаете?": "IT",
+            "Какая у вас позиция?": "Developer",
+            "Вы были первый раз на «Бессоннице»?": "Да",
+            "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?": "Нет",
+            "vibe": "Это было круто!",
+            "praises": "Все понравилось",
+        }
+
+        result = parse_csv_row(row)
+
+        assert result["age"] == "18-24"
+        assert result["job_field"] == "IT"
+        assert result["position"] == "Developer"
+        assert result["first_time"] is True
+        assert result["willing_to_help"] is False
+        assert result["interview_date"] is not None
+        assert "vibe" in result["answers"]
+        assert "praises" in result["answers"]
+
+    def test_parse_csv_row_minimal(self):
+        """Тест минимального набора полей."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {
+            "vibe": "Test answer",
+        }
+
+        result = parse_csv_row(row)
+
+        assert result["age"] is None
+        assert result["job_field"] is None
+        assert result["position"] is None
+        assert result["first_time"] is None
+        assert result["willing_to_help"] is None
+        assert result["interview_date"] is None
+
+    def test_parse_csv_row_invalid_timestamp(self):
+        """Тест с некорректной датой."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {
+            "Отметка времени": "invalid-date",
+            "Сколько вам лет?": "25-34",
+        }
+
+        result = parse_csv_row(row)
+
+        assert result["interview_date"] is None
+        assert result["age"] == "25-34"
+
+    def test_parse_csv_row_no_timestamp(self):
+        """Тест без даты."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {"Сколько вам лет?": "35-44"}
+
+        result = parse_csv_row(row)
+
+        assert result["interview_date"] is None
+        assert result["age"] == "35-44"
+
+    def test_parse_csv_row_first_time_no(self):
+        """Тест с 'Нет' в поле first_time."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {"Вы были первый раз на «Бессоннице»?": "Нет"}
+
+        result = parse_csv_row(row)
+
+        assert result["first_time"] is False
+
+    def test_parse_csv_row_willing_yes(self):
+        """Тест с 'Да' в поле willing_to_help."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {
+            "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?": "Да"
+        }
+
+        result = parse_csv_row(row)
+
+        assert result["willing_to_help"] is True
 
 
 class TestCeleryApp:

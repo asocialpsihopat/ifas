@@ -98,7 +98,7 @@ class Feedback(Base):
     answers: Mapped[dict | None] = mapped_column(
         JSONB,
         nullable=True,
-        doc="Ответы на вопросы: {philosophy: str, praises: str, problems: str, solutions: str, proposals: str}",
+        doc="Ответы на вопросы: {vibe: str, praises: str, problems: str, solutions: str, proposals: str}",
     )
     age: Mapped[str | None] = mapped_column(
         String(50), nullable=True, doc="Возрастная группа (например, '18—24')"
@@ -151,7 +151,7 @@ class Chunk(Base):
     - проблема (problem) - отрицательная обратная связь
     - предложение (proposal) - идеи и предложения
     - решение (solution) - понимание как решить проблему
-    - философия (philosophy) - философские размышления о фестивале
+    - вайб (vibe) - философские размышления о фестивале
     - общее (general) - остальное
 
     Attributes:
@@ -194,7 +194,7 @@ class Chunk(Base):
         String(20),
         nullable=False,
         default="общее",
-        doc="Тип: похвала, проблема, предложение, решение, философия или общее",
+        doc="Тип: похвала, проблема, предложение, решение, вайб или общее",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -4,7 +4,7 @@
 [Guest] --(fills)--> [Feedback Form] --(CSV)--> [Insomnia Analytics System]
 [Organizer] --(asks questions via Telegram)--> [Insomnia Analytics System]
 [Organizer] --(manages data via Web Admin)--> [Insomnia Analytics System]
-[Insomnia Analytics System] --(uses)--> [LLM Provider API (DeepSeek / Russian)]
+[Insomnia Analytics System] --(uses)--> [LLM Provider API (OpenRouter: DeepSeek + Qwen)]
 
 ## Container Diagram
 +-------------------+ +-------------------+ +-------------------+
@@ -30,7 +30,7 @@ v
 ## Component Diagram (RAG Flow)
 [User] -> [Telegram Bot] -> [RAG Engine]
 [RAG Engine] -> [Embedding Generator] -> [pgvector Search]
-[RAG Engine] -> [LLM Client] -> [DeepSeek API]
+[RAG Engine] -> [LLM Client] -> [OpenRouter API (DeepSeek)]
 [RAG Engine] -> [Response Formatter] -> [Bot] -> [User]
 
 ## Data Flow (CSV Import)

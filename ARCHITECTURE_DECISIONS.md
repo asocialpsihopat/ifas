@@ -476,3 +476,31 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Улучшенный UX
   - ✅ Медианный сентимент показывается во всех списках тем
 
+---
+
+### AD-029: Миграция на OpenRouter
+
+- **Дата**: 2026-03-15
+- **Контекст**: Требовалось перейти с прямого DeepSeek API на OpenRouter для унификации и оптимизации стоимости.
+- **Решение**:
+  - Использовать OpenRouter как единый шлюз для LLM запросов
+  - Для чата: `deepseek/deepseek-chat` (возможно использовать reasoning модели)
+  - Для эмбеддингов: `qwen/qwen3-embedding-8B` (1024 измерения, дешевле)
+  - Base URL: `https://openrouter.ai/v1`
+- **Изменения**:
+  - `.env.example`: обновлены URL и модели
+  - `app/core/config.py`: новые значения по умолчанию
+  - `config/settings.yaml`: dimension: 1024
+  - `tests/conftest.py`: обновлены моки
+  - `tests/unit/test_deepseek.py`: обновлены URL и размерности
+  - Документация: обновлены ссылки на DeepSeek → OpenRouter
+- **Причины решений**:
+  - OpenRouter предоставляет единый API для множества провайдеров
+  - Qwen3-Embedding-8B дешевле text-embedding-3-small при сопоставимном качестве
+  - Возможность использовать разные модели для разных задач (DeepSeek V3, reasoning модели)
+- **Последствия**:
+  - ✅ Единая точка входа для всех LLM
+  - ✅ Снижение стоимости эмбеддингов
+  - ✅ Гибкость в выборе моделей
+  - ⚠️ Требуется обновление .env файла
+

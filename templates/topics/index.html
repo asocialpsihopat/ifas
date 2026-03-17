@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 
-{% set type_translation = {'praises': 'похвала', 'problems': 'проблема', 'proposals': 'предложение', 'solutions': 'решение', 'philosophy': 'философия'} %}
+{% set type_translation = {'praises': 'похвала', 'problems': 'проблема', 'proposals': 'предложение', 'solutions': 'решение', 'vibe': 'философия'} %}
 
 {% set total_praises = topics|selectattr('praises', '>', 0)|list|length %}
 {% set total_problems = topics|selectattr('problems', '>', 0)|list|length %}
 {% set total_proposals = topics|selectattr('proposals', '>', 0)|list|length %}
 {% set total_solutions = topics|selectattr('solutions', '>', 0)|list|length %}
-{% set total_philosophy = topics|selectattr('philosophy', '>', 0)|list|length %}
+{% set total_vibe = topics|selectattr('vibe', '>', 0)|list|length %}
 {% set total_all = topics|length %}
 
 {% block content %}
@@ -31,12 +31,12 @@
                 <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/topics?type=proposals">{{ emojis.proposals }} Предложения ({{ total_proposals }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'philosophy' %} active{% endif %}" href="/admin/topics?type=philosophy">{{ emojis.philosophy }} Философия ({{ total_philosophy }})</a>
+                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/topics?type=vibe">{{ emojis.vibe }} Вайбы ({{ total_vibe }})</a>
             </li>
         </ul>
 
         {% if current_type %}
-        <h3>{{ {'praises': 'Похвала', 'problems': 'Проблемы', 'proposals': 'Предложения', 'solutions': 'Решения', 'philosophy': 'Философия'}[current_type] }}</h3>
+        <h3>{{ {'praises': 'Похвала', 'problems': 'Проблемы', 'proposals': 'Предложения', 'solutions': 'Решения', 'vibe': 'Вайбы'}[current_type] }}</h3>
         <p class="text-muted">Кликните по заголовку столбца для сортировки.</p>
         
         {% set total_topic_count = filtered_topics|length %}
@@ -48,7 +48,7 @@
                 <tr>
                     <th data-col="0">Тема <span class="sort-indicator"></span></th>
                     <th data-col="1" data-numeric="true" data-default-desc="true">Количество <span class="sort-indicator"></span></th>
-                    {% if current_type in ['praises', 'problems', 'proposals', 'solutions', 'philosophy'] %}
+                    {% if current_type in ['praises', 'problems', 'proposals', 'solutions', 'vibe'] %}
                     <th data-col="2" data-numeric="true" data-default-desc="{% if current_type == 'praises' %}true{% else %}false{% endif %}">Медианный сентимент <span class="sort-indicator"></span></th>
                     {% endif %}
                 </tr>
@@ -58,7 +58,7 @@
                 <tr>
                     <td data-col="0"><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ current_type }}{% endif %}">{{ topic.topic }}</a></td>
                     <td data-col="1">{{ topic.count }}</td>
-                    {% if current_type in ['praises', 'problems', 'proposals', 'solutions', 'philosophy'] %}
+                    {% if current_type in ['praises', 'problems', 'proposals', 'solutions', 'vibe'] %}
                     <td data-col="2">
                         <span class="badge" style="background-color: {{ topic.median_sentiment | sentiment_color }};">
                             {{ "%.2f"|format(topic.median_sentiment) }}
@@ -90,7 +90,7 @@
                     <th data-col="3" data-numeric="true" data-default-desc="true">{{ emojis.problems }} Проблемы <span class="sort-indicator"></span></th>
                     <th data-col="4" data-numeric="true" data-default-desc="true">{{ emojis.solutions }} Решения <span class="sort-indicator"></span></th>
                     <th data-col="5" data-numeric="true" data-default-desc="true">{{ emojis.proposals }} Предложения <span class="sort-indicator"></span></th>
-                    <th data-col="6" data-numeric="true" data-default-desc="true">{{ emojis.philosophy }} Философия <span class="sort-indicator"></span></th>
+                    <th data-col="6" data-numeric="true" data-default-desc="true">{{ emojis.vibe }} Вайбы <span class="sort-indicator"></span></th>
                 </tr>
             </thead>
             <tbody>
@@ -147,10 +147,10 @@
                         {% endif %}
                     </td>
                     <td data-col="6">
-                        {% if topic.philosophy > 0 %}
-                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=philosophy">
-                            <span class="badge" style="background-color: {{ 'philosophy' | chunk_color(0) }};">
-                                {{ topic.philosophy }}
+                        {% if topic.vibe > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=vibe">
+                            <span class="badge" style="background-color: {{ 'vibe' | chunk_color(0) }};">
+                                {{ topic.vibe }}
                             </span>
                         </a>
                         {% else %}

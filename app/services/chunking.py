@@ -17,6 +17,7 @@ import yaml
 
 from app.llm.base import ChunkResult, LLMProvider
 from app.llm.deepseek import get_llm_provider
+from app.utils.llm import skip_llm_call
 
 
 class ChunkingService:
@@ -54,6 +55,7 @@ class ChunkingService:
                 return yaml.safe_load(f) or {}
         return {}
 
+    @skip_llm_call(default_return=[])
     async def chunk_answer(
         self,
         answer: str,
@@ -66,7 +68,7 @@ class ChunkingService:
         Args:
             answer: Текст ответа респондента.
             question: Вопрос, на который был дан ответ.
-            question_type: Тип вопроса (philosophy/praise/problems/ideas).
+            question_type: Тип вопроса (vibe/praise/problems/ideas).
 
         Returns:
             list[ChunkResult]: Список чанков с извлеченными данными.
@@ -107,6 +109,7 @@ class EmbeddingService:
         """
         self._provider = provider or get_llm_provider()
 
+    @skip_llm_call(default_return=[])
     async def embed_text(self, text: str) -> list[float]:
         """
         Генерирует эмбеддинг для одного текста.
@@ -120,6 +123,7 @@ class EmbeddingService:
         result = await self._provider.embed(text)
         return result.embedding
 
+    @skip_llm_call(default_return=[])
     async def embed_texts(self, texts: list[str]) -> list[list[float]]:
         """
         Генерирует эмбеддинги для списка текстов.

@@ -46,14 +46,14 @@ class Settings(BaseSettings):
         log_level: Уровень логирования.
     """
 
-    # OpenAI / DeepSeek API
+    # OpenAI / DeepSeek API (via OpenRouter)
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
-    openai_base_url: str = Field(default="https://api.deepseek.com/v1", alias="OPENAI_BASE_URL")
-    openai_model: str = Field(default="deepseek-chat", alias="OPENAI_MODEL")
+    openai_base_url: str = Field(default="https://openrouter.ai/v1", alias="OPENAI_BASE_URL")
+    openai_model: str = Field(default="deepseek/deepseek-chat", alias="OPENAI_MODEL")
     openai_embedding_model: str = Field(
-        default="text-embedding-3-small", alias="OPENAI_EMBEDDING_MODEL"
+        default="qwen/qwen3-embedding-8B", alias="OPENAI_EMBEDDING_MODEL"
     )
-    openai_embedding_dim: int = Field(default=1536, alias="OPENAI_EMBEDDING_DIM")
+    openai_embedding_dim: int = Field(default=1024, alias="OPENAI_EMBEDDING_DIM")
 
     # PostgreSQL
     postgres_host: str = Field(default="localhost", alias="POSTGRES_HOST")
@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     app_port: int = Field(default=8000, alias="APP_PORT")
     debug: bool = Field(default=False, alias="DEBUG")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+
+    # LLM Control
+    llm_enabled: bool = Field(default=False, alias="LLM_ENABLED")
 
     @property
     def database_url(self) -> str:

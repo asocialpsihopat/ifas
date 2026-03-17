@@ -22,10 +22,11 @@ from app.utils.translit import to_cyrillic, to_latin
 
 from app.api import metrics as app_metrics
 from app.bot.context import ConversationContext
+from app.bot.templates import get_bot_messages, render_bot_template
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
-from app.db.repositories import ChunkRepository, FeedbackRepository, RawFeedbackRepository
+from app.db.repositories import ChunkRepository, FeedbackRepository
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMBalanceError,
@@ -49,31 +50,16 @@ app_settings = get_app_settings()
 rag_service = RagService()
 conversation_context = ConversationContext(settings.redis_url)
 
-# Тексты сообщений
-HELP_TEXT = """
-Я — бот для анализа отзывов с фестиваля «Бессонница».
+# Загружаем сообщения из конфига
+_bot_messages = get_bot_messages()
+FEEDBACK_NOT_FOUND = _bot_messages["errors"]["feedback_not_found"]
+NO_SOURCES = _bot_messages["errors"]["no_sources"]
 
-Команды:
-/help — показать эту справку
-/sources — показать источники последнего ответа
-/feedback_<id> — показать полный отзыв по ID
-/topics — показать все темы
-/topic_praises — темы в похвале
-/topic_problems — темы в проблемах
-/topic_proposals — темы в предложениях
-/topic_solutions — темы в решениях
-/topic_philosophy — темы в философии
-/topic <название> [тип] — детали темы
-/topic_<название> — детали темы (альтернатива)
-
-Вы можете задавать вопросы в свободной форме, например:
-— «Что больше всего понравилось гостям?»
-— «Какие проблемы с дорогами?»
-— «Что говорят о еде?»
-"""
-
-FEEDBACK_NOT_FOUND = "Отзыв с таким ID не найден."
-NO_SOURCES = "Я ещё не отвечал на ваши вопросы."
+# Формируем HELP_TEXT из шаблона
+HELP_TEXT = render_bot_template(
+    "help.txt",
+    commands=_bot_messages["commands"],
+)
 
 
 class FeedbackStates:
@@ -180,14 +166,14 @@ async def cmd_feedback(message: Message) -> None:
 
     # Маппинг типов вопросов к тексту вопроса
     questions_map = {
-        "philosophy": "Что такое «Бессонница» для вас?",
+        "vibe": "Что такое «Бессонница» для вас?",
         "praises": "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?",
         "problems": "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?",
         "solutions": "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?",
         "proposals": "Есть ли у вас новые идеи для фестиваля на следующий год?",
     }
 
-    answer_order = ["philosophy", "praises", "problems", "solutions", "proposals"]
+    answer_order = ["vibe", "praises", "problems", "solutions", "proposals"]
 
     response = ""
     response = f"Отзыв #{feedback.id} (год: {feedback.year})\n\n"
@@ -323,7 +309,7 @@ async def format_topics_message(
                 f"{emojis.get('problems', '😡')} {topic['problems']}; "
                 f"{emojis.get('solutions', '💭')} {topic['solutions']}; "
                 f"{emojis.get('proposals', '💡')} {topic['proposals']}; "
-                f"{emojis.get('philosophy', '🤔')} {topic['philosophy']})"
+                f"{emojis.get('vibe', '✨')} {topic['vibe']})"
             )
             lines.append(f"{topic_name} {topic_link}")
             lines.append("")
@@ -340,7 +326,7 @@ async def format_topics_message(
         lines.append("")
         lines.append("Легенда: 🔴 негатив  ⚪ нейтрально  🟢 позитив")
         lines.append(
-            f"         {emojis.get('praises', '👏')} похвала  {emojis.get('problems', '😡')} проблема  {emojis.get('proposals', '💡')} предложение  {emojis.get('solutions', '💭')} решение  {emojis.get('philosophy', '🤔')} философия"
+            f"         {emojis.get('praises', '👏')} похвала  {emojis.get('problems', '😡')} проблема  {emojis.get('proposals', '💡')} предложение  {emojis.get('solutions', '💭')} решение  {emojis.get('vibe', '✨')} вайб"
         )
 
     return "\n".join(lines)
@@ -416,18 +402,18 @@ async def cmd_topic_solutions(message: Message) -> None:
     await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
-@router.message(Command("topic_philosophy"))
-async def cmd_topic_philosophy(message: Message) -> None:
-    """Обработчик команды /topic_philosophy.
+@router.message(Command("topic_vibes"))
+async def cmd_topic_vibes(message: Message) -> None:
+    """Обработчик команды /topic_vibes.
 
-    Показывает темы только из философии.
+    Показывает темы только из вайбов.
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("philosophy")
+        topics = await chunk_repo.get_topics_by_chunk_type("vibe")
 
     result = await format_topics_message(topics, include_sentiment=True)
-    await message.answer(f"Темы в философии:\n\n{result}", parse_mode=ParseMode.HTML)
+    await message.answer(f"Темы в вайбах:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
 async def format_topic_details_message(
@@ -457,7 +443,7 @@ async def format_topic_details_message(
     lines.append(f"Тема: <b>{topic_name}{type_label}</b>")
 
     if not chunk_type:
-        type_counts = {"praises": 0, "problems": 0, "solutions": 0, "proposals": 0, "philosophy": 0}
+        type_counts = {"praises": 0, "problems": 0, "solutions": 0, "proposals": 0, "vibe": 0}
         sentiments = []
         for chunk in chunks:
             ct = chunk.get("chunk_type", "")
@@ -479,7 +465,7 @@ async def format_topic_details_message(
             f"{emojis.get('problems', '😡')} {type_counts['problems']}; "
             f"{emojis.get('solutions', '💭')} {type_counts['solutions']}; "
             f"{emojis.get('proposals', '💡')} {type_counts['proposals']}; "
-            f"{emojis.get('philosophy', '🤔')} {type_counts['philosophy']})"
+            f"{emojis.get('vibe', '✨')} {type_counts['vibe']})"
         )
     else:
         lines.append(f"Всего чанков: <b>{total_count}</b>")
@@ -541,8 +527,9 @@ async def cmd_topic(message: Message) -> None:
         "решение": "solutions",
         "решения": "solutions",
         "solutions": "solutions",
-        "философия": "philosophy",
-        "philosophy": "philosophy",
+        "вайб": "vibe",
+        "вайбы": "vibe",
+        "vibe": "vibe",
     }
 
     if chunk_type and chunk_type in chunk_type_map:
@@ -605,8 +592,9 @@ async def cmd_topic_underscore(message: Message) -> None:
         "решение": "solutions",
         "решения": "solutions",
         "solutions": "solutions",
-        "философия": "philosophy",
-        "philosophy": "philosophy",
+        "вайб": "vibe",
+        "вайбы": "vibe",
+        "vibe": "vibe",
     }
 
     if chunk_type and chunk_type in chunk_type_map:

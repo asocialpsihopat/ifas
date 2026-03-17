@@ -15,6 +15,35 @@ import pytest
 import pytest_asyncio
 
 
+@pytest.fixture(autouse=True)
+def mock_llm_settings():
+    """
+    Автоматически мокает настройки LLM для всех тестов.
+    """
+    mock_settings = MagicMock()
+    mock_settings.llm_enabled = True
+    mock_settings.openai_api_key = "test-key"
+    mock_settings.openai_base_url = "https://openrouter.ai/v1"
+    mock_settings.openai_model = "deepseek/deepseek-chat"
+    mock_settings.openai_embedding_model = "qwen/qwen3-embedding-8B"
+    mock_settings.openai_embedding_dim = 1024
+
+    patches = [
+        patch("app.core.config.get_settings", return_value=mock_settings),
+        patch("app.utils.llm.get_settings", return_value=mock_settings),
+    ]
+
+    for p in patches:
+        p.start()
+
+    with patch("app.core.config.get_app_settings"):
+        with patch("app.db.database.async_session_maker", new_callable=AsyncMock):
+            yield
+
+    for p in patches:
+        p.stop()
+
+
 @pytest.fixture
 def mock_session() -> AsyncMock:
     """
@@ -150,7 +179,7 @@ def sample_chunk_data() -> dict:
         "embedding": [0.1, 0.2, 0.3],
         "sentiment": 0.8,
         "topics": ["свобода", "творчество"],
-        "chunk_type": "philosophy",
+        "chunk_type": "vibe",
     }
 
 
@@ -190,7 +219,7 @@ def mock_embedding_result() -> dict:
     """
     return {
         "embedding": [0.1, 0.2, 0.3],
-        "model": "text-embedding-3-small",
+        "model": "qwen/qwen3-embedding-8B",
     }
 
 
@@ -211,17 +240,3 @@ def mock_chat_result() -> dict:
             "total_tokens": 150,
         },
     }
-
-
-# Патчи для внедрения зависимостей
-
-
-@pytest.fixture(autouse=True)
-def patch_dependencies():
-    """
-    Автоматически патчит зависимости для всех тестов.
-    """
-    with patch("app.db.database.async_session_maker", new_callable=AsyncMock):
-        with patch("app.core.config.get_settings"):
-            with patch("app.core.config.get_app_settings"):
-                yield

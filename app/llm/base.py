@@ -194,7 +194,7 @@ class LLMProvider(ABC):
         Args:
             answer: Текст ответа респондента.
             question: Вопрос, на который был дан ответ.
-            question_type: Тип вопроса (philosophy/praise/problems/ideas).
+            question_type: Тип вопроса (vibe/praise/problems/ideas).
             system_prompt: Системный промпт с инструкциями.
             user_template: Шаблон пользовательского промпта.
 

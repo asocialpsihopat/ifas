@@ -62,7 +62,7 @@ class TestChunkModel:
             assert chunk.sentiment == sentiment
 
     def test_chunk_type_values(self):
-        for chunk_type in ["problem", "praise", "proposal", "solution", "philosophy", "general"]:
+        for chunk_type in ["problem", "praise", "proposal", "solution", "vibe", "general"]:
             chunk = Chunk(
                 feedback_id=1,
                 text="Test",
@@ -181,7 +181,17 @@ class TestRawFeedbackRepository:
         mock_session = AsyncMock()
         mock_result = MagicMock()
         mock_result.scalars.return_value.all.return_value = [
-            RawFeedback(id=1, year=2025, answers={})
+            MagicMock(
+                id=1,
+                year=2025,
+                age="18-24",
+                job_field="IT",
+                position="Developer",
+                interview_date=None,
+                first_time=True,
+                willing_to_help=False,
+                created_at=MagicMock(),
+            )
         ]
         mock_session.execute = AsyncMock(return_value=mock_result)
 
@@ -189,7 +199,7 @@ class TestRawFeedbackRepository:
 
         repo = RawFeedbackRepository(mock_session)
 
-        results = await repo.list_(year=2025, limit=10, offset=0)
+        results, total = await repo.list_(year=2025, limit=10, offset=0)
 
         assert len(results) == 1
 
@@ -198,8 +208,28 @@ class TestRawFeedbackRepository:
         mock_session = AsyncMock()
         mock_result = MagicMock()
         mock_result.scalars.return_value.all.return_value = [
-            RawFeedback(id=1, year=2025, answers={}),
-            RawFeedback(id=2, year=2024, answers={}),
+            MagicMock(
+                id=1,
+                year=2025,
+                age="18-24",
+                job_field="IT",
+                position="Developer",
+                interview_date=None,
+                first_time=True,
+                willing_to_help=False,
+                created_at=MagicMock(),
+            ),
+            MagicMock(
+                id=2,
+                year=2024,
+                age="25-34",
+                job_field="Marketing",
+                position="Manager",
+                interview_date=None,
+                first_time=False,
+                willing_to_help=True,
+                created_at=MagicMock(),
+            ),
         ]
         mock_session.execute = AsyncMock(return_value=mock_result)
 
@@ -207,7 +237,7 @@ class TestRawFeedbackRepository:
 
         repo = RawFeedbackRepository(mock_session)
 
-        results = await repo.list_(limit=10, offset=0)
+        results, total = await repo.list_(limit=10, offset=0)
 
         assert len(results) == 2
 
@@ -395,7 +425,7 @@ class TestChunkRepositoryTopics:
                 problems_count=1,
                 proposals_count=1,
                 solutions_count=0,
-                philosophy_count=0,
+                vibe_count=0,
             ),
             MagicMock(
                 topic="очереди",
@@ -404,7 +434,7 @@ class TestChunkRepositoryTopics:
                 problems_count=3,
                 proposals_count=0,
                 solutions_count=0,
-                philosophy_count=0,
+                vibe_count=0,
             ),
         ]
 
@@ -433,7 +463,7 @@ class TestChunkRepositoryTopics:
         assert results[0]["problems"] == 1
         assert results[0]["proposals"] == 1
         assert results[0]["solutions"] == 0
-        assert results[0]["philosophy"] == 0
+        assert results[0]["vibe"] == 0
 
     @pytest.mark.asyncio
     async def test_get_topics_summary_empty(self):

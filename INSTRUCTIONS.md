@@ -229,7 +229,7 @@ async def _process():
 
 ### 14. Manual Testing Utilities
 
-For manual testing without real LLM API (e.g., DeepSeek balance exhausted):
+For manual testing without real LLM API (e.g., OpenRouter balance exhausted):
 
 #### Generate LLM Prompts from CSV
 ```bash
@@ -242,7 +242,7 @@ python -m app.utils.generate_chunk_prompt sample.csv --raw > prompts.txt
 
 Workflow:
 1. Generate prompts: `python -m app.utils.generate_chunk_prompt sample.csv --raw > prompts.txt`
-2. Copy prompts from `prompts.txt` and paste into DeepSeek chat
+2. Copy prompts from `prompts.txt` and paste into LLM chat (via OpenRouter)
 3. Save LLM response to file (e.g., `response.jsonl`)
 4. Import chunks: `python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type philosophy`
 
@@ -265,7 +265,7 @@ Expected LLM response format (function calling - supports two variants):
   ]
 }
 
-// Variant 2: DeepSeek function calling format
+// Variant 2: Function calling format (via OpenRouter)
 {
   "name": "analyze_chunks",
   "arguments": {
@@ -279,9 +279,9 @@ Expected LLM response format (function calling - supports two variants):
 Where:
 - **sentiment**: float from -1 (very negative) to 1 (very positive)
 - **topics**: array of strings in Russian (max 3)
-- **chunk_type**: NOT required - determined by code based on question_type (philosophy/praises/problems/proposals/solutions)
+- **chunk_type**: NOT required - determined by code based on question_type (vibe/praises/problems/proposals/solutions)
 
-Note: The separate "philosophy" prompt was removed - all question types now use the same chunking prompt.
+Note: The separate "vibe" prompt was removed - all question types now use the same chunking prompt.
 
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.
@@ -297,8 +297,8 @@ Generate all project files in a structured manner. I will review and test locall
 - **Format**: Each table shows topic counts and median sentiments
 - **Neutral color** for "Total" column (all topics)
 - Color of `<praises>` and `<problems>` is determined by their respective median sentiments
-- Color of `<ideas>` and `<philosophy>` uses fixed colors (blue and orange)
-- Navigation tabs: All topics / Praise / Problems / Ideas / Philosophy
+- Color of `<ideas>` and `<vibe>` uses fixed colors (blue and orange)
+- Navigation tabs: All topics / Praise / Problems / Ideas / Vibe
 - Each table shows: "Всего тем: X, Всего упоминаний: Y" header
 - **Topic names are clickable** - clicking a topic navigates to its detail page
 - Removed duplicate "По темам" section (already available via tabs)
@@ -324,7 +324,7 @@ Generate all project files in a structured manner. I will review and test locall
 - `/topic_problems` — topics from problems with scale and median sentiment
 - `/topic_proposals` — topics from proposals (count only)
 - `/topic_solutions` — topics from solutions (count only)
-- `/topic_philosophy` — topics from philosophy (count only)
+- `/topic_vibes` — topics from vibes (count only)
 - `/topic <name> [type]` — details of a specific topic (optional type filter)
 
 ### Scale Visualization
