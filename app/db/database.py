@@ -159,33 +159,23 @@ async def init_db() -> bool:
             except Exception as ext_err:
                 logger.warning("pgvector_extension_skip", error=str(ext_err))
 
-            # Создаём таблицы (без индексов)
+            # Создаём таблицы и индексы
             try:
-                # Создаём только таблицы, без индексов (индексы создаём отдельно)
-                for table in Base.metadata.sorted_tables:
-                    if not table.exists(bind=conn.sync_connection):
-                        table.create(conn.sync_connection, checkfirst=True)
+                await conn.run_sync(Base.metadata.create_all)
                 logger.info(
                     "database_tables_created", tables=[t.name for t in Base.metadata.sorted_tables]
                 )
             except Exception as table_err:
                 error_str = str(table_err)
-                logger.error("database_tables_error", error=error_str)
-                raise
-
-            # Создаём индексы отдельно (они могут уже существовать)
-            try:
-                for table in Base.metadata.sorted_tables:
-                    for index in table.indexes:
-                        index.create(conn.sync_connection, checkfirst=True)
-                logger.info("database_indexes_created")
-            except Exception as index_err:
-                # Игнорируем ошибки индексов - они могут уже существовать
-                error_str = str(index_err)
-                if "already exists" in error_str:
-                    logger.warning("database_indexes_skip", reason="already_exist")
-                else:
-                    logger.warning("database_indexes_warning", error=error_str)
+                # Если таблицы уже созданы - это нормально
+                # Проверяем, можем ли мы подключиться к БД
+                try:
+                    await conn.execute(__import__("sqlalchemy").text("SELECT 1"))
+                    logger.warning("database_tables_exist", error=error_str)
+                except Exception:
+                    # Если не можем подключиться - это ошибка
+                    logger.error("database_tables_error", error=error_str)
+                    raise
         logger.info("database_initialized_successfully")
         _db_manager._initialized = True
         return True
