@@ -163,8 +163,13 @@ async def init_db() -> bool:
                 await conn.run_sync(Base.metadata.create_all)
             except Exception as inner_e:
                 error_str = str(inner_e)
-                logger.error("database_create_all_failed", error=error_str)
-                raise
+                # Игнорируем ошибку "already exists" для индексов
+                # Это нормально при перезапуске
+                if "already exists" in error_str and "ix_" in error_str:
+                    logger.info("database_tables_and_indexes_exist")
+                else:
+                    logger.error("database_create_all_failed", error=error_str)
+                    raise
         logger.info("database_initialized_successfully")
         _db_manager._initialized = True
         return True
