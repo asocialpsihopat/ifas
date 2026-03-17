@@ -3,8 +3,8 @@ from unittest.mock import patch
 
 class TestCeleryTasks:
     def test_get_csv_questions_mapping(self):
-        from app.workers.tasks import get_csv_questions_mapping
         from app.core.config import AppSettings
+        from app.workers.tasks import get_csv_questions_mapping
 
         csv_config = {
             "questions": {
@@ -37,8 +37,8 @@ class TestCeleryTasks:
 
     def test_get_csv_questions_mapping_all_types(self):
         """Тест всех типов вопросов в маппинге."""
-        from app.workers.tasks import get_csv_questions_mapping
         from app.core.config import AppSettings
+        from app.workers.tasks import get_csv_questions_mapping
 
         csv_config = {
             "questions": {

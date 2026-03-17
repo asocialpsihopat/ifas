@@ -25,13 +25,13 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from app.api import metrics as app_metrics
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import create_session_maker_for_worker
 from app.db.repositories import ChunkRepository, RawFeedbackRepository
 from app.services.chunking import ChunkingService, EmbeddingService
 from app.workers.celery import celery_app
-from app.api import metrics as app_metrics
 
 logger = get_logger(__name__)
 
@@ -386,7 +386,7 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 
         return {"feedback_count": len(feedback_ids), "feedback_ids": feedback_ids}
 
-    except Exception as e:
+    except Exception:
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)

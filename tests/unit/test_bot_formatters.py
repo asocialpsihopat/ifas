@@ -1,7 +1,8 @@
 """Tests for bot formatters (render_scale, format_topics_message)."""
 
-import pytest
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 from app.bot.handlers import format_topics_message, render_scale
 

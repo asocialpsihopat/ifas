@@ -1,8 +1,6 @@
 """Integration tests for bot handlers."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 
 
 class TestBotConstants:

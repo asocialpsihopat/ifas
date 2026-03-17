@@ -1,9 +1,8 @@
 """Integration tests for API endpoints."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
 
 from app.core.main import create_app
 

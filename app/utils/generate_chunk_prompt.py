@@ -23,7 +23,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import get_settings
 from app.db.models import Feedback
 
-
 FUNCTION_SCHEMA = """Определение функции analyze_chunks:
 {
   "name": "analyze_chunks",

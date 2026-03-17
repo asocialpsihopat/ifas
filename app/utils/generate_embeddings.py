@@ -12,7 +12,7 @@ import asyncio
 import re
 import sys
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
@@ -131,7 +131,7 @@ async def process_questions(session_maker, batch_size: int, dry_run: bool) -> tu
     except Exception as e:
         error_msg = str(e)
         if "relation" in error_msg and "does not exist" in error_msg:
-            print(f"Вопросы: таблица не существует (возможно, миграция не запущена)")
+            print("Вопросы: таблица не существует (возможно, миграция не запущена)")
             return 0, 0
         raise
 
@@ -198,7 +198,7 @@ async def generate_embeddings(
     if dry_run:
         print("[DRY RUN] Изменения не применены")
     else:
-        print(f"Готово:")
+        print("Готово:")
         print(f"  Чанки: обработано {chunks_processed}, ошибок {chunks_errors}")
         print(f"  Вопросы: обработано {questions_processed}, ошибок {questions_errors}")
 

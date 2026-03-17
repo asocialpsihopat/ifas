@@ -5,8 +5,8 @@
 """
 
 import os
-from pathlib import Path
 from configparser import ConfigParser
+from pathlib import Path
 
 
 def test_alembic_ini_exists():

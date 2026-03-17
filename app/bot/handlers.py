@@ -18,8 +18,6 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
-from app.utils.translit import to_cyrillic, to_latin
-
 from app.api import metrics as app_metrics
 from app.bot.context import ConversationContext
 from app.bot.templates import get_bot_messages, render_bot_template
@@ -36,6 +34,7 @@ from app.llm.exceptions import (
 )
 from app.services.rag import RagService
 from app.utils.error_messages import get_error_message
+from app.utils.translit import to_cyrillic, to_latin
 
 logger = get_logger(__name__)
 

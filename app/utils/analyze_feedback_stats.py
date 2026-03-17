@@ -14,8 +14,6 @@
 import argparse
 import asyncio
 import re
-import sys
-from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine

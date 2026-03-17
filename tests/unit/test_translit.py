@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.utils.translit import to_latin, to_cyrillic
+from app.utils.translit import to_cyrillic, to_latin
 
 
 class TestToLatin:

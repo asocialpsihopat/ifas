@@ -10,16 +10,16 @@ Classes:
     ChunkRepository: Репозиторий для работы с чанками.
 """
 
-from datetime import datetime
 import time
+from datetime import datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api import metrics as app_metrics
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
 from app.db.models import Chunk, Feedback, Question, RawFeedback
-from app.api import metrics as app_metrics
 
 logger = get_logger(__name__)
 
@@ -181,7 +181,7 @@ class QuestionRepository:
             list[Question]: Список вопросов.
         """
         try:
-            from sqlalchemy import select, desc
+            from sqlalchemy import desc, select
 
             stmt = select(Question).order_by(desc(Question.created_at)).limit(limit).offset(offset)
             result = await self.session.execute(stmt)
@@ -209,7 +209,7 @@ class QuestionRepository:
             list[Question]: Список найденных вопросов.
         """
         try:
-            from sqlalchemy import select, func
+            from sqlalchemy import func, select
 
             stmt = select(Question).where(func.lower(Question.text) == text.lower())
             result = await self.session.execute(stmt)
@@ -500,7 +500,6 @@ class ChunkRepository:
             list[tuple[Chunk, float]]: Найденные чанки с similarity score.
         """
         try:
-            from sqlalchemy import func, literal_column
 
             cosine_dist = Chunk.embedding.cosine_distance(embedding)
             similarity = 1.0 - cosine_dist
@@ -794,7 +793,7 @@ class ChunkRepository:
         Returns:
             dict: Словарь с total_chunks, unique_feedbacks, chunks.
         """
-        from sqlalchemy import func, text
+        from sqlalchemy import text
 
         try:
             # Базовый запрос для чанков
@@ -854,7 +853,7 @@ class ChunkRepository:
             unique_feedbacks = row.unique_feedbacks if row else 0
 
             # Подсчёт по каждому типу чанка
-            counts_by_type_query = text(f"""
+            counts_by_type_query = text("""
                 SELECT
                     chunk_type,
                     COUNT(*) as count

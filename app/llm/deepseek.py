@@ -19,6 +19,7 @@ import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
 
+from app.api import metrics as app_metrics
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.llm.base import (
@@ -36,7 +37,6 @@ from app.llm.exceptions import (
     LLMRateLimitError,
     LLMServerError,
 )
-from app.api import metrics as app_metrics
 
 logger = get_logger(__name__)
 

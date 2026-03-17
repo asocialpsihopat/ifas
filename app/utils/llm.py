@@ -4,8 +4,9 @@
 Содержит декораторы и функции для контроля обращений к LLM.
 """
 
+from collections.abc import Callable
 from functools import wraps
-from typing import Any, Callable, TypeVar
+from typing import Any, TypeVar
 
 from app.core.config import get_settings
 from app.core.logging import get_logger

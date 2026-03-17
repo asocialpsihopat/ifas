@@ -8,8 +8,8 @@ Classes:
 """
 
 import time
+from collections.abc import Callable
 from functools import wraps
-from typing import Callable
 
 from fastapi import APIRouter, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
