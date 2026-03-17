@@ -155,21 +155,22 @@ async def init_db() -> bool:
                         __import__("sqlalchemy").text("CREATE EXTENSION IF NOT EXISTS vector")
                     )
                 )
-            except Exception:
-                pass  # Расширение уже существует
+                logger.info("pgvector_extension_created")
+            except Exception as ext_err:
+                logger.warning("pgvector_extension_skip", error=str(ext_err))
 
             # Создаём таблицы
-            await conn.run_sync(Base.metadata.create_all)
+            try:
+                await conn.run_sync(Base.metadata.create_all)
+                logger.info("database_tables_created", tables=list(Base.metadata.tables.keys()))
+            except Exception as table_err:
+                logger.error("database_tables_error", error=str(table_err))
+                raise
         logger.info("database_initialized_successfully")
         _db_manager._initialized = True
         return True
     except Exception as e:
-        logger.warning(
-            "database_connection_skipped",
-            reason="unavailable_at_startup",
-            error=str(e),
-            hint="Check DATABASE_URL and ensure PostgreSQL is running",
-        )
+        logger.error("database_init_failed", error=str(e))
         return False
 
 
