@@ -14,6 +14,7 @@ import json
 import time
 from pathlib import Path
 
+import httpx
 import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
@@ -228,8 +229,6 @@ class DeepSeekProvider(LLMProvider):
             # OpenRouter может возвращать строку вместо объекта
             # Парсим вручную если нужно
             if isinstance(response, str):
-                import json
-
                 data = json.loads(response)
                 embedding = data["data"][0]["embedding"]
             else:
@@ -245,6 +244,33 @@ class DeepSeekProvider(LLMProvider):
                 embedding=embedding,
                 model=self._embedding_model,
             )
+        except AttributeError as e:
+            # OpenRouter может вернуть строку вместо объекта - парсим вручную
+            if "str" in str(e) and "data" in str(e):
+                logger.warning("llm_embed_string_response", error=str(e))
+                # Получаем сырой ответ через http запрос
+                # Важно: OpenRouter использует /api/v1/embeddings для embeddings
+                async with httpx.AsyncClient() as client:
+                    resp = await client.post(
+                        "https://openrouter.ai/api/v1/embeddings",
+                        headers={
+                            "Authorization": f"Bearer {self._client.api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "model": self._embedding_model,
+                            "input": text,
+                        },
+                    )
+                    data = resp.json()
+                    embedding = data["data"][0]["embedding"]
+
+                    app_metrics.increment_llm_requests("embedding")
+                    return EmbeddingResult(
+                        embedding=embedding,
+                        model=self._embedding_model,
+                    )
+            raise
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
 
