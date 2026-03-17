@@ -458,9 +458,46 @@ def get_engine() -> AsyncEngine:
     return self._engine
 ```
 
+### Alembic Migrations
+
+Для управления схемой БД используется Alembic. Миграции находятся в `alembic_migrations/`.
+
+```bash
+# Применить все миграции
+alembic upgrade head
+
+# Создать новую миграцию
+alembic revision --autogenerate -m "description"
+
+# Откатить последнюю
+alembic downgrade -1
+
+# В Docker
+docker compose run --rm -e DATABASE_URL="postgresql+asyncpg://ifas:pass@db:5432/ifas" app alembic upgrade head
+```
+
 ### Graceful Startup
 
-При недоступности БД при старте приложение продолжает работу:
+### Graceful Startup
+
+При старте приложения проверяется наличие расширения pgvector:
+
+```python
+async def ensure_pgvector() -> None:
+    """Убеждается что расширение pgvector установлено."""
+    from sqlalchemy import text
+
+    engine = get_engine()
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            await conn.commit()
+        logger.info("pgvector_extension_ready")
+    except Exception as e:
+        logger.warning("pgvector_extension_skip", error=str(e))
+```
+
+При недоступности БД приложение продолжает работу, а эндпоинт `/health` возвращает 503.
 
 ```python
 async def init_db() -> bool:
