@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <h2>Вопрос #{{ question.id }}</h2>
+        
+        <div class="card mb-3">
+            <div class="card-body">
+                <h5 class="card-title">Текст вопроса</h5>
+                <p class="card-text">{{ question.text }}</p>
+            </div>
+        </div>
+        
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <p><strong>Обращений (cache_hits):</strong> {{ question.cache_hits }}</p>
+            </div>
+            <div class="col-md-4">
+                <p><strong>Эмбеддинг:</strong> 
+                    {% if question.embedding %}
+                        <span class="badge bg-success">Есть</span>
+                    {% else %}
+                        <span class="badge bg-warning">Нет</span>
+                    {% endif %}
+                </p>
+            </div>
+            <div class="col-md-4">
+                <p><strong>Создан:</strong> {{ question.created_at.strftime('%d.%m.%Y %H:%M') }}</p>
+            </div>
+        </div>
+        
+        <hr>
+        
+        <h3>Похожие чанки</h3>
+        
+        {% if chunks %}
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Similarity</th>
+                    <th>Тип</th>
+                    <th>Сентимент</th>
+                    <th>Эмбеддинг</th>
+                    <th>Текст</th>
+                    <th>Темы</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for chunk, similarity in chunks %}
+                <tr>
+                    <td>{{ chunk.id }}</td>
+                    <td>
+                        <span class="badge bg-primary">{{ "%.4f"|format(similarity) }}</span>
+                    </td>
+                    <td>
+                        <span class="badge" style="background-color: #6b7280;">
+                            {{ emojis.get(chunk.chunk_type, '') }} {{ chunk_type_names.get(chunk.chunk_type, chunk.chunk_type) }}
+                        </span>
+                    </td>
+                    <td>
+                        {% set sentiment_color %}
+                        {% if chunk.chunk_type in ['problems', 'praises'] %}
+                        {{ chunk.chunk_type | chunk_color(chunk.sentiment) }}
+                        {% else %}
+                        {{ chunk.chunk_type | chunk_color(0) }}
+                        {% endif %}
+                        {% endset %}
+                        <span class="badge" style="background-color: {{ sentiment_color }};">
+                            {{ "%.2f"|format(chunk.sentiment) }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if chunk.embedding %}
+                        <span title="Эмбеддинг есть">✅</span>
+                        {% else %}
+                        <span title="Эмбеддинга нет">❌</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ chunk.text[:100] }}{% if chunk.text|length > 100 %}...{% endif %}</td>
+                    <td>
+                        {% for topic in chunk.topics %}
+                        <a class="badge bg-secondary" style="text-decoration: none;" href="/admin/topics/{{ topic|urlencode }}">{{ topic }}</a>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted">Чанки не найдены (возможно, эмбеддинг вопроса пуст)</p>
+        {% endif %}
+        
+        <hr>
+        
+        <a href="/admin/questions" class="btn btn-secondary">К списку вопросов</a>
+    </div>
+</div>
+{% endblock %}

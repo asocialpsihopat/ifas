@@ -6,7 +6,8 @@ from starlette.templating import Jinja2Templates
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
-from app.db.repositories import ChunkRepository, FeedbackRepository
+from app.db.repositories import ChunkRepository, FeedbackRepository, QuestionRepository
+from app.services.chunking import EmbeddingService
 from app.utils.colors import get_chunk_color, get_sentiment_color
 from app.workers.tasks import get_current_year, process_csv_upload
 
@@ -296,6 +297,119 @@ async def get_topic_detail(
             "current_type": type,
             "page": page,
             "limit": limit,
+            "emojis": emojis,
+            "chunk_type_names": chunk_type_names,
+        },
+    )
+
+
+@router.get("/questions", response_class=HTMLResponse)
+async def list_questions(
+    request: Request,
+    message: str | None = None,
+    authenticated: bool = Depends(verify_credentials),
+):
+    """
+    Отображает список вопросов пользователей.
+
+    Args:
+        request: Объект запроса.
+        message: Сообщение для отображения (например, об успешном создании).
+    """
+    async with get_session_maker()() as session:
+        question_repo = QuestionRepository(session)
+        questions = await question_repo.get_all(limit=100)
+
+    return templates.TemplateResponse(
+        "questions/index.html",
+        {
+            "request": request,
+            "title": "Вопросы",
+            "questions": questions,
+            "message": message,
+        },
+    )
+
+
+@router.post("/questions", response_class=RedirectResponse)
+async def create_question(
+    text: str = Form(...),
+    authenticated: bool = Depends(verify_credentials),
+):
+    """
+    Создаёт новый вопрос.
+
+    При наличии дубликата - показывает его пользователю.
+
+    Args:
+        text: Текст вопроса.
+    """
+    text = text.strip()
+    if not text:
+        return RedirectResponse("/admin/questions?message=empty", status_code=302)
+
+    async with get_session_maker()() as session:
+        question_repo = QuestionRepository(session)
+
+        existing = await question_repo.find_by_text(text)
+        if existing:
+            return RedirectResponse(
+                f"/admin/questions?message=duplicate&id={existing[0].id}",
+                status_code=302,
+            )
+
+        embedding_service = EmbeddingService()
+        embedding = await embedding_service.embed_text(text)
+
+        question = await question_repo.create(text=text, embedding=embedding.embedding)
+        await session.commit()
+
+    return RedirectResponse(f"/admin/questions?message=created&id={question.id}", status_code=302)
+
+
+@router.get("/questions/{question_id}", response_class=HTMLResponse)
+async def question_detail(
+    request: Request,
+    question_id: int,
+    authenticated: bool = Depends(verify_credentials),
+):
+    """
+    Отображает детали вопроса и связанные чанки.
+
+    При отображении увеличивает счётчик cache_hits.
+
+    Args:
+        request: Объект запроса.
+        question_id: ID вопроса.
+    """
+    async with get_session_maker()() as session:
+        question_repo = QuestionRepository(session)
+        chunk_repo = ChunkRepository(session)
+
+        question = await question_repo.get_by_id(question_id)
+        if not question:
+            raise HTTPException(status_code=404, detail="Вопрос не найден")
+
+        await question_repo.increment_cache_hits(question_id)
+
+        chunks_with_scores = []
+        if question.embedding:
+            chunks_with_scores = await chunk_repo.search_by_embedding_with_scores(
+                question.embedding,
+                top_k=20,
+            )
+
+    app_settings = get_app_settings()
+    emojis = app_settings.emojis
+    chunk_type_names = app_settings.chunk_type_names
+
+    return templates.TemplateResponse(
+        "questions/detail.html",
+        {
+            "request": request,
+            "title": f"Вопрос #{question_id}",
+            "question": question,
+            "chunks": chunks,
             "emojis": emojis,
             "chunk_type_names": chunk_type_names,
         },

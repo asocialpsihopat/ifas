@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
-from app.db.models import Chunk, Feedback, RawFeedback
+from app.db.models import Chunk, Feedback, Question, RawFeedback
 from app.api import metrics as app_metrics
 
 logger = get_logger(__name__)
@@ -80,8 +80,184 @@ class RawFeedbackRepository:
                 error=str(e),
             )
             raise DatabaseOperationError(
-                "Не удалось создать отзыв",
-                operation="create_feedback",
+                "Не удалось удалить отзыв",
+                operation="delete_feedback",
+                original_error=e,
+            ) from e
+
+
+class QuestionRepository:
+    """
+    Репозиторий для работы с вопросами пользователей.
+
+    Позволяет создавать вопросы, искать дубликаты,
+    получать список вопросов и увеличивать счётчик обращений.
+
+    Attributes:
+        session: Сессия базы данных.
+    """
+
+    def __init__(self, session: AsyncSession):
+        """
+        Инициализирует репозиторий.
+
+        Args:
+            session: Сессия базы данных.
+        """
+        self.session = session
+
+    async def create(
+        self,
+        text: str,
+        embedding: list[float] | None = None,
+    ) -> Question:
+        """
+        Создаёт новый вопрос.
+
+        Args:
+            text: Текст вопроса.
+            embedding: Векторное представление вопроса.
+
+        Returns:
+            Question: Созданный вопрос.
+        """
+        try:
+            question = Question(
+                text=text,
+                embedding=embedding,
+                cache_hits=0,
+            )
+            self.session.add(question)
+            await self.session.flush()
+            logger.debug("question_created", question_id=question.id, text=text[:50])
+            return question
+        except Exception as e:
+            logger.error(
+                "question_create_failed",
+                operation="create_question",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать вопрос",
+                operation="create_question",
+                original_error=e,
+            ) from e
+
+    async def get_by_id(self, question_id: int) -> Question | None:
+        """
+        Получает вопрос по ID.
+
+        Args:
+            question_id: ID вопроса.
+
+        Returns:
+            Question | None: Вопрос или None если не найден.
+        """
+        try:
+            result = await self.session.get(Question, question_id)
+            return result
+        except Exception as e:
+            logger.error(
+                "question_get_failed",
+                operation="get_by_id",
+                question_id=question_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить вопрос",
+                operation="get_by_id",
+                original_error=e,
+            ) from e
+
+    async def get_all(self, limit: int = 100, offset: int = 0) -> list[Question]:
+        """
+        Получает все вопросы с пагинацией.
+
+        Args:
+            limit: Максимальное количество результатов.
+            offset: Смещение для пагинации.
+
+        Returns:
+            list[Question]: Список вопросов.
+        """
+        try:
+            from sqlalchemy import select, desc
+
+            stmt = select(Question).order_by(desc(Question.created_at)).limit(limit).offset(offset)
+            result = await self.session.execute(stmt)
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "question_list_failed",
+                operation="get_all",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить список вопросов",
+                operation="get_all",
+                original_error=e,
+            ) from e
+
+    async def find_by_text(self, text: str) -> list[Question]:
+        """
+        Ищет вопросы с точным совпадением текста.
+
+        Args:
+            text: Текст для поиска.
+
+        Returns:
+            list[Question]: Список найденных вопросов.
+        """
+        try:
+            from sqlalchemy import select, func
+
+            stmt = select(Question).where(func.lower(Question.text) == text.lower())
+            result = await self.session.execute(stmt)
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "question_find_failed",
+                operation="find_by_text",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось найти вопросы",
+                operation="find_by_text",
+                original_error=e,
+            ) from e
+
+    async def increment_cache_hits(self, question_id: int) -> bool:
+        """
+        Увеличивает счётчик обращений к вопросу.
+
+        Args:
+            question_id: ID вопроса.
+
+        Returns:
+            bool: True если счётчик обновлён.
+        """
+        try:
+            from sqlalchemy import update
+
+            stmt = (
+                update(Question)
+                .where(Question.id == question_id)
+                .values(cache_hits=Question.cache_hits + 1)
+            )
+            result = await self.session.execute(stmt)
+            await self.session.flush()
+            logger.debug("cache_hits_incremented", question_id=question_id)
+            return result.rowcount > 0
+        except Exception as e:
+            logger.error(
+                "cache_hits_increment_failed",
+                operation="increment_cache_hits",
+                question_id=question_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось обновить счётчик обращений",
+                operation="increment_cache_hits",
                 original_error=e,
             ) from e
 
@@ -492,6 +668,53 @@ class ChunkRepository:
             raise DatabaseOperationError(
                 "Не удалось выполнить поиск",
                 operation="search_by_embedding",
+                original_error=e,
+            ) from e
+
+    async def search_by_embedding_with_scores(
+        self,
+        embedding: list[float],
+        top_k: int = 10,
+    ) -> list[tuple[Chunk, float]]:
+        """
+        Выполняет векторный поиск чанков и возвращает их вместе со score.
+
+        Использует pgvector для эффективного поиска.
+        Score вычисляется как 1 - cosine_distance (для сортировки по убыванию).
+
+        Args:
+            embedding: Вектор для поиска.
+            top_k: Количество результатов.
+
+        Returns:
+            list[tuple[Chunk, float]]: Найденные чанки с similarity score.
+        """
+        try:
+            from sqlalchemy import func, literal_column
+
+            cosine_dist = Chunk.embedding.cosine_distance(embedding)
+            similarity = 1.0 - cosine_dist
+
+            query = (
+                select(Chunk, similarity.label("similarity"))
+                .order_by(similarity.desc())
+                .limit(top_k)
+            )
+
+            result = await self.session.execute(query)
+            rows = result.all()
+
+            logger.debug("embedding_search_with_scores_completed", top_k=top_k, results=len(rows))
+            return [(row[0], float(row[1])) for row in rows]
+        except Exception as e:
+            logger.error(
+                "embedding_search_with_scores_failed",
+                operation="search_by_embedding_with_scores",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось выполнить поиск",
+                operation="search_by_embedding_with_scores",
                 original_error=e,
             ) from e
 

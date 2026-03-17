@@ -261,3 +261,43 @@ class ProblemSolutionMapping(Base):
         Index("ix_problem_solution_mappings_problem", "problem_chunk_id"),
         Index("ix_problem_solution_mappings_solution", "solution_chunk_id"),
     )
+
+
+class Question(Base):
+    """
+    Модель для хранения вопросов пользователей.
+
+    Используется для кэширования ответов - при обращении к вопросу
+    ищутся похожие чанки и показываются пользователю.
+
+    Attributes:
+        id: Уникальный идентификатор вопроса.
+        text: Текст вопроса.
+        embedding: Векторное представление вопроса (для поиска).
+        cache_hits: Количество обращений к вопросу.
+        created_at: Дата и время создания вопроса.
+    """
+
+    __tablename__ = "questions"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, doc="Уникальный идентификатор вопроса"
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False, doc="Текст вопроса")
+    embedding: Mapped[list[float] | None] = mapped_column(
+        ARRAY(Float), nullable=True, doc="Векторное представление для семантического поиска"
+    )
+    cache_hits: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, doc="Количество обращений к вопросу"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=datetime.utcnow,
+        doc="Дата и время создания вопроса",
+    )
+
+    __table_args__ = (
+        Index("ix_questions_created_at", "created_at"),
+        Index("ix_questions_cache_hits", "cache_hits"),
+    )

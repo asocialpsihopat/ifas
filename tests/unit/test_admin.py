@@ -21,9 +21,9 @@ class TestFeedbackRepository:
 
         mock_session.commit = AsyncMock()
 
-        from app.db.repositories import RawFeedbackRepository
+        from app.db.repositories import FeedbackRepository
 
-        repo = RawFeedbackRepository(mock_session)
+        repo = FeedbackRepository(mock_session)
 
         result = await repo.delete(1)
 
