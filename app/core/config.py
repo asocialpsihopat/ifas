@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     openai_embedding_model: str = Field(
         default="qwen/qwen3-embedding-8B", alias="OPENAI_EMBEDDING_MODEL"
     )
-    openai_embedding_dim: int = Field(default=1024, alias="OPENAI_EMBEDDING_DIM")
+    openai_embedding_dim: int = Field(default=4096, alias="OPENAI_EMBEDDING_DIM")
 
     # PostgreSQL
     postgres_host: str = Field(default="localhost", alias="POSTGRES_HOST")

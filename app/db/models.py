@@ -179,7 +179,7 @@ class Chunk(Base):
     )
     text: Mapped[str] = mapped_column(Text, nullable=False, doc="Текстовое содержание чанка")
     embedding: Mapped[list[float] | None] = mapped_column(
-        ARRAY(String), nullable=True, doc="Векторное представление для семантического поиска"
+        ARRAY(Float), nullable=True, doc="Векторное представление для семантического поиска"
     )
     sentiment: Mapped[float] = mapped_column(
         Float,

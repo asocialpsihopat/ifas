@@ -14,6 +14,7 @@ import json
 import time
 from pathlib import Path
 
+import httpx
 import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
@@ -90,6 +91,16 @@ class DeepSeekProvider(LLMProvider):
             api_key=api_key or settings.openai_api_key,
             base_url=base_url or settings.openai_base_url,
         )
+
+        self._embedding_client = httpx.AsyncClient(
+            base_url="https://openrouter.ai/api/v1",
+            timeout=httpx.Timeout(60.0),
+            headers={
+                "Authorization": f"Bearer {api_key or settings.openai_api_key}",
+                "User-Agent": "OpenAI/python",
+            },
+        )
+
         self._model = model or settings.openai_model
         self._embedding_model = embedding_model or settings.openai_embedding_model
         self._embedding_dim = settings.openai_embedding_dim
@@ -116,6 +127,30 @@ class DeepSeekProvider(LLMProvider):
             LLMServerError: При HTTP 5xx.
             LLMConnectionError: При ошибках подключения.
         """
+        import httpx
+
+        if isinstance(error, httpx.HTTPStatusError):
+            status_code = error.response.status_code
+
+            if status_code == 402:
+                logger.error("llm_insufficient_balance", error=str(error))
+                raise LLMBalanceError(str(error)) from error
+
+            if status_code == 429:
+                logger.warning("llm_rate_limit_exceeded", error=str(error))
+                raise LLMRateLimitError(str(error)) from error
+
+            if status_code == 401:
+                logger.error("llm_authentication_failed", error=str(error))
+                raise LLMAuthenticationError(str(error)) from error
+
+            if status_code and 500 <= status_code < 600:
+                logger.error("llm_server_error", status_code=status_code, error=str(error))
+                raise LLMServerError(str(error), status_code=status_code) from error
+
+            logger.error("llm_unexpected_error", error=str(error))
+            raise error
+
         if isinstance(error, APIStatusError):
             status_code = error.status_code
 
@@ -219,20 +254,16 @@ class DeepSeekProvider(LLMProvider):
         try:
             start_time = time.time()
 
-            response = await self._client.embeddings.create(
-                model=self._embedding_model,
-                input=text,
+            response = await self._embedding_client.post(
+                "/embeddings",
+                json={
+                    "model": self._embedding_model,
+                    "input": text,
+                },
             )
-
-            # OpenRouter может возвращать строку вместо объекта
-            # Парсим вручную если нужно
-            if isinstance(response, str):
-                import json
-
-                data = json.loads(response)
-                embedding = data["data"][0]["embedding"]
-            else:
-                embedding = response.data[0].embedding
+            response.raise_for_status()
+            data = response.json()
+            embedding = data["data"][0]["embedding"]
 
             duration = time.time() - start_time
 
@@ -244,8 +275,11 @@ class DeepSeekProvider(LLMProvider):
                 embedding=embedding,
                 model=self._embedding_model,
             )
-        except (APIStatusError, APIConnectionError, RateLimitError) as e:
+        except httpx.HTTPStatusError as e:
             self._handle_api_error(e)
+        except httpx.RequestError as e:
+            logger.error("llm_connection_error", error=str(e))
+            raise LLMConnectionError(str(e)) from e
 
     async def embed_batch(self, texts: list[str]) -> list[EmbeddingResult]:
         """
@@ -270,20 +304,16 @@ class DeepSeekProvider(LLMProvider):
         try:
             start_time = time.time()
 
-            response = await self._client.embeddings.create(
-                model=self._embedding_model,
-                input=texts,
+            response = await self._embedding_client.post(
+                "/embeddings",
+                json={
+                    "model": self._embedding_model,
+                    "input": texts,
+                },
             )
-
-            # OpenRouter может возвращать строку вместо объекта
-            # Парсим вручную если нужно
-            if isinstance(response, str):
-                import json
-
-                data = json.loads(response)
-                items = data["data"]
-            else:
-                items = response.data
+            response.raise_for_status()
+            data = response.json()
+            items = data["data"]
 
             duration = time.time() - start_time
 
@@ -293,11 +323,7 @@ class DeepSeekProvider(LLMProvider):
 
             results = []
             for item in items:
-                # Поддерживаем как объект (MagicMock в тестах), так и dict (реальный ответ)
-                if hasattr(item, "embedding"):
-                    embedding_value = item.embedding
-                else:
-                    embedding_value = item["embedding"]
+                embedding_value = item["embedding"]
                 results.append(
                     EmbeddingResult(
                         embedding=embedding_value,
@@ -309,6 +335,11 @@ class DeepSeekProvider(LLMProvider):
             return results
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
+        except httpx.HTTPStatusError as e:
+            self._handle_api_error(e)
+        except httpx.RequestError as e:
+            logger.error("llm_connection_error", error=str(e))
+            raise LLMConnectionError(str(e)) from e
 
     async def _chat_with_tools(
         self,
