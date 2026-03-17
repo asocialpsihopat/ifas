@@ -485,22 +485,28 @@ New decisions should be added with date, context, decision, and consequences.
 - **Решение**:
   - Использовать OpenRouter как единый шлюз для LLM запросов
   - Для чата: `deepseek/deepseek-chat` (возможно использовать reasoning модели)
-  - Для эмбеддингов: `qwen/qwen3-embedding-8B` (1024 измерения, дешевле)
+  - Для эмбеддингов: `qwen/qwen3-embedding-8B` (4096 измерений, дешевле)
   - Base URL: `https://openrouter.ai/v1`
+  - **Важно**: OpenRouter использует разные URL для чата (`/v1/chat/completions`) и embeddings (`/api/v1/embeddings`)
 - **Изменения**:
   - `.env.example`: обновлены URL и модели
-  - `app/core/config.py`: новые значения по умолчанию
-  - `config/settings.yaml`: dimension: 1024
+  - `app/core/config.py`: новые значения по умолчанию (dimension: 4096)
+  - `config/settings.yaml`: dimension: 4096
   - `tests/conftest.py`: обновлены моки
   - `tests/unit/test_deepseek.py`: обновлены URL и размерности
   - Документация: обновлены ссылки на DeepSeek → OpenRouter
+  - `app/llm/deepseek.py`: использует httpx для embeddings API (отдельный endpoint)
 - **Причины решений**:
   - OpenRouter предоставляет единый API для множества провайдеров
-  - Qwen3-Embedding-8B дешевле text-embedding-3-small при сопоставимном качестве
+  - Qwen3-Embedding-8B дешевле text-embedding-3-small при сопоставимом качестве
   - Возможность использовать разные модели для разных задач (DeepSeek V3, reasoning модели)
+  - **Проблема**: openai library не работает корректно с OpenRouter embeddings API - возвращает строку вместо объекта
+  - **Решение**: использовать httpx напрямую для embeddings с правильным URL `/api/v1/embeddings`
 - **Последствия**:
   - ✅ Единая точка входа для всех LLM
   - ✅ Снижение стоимости эмбеддингов
   - ✅ Гибкость в выборе моделей
+  - ✅ Исправлена проблема с embeddings API (используется httpx)
+  - ⚠️ Требуется обновление .env файла (dimension: 4096)
   - ⚠️ Требуется обновление .env файла
 
