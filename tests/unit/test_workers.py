@@ -9,10 +9,10 @@ class TestCeleryTasks:
         csv_config = {
             "questions": {
                 "vibe": "Что такое «Бессонница» для вас?",
-                "praises": "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?",
-                "problems": "Что на «Бессоннице—2025» вам категорически не понравилось?",
-                "solutions": "Есть ли у вас понимание, как именно можно решить?",
-                "proposals": "Есть ли у вас новые идеи для фестиваля?",
+                "praise": "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?",
+                "problem": "Что на «Бессоннице—2025» вам категорически не понравилось?",
+                "solution": "Есть ли у вас понимание, как именно можно решить?",
+                "proposal": "Есть ли у вас новые идеи для фестиваля?",
             }
         }
 
@@ -32,7 +32,7 @@ class TestCeleryTasks:
                 mapping[
                     "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?"
                 ]
-                == "praises"
+                == "praise"
             )
 
     def test_get_csv_questions_mapping_all_types(self):
@@ -43,10 +43,10 @@ class TestCeleryTasks:
         csv_config = {
             "questions": {
                 "vibe": "Что такое «Бессонница» для вас?",
-                "praises": "Что на «Бессоннице—2025» было сделано особенно круто?",
-                "problems": "Что на «Бессоннице—2025» вам категорически не понравилось?",
-                "solutions": "Есть ли у вас понимание, как именно можно решить?",
-                "proposals": "Есть ли у вас новые идеи для фестиваля?",
+                "praise": "Что на «Бессоннице—2025» было сделано особенно круто?",
+                "problem": "Что на «Бессоннице—2025» вам категорически не понравилось?",
+                "solution": "Есть ли у вас понимание, как именно можно решить?",
+                "proposal": "Есть ли у вас новые идеи для фестиваля?",
             }
         }
 
@@ -57,10 +57,10 @@ class TestCeleryTasks:
             mapping = get_csv_questions_mapping()
 
             assert "vibe" in mapping.values()
-            assert "praises" in mapping.values()
-            assert "problems" in mapping.values()
-            assert "proposals" in mapping.values()
-            assert "solutions" in mapping.values()
+            assert "praise" in mapping.values()
+            assert "problem" in mapping.values()
+            assert "proposal" in mapping.values()
+            assert "solution" in mapping.values()
 
     def test_get_current_year_july(self):
         from datetime import datetime
@@ -135,7 +135,7 @@ class TestParseCSVRow:
     """Tests for parse_csv_row function."""
 
     def test_parse_csv_row_full(self):
-        """Тест полного разбора строки CSV."""
+        """Тест полного разбора строки CSV с нормализацией ключей."""
         from app.workers.tasks import parse_csv_row
 
         row = {
@@ -145,8 +145,8 @@ class TestParseCSVRow:
             "Какая у вас позиция?": "Developer",
             "Вы были первый раз на «Бессоннице»?": "Да",
             "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?": "Нет",
-            "vibe": "Это было круто!",
-            "praises": "Все понравилось",
+            "Что такое «Бессонница» для вас?": "Это было круто!",
+            "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?": "Все понравилось",
         }
 
         result = parse_csv_row(row)
@@ -157,15 +157,18 @@ class TestParseCSVRow:
         assert result["first_time"] is True
         assert result["willing_to_help"] is False
         assert result["interview_date"] is not None
+        # Проверяем нормализацию ключей - текст вопроса -> тип (singular)
         assert "vibe" in result["answers"]
-        assert "praises" in result["answers"]
+        assert result["answers"]["vibe"] == "Это было круто!"
+        assert "praise" in result["answers"]
+        assert result["answers"]["praise"] == "Все понравилось"
 
     def test_parse_csv_row_minimal(self):
         """Тест минимального набора полей."""
         from app.workers.tasks import parse_csv_row
 
         row = {
-            "vibe": "Test answer",
+            "Что такое «Бессонница» для вас?": "Test answer",
         }
 
         result = parse_csv_row(row)
@@ -176,6 +179,7 @@ class TestParseCSVRow:
         assert result["first_time"] is None
         assert result["willing_to_help"] is None
         assert result["interview_date"] is None
+        assert result["answers"]["vibe"] == "Test answer"
 
     def test_parse_csv_row_invalid_timestamp(self):
         """Тест с некорректной датой."""
