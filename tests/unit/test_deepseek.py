@@ -85,12 +85,11 @@ class TestDeepSeekProvider:
                 mock_client_class.return_value = mock_client
 
                 mock_response = MagicMock()
-                mock_response.json.return_value = {"data": [{"embedding": [0.1, 0.2, 0.3]}]}
-                mock_response.raise_for_status = MagicMock()
-                mock_client.post = AsyncMock(return_value=mock_response)
+                mock_response.data = [MagicMock(embedding=[0.1, 0.2, 0.3])]
+                mock_client.embeddings.create = AsyncMock(return_value=mock_response)
 
                 provider = DeepSeekProvider(api_key="test-key")
-                provider._embedding_client = mock_client
+                provider._client = mock_client
 
                 result = await provider.embed("Test text")
 
@@ -132,17 +131,14 @@ class TestDeepSeekProvider:
                 mock_client_class.return_value = mock_client
 
                 mock_response = MagicMock()
-                mock_response.json.return_value = {
-                    "data": [
-                        {"embedding": [0.1, 0.2, 0.3]},
-                        {"embedding": [0.4, 0.5, 0.6]},
-                    ]
-                }
-                mock_response.raise_for_status = MagicMock()
-                mock_client.post = AsyncMock(return_value=mock_response)
+                mock_response.data = [
+                    MagicMock(embedding=[0.1, 0.2, 0.3]),
+                    MagicMock(embedding=[0.4, 0.5, 0.6]),
+                ]
+                mock_client.embeddings.create = AsyncMock(return_value=mock_response)
 
                 provider = DeepSeekProvider(api_key="test-key")
-                provider._embedding_client = mock_client
+                provider._client = mock_client
 
                 result = await provider.embed_batch(["Text 1", "Text 2"])
 
@@ -189,10 +185,6 @@ class TestDeepSeekProviderErrorHandling:
                 mock_client_class.return_value = mock_client
                 provider = DeepSeekProvider(api_key="test-key")
                 provider._client = mock_client
-
-                mock_embedding_client = MagicMock()
-                provider._embedding_client = mock_embedding_client
-
                 return provider
 
     @pytest.mark.asyncio
@@ -293,12 +285,16 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_embed_raises_connection_error(self, provider):
         """Тест: embed поднимает LLMConnectionError при ошибке подключения."""
-        import httpx
+        from openai import APIConnectionError
+        from openai._models import FinalRequestOptions
 
         from app.llm.exceptions import LLMConnectionError
 
-        provider._embedding_client.post = AsyncMock(
-            side_effect=httpx.RequestError("Connection timeout")
+        provider._client.embeddings.create = AsyncMock(
+            side_effect=APIConnectionError(
+                message="Connection timeout",
+                request=MagicMock(spec=FinalRequestOptions, url="http://test"),
+            )
         )
 
         with pytest.raises(LLMConnectionError):
@@ -307,17 +303,15 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_embed_raises_balance_error_on_402(self, provider):
         """Тест: embed поднимает LLMBalanceError при HTTP 402."""
-        import httpx
+        from openai import APIStatusError
 
         from app.llm.exceptions import LLMBalanceError
 
-        mock_response = MagicMock()
-        mock_response.status_code = 402
-        provider._embedding_client.post = AsyncMock(
-            side_effect=httpx.HTTPStatusError(
+        provider._client.embeddings.create = AsyncMock(
+            side_effect=APIStatusError(
                 message="Insufficient balance",
-                request=MagicMock(),
-                response=mock_response,
+                response=MagicMock(status_code=402),
+                body=None,
             )
         )
 
@@ -327,17 +321,15 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.mark.asyncio
     async def test_embed_batch_raises_rate_limit_error(self, provider):
         """Тест: embed_batch поднимает LLMRateLimitError при HTTP 429."""
-        import httpx
+        from openai import APIStatusError
 
         from app.llm.exceptions import LLMRateLimitError
 
-        mock_response = MagicMock()
-        mock_response.status_code = 429
-        provider._embedding_client.post = AsyncMock(
-            side_effect=httpx.HTTPStatusError(
+        provider._client.embeddings.create = AsyncMock(
+            side_effect=APIStatusError(
                 message="Rate limit exceeded",
-                request=MagicMock(),
-                response=mock_response,
+                response=MagicMock(status_code=429),
+                body=None,
             )
         )
 
