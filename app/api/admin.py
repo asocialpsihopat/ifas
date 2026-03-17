@@ -371,6 +371,7 @@ async def create_question(
 async def question_detail(
     request: Request,
     question_id: int,
+    type: str | None = None,
     authenticated: bool = Depends(verify_credentials),
 ):
     """
@@ -381,6 +382,7 @@ async def question_detail(
     Args:
         request: Объект запроса.
         question_id: ID вопроса.
+        type: Опциональный фильтр по типу чанка.
     """
     async with get_session_maker()() as session:
         question_repo = QuestionRepository(session)
@@ -396,7 +398,7 @@ async def question_detail(
         if question.embedding is not None:
             chunks_with_scores = await chunk_repo.search_by_embedding_with_scores(
                 question.embedding,
-                top_k=20,
+                top_k=50,
             )
 
     app_settings = get_app_settings()
@@ -410,6 +412,7 @@ async def question_detail(
             "title": f"Вопрос #{question_id}",
             "question": question,
             "chunks": chunks_with_scores,
+            "current_type": type,
             "emojis": emojis,
             "chunk_type_names": chunk_type_names,
         },

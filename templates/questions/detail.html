@@ -35,56 +35,68 @@
         <h3>Похожие чанки</h3>
         
         {% if chunks %}
-        <table class="table table-sm">
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item">
+                <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/questions/{{ question.id }}">Все ({{ chunks|length }})</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'praises' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=praises">{{ emojis.praises }} {{ chunk_type_names.praises }}</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'problems' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=problems">{{ emojis.problems }} {{ chunk_type_names.problems }}</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'solutions' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=solutions">{{ emojis.solutions }} {{ chunk_type_names.solutions }}</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=proposals">{{ emojis.proposals }} {{ chunk_type_names.proposals }}</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=vibe">{{ emojis.vibe }} {{ chunk_type_names.vibe }}</a>
+            </li>
+        </ul>
+
+        <table class="table table-striped">
             <thead>
                 <tr>
-                    <th>ID</th>
-                    <th>Similarity</th>
-                    <th>Тип</th>
-                    <th>Сентимент</th>
-                    <th>Эмбеддинг</th>
-                    <th>Текст</th>
-                    <th>Темы</th>
+                    <th style="width: 100px;">Similarity</th>
+                    {% if not current_type %}
+                    <th style="width: 50px;">Тип</th>
+                    {% endif %}
+                    <th>Текст чанка</th>
+                    <th style="width: 150px;">Возраст</th>
+                    <th style="width: 150px;">Сфера</th>
+                    <th style="width: 150px;">Позиция</th>
+                    <th style="width: 80px;">Первый раз</th>
                 </tr>
             </thead>
             <tbody>
                 {% for chunk, similarity in chunks %}
+                {% if not current_type or chunk.chunk_type == current_type %}
                 <tr>
-                    <td>{{ chunk.id }}</td>
                     <td>
                         <span class="badge bg-primary">{{ "%.4f"|format(similarity) }}</span>
                     </td>
+                    {% if not current_type %}
+                    <td>{{ emojis.get(chunk.chunk_type, '') }}</td>
+                    {% endif %}
                     <td>
-                        <span class="badge" style="background-color: #6b7280;">
-                            {{ emojis.get(chunk.chunk_type, '') }} {{ chunk_type_names.get(chunk.chunk_type, chunk.chunk_type) }}
-                        </span>
+                        <a class="topic-link" href="/admin/feedbacks/{{ chunk.feedback_id }}">{{ chunk.text[:100] }}{% if chunk.text|length > 100 %}...{% endif %}</a>
                     </td>
+                    <td>{{ chunk.age or '-' }}</td>
+                    <td>{{ chunk.job_field or '-' }}</td>
+                    <td>{{ chunk.position or '-' }}</td>
                     <td>
-                        {% set sentiment_color %}
-                        {% if chunk.chunk_type in ['problems', 'praises'] %}
-                        {{ chunk.chunk_type | chunk_color(chunk.sentiment) }}
+                        {% if chunk.first_time == 'Да' %}
+                        {{ emojis.first_time_yes }}
+                        {% elif chunk.first_time == 'Нет' %}
+                        {{ emojis.first_time_no }}
                         {% else %}
-                        {{ chunk.chunk_type | chunk_color(0) }}
+                        -
                         {% endif %}
-                        {% endset %}
-                        <span class="badge" style="background-color: {{ sentiment_color }};">
-                            {{ "%.2f"|format(chunk.sentiment) }}
-                        </span>
-                    </td>
-                    <td>
-                        {% if chunk.embedding is not none %}
-                        <span title="Эмбеддинг есть">✅</span>
-                        {% else %}
-                        <span title="Эмбеддинга нет">❌</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ chunk.text[:100] }}{% if chunk.text|length > 100 %}...{% endif %}</td>
-                    <td>
-                        {% for topic in chunk.topics %}
-                        <a class="badge bg-secondary" style="text-decoration: none;" href="/admin/topics/{{ topic|urlencode }}">{{ topic }}</a>
-                        {% endfor %}
                     </td>
                 </tr>
+                {% endif %}
                 {% endfor %}
             </tbody>
         </table>
