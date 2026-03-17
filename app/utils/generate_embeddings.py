@@ -87,6 +87,10 @@ async def process_chunks(session_maker, batch_size: int, dry_run: bool) -> tuple
         try:
             embeddings = await embedding_service.embed_texts(texts)
 
+            if embeddings is None:
+                logger.warning("embed_texts_returned_none", batch_num=batch_num)
+                continue
+
             async with session_maker() as session:
                 for chunk, embedding in zip(batch, embeddings, strict=True):
                     if embedding is not None:
@@ -163,6 +167,10 @@ async def process_questions(session_maker, batch_size: int, dry_run: bool) -> tu
 
         try:
             embeddings = await embedding_service.embed_texts(texts)
+
+            if embeddings is None:
+                logger.warning("embed_texts_returned_none_questions", batch_num=batch_num)
+                continue
 
             async with session_maker() as session:
                 for question, embedding in zip(batch, embeddings, strict=True):

@@ -180,7 +180,7 @@ class Chunk(Base):
     )
     text: Mapped[str] = mapped_column(Text, nullable=False, doc="Текстовое содержание чанка")
     embedding: Mapped[list[float] | None] = mapped_column(
-        Vector(4096),
+        Vector(1024),
         nullable=True,
         doc="Векторное представление для семантического поиска (pgvector)",
     )
@@ -288,7 +288,7 @@ class Question(Base):
     )
     text: Mapped[str] = mapped_column(Text, nullable=False, doc="Текст вопроса")
     embedding: Mapped[list[float] | None] = mapped_column(
-        Vector(4096),
+        Vector(1024),
         nullable=True,
         doc="Векторное представление для семантического поиска (pgvector)",
     )

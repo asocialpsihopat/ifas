@@ -224,6 +224,7 @@ class DeepSeekProvider(LLMProvider):
             response = await self._client.embeddings.create(
                 model=self._embedding_model,
                 input=text,
+                dimensions=get_settings().openai_embedding_dim,
             )
 
             # OpenRouter может возвращать строку вместо объекта
@@ -300,6 +301,7 @@ class DeepSeekProvider(LLMProvider):
             response = await self._client.embeddings.create(
                 model=self._embedding_model,
                 input=texts,
+                dimensions=get_settings().openai_embedding_dim,
             )
 
             # OpenRouter может возвращать строку вместо объекта
@@ -351,6 +353,7 @@ class DeepSeekProvider(LLMProvider):
                         json={
                             "model": self._embedding_model,
                             "input": texts,
+                            "dimensions": get_settings().openai_embedding_dim,
                         },
                     )
                     data = resp.json()
