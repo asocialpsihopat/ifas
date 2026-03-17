@@ -361,7 +361,7 @@ async def create_question(
         embedding_service = EmbeddingService()
         embedding = await embedding_service.embed_text(text)
 
-        question = await question_repo.create(text=text, embedding=embedding.embedding)
+        question = await question_repo.create(text=text, embedding=embedding)
         await session.commit()
 
     return RedirectResponse(f"/admin/questions?message=created&id={question.id}", status_code=302)
@@ -409,7 +409,7 @@ async def question_detail(
             "request": request,
             "title": f"Вопрос #{question_id}",
             "question": question,
-            "chunks": chunks,
+            "chunks": chunks_with_scores,
             "emojis": emojis,
             "chunk_type_names": chunk_type_names,
         },
