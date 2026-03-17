@@ -163,7 +163,10 @@ async def init_db() -> bool:
                 await conn.run_sync(Base.metadata.create_all)
             except Exception as inner_e:
                 error_str = str(inner_e)
-                if "already exists" in error_str and "relation" in error_str:
+                # Проверяем, что это именно ошибка создания таблицы (не индекса)
+                if "already exists" in error_str and (
+                    "table" in error_str.lower() or "ix_" not in error_str
+                ):
                     # Таблицы уже созданы - это нормально при перезапуске
                     logger.info("database_tables_already_exist")
                 else:
