@@ -353,7 +353,7 @@ Expected LLM response format (function calling - supports two variants):
 Where:
 - **sentiment**: float from -1 (very negative) to 1 (very positive)
 - **topics**: array of strings in Russian (max 3)
-- **chunk_type**: NOT required - determined by code based on question_type (vibe/praises/problems/proposals/solutions)
+- **chunk_type**: NOT required - determined by code based on question_type (vibe/praise/problem/solution/proposal)
 
 Note: The separate "vibe" prompt was removed - all question types now use the same chunking prompt.
 
@@ -370,9 +370,9 @@ Generate all project files in a structured manner. I will review and test locall
 - **Sorting**: Click on column headers to sort (ascending/descending toggle)
 - **Format**: Each table shows topic counts and median sentiments
 - **Neutral color** for "Total" column (all topics)
-- Color of `<praises>` and `<problems>` is determined by their respective median sentiments
-- Color of `<ideas>` and `<vibe>` uses fixed colors (blue and orange)
-- Navigation tabs: All topics / Praise / Problems / Ideas / Vibe
+- Color of `<praise>` and `<problem>` is determined by their respective median sentiments
+- Color of `<proposal>` and `<vibe>` uses fixed colors (blue and orange)
+- Navigation tabs: All topics / Praise / Problem / Proposal / Solution / Vibe
 - Each table shows: "Всего тем: X, Всего упоминаний: Y" header
 - **Topic names are clickable** - clicking a topic navigates to its detail page
 - Removed duplicate "По темам" section (already available via tabs)
@@ -394,11 +394,11 @@ Generate all project files in a structured manner. I will review and test locall
 
 ### Telegram Bot Commands
 - `/topics` — all topics with breakdown (no scale)
-- `/topic_praises` — topics from praise with scale and median sentiment
-- `/topic_problems` — topics from problems with scale and median sentiment
-- `/topic_proposals` — topics from proposals (count only)
-- `/topic_solutions` — topics from solutions (count only)
-- `/topic_vibes` — topics from vibes (count only)
+- `/topic_praise` — topics from praise with scale and median sentiment
+- `/topic_problem` — topics from problems with scale and median sentiment
+- `/topic_proposal` — topics from proposals (count only)
+- `/topic_solution` — topics from solutions (count only)
+- `/topic_vibe` — topics from vibes (count only)
 - `/topic <name> [type]` — details of a specific topic (optional type filter)
 
 ### Scale Visualization

@@ -598,3 +598,30 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Асинхронная обработка через Celery
   - ✅ Clean architecture с decoupled компонентами
 
+---
+
+### AD-033: Нормализация именования chunk_type и keys в answers
+
+- **Дата**: 2026-03-18
+- **Контекст**:
+  - chunk_type использовал множественное число (praises, problems, proposals, solutions)
+  - industry best practice - единственное число для enum/типов
+  - answers в CSV содержал тексты вопросов как ключи, нужно нормализовать в типы
+- **Решение**:
+  - Переименовать chunk_type: praises→praise, problems→problem, proposals→proposal, solutions→solution
+  - Нормализовать ключи answers при импорте CSV: вопрос → тип (singular)
+- **Изменения**:
+  - `config/settings.yaml`: обновлены имена на singular
+  - `app/workers/tasks.py`: добавлена нормализация ключей в parse_csv_row()
+  - `app/db/repositories.py`: SQL запросы используют singular типы
+  - Шаблоны: обновлены для singular типов
+  - `alembic_migrations/versions/004`: миграция для обновления данных
+- **Причины решений**:
+  - Единственное число - industry standard для enum/типов
+  - Упрощает код: `chunk_type == "praise"` vs `chunk_type == "praises"`
+  - Консистентность: questions_map использует singular
+- **Последствия**:
+  - ✅ Соответствие industry best practices
+  - ✅ Более чистый и понятный код
+  - ⚠️ Требуется запуск миграции 004 на существующей БД
+
