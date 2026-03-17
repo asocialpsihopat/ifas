@@ -148,8 +148,17 @@ async def init_db() -> bool:
         logger.info("initializing_database")
         engine = get_engine()
         async with engine.begin() as conn:
-            # Используем checkfirst=False чтобы избежать проблемы с asyncpg
-            # которая иногда неправильно определяет существование индексов
+            # Сначала создаём расширение pgvector (если ещё не создано)
+            try:
+                await conn.run_sync(
+                    lambda sync_conn: sync_conn.execute(
+                        __import__("sqlalchemy").text("CREATE EXTENSION IF NOT EXISTS vector")
+                    )
+                )
+            except Exception:
+                pass  # Расширение уже существует
+
+            # Создаём таблицы
             try:
                 await conn.run_sync(Base.metadata.create_all)
             except Exception as inner_e:

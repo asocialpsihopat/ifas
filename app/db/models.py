@@ -16,8 +16,9 @@ Classes:
 
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
@@ -179,7 +180,9 @@ class Chunk(Base):
     )
     text: Mapped[str] = mapped_column(Text, nullable=False, doc="Текстовое содержание чанка")
     embedding: Mapped[list[float] | None] = mapped_column(
-        ARRAY(Float), nullable=True, doc="Векторное представление для семантического поиска"
+        Vector(4096),
+        nullable=True,
+        doc="Векторное представление для семантического поиска (pgvector)",
     )
     sentiment: Mapped[float] = mapped_column(
         Float,
@@ -285,7 +288,9 @@ class Question(Base):
     )
     text: Mapped[str] = mapped_column(Text, nullable=False, doc="Текст вопроса")
     embedding: Mapped[list[float] | None] = mapped_column(
-        ARRAY(Float), nullable=True, doc="Векторное представление для семантического поиска"
+        Vector(4096),
+        nullable=True,
+        doc="Векторное представление для семантического поиска (pgvector)",
     )
     cache_hits: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, doc="Количество обращений к вопросу"

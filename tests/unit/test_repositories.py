@@ -371,3 +371,147 @@ class TestChunkRepositoryTopics:
         results = await repo.get_topics_by_chunk_type("praises")
 
         assert results == []
+
+
+class TestChunkRepositoryVectorSearch:
+    """Тесты для векторного поиска чанков."""
+
+    @pytest.mark.asyncio
+    async def test_search_by_embedding(self):
+        """Тест базового векторного поиска чанков."""
+        mock_session = AsyncMock()
+
+        mock_chunk = MagicMock()
+        mock_chunk.id = 1
+        mock_chunk.text = "Тестовый чанк"
+        mock_chunk.sentiment = 0.8
+        mock_chunk.topics = ["атмосфера"]
+        mock_chunk.chunk_type = "praises"
+
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [mock_chunk]
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        embedding = [0.1] * 4096
+
+        results = await repo.search_by_embedding(embedding, top_k=10)
+
+        assert len(results) == 1
+        assert results[0].id == 1
+        assert results[0].text == "Тестовый чанк"
+
+    @pytest.mark.asyncio
+    async def test_search_by_embedding_empty(self):
+        """Тест векторного поиска без результатов."""
+        mock_session = AsyncMock()
+
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = []
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        embedding = [0.1] * 4096
+
+        results = await repo.search_by_embedding(embedding, top_k=10)
+
+        assert results == []
+
+
+class TestChunkRepositoryVectorSearchWithScores:
+    """Тесты для векторного поиска чанков с оценками схожести."""
+
+    @pytest.mark.asyncio
+    async def test_search_by_embedding_with_scores(self):
+        """Тест векторного поиска с возвратом similarity score."""
+        mock_session = AsyncMock()
+
+        mock_chunk = MagicMock()
+        mock_chunk.id = 1
+        mock_chunk.text = "Тестовый чанк"
+        mock_chunk.sentiment = 0.8
+        mock_chunk.topics = ["атмосфера"]
+        mock_chunk.chunk_type = "praises"
+
+        mock_result = MagicMock()
+        mock_result.all.return_value = [(mock_chunk, 0.95)]
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        embedding = [0.1] * 4096
+
+        results = await repo.search_by_embedding_with_scores(embedding, top_k=10)
+
+        assert len(results) == 1
+        assert results[0][0].id == 1
+        assert results[0][1] == 0.95
+
+    @pytest.mark.asyncio
+    async def test_search_by_embedding_with_scores_empty(self):
+        """Тест векторного поиска с оценками без результатов."""
+        mock_session = AsyncMock()
+
+        mock_result = MagicMock()
+        mock_result.all.return_value = []
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        embedding = [0.1] * 4096
+
+        results = await repo.search_by_embedding_with_scores(embedding, top_k=10)
+
+        assert results == []
+
+
+class TestQuestionRepository:
+    """Тесты для QuestionRepository."""
+
+    @pytest.mark.asyncio
+    async def test_get_by_id(self):
+        """Тест получения вопроса по ID."""
+        mock_session = AsyncMock()
+
+        mock_question = MagicMock()
+        mock_question.id = 1
+        mock_question.text = "Какие проблемы были?"
+        mock_question.embedding = [0.1] * 4096
+        mock_question.cache_hits = 5
+
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = mock_question
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import QuestionRepository
+
+        repo = QuestionRepository(mock_session)
+        result = await repo.get_by_id(1)
+
+        assert result is not None
+        assert result.id == 1
+        assert result.text == "Какие проблемы были?"
+        assert result.embedding == [0.1] * 4096
+        mock_session.execute.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_get_by_id_not_found(self):
+        """Тест получения несуществующего вопроса."""
+        mock_session = AsyncMock()
+
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = None
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import QuestionRepository
+
+        repo = QuestionRepository(mock_session)
+        result = await repo.get_by_id(999)
+
+        assert result is None
