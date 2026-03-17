@@ -17,6 +17,11 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # Очистить данные - удалить старые 4096-мерные векторы
+    # pgvector не позволяет изменить размерность непустой колонки
+    op.execute("UPDATE chunks SET embedding = NULL")
+    op.execute("UPDATE questions SET embedding = NULL")
+
     # Изменить размерность колонки embedding с 4096 до 1024
     op.execute("ALTER TABLE chunks ALTER COLUMN embedding TYPE VECTOR(1024)")
     op.execute("ALTER TABLE questions ALTER COLUMN embedding TYPE VECTOR(1024)")

@@ -15,6 +15,20 @@ Review these files carefully — they contain all requirements:
 
 ## Project Generation Requirements
 
+### 0. Safety Rules (CRITICAL)
+
+**NEVER do the following without explicit confirmation from the user:**
+
+- Delete database volumes or drop tables
+- Delete any files outside the codebase (e.g., docker volumes, local files)
+- Modify or delete user data
+- Run destructive commands (DROP, DELETE, TRUNCATE) on databases
+
+**If the user says "data can be deleted" or similar:**
+- Clarify exactly what data: specific columns? specific tables? all data?
+- Never assume this permission extends to other operations
+- When in doubt — ask for confirmation
+
 ### 1. Code Quality & Style
 - All code comments and docstrings must be in **Russian**.
 - All user-facing documentation (README, ARCHITECTURE, etc.) must be in **Russian**.
