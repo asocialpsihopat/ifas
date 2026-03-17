@@ -164,8 +164,16 @@ async def init_db() -> bool:
                 await conn.run_sync(Base.metadata.create_all)
                 logger.info("database_tables_created", tables=list(Base.metadata.tables.keys()))
             except Exception as table_err:
-                logger.error("database_tables_error", error=str(table_err))
-                raise
+                error_str = str(table_err)
+                # Если ошибка связана с уже существующими индексами - это нормально
+                # Просто логируем и продолжаем
+                if "already exists" in error_str:
+                    logger.warning(
+                        "database_tables_partial_skip", reason="indexes_exist", error=error_str
+                    )
+                else:
+                    logger.error("database_tables_error", error=error_str)
+                    raise
         logger.info("database_initialized_successfully")
         _db_manager._initialized = True
         return True
