@@ -564,3 +564,37 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Оптимизированные HNSW индексы для векторного поиска
   - ⚠️ Требуется ручной запуск `alembic upgrade head` при развёртывании
 
+---
+
+### AD-032: Domain Events для асинхронной генерации embeddings
+
+- **Дата**: 2026-03-17
+- **Контекст**:
+  - При создании чанков и вопросов нужно генерировать embeddings
+  - Генерация требует LLM и должна быть асинхронной
+  - Нужно чтобы репозитории были "чистыми" (SRP)
+- **Решение**:
+  - Паттерн Domain Events: репозитории испускают события после создания сущностей
+  - Обработчики событий подписываются и запускают Celery tasks
+  - Celery tasks генерируют embeddings асинхронно
+- **Компоненты**:
+  - `app/events/__init__.py`: EventEmitter, события ChunkCreated, QuestionCreated
+  - `app/events/handlers.py`: обработчики, подписывающиеся на события
+  - `app/workers/tasks.py`: добавлены tasks для embeddings чанков и вопросов
+- **Изменения**:
+  - `app/services/chunking.py`: EmbeddingService возвращает None вместо [] при LLM=false
+  - `app/db/repositories.py`: ChunkRepository и QuestionRepository испускают события
+  - `app/core/main.py`: вызов setup_event_handlers() при старте
+- **Причины решений**:
+  - Single Responsibility: репозитории не зависят от Celery
+  - Loose coupling: издатели не знают о подписчиках
+  - Async: генерация embeddings не блокирует основной поток
+  - Testability: легко мокать события в тестах
+- **Поведение**:
+  - LLM_ENABLED=true: при создании чанка/вопроса автоматически запускается генерация embedding
+  - LLM_ENABLED=false: создаётся с embedding=None, Celery task пропускает генерацию
+- **Последствия**:
+  - ✅ Автоматическая генерация embeddings при создании сущностей
+  - ✅ Асинхронная обработка через Celery
+  - ✅ Clean architecture с decoupled компонентами
+

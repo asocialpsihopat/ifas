@@ -89,6 +89,24 @@ To ensure high-quality tests that can survive mutation testing (e.g., with `mutm
 These practices will help ensure that tests are robust and will catch real bugs when mutation testing is introduced later.
 
 ### 6. Documentation
+
+### 6.1 Domain Events Architecture
+
+For async embedding generation after entity creation:
+
+- **Events**: `app/events/__init__.py` - ChunkCreated, QuestionCreated
+- **Handlers**: `app/events/handlers.py` - connects events to Celery tasks
+- **Flow**:
+  1. Repository creates chunk/question
+  2. Repository emits event via `emit(ChunkCreated(...))` or `emit(QuestionCreated(...))`
+  3. Handler receives event and calls `generate_embeddings_batch.delay([chunk_id])`
+  4. Celery task generates embedding asynchronously
+
+**Behavior**:
+- LLM_ENABLED=true: Embedding generated automatically after entity creation
+- LLM_ENABLED=false: Entity created with embedding=None, Celery task skips generation
+
+### 7. Documentation
 - Sphinx documentation with HTML output generation
 - Documentation must include:
   - C4 model diagrams (PlantUML or Mermaid text format)

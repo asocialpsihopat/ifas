@@ -33,39 +33,49 @@ def create_session_maker(db_host: str | None = None) -> async_sessionmaker[Async
 
 async def process_chunks(session_maker, batch_size: int, dry_run: bool) -> tuple[int, int]:
     """Обрабатывает чанки без эмбеддингов."""
-    async with session_maker() as session:
-        count_stmt = select(func.count(Chunk.id)).where(Chunk.embedding.isnot(None))
-        result = await session.execute(count_stmt)
-        total_with_embedding = result.scalar() or 0
+    chunks_without_embedding = []
 
-        count_stmt = select(func.count(Chunk.id))
-        result = await session.execute(count_stmt)
-        total_chunks = result.scalar() or 0
+    try:
+        async with session_maker() as session:
+            count_stmt = select(func.count(Chunk.id)).where(Chunk.embedding.isnot(None))
+            result = await session.execute(count_stmt)
+            total_with_embedding = result.scalar() or 0
 
-        total_missing = total_chunks - total_with_embedding
-        print(f"Чанки: всего {total_chunks}, без эмбеддингов {total_missing}")
+            count_stmt = select(func.count(Chunk.id))
+            result = await session.execute(count_stmt)
+            total_chunks = result.scalar() or 0
 
-        if total_missing == 0:
+            total_missing = total_chunks - total_with_embedding
+            print(f"Чанки: всего {total_chunks}, без эмбеддингов {total_missing}")
+
+            if total_missing == 0:
+                return 0, 0
+
+            if dry_run:
+                print(
+                    f"[DRY RUN] Чанки: было бы обработано {total_missing} в батчах по {batch_size}"
+                )
+                return total_missing, 0
+
+            all_chunks_stmt = select(Chunk)
+            result = await session.execute(all_chunks_stmt)
+            all_chunks = list(result.scalars().all())
+            chunks_without_embedding = [c for c in all_chunks if c.embedding is None]
+    except Exception as e:
+        error_msg = str(e)
+        if "relation" in error_msg and "does not exist" in error_msg:
+            print("Чанки: таблица не существует (возможно, миграция не запущена)")
             return 0, 0
+        raise
 
-        if dry_run:
-            print(f"[DRY RUN] Чанки: было бы обработано {total_missing} в батчах по {batch_size}")
-            return total_missing, 0
+    if not chunks_without_embedding:
+        return 0, 0
 
-        fetch_stmt = select(Chunk).where(Chunk.embedding.isnot(None))
-        result = await session.execute(fetch_stmt)
-        chunks = list(result.scalars().all())
-
-    print(f"Чанки: загружено {len(chunks)}")
+    print(f"Чанки: загружено {len(chunks_without_embedding)}")
 
     embedding_service = EmbeddingService()
     processed = 0
     errors = 0
-
-    all_chunks_stmt = select(Chunk)
-    result = await session.execute(all_chunks_stmt)
-    all_chunks = list(result.scalars().all())
-    chunks_without_embedding = [c for c in all_chunks if c.embedding is None]
 
     for i in range(0, len(chunks_without_embedding), batch_size):
         batch = chunks_without_embedding[i : i + batch_size]

@@ -461,3 +461,76 @@ def generate_embeddings_batch(self, chunk_ids: list[int]):
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
         raise
+
+
+async def generate_question_embeddings_async(question_ids: list[int]) -> dict:
+    """
+    Генерирует эмбеддинги для списка вопросов.
+
+    Args:
+        question_ids: Список ID вопросов для обработки.
+
+    Returns:
+        dict: Количество обновленных вопросов.
+    """
+    from app.db.repositories import QuestionRepository
+    from app.services.chunking import EmbeddingService
+
+    session_maker = create_session_maker_for_worker()
+    embedding_service = EmbeddingService()
+
+    async with session_maker() as session:
+        question_repo = QuestionRepository(session)
+
+        updated_count = 0
+
+        for question_id in question_ids:
+            question = await question_repo.get_by_id(question_id)
+            if question and question.embedding is None:
+                embedding = await embedding_service.embed_text(question.text)
+
+                if embedding is not None:
+                    question.embedding = embedding
+                    await session.flush()
+                    updated_count += 1
+
+        await session.commit()
+
+        logger.info("question_embeddings_generated", updated_count=updated_count)
+
+        return {"updated_count": updated_count}
+
+
+@celery_app.task(bind=True, max_retries=3)
+def generate_question_embeddings_batch(self, question_ids: list[int]):
+    """
+    Генерирует эмбеддинги для списка вопросов.
+
+    Используется для перегенерации эмбеддингов или
+    обработки вопросов без эмбеддингов.
+
+    Args:
+        question_ids: Список ID вопросов для обработки.
+
+    Returns:
+        dict: Количество обновленных вопросов.
+    """
+    start_time = time.time()
+    task_name = "generate_question_embeddings_batch"
+
+    logger.info("generating_question_embeddings_batch", question_count=len(question_ids))
+
+    try:
+        result = asyncio.run(generate_question_embeddings_async(question_ids))
+
+        duration = time.time() - start_time
+        app_metrics.increment_celery_task(task_name, "success")
+        app_metrics.observe_celery_task_duration(task_name, "success", duration)
+
+        return result
+
+    except Exception:
+        duration = time.time() - start_time
+        app_metrics.increment_celery_task(task_name, "fail")
+        app_metrics.observe_celery_task_duration(task_name, "fail", duration)
+        raise

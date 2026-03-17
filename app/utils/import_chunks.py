@@ -18,7 +18,6 @@ import asyncio
 import json
 import re
 import sys
-from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import select
@@ -26,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.db.models import Chunk
+from app.db.repositories import ChunkRepository
 
 
 def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
@@ -95,8 +95,8 @@ async def import_chunks(
 
         lines = content.split("\n")
 
-        for line in lines:
-            line = line.strip()
+        for raw_line in lines:
+            line = raw_line.strip()
             if not line:
                 continue
 
@@ -133,13 +133,15 @@ async def import_chunks(
 
     session_maker = create_session_maker(db_host)
 
-    async with session_maker() as session:
-        chunks_created = 0
-        chunks_deleted = 0
+    chunks_created = 0
+    chunks_deleted = 0
 
-        for entry in entries_data:
-            feedback_id = entry["feedback_id"]
-            chunk_type = entry["chunk_type"]
+    for entry in entries_data:
+        feedback_id = entry["feedback_id"]
+        chunk_type = entry["chunk_type"]
+
+        async with session_maker() as session:
+            repo = ChunkRepository(session)
 
             existing_stmt = select(Chunk).where(
                 Chunk.feedback_id == feedback_id, Chunk.chunk_type == chunk_type
@@ -151,26 +153,37 @@ async def import_chunks(
                 await session.delete(existing_chunk)
                 chunks_deleted += 1
 
+            await session.flush()
+
+            chunks_data = []
             for chunk in entry["chunks"]:
                 sentiment = chunk.get("sentiment", 0.0)
                 if isinstance(sentiment, str):
                     sentiment = float(sentiment)
 
-                new_chunk = Chunk(
-                    feedback_id=feedback_id,
-                    text=chunk.get("text", ""),
-                    embedding=None,
-                    sentiment=sentiment,
-                    topics=chunk.get("topics", [])[:3],
-                    chunk_type=chunk_type,
-                    created_at=datetime.utcnow(),
+                chunks_data.append(
+                    {
+                        "feedback_id": feedback_id,
+                        "text": chunk.get("text", ""),
+                        "embedding": None,
+                        "sentiment": sentiment,
+                        "topics": chunk.get("topics", [])[:3],
+                        "chunk_type": chunk_type,
+                    }
                 )
-                session.add(new_chunk)
-                chunks_created += 1
 
-        await session.commit()
-        print(f"Удалено чанков: {chunks_deleted}")
-        print(f"Создано чанков: {chunks_created}")
+            if chunks_data:
+                await repo.create_batch(chunks_data)
+                chunks_created += len(chunks_data)
+
+            await session.commit()
+
+        print(
+            f"Обработано feedback_id={feedback_id}, chunk_type={chunk_type}: создано {len(chunks_data)} чанков"
+        )
+
+    print(f"Удалено чанков: {chunks_deleted}")
+    print(f"Создано чанков: {chunks_created}")
 
 
 async def async_main():

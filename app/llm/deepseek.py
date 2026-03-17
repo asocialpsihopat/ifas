@@ -336,6 +336,39 @@ class DeepSeekProvider(LLMProvider):
             return results
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
+        except AttributeError as e:
+            if "str" in str(e) and "data" in str(e):
+                logger.warning("llm_embed_batch_string_response", error=str(e))
+                import json
+
+                async with httpx.AsyncClient() as client:
+                    resp = await client.post(
+                        "https://openrouter.ai/api/v1/embeddings",
+                        headers={
+                            "Authorization": f"Bearer {self._client.api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "model": self._embedding_model,
+                            "input": texts,
+                        },
+                    )
+                    data = resp.json()
+                    items = data["data"]
+
+                    results = []
+                    for item in items:
+                        embedding_value = item["embedding"]
+                        results.append(
+                            EmbeddingResult(
+                                embedding=embedding_value,
+                                model=self._embedding_model,
+                            )
+                        )
+
+                    results.sort(key=lambda x: x.embedding[0])
+                    return results
+            raise
 
     async def _chat_with_tools(
         self,

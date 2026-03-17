@@ -109,8 +109,8 @@ class EmbeddingService:
         """
         self._provider = provider or get_llm_provider()
 
-    @skip_llm_call(default_return=[])
-    async def embed_text(self, text: str) -> list[float]:
+    @skip_llm_call(default_return=None)
+    async def embed_text(self, text: str) -> list[float] | None:
         """
         Генерирует эмбеддинг для одного текста.
 
@@ -118,13 +118,13 @@ class EmbeddingService:
             text: Текст для векторизации.
 
         Returns:
-            list[float]: Векторное представление.
+            list[float] | None: Векторное представление или None если LLM отключён.
         """
         result = await self._provider.embed(text)
         return result.embedding
 
-    @skip_llm_call(default_return=[])
-    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+    @skip_llm_call(default_return=None)
+    async def embed_texts(self, texts: list[str]) -> list[list[float]] | None:
         """
         Генерирует эмбеддинги для списка текстов.
 
@@ -132,7 +132,7 @@ class EmbeddingService:
             texts: Список текстов.
 
         Returns:
-            list[list[float]]: Список векторных представлений.
+            list[list[float]] | None: Список векторных представлений или None если LLM отключён.
         """
         if not texts:
             return []

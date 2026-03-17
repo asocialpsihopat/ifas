@@ -18,6 +18,10 @@ async def lifespan(app: FastAPI):
 
     await ensure_pgvector()
 
+    from app.events.handlers import setup_event_handlers
+
+    setup_event_handlers()
+
     yield
 
     await close_db()

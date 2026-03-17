@@ -20,6 +20,7 @@ from app.api import metrics as app_metrics
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
 from app.db.models import Chunk, Feedback, Question, RawFeedback
+from app.events import ChunkCreated, QuestionCreated, emit
 
 logger = get_logger(__name__)
 
@@ -130,6 +131,15 @@ class QuestionRepository:
             self.session.add(question)
             await self.session.flush()
             logger.debug("question_created", question_id=question.id, text=text[:50])
+
+            emit(
+                QuestionCreated(
+                    question_id=question.id,
+                    text=question.text,
+                    timestamp=datetime.utcnow(),
+                )
+            )
+
             return question
         except Exception as e:
             logger.error(
@@ -319,6 +329,17 @@ class ChunkRepository:
             await self.session.flush()
             await self.session.refresh(chunk)
             logger.debug("chunk_created", chunk_id=chunk.id, feedback_id=feedback_id)
+
+            emit(
+                ChunkCreated(
+                    chunk_id=chunk.id,
+                    text=chunk.text,
+                    feedback_id=chunk.feedback_id,
+                    chunk_type=chunk.chunk_type,
+                    timestamp=chunk.created_at,
+                )
+            )
+
             return chunk
         except Exception as e:
             logger.error(
@@ -363,6 +384,15 @@ class ChunkRepository:
             await self.session.flush()
             for chunk in chunks:
                 await self.session.refresh(chunk)
+                emit(
+                    ChunkCreated(
+                        chunk_id=chunk.id,
+                        text=chunk.text,
+                        feedback_id=chunk.feedback_id,
+                        chunk_type=chunk.chunk_type,
+                        timestamp=chunk.created_at,
+                    )
+                )
             logger.info("chunks_batch_created", count=len(chunks))
             return chunks
         except Exception as e:
@@ -500,7 +530,6 @@ class ChunkRepository:
             list[tuple[Chunk, float]]: Найденные чанки с similarity score.
         """
         try:
-
             cosine_dist = Chunk.embedding.cosine_distance(embedding)
             similarity = 1.0 - cosine_dist
 
