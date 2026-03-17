@@ -163,10 +163,11 @@ async def init_db() -> bool:
                 await conn.run_sync(Base.metadata.create_all)
             except Exception as inner_e:
                 error_str = str(inner_e)
-                if "already exists" in error_str:
+                if "already exists" in error_str and "relation" in error_str:
                     # Таблицы уже созданы - это нормально при перезапуске
                     logger.info("database_tables_already_exist")
                 else:
+                    logger.error("database_create_all_failed", error=error_str)
                     raise
         logger.info("database_initialized_successfully")
         _db_manager._initialized = True

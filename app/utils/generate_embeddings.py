@@ -1,5 +1,5 @@
 """
-Утилита для генерации эмбеддингов для чанков без эмбеддингов.
+Утилита для генерации эмбеддингов для чанков и вопросов без эмбеддингов.
 
 Использование:
     python -m app.utils.generate_embeddings
@@ -16,7 +16,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
-from app.db.models import Chunk
+from app.db.models import Chunk, Question
 from app.services.chunking import EmbeddingService
 
 
@@ -31,52 +31,52 @@ def create_session_maker(db_host: str | None = None) -> async_sessionmaker[Async
     return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
-async def generate_embeddings(
-    db_host: str | None = None,
-    batch_size: int = 100,
-    dry_run: bool = False,
-) -> None:
-    session_maker = create_session_maker(db_host)
-
+async def process_chunks(session_maker, batch_size: int, dry_run: bool) -> tuple[int, int]:
+    """Обрабатывает чанки без эмбеддингов."""
     async with session_maker() as session:
-        # Считаем чанки без эмбеддингов
-        count_stmt = select(func.count(Chunk.id)).where(Chunk.embedding.is_(None))
+        count_stmt = select(func.count(Chunk.id)).where(Chunk.embedding.isnot(None))
         result = await session.execute(count_stmt)
-        total_missing = result.scalar() or 0
+        total_with_embedding = result.scalar() or 0
 
-        print(f"Всего чанков без эмбеддингов: {total_missing}")
+        count_stmt = select(func.count(Chunk.id))
+        result = await session.execute(count_stmt)
+        total_chunks = result.scalar() or 0
+
+        total_missing = total_chunks - total_with_embedding
+        print(f"Чанки: всего {total_chunks}, без эмбеддингов {total_missing}")
 
         if total_missing == 0:
-            print("Нет чанков для обработки.")
-            return
+            return 0, 0
 
         if dry_run:
-            print(f"[DRY RUN] Было бы обработано {total_missing} чанков в батчах по {batch_size}")
-            return
+            print(f"[DRY RUN] Чанки: было бы обработано {total_missing} в батчах по {batch_size}")
+            return total_missing, 0
 
-        # Получаем чанки без эмбеддингов
-        fetch_stmt = select(Chunk).where(Chunk.embedding.is_(None))
+        fetch_stmt = select(Chunk).where(Chunk.embedding.isnot(None))
         result = await session.execute(fetch_stmt)
         chunks = list(result.scalars().all())
 
-    print(f"Загружено чанков: {len(chunks)}")
+    print(f"Чанки: загружено {len(chunks)}")
 
-    # Обрабатываем батчами
     embedding_service = EmbeddingService()
     processed = 0
     errors = 0
 
-    for i in range(0, len(chunks), batch_size):
-        batch = chunks[i : i + batch_size]
+    all_chunks_stmt = select(Chunk)
+    result = await session.execute(all_chunks_stmt)
+    all_chunks = list(result.scalars().all())
+    chunks_without_embedding = [c for c in all_chunks if c.embedding is None]
+
+    for i in range(0, len(chunks_without_embedding), batch_size):
+        batch = chunks_without_embedding[i : i + batch_size]
         batch_num = i // batch_size + 1
-        total_batches = (len(chunks) + batch_size - 1) // batch_size
+        total_batches = (len(chunks_without_embedding) + batch_size - 1) // batch_size
 
         texts = [chunk.text for chunk in batch]
 
         try:
             embeddings = await embedding_service.embed_texts(texts)
 
-            # Обновляем чанки в базе
             async with session_maker() as session:
                 for chunk, embedding in zip(batch, embeddings, strict=True):
                     if embedding:
@@ -89,22 +89,127 @@ async def generate_embeddings(
                 await session.commit()
 
             processed += len(batch)
-            print(f"Батч {batch_num}/{total_batches}: обработано {len(batch)} чанков")
+            print(f"Чанки. Батч {batch_num}/{total_batches}: обработано {len(batch)}")
 
         except Exception as e:
             errors += len(batch)
-            print(f"Ошибка в батче {batch_num}: {e}", file=sys.stderr)
+            print(f"Чанки. Ошибка в батче {batch_num}: {e}", file=sys.stderr)
 
-    print(f"\nГотово: обработано {processed}, ошибок {errors}")
+    return processed, errors
+
+
+async def process_questions(session_maker, batch_size: int, dry_run: bool) -> tuple[int, int]:
+    """Обрабатывает вопросы без эмбеддингов."""
+    questions_without_embedding = []
+
+    try:
+        async with session_maker() as session:
+            count_stmt = select(func.count(Question.id)).where(Question.embedding.isnot(None))
+            result = await session.execute(count_stmt)
+            total_with_embedding = result.scalar() or 0
+
+            count_stmt = select(func.count(Question.id))
+            result = await session.execute(count_stmt)
+            total_questions = result.scalar() or 0
+
+            total_missing = total_questions - total_with_embedding
+            print(f"Вопросы: всего {total_questions}, без эмбеддингов {total_missing}")
+
+            if total_missing == 0:
+                return 0, 0
+
+            if dry_run:
+                print(
+                    f"[DRY RUN] Вопросы: было бы обработано {total_missing} в батчах по {batch_size}"
+                )
+                return total_missing, 0
+
+            all_questions_stmt = select(Question)
+            result = await session.execute(all_questions_stmt)
+            all_questions = list(result.scalars().all())
+            questions_without_embedding = [q for q in all_questions if q.embedding is None]
+    except Exception as e:
+        error_msg = str(e)
+        if "relation" in error_msg and "does not exist" in error_msg:
+            print(f"Вопросы: таблица не существует (возможно, миграция не запущена)")
+            return 0, 0
+        raise
+
+    if not questions_without_embedding:
+        return 0, 0
+
+    print(f"Вопросы: загружено {len(questions_without_embedding)}")
+
+    embedding_service = EmbeddingService()
+    processed = 0
+    errors = 0
+
+    for i in range(0, len(questions_without_embedding), batch_size):
+        batch = questions_without_embedding[i : i + batch_size]
+        batch_num = i // batch_size + 1
+        total_batches = (len(questions_without_embedding) + batch_size - 1) // batch_size
+
+        texts = [question.text for question in batch]
+
+        try:
+            embeddings = await embedding_service.embed_texts(texts)
+
+            async with session_maker() as session:
+                for question, embedding in zip(batch, embeddings, strict=True):
+                    if embedding:
+                        stmt = select(Question).where(Question.id == question.id)
+                        result = await session.execute(stmt)
+                        db_question = result.scalar_one_or_none()
+                        if db_question:
+                            db_question.embedding = embedding
+
+                await session.commit()
+
+            processed += len(batch)
+            print(f"Вопросы. Батч {batch_num}/{total_batches}: обработано {len(batch)}")
+
+        except Exception as e:
+            errors += len(batch)
+            print(f"Вопросы. Ошибка в батче {batch_num}: {e}", file=sys.stderr)
+
+    return processed, errors
+
+
+async def generate_embeddings(
+    db_host: str | None = None,
+    batch_size: int = 100,
+    dry_run: bool = False,
+) -> None:
+    session_maker = create_session_maker(db_host)
+
+    print("=== Генерация эмбеддингов ===")
+    print()
+
+    print("--- Обработка чанков ---")
+    chunks_processed, chunks_errors = await process_chunks(session_maker, batch_size, dry_run)
+
+    print()
+    print("--- Обработка вопросов ---")
+    questions_processed, questions_errors = await process_questions(
+        session_maker, batch_size, dry_run
+    )
+    print()
+
+    if dry_run:
+        print("[DRY RUN] Изменения не применены")
+    else:
+        print(f"Готово:")
+        print(f"  Чанки: обработано {chunks_processed}, ошибок {chunks_errors}")
+        print(f"  Вопросы: обработано {questions_processed}, ошибок {questions_errors}")
 
 
 async def main():
     parser = argparse.ArgumentParser(
-        description="Генерирует эмбеддинги для чанков без эмбеддингов",
+        description="Генерирует эмбеддинги для чанков и вопросов без эмбеддингов",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Примеры:
-  # Показать сколько чанков без эмбеддингов
+  # Показать сколько записей без эмбеддингов
   python -m app.utils.generate_embeddings --dry-run
 
   # Сгенерировать эмбеддинги (батч по 100)
@@ -132,7 +237,7 @@ async def main():
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Только показать количество чанков без эмбеддингов",
+        help="Только показать количество записей без эмбеддингов",
     )
 
     args = parser.parse_args()
