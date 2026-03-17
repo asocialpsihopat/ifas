@@ -393,7 +393,7 @@ async def question_detail(
         await question_repo.increment_cache_hits(question_id)
 
         chunks_with_scores = []
-        if question.embedding:
+        if question.embedding is not None:
             chunks_with_scores = await chunk_repo.search_by_embedding_with_scores(
                 question.embedding,
                 top_k=20,

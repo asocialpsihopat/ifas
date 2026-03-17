@@ -258,7 +258,7 @@ async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
 
         for chunk_id in chunk_ids:
             chunk = await chunk_repo.get_by_id(chunk_id)
-            if chunk and not chunk.embedding:
+            if chunk and chunk.embedding is None:
                 embedding = await embedding_service.embed_text(chunk.text)
 
                 chunk.embedding = embedding
