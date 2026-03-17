@@ -260,32 +260,32 @@ class TestChunkRepositoryTopics:
             MagicMock(
                 topic="атмосфера",
                 total=5,
-                praises_count=3,
-                problems_count=1,
-                proposals_count=1,
-                solutions_count=0,
+                praise_count=3,
+                problem_count=1,
+                proposal_count=1,
+                solution_count=0,
                 vibe_count=0,
             ),
             MagicMock(
                 topic="очереди",
                 total=3,
-                praises_count=0,
-                problems_count=3,
-                proposals_count=0,
-                solutions_count=0,
+                praise_count=0,
+                problem_count=3,
+                proposal_count=0,
+                solution_count=0,
                 vibe_count=0,
             ),
         ]
 
         mock_sentiment_result = MagicMock()
         mock_sentiment_result.fetchall.return_value = [
-            MagicMock(topic="атмосфера", chunk_type="praises", sentiment=0.8),
-            MagicMock(topic="атмосфера", chunk_type="praises", sentiment=0.6),
-            MagicMock(topic="атмосфера", chunk_type="praises", sentiment=0.9),
-            MagicMock(topic="атмосфера", chunk_type="problems", sentiment=-0.3),
-            MagicMock(topic="очереди", chunk_type="problems", sentiment=-0.8),
-            MagicMock(topic="очереди", chunk_type="problems", sentiment=-0.6),
-            MagicMock(topic="очереди", chunk_type="problems", sentiment=-0.9),
+            MagicMock(topic="атмосфера", chunk_type="praise", sentiment=0.8),
+            MagicMock(topic="атмосфера", chunk_type="praise", sentiment=0.6),
+            MagicMock(topic="атмосфера", chunk_type="praise", sentiment=0.9),
+            MagicMock(topic="атмосфера", chunk_type="problem", sentiment=-0.3),
+            MagicMock(topic="очереди", chunk_type="problem", sentiment=-0.8),
+            MagicMock(topic="очереди", chunk_type="problem", sentiment=-0.6),
+            MagicMock(topic="очереди", chunk_type="problem", sentiment=-0.9),
         ]
 
         mock_session.execute = AsyncMock(side_effect=[mock_result, mock_sentiment_result])
@@ -298,10 +298,10 @@ class TestChunkRepositoryTopics:
         assert len(results) == 2
         assert results[0]["topic"] == "атмосфера"
         assert results[0]["total"] == 5
-        assert results[0]["praises"] == 3
-        assert results[0]["problems"] == 1
-        assert results[0]["proposals"] == 1
-        assert results[0]["solutions"] == 0
+        assert results[0]["praise"] == 3
+        assert results[0]["problem"] == 1
+        assert results[0]["proposal"] == 1
+        assert results[0]["solution"] == 0
         assert results[0]["vibe"] == 0
 
     @pytest.mark.asyncio
