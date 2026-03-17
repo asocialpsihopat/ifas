@@ -88,10 +88,21 @@ def parse_csv_row(row: dict) -> dict:
         except ValueError:
             logger.warning("failed_parse_timestamp", value=timestamp_str)
 
+    # Нормализация ключей answers: вопрос → тип (singular)
+    question_to_type = {
+        "Что такое «Бессонница» для вас?": "vibe",
+        "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?": "praise",
+        "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?": "problem",
+        "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?": "solution",
+        "Есть ли у вас новые идеи для фестиваля на следующий год?": "proposal",
+    }
+
     answers = {}
     for key, value in csv_answers.items():
         if value:
-            answers[key] = value
+            # Нормализуем ключ вопроса в тип
+            normalized_key = question_to_type.get(key, key)
+            answers[normalized_key] = value
 
     age = csv_answers.get("Сколько вам лет?")
     job_field = csv_answers.get("В какой сфере вы работаете?")

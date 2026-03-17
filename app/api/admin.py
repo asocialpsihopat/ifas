@@ -225,7 +225,7 @@ async def list_topics(
     """Отображает страницу со списком тем.
 
     Args:
-        type: Тип фильтрации (None - все, praises - похвала, problems - проблемы, proposals - предложения, solutions - решения, vibe - вайбы).
+        type: Тип фильтрации (None - все, praise - похвала, problem - проблема, proposal - предложение, solution - решение, vibe - вайб).
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
@@ -235,14 +235,14 @@ async def list_topics(
 
         # Фильтрованные темы
         filtered_topics = None
-        if type == "praises":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("praises")
-        elif type == "problems":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("problems")
-        elif type == "proposals":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("proposals")
-        elif type == "solutions":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("solutions")
+        if type == "praise":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("praise")
+        elif type == "problem":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("problem")
+        elif type == "proposal":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("proposal")
+        elif type == "solution":
+            filtered_topics = await chunk_repo.get_topics_by_chunk_type("solution")
         elif type == "vibe":
             filtered_topics = await chunk_repo.get_topics_by_chunk_type("vibe")
 

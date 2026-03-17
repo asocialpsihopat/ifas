@@ -40,16 +40,16 @@
                 <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/questions/{{ question.id }}">Все ({{ chunks|length }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'praises' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=praises">{{ emojis.praises }} {{ chunk_type_names.praises }}</a>
+                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=praise">{{ emojis.praise }} {{ chunk_type_names.praise }}</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'problems' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=problems">{{ emojis.problems }} {{ chunk_type_names.problems }}</a>
+                <a class="nav-link{% if current_type == 'problem' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=problem">{{ emojis.problem }} {{ chunk_type_names.problem }}</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'solutions' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=solutions">{{ emojis.solutions }} {{ chunk_type_names.solutions }}</a>
+                <a class="nav-link{% if current_type == 'solution' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=solution">{{ emojis.solution }} {{ chunk_type_names.solution }}</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=proposals">{{ emojis.proposals }} {{ chunk_type_names.proposals }}</a>
+                <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=proposal">{{ emojis.proposal }} {{ chunk_type_names.proposal }}</a>
             </li>
             <li class="nav-item">
                 <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=vibe">{{ emojis.vibe }} {{ chunk_type_names.vibe }}</a>
@@ -64,10 +64,7 @@
                     <th style="width: 50px;">Тип</th>
                     {% endif %}
                     <th>Текст чанка</th>
-                    <th style="width: 150px;">Возраст</th>
-                    <th style="width: 150px;">Сфера</th>
-                    <th style="width: 150px;">Позиция</th>
-                    <th style="width: 80px;">Первый раз</th>
+                    <th>Темы</th>
                 </tr>
             </thead>
             <tbody>
@@ -81,19 +78,12 @@
                     <td>{{ emojis.get(chunk.chunk_type, '') }}</td>
                     {% endif %}
                     <td>
-                        <a class="topic-link" href="/admin/feedbacks/{{ chunk.feedback_id }}">{{ chunk.text[:100] }}{% if chunk.text|length > 100 %}...{% endif %}</a>
+                        <a class="topic-link" href="/admin/feedbacks/{{ chunk.feedback_id }}">{{ chunk.text }}</a>
                     </td>
-                    <td>{{ chunk.age or '-' }}</td>
-                    <td>{{ chunk.job_field or '-' }}</td>
-                    <td>{{ chunk.position or '-' }}</td>
                     <td>
-                        {% if chunk.first_time == 'Да' %}
-                        {{ emojis.first_time_yes }}
-                        {% elif chunk.first_time == 'Нет' %}
-                        {{ emojis.first_time_no }}
-                        {% else %}
-                        -
-                        {% endif %}
+                        {% for topic in chunk.topics %}
+                        <a class="badge bg-secondary" style="text-decoration: none;" href="/admin/topics/{{ topic|urlencode }}">{{ topic }}</a>
+                        {% endfor %}
                     </td>
                 </tr>
                 {% endif %}

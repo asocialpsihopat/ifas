@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 
-{% set type_translation = {'praises': 'похвала', 'problems': 'проблема', 'proposals': 'предложение', 'solutions': 'решение', 'vibe': 'философия'} %}
+{% set type_translation = {'praise': 'похвала', 'problem': 'проблема', 'proposal': 'предложение', 'solution': 'решение', 'vibe': 'философия'} %}
 
-{% set total_praises = topics|selectattr('praises', '>', 0)|list|length %}
-{% set total_problems = topics|selectattr('problems', '>', 0)|list|length %}
-{% set total_proposals = topics|selectattr('proposals', '>', 0)|list|length %}
-{% set total_solutions = topics|selectattr('solutions', '>', 0)|list|length %}
+{% set total_praise = topics|selectattr('praise', '>', 0)|list|length %}
+{% set total_problem = topics|selectattr('problem', '>', 0)|list|length %}
+{% set total_proposal = topics|selectattr('proposal', '>', 0)|list|length %}
+{% set total_solution = topics|selectattr('solution', '>', 0)|list|length %}
 {% set total_vibe = topics|selectattr('vibe', '>', 0)|list|length %}
 {% set total_all = topics|length %}
 
@@ -19,16 +19,16 @@
                 <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/topics">Все темы ({{ total_all }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'praises' %} active{% endif %}" href="/admin/topics?type=praises">{{ emojis.praises }} Похвала ({{ total_praises }})</a>
+                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/topics?type=praise">{{ emojis.praise }} Похвала ({{ total_praise }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'problems' %} active{% endif %}" href="/admin/topics?type=problems">{{ emojis.problems }} Проблемы ({{ total_problems }})</a>
+                <a class="nav-link{% if current_type == 'problem' %} active{% endif %}" href="/admin/topics?type=problem">{{ emojis.problem }} Проблемы ({{ total_problem }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'solutions' %} active{% endif %}" href="/admin/topics?type=solutions">{{ emojis.solutions }} Решения ({{ total_solutions }})</a>
+                <a class="nav-link{% if current_type == 'solution' %} active{% endif %}" href="/admin/topics?type=solution">{{ emojis.solution }} Решения ({{ total_solution }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'proposals' %} active{% endif %}" href="/admin/topics?type=proposals">{{ emojis.proposals }} Предложения ({{ total_proposals }})</a>
+                <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/topics?type=proposal">{{ emojis.proposal }} Предложения ({{ total_proposal }})</a>
             </li>
             <li class="nav-item">
                 <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/topics?type=vibe">{{ emojis.vibe }} Вайбы ({{ total_vibe }})</a>
@@ -36,7 +36,7 @@
         </ul>
 
         {% if current_type %}
-        <h3>{{ {'praises': 'Похвала', 'problems': 'Проблемы', 'proposals': 'Предложения', 'solutions': 'Решения', 'vibe': 'Вайбы'}[current_type] }}</h3>
+        <h3>{{ {'praise': 'Похвала', 'problem': 'Проблемы', 'proposal': 'Предложения', 'solution': 'Решения', 'vibe': 'Вайбы'}[current_type] }}</h3>
         <p class="text-muted">Кликните по заголовку столбца для сортировки.</p>
         
         {% set total_topic_count = filtered_topics|length %}
@@ -48,8 +48,8 @@
                 <tr>
                     <th data-col="0">Тема <span class="sort-indicator"></span></th>
                     <th data-col="1" data-numeric="true" data-default-desc="true">Количество <span class="sort-indicator"></span></th>
-                    {% if current_type in ['praises', 'problems', 'proposals', 'solutions', 'vibe'] %}
-                    <th data-col="2" data-numeric="true" data-default-desc="{% if current_type == 'praises' %}true{% else %}false{% endif %}">Медианный сентимент <span class="sort-indicator"></span></th>
+                    {% if current_type in ['praise', 'problem', 'proposal', 'solution', 'vibe'] %}
+                    <th data-col="2" data-numeric="true" data-default-desc="{% if current_type == 'praise' %}true{% else %}false{% endif %}">Медианный сентимент <span class="sort-indicator"></span></th>
                     {% endif %}
                 </tr>
             </thead>
@@ -58,7 +58,7 @@
                 <tr>
                     <td data-col="0"><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ current_type }}{% endif %}">{{ topic.topic }}</a></td>
                     <td data-col="1">{{ topic.count }}</td>
-                    {% if current_type in ['praises', 'problems', 'proposals', 'solutions', 'vibe'] %}
+                    {% if current_type in ['praise', 'problem', 'proposal', 'solution', 'vibe'] %}
                     <td data-col="2">
                         <span class="badge" style="background-color: {{ topic.median_sentiment | sentiment_color }};">
                             {{ "%.2f"|format(topic.median_sentiment) }}
@@ -86,10 +86,10 @@
                 <tr>
                     <th data-col="0">Тема <span class="sort-indicator"></span></th>
                     <th data-col="1" data-numeric="true" data-default-desc="true">Всего <span class="sort-indicator"></span></th>
-                    <th data-col="2" data-numeric="true" data-default-desc="true">{{ emojis.praises }} Похвала <span class="sort-indicator"></span></th>
-                    <th data-col="3" data-numeric="true" data-default-desc="true">{{ emojis.problems }} Проблемы <span class="sort-indicator"></span></th>
-                    <th data-col="4" data-numeric="true" data-default-desc="true">{{ emojis.solutions }} Решения <span class="sort-indicator"></span></th>
-                    <th data-col="5" data-numeric="true" data-default-desc="true">{{ emojis.proposals }} Предложения <span class="sort-indicator"></span></th>
+                    <th data-col="2" data-numeric="true" data-default-desc="true">{{ emojis.praise }} Похвала <span class="sort-indicator"></span></th>
+                    <th data-col="3" data-numeric="true" data-default-desc="true">{{ emojis.problem }} Проблемы <span class="sort-indicator"></span></th>
+                    <th data-col="4" data-numeric="true" data-default-desc="true">{{ emojis.solution }} Решения <span class="sort-indicator"></span></th>
+                    <th data-col="5" data-numeric="true" data-default-desc="true">{{ emojis.proposal }} Предложения <span class="sort-indicator"></span></th>
                     <th data-col="6" data-numeric="true" data-default-desc="true">{{ emojis.vibe }} Вайбы <span class="sort-indicator"></span></th>
                 </tr>
             </thead>
@@ -103,10 +103,10 @@
                         </span>
                     </td>
                     <td data-col="2">
-                        {% if topic.praises > 0 %}
-                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=praises">
-                            <span class="badge" style="background-color: {{ 'praises' | chunk_color(topic.praise_median_sentiment) }};">
-                                {{ topic.praises }}
+                        {% if topic.praise > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=praise">
+                            <span class="badge" style="background-color: {{ 'praise' | chunk_color(topic.praise_median_sentiment) }};">
+                                {{ topic.praise }}
                             </span>
                         </a>
                         {% else %}
@@ -114,10 +114,10 @@
                         {% endif %}
                     </td>
                     <td data-col="3">
-                        {% if topic.problems > 0 %}
-                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=problems">
-                            <span class="badge" style="background-color: {{ 'problems' | chunk_color(topic.problems_median_sentiment) }};">
-                                {{ topic.problems }}
+                        {% if topic.problem > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=problem">
+                            <span class="badge" style="background-color: {{ 'problem' | chunk_color(topic.problem_median_sentiment) }};">
+                                {{ topic.problem }}
                             </span>
                         </a>
                         {% else %}
@@ -125,10 +125,10 @@
                         {% endif %}
                     </td>
                     <td data-col="4">
-                        {% if topic.solutions > 0 %}
-                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=solutions">
-                            <span class="badge" style="background-color: {{ 'solutions' | chunk_color(0) }};">
-                                {{ topic.solutions }}
+                        {% if topic.solution > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=solution">
+                            <span class="badge" style="background-color: {{ 'solution' | chunk_color(0) }};">
+                                {{ topic.solution }}
                             </span>
                         </a>
                         {% else %}
@@ -136,10 +136,10 @@
                         {% endif %}
                     </td>
                     <td data-col="5">
-                        {% if topic.proposals > 0 %}
-                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=proposals">
-                            <span class="badge" style="background-color: {{ 'proposals' | chunk_color(0) }};">
-                                {{ topic.proposals }}
+                        {% if topic.proposal > 0 %}
+                        <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=proposal">
+                            <span class="badge" style="background-color: {{ 'proposal' | chunk_color(0) }};">
+                                {{ topic.proposal }}
                             </span>
                         </a>
                         {% else %}
@@ -160,7 +160,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="6" class="text-center">Темы не найдены</td>
+                    <td colspan="7" class="text-center">Темы не найдены</td>
                 </tr>
                 {% endfor %}
             </tbody>

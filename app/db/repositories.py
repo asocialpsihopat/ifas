@@ -628,10 +628,10 @@ class ChunkRepository:
                 SELECT
                     topic,
                     COUNT(*) as total,
-                    COUNT(*) FILTER (WHERE chunk_type = 'praises') as praises_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'problems') as problems_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'proposals') as proposals_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'solutions') as solutions_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'praise') as praise_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'problem') as problem_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'proposal') as proposal_count,
+                    COUNT(*) FILTER (WHERE chunk_type = 'solution') as solution_count,
                     COUNT(*) FILTER (WHERE chunk_type = 'vibe') as vibe_count
                 FROM chunks,
                      unnest(topics) as topic
@@ -649,10 +649,10 @@ class ChunkRepository:
                 topic_counts[row.topic] = {
                     "topic": row.topic,
                     "total": row.total,
-                    "praises": row.praises_count or 0,
-                    "problems": row.problems_count or 0,
-                    "proposals": row.proposals_count or 0,
-                    "solutions": row.solutions_count or 0,
+                    "praise": row.praise_count or 0,
+                    "problem": row.problem_count or 0,
+                    "proposal": row.proposal_count or 0,
+                    "solution": row.solution_count or 0,
                     "vibe": row.vibe_count or 0,
                 }
 
@@ -663,7 +663,7 @@ class ChunkRepository:
                     sentiment
                 FROM chunks,
                      unnest(topics) as topic
-                WHERE chunk_type IN ('praises', 'problems')
+                WHERE chunk_type IN ('praise', 'problem')
             """)
             start_time = time.time()
             result = await self.session.execute(sentiment_query)
@@ -672,26 +672,26 @@ class ChunkRepository:
             app_metrics.observe_database_query_duration("get_topics_summary_sentiments", duration)
 
             praise_sentiments: dict[str, list[float]] = {}
-            problems_sentiments: dict[str, list[float]] = {}
+            problem_sentiments: dict[str, list[float]] = {}
 
             for row in rows:
-                if row.chunk_type == "praises":
+                if row.chunk_type == "praise":
                     if row.topic not in praise_sentiments:
                         praise_sentiments[row.topic] = []
                     praise_sentiments[row.topic].append(row.sentiment)
-                elif row.chunk_type == "problems":
-                    if row.topic not in problems_sentiments:
-                        problems_sentiments[row.topic] = []
-                    problems_sentiments[row.topic].append(row.sentiment)
+                elif row.chunk_type == "problem":
+                    if row.topic not in problem_sentiments:
+                        problem_sentiments[row.topic] = []
+                    problem_sentiments[row.topic].append(row.sentiment)
 
             from app.utils.colors import calculate_median
 
             summary = []
             for topic, stats in topic_counts.items():
                 praise_median = calculate_median(praise_sentiments.get(topic, []))
-                problems_median = calculate_median(problems_sentiments.get(topic, []))
+                problem_median = calculate_median(problem_sentiments.get(topic, []))
 
-                all_sentiments = praise_sentiments.get(topic, []) + problems_sentiments.get(
+                all_sentiments = praise_sentiments.get(topic, []) + problem_sentiments.get(
                     topic, []
                 )
                 total_median = calculate_median(all_sentiments)
@@ -700,13 +700,13 @@ class ChunkRepository:
                     {
                         "topic": topic,
                         "total": stats["total"],
-                        "praises": stats["praises"],
-                        "problems": stats["problems"],
-                        "proposals": stats["proposals"],
-                        "solutions": stats["solutions"],
+                        "praise": stats["praise"],
+                        "problem": stats["problem"],
+                        "proposal": stats["proposal"],
+                        "solution": stats["solution"],
                         "vibe": stats["vibe"],
                         "praise_median_sentiment": praise_median,
-                        "problems_median_sentiment": problems_median,
+                        "problem_median_sentiment": problem_median,
                         "total_median_sentiment": total_median,
                     }
                 )
