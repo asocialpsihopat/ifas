@@ -159,7 +159,7 @@ async def init_db() -> bool:
             except Exception as ext_err:
                 logger.warning("pgvector_extension_skip", error=str(ext_err))
 
-            # Создаём таблицы и индексы
+            # Создаём таблицы и индексы - игнорируем ошибки "already exists"
             try:
                 await conn.run_sync(Base.metadata.create_all)
                 logger.info(
@@ -167,15 +167,16 @@ async def init_db() -> bool:
                 )
             except Exception as table_err:
                 error_str = str(table_err)
-                # Если таблицы уже созданы - это нормально
-                # Проверяем, можем ли мы подключиться к БД
-                try:
-                    await conn.execute(__import__("sqlalchemy").text("SELECT 1"))
+                # Проверяем, является ли это ошибкой "already exists"
+                # Если да - таблицы уже существуют
+                if "already exists" in error_str:
                     logger.warning("database_tables_exist", error=error_str)
-                except Exception:
-                    # Если не можем подключиться - это ошибка
+                else:
                     logger.error("database_tables_error", error=error_str)
                     raise
+
+            # Подтверждаем транзакцию 即使 были warnings
+            await conn.commit()
         logger.info("database_initialized_successfully")
         _db_manager._initialized = True
         return True
