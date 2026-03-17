@@ -70,6 +70,9 @@ ifas/
   - `POST /admin/feedbacks/{id}/rechunk` - переразбить чанки (удаляет старые, создаёт новые через LLM)
   - `POST /admin/chunks/{id}/regenerate-embedding` - перегенерировать эмбеддинг для чанка
   - `POST /admin/upload` - загрузка CSV файла
+  - `GET /admin/questions` - список вопросов
+  - `GET /admin/questions/{id}` - детали вопроса с похожими чанками
+  - `POST /admin/questions` - создать вопрос
 
 #### metrics.py
 - **Назначение**: Prometheus метрики
@@ -104,6 +107,7 @@ ifas/
 - **Таблицы**:
   - `RawFeedback` - исходные отзывы
   - `Chunk` - разбитые на смысловые части отзывы с эмбеддингами
+  - `Question` - вопросы пользователей с эмбеддингами и счётчиком обращений
 
 #### repositories.py
 - **RawFeedbackRepository**:
@@ -117,6 +121,14 @@ ifas/
   - `create_batch()` - создать несколько чанков
   - `get_by_id()` - получить по ID
   - `search_by_embedding()` - векторный поиск (pgvector)
+  - `search_by_embedding_with_scores()` - векторный поиск с оценками схожести
+
+- **QuestionRepository**:
+  - `create()` - создать вопрос
+  - `get_by_id()` - получить по ID
+  - `get_all()` - получить все вопросы
+  - `find_by_text()` - найти вопрос по тексту
+  - `increment_cache_hits()` - увеличить счётчик обращений
 
 ### 4. LLM провайдеры (`app/llm/`)
 
