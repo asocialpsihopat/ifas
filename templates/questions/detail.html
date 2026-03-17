@@ -18,7 +18,7 @@
             </div>
             <div class="col-md-4">
                 <p><strong>Эмбеддинг:</strong> 
-                    {% if question.embedding %}
+                    {% if question.embedding is not none %}
                         <span class="badge bg-success">Есть</span>
                     {% else %}
                         <span class="badge bg-warning">Нет</span>
