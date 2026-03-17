@@ -453,7 +453,12 @@ class ChunkRepository:
             list[Chunk]: Найденные чанки, отсортированные по релевантности.
         """
         try:
-            query = select(Chunk).order_by(Chunk.embedding.cosine_distance(embedding)).limit(top_k)
+            query = (
+                select(Chunk)
+                .where(Chunk.embedding.isnot(None))
+                .order_by(Chunk.embedding.cosine_distance(embedding))
+                .limit(top_k)
+            )
 
             if sentiment_filter:
                 query = query.where(Chunk.sentiment == sentiment_filter)
@@ -502,6 +507,7 @@ class ChunkRepository:
 
             query = (
                 select(Chunk, similarity.label("similarity"))
+                .where(Chunk.embedding.isnot(None))
                 .order_by(similarity.desc())
                 .limit(top_k)
             )
