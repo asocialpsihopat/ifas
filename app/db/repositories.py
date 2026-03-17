@@ -154,8 +154,8 @@ class QuestionRepository:
             Question | None: Вопрос или None если не найден.
         """
         try:
-            result = await self.session.get(Question, question_id)
-            return result
+            result = await self.session.execute(select(Question).where(Question.id == question_id))
+            return result.scalar_one_or_none()
         except Exception as e:
             logger.error(
                 "question_get_failed",
