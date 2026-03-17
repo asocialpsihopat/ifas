@@ -10,11 +10,11 @@ Classes:
 
 Functions:
     get_db: Генератор для получения сессии БД в зависимостях FastAPI.
-    init_db: Инициализация базы данных (создание таблиц).
     close_db: Закрытие соединений с базой данных.
     check_db_connection: Проверка подключения к БД.
     get_engine: Получить движок БД.
     get_session_maker: Получить фабрику сессий.
+    ensure_pgvector: Убедиться что расширение pgvector установлено.
 """
 
 from collections.abc import AsyncGenerator
@@ -131,58 +131,26 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
             await session.close()
 
 
-async def init_db() -> bool:
+async def ensure_pgvector() -> None:
     """
-    Инициализирует базу данных.
+    Убеждается что расширение pgvector установлено.
 
-    Создает все таблицы, определенные в моделях, если они еще не существуют.
-    При ошибке подключения логирует предупреждение, но не падает.
+    Создает расширение если оно ещё не существует.
+    Безопасно вызывать多次 - использует IF NOT EXISTS.
 
-    Returns:
-        bool: True если инициализация успешна, False если БД недоступна.
+    Raises:
+        Exception: При ошибке создания расширения (пропускается с warning).
     """
-    # Импортируем модели для их регистрации в Base.metadata
-    from app.db import models  # noqa: F401
+    from sqlalchemy import text
 
+    engine = get_engine()
     try:
-        logger.info("initializing_database")
-        engine = get_engine()
-        async with engine.begin() as conn:
-            # Сначала создаём расширение pgvector (если ещё не создано)
-            try:
-                await conn.run_sync(
-                    lambda sync_conn: sync_conn.execute(
-                        __import__("sqlalchemy").text("CREATE EXTENSION IF NOT EXISTS vector")
-                    )
-                )
-                logger.info("pgvector_extension_created")
-            except Exception as ext_err:
-                logger.warning("pgvector_extension_skip", error=str(ext_err))
-
-            # Создаём таблицы и индексы - игнорируем ошибки "already exists"
-            try:
-                await conn.run_sync(Base.metadata.create_all)
-                logger.info(
-                    "database_tables_created", tables=[t.name for t in Base.metadata.sorted_tables]
-                )
-            except Exception as table_err:
-                error_str = str(table_err)
-                # Проверяем, является ли это ошибкой "already exists"
-                # Если да - таблицы уже существуют
-                if "already exists" in error_str:
-                    logger.warning("database_tables_exist", error=error_str)
-                else:
-                    logger.error("database_tables_error", error=error_str)
-                    raise
-
-            # Подтверждаем транзакцию 即使 были warnings
+        async with engine.connect() as conn:
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             await conn.commit()
-        logger.info("database_initialized_successfully")
-        _db_manager._initialized = True
-        return True
+        logger.info("pgvector_extension_ready")
     except Exception as e:
-        logger.error("database_init_failed", error=str(e))
-        return False
+        logger.warning("pgvector_extension_skip", error=str(e))
 
 
 async def check_db_connection() -> bool:

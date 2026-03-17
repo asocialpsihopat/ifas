@@ -47,7 +47,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["app*", "alembic*"]
+include = ["app*", "alembic_migrations*"]
 exclude = ["tests*"]
 
 [tool.pytest.ini_options]

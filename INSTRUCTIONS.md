@@ -166,7 +166,43 @@ Record key architectural decisions in `ARCHITECTURE_DECISIONS.md`. New decisions
 - Making trade-offs (e.g., simplicity vs. performance)
 - Deferring work to future iterations
 
-### 12. Docker
+### 12. Database Migrations (Alembic)
+
+#### Overview
+- Use Alembic for database schema versioning and migrations
+- Migration files located in `alembic/versions/`
+- Run migrations manually after database setup or schema changes
+
+#### Commands
+```bash
+# Apply all pending migrations
+alembic upgrade head
+
+# Create new migration (auto-generate from model changes)
+alembic revision --autogenerate -m "description"
+
+# Rollback last migration
+alembic downgrade -1
+
+# Check current migration status
+alembic current
+```
+
+#### Docker
+```bash
+# Run migrations in container
+docker compose exec app alembic upgrade head
+
+# Create new migration in container
+docker compose exec app alembic revision --autogenerate -m "description"
+```
+
+#### Important
+- Always backup database before running migrations in production
+- Test migrations locally first
+- Migration scripts must be idempotent (safe to run multiple times)
+
+### 14. Docker
 
 #### Debian 13 Specifics
 - Use `dist-packages` instead of `site-packages` (correct path for Debian 13 with `--break-system-packages`)
@@ -193,7 +229,13 @@ DATABASE_URL=postgresql+asyncpg://user:pass@db:5432/ifas
 CELERY_BROKER_URL=redis://redis:6379/0
 ```
 
-### 13. Celery Worker Database Connections
+#### Database Setup
+Before first run, apply Alembic migrations:
+```bash
+docker compose exec app alembic upgrade head
+```
+
+### 15. Celery Worker Database Connections
 
 #### The Fork Problem
 Celery workers use `fork()` to create worker processes. This causes issues with asyncpg:
@@ -227,7 +269,7 @@ async def _process():
 2. **Always commit transactions** - SQLAlchemy auto-rolls back on session exit if not committed
 3. **Add packaging dependency** - required by kombu (Celery Redis broker)
 
-### 14. Manual Testing Utilities
+### 16. Manual Testing Utilities
 
 For manual testing without real LLM API (e.g., OpenRouter balance exhausted):
 
