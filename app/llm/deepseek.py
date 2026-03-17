@@ -261,6 +261,7 @@ class DeepSeekProvider(LLMProvider):
                         json={
                             "model": self._embedding_model,
                             "input": text,
+                            "dimensions": get_settings().openai_embedding_dim,
                         },
                     )
                     data = resp.json()
