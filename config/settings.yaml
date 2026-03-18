@@ -48,7 +48,7 @@ processing:
   chunking_model: "deepseek/deepseek-r1"
   chunking_reasoning_effort: "medium"
   chunk_batch_size: 5
-  embedding_batch_size: 1
+  embedding_batch_size: 32
   celery_concurrency: 4
 
 metrics:

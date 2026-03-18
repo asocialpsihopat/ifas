@@ -388,7 +388,6 @@ class DeepSeekProvider(LLMProvider):
                     )
                 )
 
-            results.sort(key=lambda x: x.embedding[0])
             return results
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
@@ -424,7 +423,6 @@ class DeepSeekProvider(LLMProvider):
                             )
                         )
 
-                    results.sort(key=lambda x: x.embedding[0])
                     return results
             raise
 
