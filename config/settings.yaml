@@ -80,8 +80,8 @@ emojis:
   first_time_no: "🔄"
 
 chunk_type_names:
-  praise: "Похвала"
-  problem: "Проблема"
-  proposal: "Предложение"
-  solution: "Решение"
-  vibe: "Вайб"
+  praise: "похвала"
+  problem: "проблема"
+  proposal: "предложение"
+  solution: "решение"
+  vibe: "атмосфера"

@@ -287,6 +287,7 @@ async def list_topics(
             "sort_by": sort,
             "sort_order": order,
             "emojis": get_app_settings().emojis,
+            "chunk_type_names": get_app_settings().chunk_type_names,
         },
     )
 

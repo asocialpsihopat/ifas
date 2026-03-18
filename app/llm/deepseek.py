@@ -101,10 +101,10 @@ class DeepSeekProvider(LLMProvider):
 
     QUESTION_TYPE_TO_CHUNK_TYPE = {
         "vibe": "vibe",
-        "praises": "praises",
-        "problems": "problems",
-        "proposals": "proposals",
-        "solutions": "solutions",
+        "praise": "praise",
+        "problem": "problem",
+        "proposal": "proposal",
+        "solution": "solution",
         "general": "general",
     }
 
