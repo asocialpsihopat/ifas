@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import httpx
+import numpy as np
 import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
@@ -39,6 +40,44 @@ from app.llm.exceptions import (
 )
 
 logger = get_logger(__name__)
+
+TARGET_EMBEDDING_DIM = 1024
+
+
+def _normalize_l2(vector: list[float]) -> list[float]:
+    """
+    Выполняет L2 нормализацию вектора.
+
+    Args:
+        vector: Вектор для нормализации.
+
+    Returns:
+        L2-нормализованный вектор.
+    """
+    arr = np.array(vector, dtype=np.float32)
+    norm = np.linalg.norm(arr)
+    if norm > 0:
+        arr = arr / norm
+    return arr.tolist()
+
+
+def _truncate_and_normalize(
+    embedding: list[float], target_dim: int = TARGET_EMBEDDING_DIM
+) -> list[float]:
+    """
+    Обрезает эмбеддинг до target_dim и выполняет L2 нормализацию.
+
+    Matryoshka embeddings требуют нормализации после обрезания.
+
+    Args:
+        embedding: Полный эмбеддинг.
+        target_dim: Целевая размерность.
+
+    Returns:
+        Обрезанный и нормализованный эмбеддинг.
+    """
+    truncated = embedding[:target_dim]
+    return _normalize_l2(truncated)
 
 
 class DeepSeekProvider(LLMProvider):
@@ -205,6 +244,9 @@ class DeepSeekProvider(LLMProvider):
         """
         Генерирует эмбеддинг для одного текста.
 
+        Запрашиваем полную размерность (4096), затем обрезаем до 1024
+        и выполняем L2 нормализацию (Matryoshka embeddings).
+
         Args:
             text: Текст для векторизации.
 
@@ -224,7 +266,6 @@ class DeepSeekProvider(LLMProvider):
             response = await self._client.embeddings.create(
                 model=self._embedding_model,
                 input=text,
-                dimensions=get_settings().openai_embedding_dim,
             )
 
             # OpenRouter может возвращать строку вместо объекта
@@ -234,6 +275,9 @@ class DeepSeekProvider(LLMProvider):
                 embedding = data["data"][0]["embedding"]
             else:
                 embedding = response.data[0].embedding
+
+            # Обрезаем до 1024 и нормализуем (Matryoshka)
+            embedding = _truncate_and_normalize(embedding)
 
             duration = time.time() - start_time
 
@@ -261,11 +305,13 @@ class DeepSeekProvider(LLMProvider):
                         json={
                             "model": self._embedding_model,
                             "input": text,
-                            "dimensions": get_settings().openai_embedding_dim,
                         },
                     )
                     data = resp.json()
                     embedding = data["data"][0]["embedding"]
+
+                    # Обрезаем до 1024 и нормализуем (Matryoshka)
+                    embedding = _truncate_and_normalize(embedding)
 
                     app_metrics.increment_llm_requests("embedding")
                     return EmbeddingResult(
@@ -279,6 +325,9 @@ class DeepSeekProvider(LLMProvider):
     async def embed_batch(self, texts: list[str]) -> list[EmbeddingResult]:
         """
         Генерирует эмбеддинги для списка текстов.
+
+        Запрашиваем полную размерность (4096), затем обрезаем до 1024
+        и выполняем L2 нормализацию (Matryoshka embeddings).
 
         Args:
             texts: Список текстов для векторизации.
@@ -302,7 +351,6 @@ class DeepSeekProvider(LLMProvider):
             response = await self._client.embeddings.create(
                 model=self._embedding_model,
                 input=texts,
-                dimensions=get_settings().openai_embedding_dim,
             )
 
             # OpenRouter может возвращать строку вместо объекта
@@ -328,6 +376,10 @@ class DeepSeekProvider(LLMProvider):
                     embedding_value = item.embedding
                 else:
                     embedding_value = item["embedding"]
+
+                # Обрезаем до 1024 и нормализуем (Matryoshka)
+                embedding_value = _truncate_and_normalize(embedding_value)
+
                 results.append(
                     EmbeddingResult(
                         embedding=embedding_value,
@@ -354,7 +406,6 @@ class DeepSeekProvider(LLMProvider):
                         json={
                             "model": self._embedding_model,
                             "input": texts,
-                            "dimensions": get_settings().openai_embedding_dim,
                         },
                     )
                     data = resp.json()
@@ -363,6 +414,8 @@ class DeepSeekProvider(LLMProvider):
                     results = []
                     for item in items:
                         embedding_value = item["embedding"]
+                        # Обрезаем до 1024 и нормализуем (Matryoshka)
+                        embedding_value = _truncate_and_normalize(embedding_value)
                         results.append(
                             EmbeddingResult(
                                 embedding=embedding_value,
