@@ -438,6 +438,18 @@ async def question_detail(
     emojis = app_settings.emojis
     chunk_type_names = app_settings.chunk_type_names
 
+    chunk_counts = {
+        "total": len(chunks_with_scores),
+        "praise": 0,
+        "problem": 0,
+        "solution": 0,
+        "proposal": 0,
+        "vibe": 0,
+    }
+    for chunk, _ in chunks_with_scores:
+        if chunk.chunk_type in chunk_counts:
+            chunk_counts[chunk.chunk_type] += 1
+
     return templates.TemplateResponse(
         "questions/detail.html",
         {
@@ -446,6 +458,7 @@ async def question_detail(
             "question": question,
             "chunks": chunks_with_scores,
             "current_type": type,
+            "chunk_counts": chunk_counts,
             "emojis": emojis,
             "chunk_type_names": chunk_type_names,
         },

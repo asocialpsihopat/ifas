@@ -37,22 +37,22 @@
         {% if chunks %}
         <ul class="nav nav-tabs mb-3">
             <li class="nav-item">
-                <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/questions/{{ question.id }}">Все ({{ chunks|length }})</a>
+                <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/questions/{{ question.id }}">Все ({{ chunk_counts.total }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=praise">{{ emojis.praise }} {{ chunk_type_names.praise }}</a>
+                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=praise">{{ emojis.praise }} {{ chunk_type_names.praise }} ({{ chunk_counts.praise }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'problem' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=problem">{{ emojis.problem }} {{ chunk_type_names.problem }}</a>
+                <a class="nav-link{% if current_type == 'problem' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=problem">{{ emojis.problem }} {{ chunk_type_names.problem }} ({{ chunk_counts.problem }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'solution' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=solution">{{ emojis.solution }} {{ chunk_type_names.solution }}</a>
+                <a class="nav-link{% if current_type == 'solution' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=solution">{{ emojis.solution }} {{ chunk_type_names.solution }} ({{ chunk_counts.solution }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=proposal">{{ emojis.proposal }} {{ chunk_type_names.proposal }}</a>
+                <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=proposal">{{ emojis.proposal }} {{ chunk_type_names.proposal }} ({{ chunk_counts.proposal }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=vibe">{{ emojis.vibe }} {{ chunk_type_names.vibe }}</a>
+                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=vibe">{{ emojis.vibe }} {{ chunk_type_names.vibe }} ({{ chunk_counts.vibe }})</a>
             </li>
         </ul>
 
