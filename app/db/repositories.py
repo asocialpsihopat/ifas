@@ -610,21 +610,53 @@ class ChunkRepository:
                 original_error=e,
             ) from e
 
-    async def get_topics_summary(self) -> list[dict]:
+    async def get_topics_summary(
+        self,
+        limit: int = 30,
+        offset: int = 0,
+        sort_by: str = "total",
+        sort_order: str = "desc",
+    ) -> tuple[list[dict], int]:
         """
         Получает сводку по всем темам из чанков.
 
         Использует SQL-агрегацию для эффективного подсчёта.
 
+        Args:
+            limit: Максимальное количество записей.
+            offset: Смещение для пагинации.
+            sort_by: Поле для сортировки (topic, total, praise, problem, proposal, solution, vibe).
+            sort_order: Направление сортировки (asc, desc).
+
         Returns:
-            list[dict]: Список тем с статистикой, отсортированный по убыванию total.
+            tuple[list[dict], int]: Список тем с статистикой и общее количество.
         """
         from sqlalchemy import text
+
+        valid_sort_fields = {
+            "topic": "topic",
+            "total": "total",
+            "praise": "praise_count",
+            "problem": "problem_count",
+            "proposal": "proposal_count",
+            "solution": "solution_count",
+            "vibe": "vibe_count",
+        }
+        sort_column = valid_sort_fields.get(sort_by, "total")
+        sort_direction = "DESC" if sort_order.lower() == "desc" else "ASC"
 
         try:
             start_time = time.time()
 
-            query = text("""
+            count_query = text("""
+                SELECT COUNT(DISTINCT topic) as cnt
+                FROM chunks,
+                     unnest(topics) as topic
+            """)
+            result = await self.session.execute(count_query)
+            total = result.scalar() or 0
+
+            query = text(f"""
                 SELECT
                     topic,
                     COUNT(*) as total,
@@ -636,9 +668,10 @@ class ChunkRepository:
                 FROM chunks,
                      unnest(topics) as topic
                 GROUP BY topic
-                ORDER BY total DESC
+                ORDER BY {sort_column} {sort_direction}
+                LIMIT :limit OFFSET :offset
             """)
-            result = await self.session.execute(query)
+            result = await self.session.execute(query, {"limit": limit, "offset": offset})
             rows = result.fetchall()
 
             duration = time.time() - start_time
@@ -711,7 +744,7 @@ class ChunkRepository:
                     }
                 )
 
-            return summary
+            return summary, total
 
         except Exception as e:
             logger.error(
@@ -725,22 +758,49 @@ class ChunkRepository:
                 original_error=e,
             ) from e
 
-    async def get_topics_by_chunk_type(self, chunk_type: str) -> list[dict]:
+    async def get_topics_by_chunk_type(
+        self,
+        chunk_type: str,
+        limit: int = 30,
+        offset: int = 0,
+        sort_by: str = "count",
+        sort_order: str = "desc",
+    ) -> tuple[list[dict], int]:
         """
         Получает статистику по темам для конкретного типа чанков.
 
         Использует SQL-агрегацию для эффективного подсчёта.
 
         Args:
-            chunk_type: Тип чанка (praises, problems, proposals, solutions, vibe).
+            chunk_type: Тип чанка (praise, problem, proposal, solution, vibe).
+            limit: Максимальное количество записей.
+            offset: Смещение для пагинации.
+            sort_by: Поле для сортировки (topic, count).
+            sort_order: Направление сортировки (asc, desc).
 
         Returns:
-            list[dict]: Список тем с количеством и медианным сентиментом.
+            tuple[list[dict], int]: Список тем с количеством и медианным сентиментом, общее количество.
         """
         from sqlalchemy import text
 
+        valid_sort_fields = {
+            "topic": "topic",
+            "count": "count",
+        }
+        sort_column = valid_sort_fields.get(sort_by, "count")
+        sort_direction = "DESC" if sort_order.lower() == "desc" else "ASC"
+
         try:
-            query = text("""
+            count_query = text("""
+                SELECT COUNT(DISTINCT topic) as cnt
+                FROM chunks,
+                     unnest(topics) as topic
+                WHERE chunk_type = :chunk_type
+            """)
+            result = await self.session.execute(count_query, {"chunk_type": chunk_type})
+            total = result.scalar() or 0
+
+            query = text(f"""
                 SELECT
                     topic,
                     COUNT(*) as count
@@ -748,10 +808,13 @@ class ChunkRepository:
                      unnest(topics) as topic
                 WHERE chunk_type = :chunk_type
                 GROUP BY topic
-                ORDER BY count DESC
+                ORDER BY {sort_column} {sort_direction}
+                LIMIT :limit OFFSET :offset
             """)
             start_time = time.time()
-            result = await self.session.execute(query, {"chunk_type": chunk_type})
+            result = await self.session.execute(
+                query, {"chunk_type": chunk_type, "limit": limit, "offset": offset}
+            )
             rows = result.fetchall()
             duration = time.time() - start_time
             app_metrics.observe_database_query_duration(
@@ -793,7 +856,7 @@ class ChunkRepository:
                     }
                 )
 
-            return summary
+            return summary, total
 
         except Exception as e:
             logger.error(

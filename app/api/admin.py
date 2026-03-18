@@ -220,31 +220,56 @@ async def upload_csv(
 async def list_topics(
     request: Request,
     type: str | None = None,
+    page: int = 1,
+    sort: str = "total",
+    order: str = "desc",
     authenticated: bool = Depends(verify_credentials),
 ):
     """Отображает страницу со списком тем.
 
     Args:
         type: Тип фильтрации (None - все, praise - похвала, problem - проблема, proposal - предложение, solution - решение, vibe - вайб).
+        page: Номер страницы для пагинации.
+        sort: Поле для сортировки.
+        order: Направление сортировки (asc, desc).
     """
+    limit = 30
+    offset = (page - 1) * limit
+
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
 
         # Все темы (для основной таблицы)
-        all_topics = await chunk_repo.get_topics_summary()
+        all_topics, all_total = await chunk_repo.get_topics_summary(
+            limit=limit, offset=offset, sort_by=sort, sort_order=order
+        )
 
         # Фильтрованные темы
         filtered_topics = None
+        filtered_total = 0
         if type == "praise":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("praise")
+            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+                "praise", limit=limit, offset=offset, sort_by="count", sort_order=order
+            )
         elif type == "problem":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("problem")
+            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+                "problem", limit=limit, offset=offset, sort_by="count", sort_order=order
+            )
         elif type == "proposal":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("proposal")
+            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+                "proposal", limit=limit, offset=offset, sort_by="count", sort_order=order
+            )
         elif type == "solution":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("solution")
+            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+                "solution", limit=limit, offset=offset, sort_by="count", sort_order=order
+            )
         elif type == "vibe":
-            filtered_topics = await chunk_repo.get_topics_by_chunk_type("vibe")
+            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+                "vibe", limit=limit, offset=offset, sort_by="count", sort_order=order
+            )
+
+    all_pages = (all_total + limit - 1) // limit if all_total > 0 else 1
+    filtered_pages = (filtered_total + limit - 1) // limit if filtered_total > 0 else 1
 
     return templates.TemplateResponse(
         "topics/index.html",
@@ -254,6 +279,13 @@ async def list_topics(
             "topics": all_topics,
             "filtered_topics": filtered_topics,
             "current_type": type,
+            "current_page": page,
+            "all_pages": all_pages,
+            "filtered_pages": filtered_pages,
+            "total_topics": all_total,
+            "total_filtered": filtered_total,
+            "sort_by": sort,
+            "sort_order": order,
             "emojis": get_app_settings().emojis,
         },
     )

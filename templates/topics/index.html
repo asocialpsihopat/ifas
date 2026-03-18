@@ -1,65 +1,100 @@
 {% extends "base.html" %}
 
-{% set type_translation = {'praise': 'похвала', 'problem': 'проблема', 'proposal': 'предложение', 'solution': 'решение', 'vibe': 'философия'} %}
+{% macro sort_link(column, label, current_type, current_sort, current_order, current_page) %}
+{% set new_order = 'asc' if current_sort == column and current_order == 'desc' else 'desc' %}
+<a href="?{% if current_type %}type={{ current_type }}&{% endif %}sort={{ column }}&order={{ new_order }}&page=1" class="text-decoration-none{% if current_sort == column %} sorted-{{ current_order }}{% endif %}">
+    {{ label }}{% if current_sort == column %} {% if current_order == 'asc' %}↑{% else %}↓{% endif %}{% endif %}
+</a>
+{% endmacro %}
 
-{% set total_praise = topics|selectattr('praise', '>', 0)|list|length %}
-{% set total_problem = topics|selectattr('problem', '>', 0)|list|length %}
-{% set total_proposal = topics|selectattr('proposal', '>', 0)|list|length %}
-{% set total_solution = topics|selectattr('solution', '>', 0)|list|length %}
-{% set total_vibe = topics|selectattr('vibe', '>', 0)|list|length %}
-{% set total_all = topics|length %}
+{% macro pagination(current_page, total_pages, current_type, current_sort, current_order) %}
+{% if total_pages > 1 %}
+<nav aria-label="Навигация по страницам">
+    <ul class="pagination justify-content-center flex-wrap">
+        {% if current_page > 1 %}
+        <li class="page-item">
+            <a class="page-link" href="?{% if current_type %}type={{ current_type }}&{% endif %}sort={{ current_sort }}&order={{ current_order }}&page={{ current_page - 1 }}">Предыдущая</a>
+        </li>
+        {% endif %}
+        
+        {% for p in range(1, total_pages + 1) %}
+            {% if p == 1 or p == total_pages or (p >= current_page-2 and p <= current_page+2) %}
+            <li class="page-item {% if p == current_page %}active{% endif %}">
+                <a class="page-link" href="?{% if current_type %}type={{ current_type }}&{% endif %}sort={{ current_sort }}&order={{ current_order }}&page={{ p }}">{{ p }}</a>
+            </li>
+            {% elif p == current_page-3 or p == current_page+3 %}
+            <li class="page-item disabled">
+                <span class="page-link">...</span>
+            </li>
+            {% endif %}
+        {% endfor %}
+        
+        {% if current_page < total_pages %}
+        <li class="page-item">
+            <a class="page-link" href="?{% if current_type %}type={{ current_type }}&{% endif %}sort={{ current_sort }}&order={{ current_order }}&page={{ current_page + 1 }}">Следующая</a>
+        </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endmacro %}
 
 {% block content %}
+<style>
+th a { color: inherit; text-decoration: none; }
+th a.sorted-asc { color: #0d6efd; font-weight: bold; }
+th a.sorted-desc { color: #0d6efd; font-weight: bold; }
+</style>
+
 <div class="row">
     <div class="col-md-12">
         <h2>Темы</h2>
         
         <ul class="nav nav-tabs mb-3">
             <li class="nav-item">
-                <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/topics">Все темы ({{ total_all }})</a>
+                <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/topics?sort={{ sort_by }}&order={{ sort_order }}&page=1">Все темы ({{ total_topics }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/topics?type=praise">{{ emojis.praise }} Похвала ({{ total_praise }})</a>
+                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/topics?type=praise&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.praise }} Похвала</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'problem' %} active{% endif %}" href="/admin/topics?type=problem">{{ emojis.problem }} Проблемы ({{ total_problem }})</a>
+                <a class="nav-link{% if current_type == 'problem' %} active{% endif %}" href="/admin/topics?type=problem&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.problem }} Проблемы</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'solution' %} active{% endif %}" href="/admin/topics?type=solution">{{ emojis.solution }} Решения ({{ total_solution }})</a>
+                <a class="nav-link{% if current_type == 'solution' %} active{% endif %}" href="/admin/topics?type=solution&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.solution }} Решения</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/topics?type=proposal">{{ emojis.proposal }} Предложения ({{ total_proposal }})</a>
+                <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/topics?type=proposal&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.proposal }} Предложения</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/topics?type=vibe">{{ emojis.vibe }} Вайбы ({{ total_vibe }})</a>
+                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/topics?type=vibe&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.vibe }} Вайбы</a>
             </li>
         </ul>
 
         {% if current_type %}
         <h3>{{ {'praise': 'Похвала', 'problem': 'Проблемы', 'proposal': 'Предложения', 'solution': 'Решения', 'vibe': 'Вайбы'}[current_type] }}</h3>
-        <p class="text-muted">Кликните по заголовку столбца для сортировки.</p>
         
-        {% set total_topic_count = filtered_topics|length %}
-        {% set total_mention_count = filtered_topics|sum(attribute='count') %}
-        <p>Всего тем: <b>{{ total_topic_count }}</b>, Всего упоминаний: <b>{{ total_mention_count }}</b></p>
+        <p>Всего тем: <b>{{ total_filtered }}</b>, Всего упоминаний: <b>{{ filtered_topics|sum(attribute='count') }}</b></p>
         
-        <table class="table table-striped" data-sortable>
+        {{ pagination(current_page, filtered_pages, current_type, sort_by, sort_order) }}
+        
+        <table class="table table-striped">
             <thead>
                 <tr>
-                    <th data-col="0">Тема <span class="sort-indicator"></span></th>
-                    <th data-col="1" data-numeric="true" data-default-desc="true">Количество <span class="sort-indicator"></span></th>
-                    {% if current_type in ['praise', 'problem', 'proposal', 'solution', 'vibe'] %}
-                    <th data-col="2" data-numeric="true" data-default-desc="{% if current_type == 'praise' %}true{% else %}false{% endif %}">Медианный сентимент <span class="sort-indicator"></span></th>
+                    <th>{{ sort_link('topic', 'Тема', current_type, sort_by, sort_order, current_page) }}</th>
+                    <th>{{ sort_link('count', 'Количество', current_type, sort_by, sort_order, current_page) }}</th>
+                    {% if current_type in ['praise', 'problem'] %}
+                    <th>Медианный сентимент</th>
                     {% endif %}
                 </tr>
             </thead>
             <tbody>
                 {% for topic in filtered_topics %}
                 <tr>
-                    <td data-col="0"><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ current_type }}{% endif %}">{{ topic.topic }}</a></td>
-                    <td data-col="1">{{ topic.count }}</td>
-                    {% if current_type in ['praise', 'problem', 'proposal', 'solution', 'vibe'] %}
-                    <td data-col="2">
+                    <td><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ current_type }}{% endif %}">{{ topic.topic }}</a></td>
+                    <td>{{ topic.count }}</td>
+                    {% if current_type in ['praise', 'problem'] %}
+                    <td>
                         <span class="badge" style="background-color: {{ topic.median_sentiment | sentiment_color }};">
                             {{ "%.2f"|format(topic.median_sentiment) }}
                         </span>
@@ -73,36 +108,39 @@
                 {% endfor %}
             </tbody>
         </table>
+        
+        {{ pagination(current_page, filtered_pages, current_type, sort_by, sort_order) }}
         {% else %}
         <h3>Все темы</h3>
-        <p class="text-muted">Кликните по заголовку столбца для сортировки.</p>
         
-        {% set total_topic_count = topics|length %}
-        {% set total_mention_count = topics|sum(attribute='total') %}
-        <p>Всего тем: <b>{{ total_topic_count }}</b>, Всего упоминаний: <b>{{ total_mention_count }}</b></p>
+        <p>Всего тем: <b>{{ total_topics }}</b>, Всего упоминаний: <b>{{ topics|sum(attribute='total') }}</b></p>
         
-        <table class="table table-striped" data-sortable>
+        {{ pagination(current_page, all_pages, current_type, sort_by, sort_order) }}
+        
+        <table class="table table-striped">
             <thead>
                 <tr>
-                    <th data-col="0">Тема <span class="sort-indicator"></span></th>
-                    <th data-col="1" data-numeric="true" data-default-desc="true">Всего <span class="sort-indicator"></span></th>
-                    <th data-col="2" data-numeric="true" data-default-desc="true">{{ emojis.praise }} Похвала <span class="sort-indicator"></span></th>
-                    <th data-col="3" data-numeric="true" data-default-desc="true">{{ emojis.problem }} Проблемы <span class="sort-indicator"></span></th>
-                    <th data-col="4" data-numeric="true" data-default-desc="true">{{ emojis.solution }} Решения <span class="sort-indicator"></span></th>
-                    <th data-col="5" data-numeric="true" data-default-desc="true">{{ emojis.proposal }} Предложения <span class="sort-indicator"></span></th>
-                    <th data-col="6" data-numeric="true" data-default-desc="true">{{ emojis.vibe }} Вайбы <span class="sort-indicator"></span></th>
+                    <th>{{ sort_link('topic', 'Тема', current_type, sort_by, sort_order, current_page) }}</th>
+                    <th>{{ sort_link('total', 'Всего', current_type, sort_by, sort_order, current_page) }}</th>
+                    <th>{{ sort_link('praise', emojis.praise ~ ' Похвала', current_type, sort_by, sort_order, current_page) }}</th>
+                    <th>{{ sort_link('problem', emojis.problem ~ ' Проблемы', current_type, sort_by, sort_order, current_page) }}</th>
+                    <th>{{ sort_link('solution', emojis.solution ~ ' Решения', current_type, sort_by, sort_order, current_page) }}</th>
+                    <th>{{ sort_link('proposal', emojis.proposal ~ ' Предложения', current_type, sort_by, sort_order, current_page) }}</th>
+                    <th>{{ sort_link('vibe', emojis.vibe ~ ' Вайбы', current_type, sort_by, sort_order, current_page) }}</th>
                 </tr>
             </thead>
             <tbody>
                 {% for topic in topics %}
                 <tr>
-                    <td data-col="0"><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}">{{ topic.topic }}</a></td>
-                    <td data-col="1">
-                        <span class="badge" style="background-color: {{ topic.total_median_sentiment | sentiment_color }};">
-                            {{ topic.total }}
-                        </span>
+                    <td><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}">{{ topic.topic }}</a></td>
+                    <td>
+                        <a href="/admin/topics/{{ topic.topic|urlencode }}">
+                            <span class="badge" style="background-color: {{ topic.total_median_sentiment | sentiment_color }};">
+                                {{ topic.total }}
+                            </span>
+                        </a>
                     </td>
-                    <td data-col="2">
+                    <td>
                         {% if topic.praise > 0 %}
                         <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=praise">
                             <span class="badge" style="background-color: {{ 'praise' | chunk_color(topic.praise_median_sentiment) }};">
@@ -113,7 +151,7 @@
                         <span class="badge" style="background-color: #6b7280;">0</span>
                         {% endif %}
                     </td>
-                    <td data-col="3">
+                    <td>
                         {% if topic.problem > 0 %}
                         <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=problem">
                             <span class="badge" style="background-color: {{ 'problem' | chunk_color(topic.problem_median_sentiment) }};">
@@ -124,7 +162,7 @@
                         <span class="badge" style="background-color: #6b7280;">0</span>
                         {% endif %}
                     </td>
-                    <td data-col="4">
+                    <td>
                         {% if topic.solution > 0 %}
                         <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=solution">
                             <span class="badge" style="background-color: {{ 'solution' | chunk_color(0) }};">
@@ -135,7 +173,7 @@
                         <span class="badge" style="background-color: #6b7280;">0</span>
                         {% endif %}
                     </td>
-                    <td data-col="5">
+                    <td>
                         {% if topic.proposal > 0 %}
                         <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=proposal">
                             <span class="badge" style="background-color: {{ 'proposal' | chunk_color(0) }};">
@@ -146,7 +184,7 @@
                         <span class="badge" style="background-color: #6b7280;">0</span>
                         {% endif %}
                     </td>
-                    <td data-col="6">
+                    <td>
                         {% if topic.vibe > 0 %}
                         <a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}?type=vibe">
                             <span class="badge" style="background-color: {{ 'vibe' | chunk_color(0) }};">
@@ -165,74 +203,11 @@
                 {% endfor %}
             </tbody>
         </table>
+        
+        {{ pagination(current_page, all_pages, current_type, sort_by, sort_order) }}
         {% endif %}
 
         <a href="/admin/feedbacks" class="btn btn-secondary">Назад к отзывам</a>
     </div>
 </div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    const tables = document.querySelectorAll('table[data-sortable]');
-    
-    tables.forEach(table => {
-        const headers = table.querySelectorAll('th[data-col]');
-        const tbody = table.querySelector('tbody');
-        
-        headers.forEach(header => {
-            header.addEventListener('click', function() {
-                const colIndex = this.dataset.col;
-                const isNumeric = this.dataset.numeric === 'true';
-                const defaultDesc = this.dataset.defaultDesc === 'true';
-                const indicator = this.querySelector('.sort-indicator');
-                
-                let isAscending;
-                if (!this.classList.contains('sorted-asc') && !this.classList.contains('sorted-desc')) {
-                    isAscending = !defaultDesc;
-                } else {
-                    isAscending = !this.classList.contains('sorted-asc');
-                }
-                
-                headers.forEach(h => {
-                    h.classList.remove('sorted-asc', 'sorted-desc');
-                    h.querySelector('.sort-indicator').textContent = '';
-                });
-                
-                if (isAscending) {
-                    this.classList.add('sorted-asc');
-                    indicator.textContent = '↑';
-                } else {
-                    this.classList.add('sorted-desc');
-                    indicator.textContent = '↓';
-                }
-                
-                const rows = Array.from(tbody.querySelectorAll('tr'));
-                
-                rows.sort((a, b) => {
-                    const aCell = a.querySelector(`td[data-col="${colIndex}"]`);
-                    const bCell = b.querySelector(`td[data-col="${colIndex}"]`);
-                    
-                    if (!aCell || !bCell) return 0;
-                    
-                    let aVal, bVal;
-                    
-                    if (isNumeric) {
-                        aVal = parseFloat(aCell.textContent) || 0;
-                        bVal = parseFloat(bCell.textContent) || 0;
-                    } else {
-                        aVal = aCell.textContent.toLowerCase();
-                        bVal = bCell.textContent.toLowerCase();
-                    }
-                    
-                    if (aVal < bVal) return isAscending ? -1 : 1;
-                    if (aVal > bVal) return isAscending ? 1 : -1;
-                    return 0;
-                });
-                
-                rows.forEach(row => tbody.appendChild(row));
-            });
-        });
-    });
-});
-</script>
 {% endblock %}

@@ -353,7 +353,7 @@ async def cmd_topic_praises(message: Message) -> None:
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("praises")
+        topics = await chunk_repo.get_topics_by_chunk_type("praise")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в похвале:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -367,7 +367,7 @@ async def cmd_topic_problems(message: Message) -> None:
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("problems")
+        topics = await chunk_repo.get_topics_by_chunk_type("problem")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в проблемах:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -381,7 +381,7 @@ async def cmd_topic_proposals(message: Message) -> None:
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("proposals")
+        topics = await chunk_repo.get_topics_by_chunk_type("proposal")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в предложениях:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -395,7 +395,7 @@ async def cmd_topic_solutions(message: Message) -> None:
     """
     async with get_session_maker()() as session:
         chunk_repo = ChunkRepository(session)
-        topics = await chunk_repo.get_topics_by_chunk_type("solutions")
+        topics = await chunk_repo.get_topics_by_chunk_type("solution")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
