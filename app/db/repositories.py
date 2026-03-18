@@ -1196,7 +1196,9 @@ class FeedbackRepository:
                     stmt = stmt.order_by(Feedback.job_field.desc())
                 else:
                     stmt = stmt.order_by(Feedback.job_field.asc())
-            else:
+            elif sort_by not in ("chunks_count",):
+                # По умолчанию сортируем по id, но не для chunks_count
+                # (сортировка по chunks_count добавляется после join)
                 stmt = stmt.order_by(Feedback.id.asc())
 
             if year is not None:
@@ -1218,6 +1220,13 @@ class FeedbackRepository:
             stmt = select(
                 Feedback, func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count")
             ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
+
+            # Добавляем сортировку после join с chunks_count
+            if sort_by == "chunks_count":
+                if sort_order.lower() == "desc":
+                    stmt = stmt.order_by(func.coalesce(chunks_count_stmt.c.chunks_count, 0).desc())
+                else:
+                    stmt = stmt.order_by(func.coalesce(chunks_count_stmt.c.chunks_count, 0).asc())
 
             if year is not None:
                 stmt = stmt.where(Feedback.year == year)
