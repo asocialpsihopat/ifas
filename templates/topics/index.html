@@ -83,9 +83,7 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
                 <tr>
                     <th>{{ sort_link('topic', 'Тема', current_type, sort_by, sort_order, current_page) }}</th>
                     <th>{{ sort_link('count', 'Количество', current_type, sort_by, sort_order, current_page) }}</th>
-                    {% if current_type in ['praise', 'problem'] %}
                     <th>Медианный сентимент</th>
-                    {% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -93,13 +91,11 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
                 <tr>
                     <td><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ current_type }}{% endif %}">{{ topic.topic }}</a></td>
                     <td>{{ topic.count }}</td>
-                    {% if current_type in ['praise', 'problem'] %}
                     <td>
                         <span class="badge" style="background-color: {{ topic.median_sentiment | sentiment_color }};">
                             {{ "%.2f"|format(topic.median_sentiment) }}
                         </span>
                     </td>
-                    {% endif %}
                 </tr>
                 {% else %}
                 <tr>
