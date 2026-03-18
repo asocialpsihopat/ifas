@@ -213,8 +213,11 @@ async def process_feedback_async(feedback_id: int) -> dict:
 
             # Если LLM отключён, chunking_service возвращает пустой список
             # и мы не создаём чанки без эмбеддингов
-            chunk_texts = [chunk.text for chunk in chunks]
-            embeddings = await embedding_service.embed_texts(chunk_texts)
+            chunks_for_embedding = [
+                {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
+                for chunk in chunks
+            ]
+            embeddings = await embedding_service.embed_texts(chunks_for_embedding)
 
             # Если эмбеддинги не сгенерированы (LLM отключён), пропускаем чанк
             if not embeddings:
@@ -538,8 +541,11 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
             logger.warning("no_chunks_generated_in_batch")
             return {"feedbacks_processed": len(feedbacks_data), "chunks_created": 0}
 
-        chunk_texts = [chunk.text for chunk in chunks]
-        embeddings = await embedding_service.embed_texts(chunk_texts)
+        chunks_for_embedding = [
+            {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
+            for chunk in chunks
+        ]
+        embeddings = await embedding_service.embed_texts(chunks_for_embedding)
 
         if not embeddings:
             logger.warning("no_embeddings_generated_in_batch")

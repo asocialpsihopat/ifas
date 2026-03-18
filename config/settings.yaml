@@ -87,3 +87,15 @@ chunk_type_names:
   proposal: "предложение"
   solution: "решение"
   vibe: "атмосфера"
+
+embedding:
+  use_instruction_prefix: true
+  # Инструкции для чанков (английский для Qwen3-Embedding-8B)
+  chunk_instructions:
+    praise: "This is a positive feedback or compliment about the festival."
+    problem: "This describes a problem, complaint, or issue experienced at the festival."
+    solution: "This suggests a solution to a problem or an idea how to improve things."
+    proposal: "This proposes a new idea, feature, or improvement for future festivals."
+    vibe: "This reflects the overall atmosphere, emotion, or personal feeling about the festival."
+  # Инструкция для вопросов
+  question_instruction: "Instruct: Find relevant festival feedback that matches the user question."

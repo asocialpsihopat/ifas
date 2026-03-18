@@ -12,12 +12,22 @@ Classes:
 """
 
 from pathlib import Path
+from typing import TypedDict
 
 import yaml
 
 from app.llm.base import ChunkResult, LLMProvider
 from app.llm.deepseek import get_llm_provider
+from app.services.embeddings import format_chunk_for_embedding
 from app.utils.llm import skip_llm_call
+
+
+class ChunkData(TypedDict):
+    """Данные чанка для генерации эмбеддинга."""
+
+    text: str
+    chunk_type: str
+    topics: list[str]
 
 
 class ChunkingService:
@@ -125,7 +135,8 @@ class EmbeddingService:
     Сервис для генерации векторных представлений текстов.
 
     Используется для создания эмбеддингов чанков и запросов
-    для векторного поиска.
+    для векторного поиска. Поддерживает инструкционные префиксы
+    для улучшения качества эмбеддингов с Qwen3-Embedding-8B.
 
     Attributes:
         _provider: LLM провайдер.
@@ -155,18 +166,23 @@ class EmbeddingService:
         return result.embedding
 
     @skip_llm_call(default_return=None)
-    async def embed_texts(self, texts: list[str]) -> list[list[float]] | None:
+    async def embed_texts(self, chunks: list[ChunkData]) -> list[list[float]] | None:
         """
-        Генерирует эмбеддинги для списка текстов.
+        Генерирует эмбеддинги для списка чанков.
 
         Args:
-            texts: Список текстов.
+            chunks: Список чанков с metadata (text, chunk_type, topics).
 
         Returns:
             list[list[float]] | None: Список векторных представлений или None если LLM отключён.
         """
-        if not texts:
+        if not chunks:
             return []
+
+        texts = [
+            format_chunk_for_embedding(chunk["text"], chunk["chunk_type"], chunk["topics"])
+            for chunk in chunks
+        ]
 
         results = await self._provider.embed_batch(texts)
         return [r.embedding for r in results]

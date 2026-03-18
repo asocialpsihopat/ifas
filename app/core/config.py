@@ -209,6 +209,11 @@ class AppSettings:
         """Возвращает размер батча для генерации эмбеддингов."""
         return self.processing.get("embedding_batch_size", 1)
 
+    @property
+    def embedding(self) -> dict:
+        """Возвращает настройки эмбеддингов."""
+        return self._data.get("embedding", {})
+
 
 @lru_cache
 def get_settings() -> Settings:
