@@ -30,7 +30,11 @@ def create_session_maker(db_host: str | None = None) -> async_sessionmaker[Async
     url = settings.database_url
 
     if db_host:
-        url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
+        if ":" in db_host:
+            host, port = db_host.rsplit(":", 1)
+            url = re.sub(r"@[^:/]+(?::\d+)?/", f"@{host}:{port}/", url)
+        else:
+            url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
 
     engine = create_async_engine(url, echo=False)
     return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
