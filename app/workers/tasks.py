@@ -365,7 +365,6 @@ async def _process_csv_rows(
     async with session_maker() as session:
         feedback_repo = RawFeedbackRepository(session)
         questions_mapping = get_csv_questions_mapping()
-        question_to_type = {v: k for k, v in questions_mapping.items()}
         feedback_ids: list[int] = []
 
         def flush_batch():
@@ -375,7 +374,7 @@ async def _process_csv_rows(
 
         for row in rows:
             answers, metadata, first_time, interview_date, willing_to_help = _parse_csv_row(
-                row, question_to_type
+                row, questions_mapping
             )
 
             raw_feedback = await feedback_repo.create(
