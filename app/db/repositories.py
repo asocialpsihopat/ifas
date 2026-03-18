@@ -1161,44 +1161,37 @@ class FeedbackRepository:
         Returns:
             tuple[list[dict], int]: Список отзывов и общее количество.
         """
-        from sqlalchemy import func
+        from sqlalchemy import asc, desc, func
 
         try:
-            stmt = select(Feedback)
+            chunks_count_stmt = (
+                select(Chunk.feedback_id, func.count(Chunk.id).label("chunks_count"))
+                .group_by(Chunk.feedback_id)
+                .subquery()
+            )
+
+            stmt = select(
+                Feedback, func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count")
+            ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
+
+            sort_order_lower = sort_order.lower()
+            sort_func = desc if sort_order_lower == "desc" else asc
 
             if sort_by == "created_at":
-                if sort_order.lower() == "desc":
-                    stmt = stmt.order_by(Feedback.created_at.desc())
-                else:
-                    stmt = stmt.order_by(Feedback.created_at.asc())
+                stmt = stmt.order_by(sort_func(Feedback.created_at))
             elif sort_by == "interview_date":
-                if sort_order.lower() == "desc":
-                    stmt = stmt.order_by(Feedback.interview_date.desc())
-                else:
-                    stmt = stmt.order_by(Feedback.interview_date.asc())
+                stmt = stmt.order_by(sort_func(Feedback.interview_date))
             elif sort_by == "id":
-                if sort_order.lower() == "desc":
-                    stmt = stmt.order_by(Feedback.id.desc())
-                else:
-                    stmt = stmt.order_by(Feedback.id.asc())
+                stmt = stmt.order_by(sort_func(Feedback.id))
             elif sort_by == "year":
-                if sort_order.lower() == "desc":
-                    stmt = stmt.order_by(Feedback.year.desc())
-                else:
-                    stmt = stmt.order_by(Feedback.year.asc())
+                stmt = stmt.order_by(sort_func(Feedback.year))
             elif sort_by == "age":
-                if sort_order.lower() == "desc":
-                    stmt = stmt.order_by(Feedback.age.desc())
-                else:
-                    stmt = stmt.order_by(Feedback.age.asc())
+                stmt = stmt.order_by(sort_func(Feedback.age))
             elif sort_by == "job_field":
-                if sort_order.lower() == "desc":
-                    stmt = stmt.order_by(Feedback.job_field.desc())
-                else:
-                    stmt = stmt.order_by(Feedback.job_field.asc())
-            elif sort_by not in ("chunks_count",):
-                # По умолчанию сортируем по id, но не для chunks_count
-                # (сортировка по chunks_count добавляется после join)
+                stmt = stmt.order_by(sort_func(Feedback.job_field))
+            elif sort_by == "chunks_count":
+                stmt = stmt.order_by(sort_func(func.coalesce(chunks_count_stmt.c.chunks_count, 0)))
+            else:
                 stmt = stmt.order_by(Feedback.id.asc())
 
             if year is not None:
@@ -1210,26 +1203,6 @@ class FeedbackRepository:
 
             total_result = await self.session.execute(count_stmt)
             total = total_result.scalar() or 0
-
-            chunks_count_stmt = (
-                select(Chunk.feedback_id, func.count(Chunk.id).label("chunks_count"))
-                .group_by(Chunk.feedback_id)
-                .subquery()
-            )
-
-            stmt = select(
-                Feedback, func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count")
-            ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
-
-            # Добавляем сортировку после join с chunks_count
-            if sort_by == "chunks_count":
-                if sort_order.lower() == "desc":
-                    stmt = stmt.order_by(func.coalesce(chunks_count_stmt.c.chunks_count, 0).desc())
-                else:
-                    stmt = stmt.order_by(func.coalesce(chunks_count_stmt.c.chunks_count, 0).asc())
-
-            if year is not None:
-                stmt = stmt.where(Feedback.year == year)
 
             stmt = stmt.limit(limit).offset(offset)
             result = await self.session.execute(stmt)

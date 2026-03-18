@@ -13,6 +13,7 @@ Classes:
 import json
 import time
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 import numpy as np
@@ -21,7 +22,7 @@ import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
 
 from app.api import metrics as app_metrics
-from app.core.config import get_settings
+from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.llm.base import (
     TOOL_ANALYZE_CHUNKS,
@@ -99,7 +100,7 @@ class DeepSeekProvider(LLMProvider):
         result = await provider.chat([ChatMessage(role="user", content="Привет")])
     """
 
-    QUESTION_TYPE_TO_CHUNK_TYPE = {
+    QUESTION_TYPE_TO_CHUNK_TYPE: ClassVar[dict[str, str]] = {
         "vibe": "vibe",
         "praise": "praise",
         "problem": "problem",
@@ -467,6 +468,59 @@ class DeepSeekProvider(LLMProvider):
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
 
+    async def _chat_with_reasoning(
+        self,
+        messages: list[ChatMessage],
+        model: str,
+        system_prompt: str | None = None,
+        temperature: float = 0.7,
+    ) -> dict:
+        """
+        Отправляет сообщения в модель с reasoning (R1) и получает результат.
+
+        Args:
+            messages: Список сообщений.
+            model: Название модели для использования.
+            system_prompt: Системный промпт.
+            temperature: Температура генерации.
+
+        Returns:
+            dict: Словарь с данными из function call.
+        """
+        try:
+            app_settings = get_app_settings()
+            reasoning_effort = app_settings.chunking_reasoning_effort
+
+            if system_prompt:
+                messages = [ChatMessage(role="system", content=system_prompt), *messages]
+
+            response = await self._client.chat.completions.create(
+                model=model,
+                messages=[{"role": m.role, "content": m.content} for m in messages],
+                tools=[TOOL_ANALYZE_CHUNKS],
+                temperature=temperature,
+                extra_body={
+                    "reasoning": {
+                        "effort": reasoning_effort,
+                        "exclude": True,
+                    }
+                },
+            )
+
+            message = response.choices[0].message
+
+            if message.tool_calls:
+                tool_call = message.tool_calls[0]
+                if hasattr(tool_call, "function"):
+                    return json.loads(tool_call.function.arguments)
+                return {}
+
+            logger.warning("no_tool_call_response", content=message.content)
+            return {}
+
+        except (APIStatusError, APIConnectionError, RateLimitError) as e:
+            self._handle_api_error(e)
+
     async def parse_chunks(
         self,
         answer: str,
@@ -508,6 +562,65 @@ class DeepSeekProvider(LLMProvider):
             ]
         except (KeyError, TypeError, ValueError) as e:
             logger.error("chunk_parsing_failed", error=str(e), result=result)
+            return []
+
+    async def parse_chunks_batch(
+        self,
+        feedbacks: list[dict],
+        system_prompt: str,
+        user_template: str,
+    ) -> list[ChunkResult]:
+        """
+        Разбивает несколько ответов на чанки за один LLM вызов.
+
+        Args:
+            feedbacks: Список словарей с ключами:
+                - feedback_id: int
+                - question: str
+                - question_type: str
+                - answer: str
+            system_prompt: Системный промпт с инструкциями.
+            user_template: Шаблон пользовательского промпта.
+
+        Returns:
+            list[ChunkResult]: Список чанков от всех отзывов.
+        """
+        app_settings = get_app_settings()
+        chunking_model = app_settings.chunking_model
+
+        feedbacks_text = []
+        for fb in feedbacks:
+            feedbacks_text.append(
+                f"feedback_id: {fb['feedback_id']}, "
+                f"тип: {fb['question_type']}, "
+                f"вопрос: {fb['question']}\n"
+                f'ответ: "{fb["answer"]}"'
+            )
+
+        feedbacks_block = "\n\n---\n\n".join(feedbacks_text)
+        user_content = user_template.format(feedbacks=feedbacks_block)
+
+        messages = [ChatMessage(role="user", content=user_content)]
+        result = await self._chat_with_reasoning(
+            messages,
+            model=chunking_model,
+            system_prompt=system_prompt,
+        )
+
+        try:
+            chunks_data = result.get("chunks", [])
+            return [
+                ChunkResult(
+                    text=chunk["text"],
+                    sentiment=float(chunk["sentiment"]),
+                    topics=chunk.get("topics", [])[:3],
+                    chunk_type=chunk.get("chunk_type", "общее"),
+                    feedback_id=chunk.get("feedback_id"),
+                )
+                for chunk in chunks_data
+            ]
+        except (KeyError, TypeError, ValueError) as e:
+            logger.error("chunk_parsing_batch_failed", error=str(e), result=result)
             return []
 
 

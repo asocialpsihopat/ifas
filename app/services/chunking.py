@@ -88,6 +88,37 @@ class ChunkingService:
             user_template=user_template,
         )
 
+    @skip_llm_call(default_return=[])
+    async def chunk_answers_batch(
+        self,
+        feedbacks: list[dict],
+    ) -> list[ChunkResult]:
+        """
+        Разбивает несколько ответов на чанки за один LLM вызов.
+
+        Args:
+            feedbacks: Список словарей с ключами:
+                - feedback_id: int
+                - question: str
+                - question_type: str
+                - answer: str
+
+        Returns:
+            list[ChunkResult]: Список чанков от всех отзывов.
+        """
+        chunking_batch_config = self._prompts.get("chunking_batch", {})
+        if not chunking_batch_config:
+            chunking_batch_config = self._prompts.get("chunking", {})
+
+        system = chunking_batch_config.get("system", "")
+        user_template = chunking_batch_config.get("user_template", "")
+
+        return await self._provider.parse_chunks_batch(
+            feedbacks=feedbacks,
+            system_prompt=system,
+            user_template=user_template,
+        )
+
 
 class EmbeddingService:
     """

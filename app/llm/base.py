@@ -58,19 +58,21 @@ TOOL_ANALYZE_CHUNKS = {
 @dataclass
 class ChunkResult:
     """
-    Результат разбиения ответа на смысловые чанки.
+    Результат разбиения отзыва на смысловые чанки.
 
     Attributes:
         text: Текст чанка.
         sentiment: Сентимент (-1.0 до 1.0).
         topics: Список тем на русском языке (до 3).
-        chunk_type: Тип чанка (проблема/похвала/идея/философия/общее).
+        chunk_type: Тип чанка (vibe/praise/problem/solution/proposal).
+        feedback_id: ID отзыва (для batch-обработки).
     """
 
     text: str
     sentiment: float
     topics: list[str]
     chunk_type: str
+    feedback_id: int | None = None
 
 
 @dataclass
@@ -200,5 +202,29 @@ class LLMProvider(ABC):
 
         Returns:
             list[ChunkResult]: Список чанков.
+        """
+        pass
+
+    @abstractmethod
+    async def parse_chunks_batch(
+        self,
+        feedbacks: list[dict],
+        system_prompt: str,
+        user_template: str,
+    ) -> list[ChunkResult]:
+        """
+        Разбивает несколько ответов на чанки за один LLM вызов.
+
+        Args:
+            feedbacks: Список словарей с ключами:
+                - feedback_id: int
+                - question: str
+                - question_type: str
+                - answer: str
+            system_prompt: Системный промпт с инструкциями.
+            user_template: Шаблон пользовательского промпта.
+
+        Returns:
+            list[ChunkResult]: Список чанков от всех отзывов.
         """
         pass

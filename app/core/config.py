@@ -189,6 +189,26 @@ class AppSettings:
         """Возвращает маппинг русских названий для типов чанков."""
         return self._data.get("chunk_type_names", {})
 
+    @property
+    def chunking_model(self) -> str:
+        """Возвращает модель для разбиения на чанки."""
+        return self.processing.get("chunking_model", "deepseek/deepseek-chat")
+
+    @property
+    def chunking_reasoning_effort(self) -> str:
+        """Возвращает уровень усилия для reasoning модели (low/medium/high)."""
+        return self.processing.get("chunking_reasoning_effort", "medium")
+
+    @property
+    def chunk_batch_size(self) -> int:
+        """Возвращает размер батча для обработки отзывов."""
+        return self.processing.get("chunk_batch_size", 5)
+
+    @property
+    def embedding_batch_size(self) -> int:
+        """Возвращает размер батча для генерации эмбеддингов."""
+        return self.processing.get("embedding_batch_size", 1)
+
 
 @lru_cache
 def get_settings() -> Settings:

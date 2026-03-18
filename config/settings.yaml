@@ -45,8 +45,10 @@ csv:
     proposal: "Есть ли у вас новые идеи для фестиваля на следующий год?"
 
 processing:
+  chunking_model: "deepseek/deepseek-r1"
+  chunking_reasoning_effort: "medium"
   chunk_batch_size: 5
-  embedding_batch_size: 8
+  embedding_batch_size: 1
   celery_concurrency: 4
 
 metrics:
