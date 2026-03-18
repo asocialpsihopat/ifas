@@ -147,3 +147,73 @@ app:
 
         with pytest.raises(yaml.parser.ParserError):
             AppSettings(str(config_file))
+
+
+class TestAppSettingsEmbedding:
+    """Tests for embedding-related settings."""
+
+    def test_embedding_config(self, tmp_path):
+        """Тест: настройки эмбеддингов."""
+        yaml_content = """
+app:
+  name: Test
+
+embedding:
+  use_instruction_prefix: true
+  chunk_instructions:
+    praise: "This is praise."
+    problem: "This is problem."
+  question_instruction: "Find relevant."
+
+processing:
+  chunking_model: "deepseek/deepseek-r1"
+  chunking_reasoning_effort: "high"
+  chunk_batch_size: 10
+  embedding_batch_size: 32
+"""
+        config_file = tmp_path / "settings.yaml"
+        config_file.write_text(yaml_content)
+
+        app_settings = AppSettings(str(config_file))
+
+        assert app_settings.embedding["use_instruction_prefix"] is True
+        assert app_settings.embedding["chunk_instructions"]["praise"] == "This is praise."
+        assert app_settings.embedding["question_instruction"] == "Find relevant."
+
+    def test_chunking_model_defaults(self, tmp_path):
+        """Тест: значения по умолчанию для chunking модели."""
+        yaml_content = """
+app:
+  name: Test
+"""
+        config_file = tmp_path / "settings.yaml"
+        config_file.write_text(yaml_content)
+
+        app_settings = AppSettings(str(config_file))
+
+        assert app_settings.chunking_model == "deepseek/deepseek-chat"
+        assert app_settings.chunking_reasoning_effort == "medium"
+        assert app_settings.chunk_batch_size == 5
+        assert app_settings.embedding_batch_size == 1
+
+    def test_chunking_model_configured(self, tmp_path):
+        """Тест: настроенная chunking модель."""
+        yaml_content = """
+app:
+  name: Test
+
+processing:
+  chunking_model: "deepseek/deepseek-r1"
+  chunking_reasoning_effort: "low"
+  chunk_batch_size: 10
+  embedding_batch_size: 64
+"""
+        config_file = tmp_path / "settings.yaml"
+        config_file.write_text(yaml_content)
+
+        app_settings = AppSettings(str(config_file))
+
+        assert app_settings.chunking_model == "deepseek/deepseek-r1"
+        assert app_settings.chunking_reasoning_effort == "low"
+        assert app_settings.chunk_batch_size == 10
+        assert app_settings.embedding_batch_size == 64
