@@ -318,6 +318,15 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
             async with session_maker() as session:
                 feedback_repo = RawFeedbackRepository(session)
 
+                # Маппинг вопрос → тип для нормализации answers
+                question_to_type = {
+                    "Что такое «Бессонница» для вас?": "vibe",
+                    "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?": "praise",
+                    "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?": "problem",
+                    "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?": "solution",
+                    "Есть ли у вас новые идеи для фестиваля на следующий год?": "proposal",
+                }
+
                 for row in rows:
                     csv_answers = dict(row)
 
@@ -331,14 +340,12 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
                         except ValueError:
                             logger.warning("failed_parse_timestamp", value=timestamp_str)
 
-                    # Получаем маппинг вопросов из конфигурации
-                    questions_mapping = get_csv_questions_mapping()
-
-                    # Сохраняем все поля CSV как есть (без преобразований)
+                    # Нормализуем ключи answers: вопрос → тип (singular)
                     answers = {}
                     for key, value in csv_answers.items():
                         if value:
-                            answers[key] = value
+                            normalized_key = question_to_type.get(key, key)
+                            answers[normalized_key] = value
 
                     # Извлекаем метаданные для нормализованной таблицы
                     age = csv_answers.get("Сколько вам лет?")
