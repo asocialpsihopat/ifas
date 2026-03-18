@@ -4,8 +4,8 @@
 Выводит пары topics, отличающиеся на 1 символ (расстояние Левенштейна <= 1).
 
 Использование:
-    python -m app.utils.find_similar_topics
-    python -m app.utils.find_similar_topics --db-host localhost
+    python -m tools.analysis.find_similar_topics
+    python -m tools.analysis.find_similar_topics --db-host localhost
 """
 
 import argparse

@@ -30,7 +30,7 @@ docker-compose up -d db
 docker-compose exec app bash
 
 # 3. Сгенерировать промпты (сохраняем в test_data)
-python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o /app/test_data/prompts.jsonl
+python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 -o /app/test_data/prompts.jsonl
 
 # 4. Скопировать файл на хост (из другого терминала)
 docker-compose cp app:/app/test_data/prompts.jsonl ./test_data/
@@ -45,8 +45,8 @@ docker-compose cp app:/app/test_data/prompts.jsonl ./test_data/
 docker-compose cp ./test_data/response.jsonl app:/app/test_data/
 
 # 8. Импортировать (сначала проверить в dry-run)
-docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl --dry-run
-docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl
+docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.jsonl --dry-run
+docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.jsonl
 ```
 
 ### Сценарий 2: С хост-машины (только БД в контейнере)
@@ -59,13 +59,13 @@ docker-compose up -d db
 pip install -e .
 
 # 3. Сгенерировать промпты (с --db-host localhost)
-python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
+python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
 
 # 4. Обработать в DeepSeek (через браузер)
 
 # 5. Импортировать (с --db-host localhost)
-python -m app.utils.import_chunks response.jsonl --dry-run --db-host localhost
-python -m app.utils.import_chunks response.jsonl --db-host localhost
+python -m tools.import.import_chunks response.jsonl --dry-run --db-host localhost
+python -m tools.import.import_chunks response.jsonl --db-host localhost
 
 # 6. Остановить БД
 docker-compose down
@@ -76,7 +76,7 @@ docker-compose down
 ### generate_chunk_prompt.py
 
 ```bash
-python -m app.utils.generate_chunk_prompt --first-id 1 [опции]
+python -m tools.prompts.generate_chunk_prompt --first-id 1 [опции]
 
 Опции:
   --first-id ID       Первый ID feedback для экспорта (диапазон)
@@ -88,25 +88,25 @@ python -m app.utils.generate_chunk_prompt --first-id 1 [опции]
 
 Примеры:
   # Экспорт 20 отзывов (с 1 по 20)
-  python -m app.utils.generate_chunk_prompt --first-id 1 > prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 > prompts.jsonl
 
   # Экспорт 10 отзывов с сохранением в файл
-  python -m app.utils.generate_chunk_prompt --first-id 5 --last-id 14 -o prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --first-id 5 --last-id 14 -o prompts.jsonl
 
   # Экспорт конкретных ID (через запятую)
-  python -m app.utils.generate_chunk_prompt --ids 1,5,10,15 -o prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --ids 1,5,10,15 -o prompts.jsonl
 
   # Режим для ручного копирования
-  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 5 --raw > prompts.txt
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 5 --raw > prompts.txt
 
   # С хост-машины (с подключением к localhost)
-  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
 ```
 
 ### import_chunks.py
 
 ```bash
-python -m app.utils.import_chunks FILE [опции]
+python -m tools.import.import_chunks FILE [опции]
 
 Позиционные аргументы:
   FILE              Путь к JSONL файлу с ответами LLM
@@ -117,14 +117,14 @@ python -m app.utils.import_chunks FILE [опции]
 
 Примеры:
   # Проверить результат без записи
-  python -m app.utils.import_chunks response.jsonl --dry-run
+  python -m tools.import.import_chunks response.jsonl --dry-run
 
   # Импортировать в базу данных
-  python -m app.utils.import_chunks response.jsonl
+  python -m tools.import.import_chunks response.jsonl
 
   # С хост-машины (с подключением к localhost)
-  python -m app.utils.import_chunks response.jsonl --dry-run --db-host localhost
-  python -m app.utils.import_chunks response.jsonl --db-host localhost
+  python -m tools.import.import_chunks response.jsonl --dry-run --db-host localhost
+  python -m tools.import.import_chunks response.jsonl --db-host localhost
 ```
 
 ## Форматы данных
@@ -208,8 +208,8 @@ python -m app.utils.import_chunks FILE [опции]
 
 При запуске с хост-машины используйте параметр `--db-host localhost`:
 ```bash
-python -m app.utils.generate_chunk_prompt --first-id 1 --db-host localhost -o prompts.jsonl
-python -m app.utils.import_chunks response.jsonl --db-host localhost
+python -m tools.prompts.generate_chunk_prompt --first-id 1 --db-host localhost -o prompts.jsonl
+python -m tools.import.import_chunks response.jsonl --db-host localhost
 ```
 
 Убедитесь, что порт 5432 доступен и БД запущена.

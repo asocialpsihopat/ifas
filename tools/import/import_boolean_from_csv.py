@@ -2,9 +2,9 @@
 Утилита для исправления булевых полей first_time и willing_to_help из CSV.
 
 Использование:
-    python -m app.utils.import_boolean_from_csv sample.csv --dry-run
-    python -m app.utils.import_boolean_from_csv sample.csv --apply
-    python -m app.utils.import_boolean_from_csv sample.csv --apply --db-host localhost
+    python -m tools.import.import_boolean_from_csv sample.csv --dry-run
+    python -m tools.import.import_boolean_from_csv sample.csv --apply
+    python -m tools.import.import_boolean_from_csv sample.csv --apply --db-host localhost
 
 По умолчанию выполняется в режиме dry-run (только показывает изменения).
 """
@@ -138,25 +138,25 @@ async def main():
 
 Примеры:
   # Проверить какие изменения будут сделаны (режим по умолчанию)
-  python -m app.utils.import_boolean_from_csv sample.csv
+  python -m tools.import.import_boolean_from_csv sample.csv
 
   # То же самое, но явно
-  python -m app.utils.import_boolean_from_csv sample.csv --dry-run
+  python -m tools.import.import_boolean_from_csv sample.csv --dry-run
 
   # Применить изменения
-  python -m app.utils.import_boolean_from_csv sample.csv --apply
+  python -m tools.import.import_boolean_from_csv sample.csv --apply
 
   # Применить изменения с кастомным хостом БД
-  python -m app.utils.import_boolean_from_csv sample.csv --apply --db-host localhost
+  python -m tools.import.import_boolean_from_csv sample.csv --apply --db-host localhost
 
 Сценарии запуска:
   ----- Сценарий 1: Изнутри докер-контейнера -----
-  docker-compose exec app python -m app.utils.import_boolean_from_csv /app/config/sample.csv --apply
+  docker-compose exec app python -m tools.import.import_boolean_from_csv /app/config/sample.csv --apply
 
   ----- Сценарий 2: С хост-машины -----
   docker-compose up -d db
   pip install -e .
-  python -m app.utils.import_boolean_from_csv sample.csv --apply --db-host localhost
+  python -m tools.import.import_boolean_from_csv sample.csv --apply --db-host localhost
   docker-compose down
 """,
     )

@@ -2,9 +2,9 @@
 Утилита для генерации эмбеддингов для чанков и вопросов без эмбеддингов.
 
 Использование:
-    python -m app.utils.generate_embeddings
-    python -m app.utils.generate_embeddings --db-host localhost
-    python -m app.utils.generate_embeddings --batch-size 50 --db-host localhost
+    python -m tools.embeddings.generate_embeddings
+    python -m tools.embeddings.generate_embeddings --db-host localhost
+    python -m tools.embeddings.generate_embeddings --batch-size 50 --db-host localhost
 """
 
 import argparse
@@ -228,16 +228,16 @@ async def main():
         epilog="""
 Примеры:
   # Показать сколько записей без эмбеддингов
-  python -m app.utils.generate_embeddings --dry-run
+  python -m tools.embeddings.generate_embeddings --dry-run
 
   # Сгенерировать эмбеддинги (батч по 100)
-  python -m app.utils.generate_embeddings
+  python -m tools.embeddings.generate_embeddings
 
   # Сгенерировать с кастомным размером батча
-  python -m app.utils.generate_embeddings --batch-size 50
+  python -m tools.embeddings.generate_embeddings --batch-size 50
 
   # С кастомным хостом БД
-  python -m app.utils.generate_embeddings --db-host localhost
+  python -m tools.embeddings.generate_embeddings --db-host localhost
 """,
     )
     parser.add_argument(

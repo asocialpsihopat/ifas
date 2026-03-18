@@ -2,8 +2,8 @@
 Утилита для импорта чанков из ответа LLM в базу данных.
 
 Использование:
-    python -m app.utils.import_chunks response.jsonl
-    python -m app.utils.import_chunks response.jsonl --dry-run
+    python -m tools.import.import_chunks response.jsonl
+    python -m tools.import.import_chunks response.jsonl --dry-run
 
 Ожидаемый формат JSONL:
     # Прямой формат:
@@ -193,10 +193,10 @@ async def async_main():
         epilog="""
 Примеры использования:
   # Импорт чанков (сначала проверить в dry-run режиме)
-  python -m app.utils.import_chunks response.jsonl --dry-run
+  python -m tools.import.import_chunks response.jsonl --dry-run
 
   # Импорт в базу данных
-  python -m app.utils.import_chunks response.jsonl
+  python -m tools.import.import_chunks response.jsonl
 
 Ожидаемый формат JSONL:
   # Прямой формат:
@@ -216,7 +216,7 @@ async def async_main():
   docker-compose exec app bash
 
   # Сгенерировать промпты
-  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o /app/test_data/prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 -o /app/test_data/prompts.jsonl
 
   # Скопировать файл на хост (из другого терминала)
   docker-compose cp app:/app/test_data/prompts.jsonl ./test_data/
@@ -224,8 +224,8 @@ async def async_main():
   # После обработки в DeepSeek, положить response.jsonl в ./test_data/
 
   # Импортировать (проверить в dry-run режиме)
-  docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl --dry-run
-  docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl
+  docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.jsonl --dry-run
+  docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.jsonl
 
   ----- Сценарий 2: С хост-машины (только БД в контейнере) -----
   # Поднять только БД
@@ -235,13 +235,13 @@ async def async_main():
   pip install -e .
 
   # Сгенерировать промпты (с --db-host localhost)
-  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
 
   # Обработать в DeepSeek (через браузер)
 
   # Импортировать (с --db-host localhost)
-  python -m app.utils.import_chunks response.jsonl --dry-run --db-host localhost
-  python -m app.utils.import_chunks response.jsonl --db-host localhost
+  python -m tools.import.import_chunks response.jsonl --dry-run --db-host localhost
+  python -m tools.import.import_chunks response.jsonl --db-host localhost
 
   # Остановить БД
   docker-compose down

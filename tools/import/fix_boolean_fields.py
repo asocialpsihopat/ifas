@@ -2,9 +2,9 @@
 Утилита для исправления булевых полей first_time и willing_to_help.
 
 Использование:
-    python -m app.utils.fix_boolean_fields --dry-run
-    python -m app.utils.fix_boolean_fields --apply
-    python -m app.utils.fix_boolean_fields --apply --db-host localhost
+    python -m tools.import.fix_boolean_fields --dry-run
+    python -m tools.import.fix_boolean_fields --apply
+    python -m tools.import.fix_boolean_fields --apply --db-host localhost
 
 По умолчанию выполняется в режиме dry-run (только показывает изменения).
 """
@@ -121,25 +121,25 @@ async def main():
 
 Примеры:
   # Проверить какие изменения будут сделаны (режим по умолчанию)
-  python -m app.utils.fix_boolean_fields
+  python -m tools.import.fix_boolean_fields
 
   # То же самое, но явно
-  python -m app.utils.fix_boolean_fields --dry-run
+  python -m tools.import.fix_boolean_fields --dry-run
 
   # Применить изменения
-  python -m app.utils.fix_boolean_fields --apply
+  python -m tools.import.fix_boolean_fields --apply
 
   # Применить изменения с кастомным хостом БД
-  python -m app.utils.fix_boolean_fields --apply --db-host localhost
+  python -m tools.import.fix_boolean_fields --apply --db-host localhost
 
 Сценарии запуска:
   ----- Сценарий 1: Изнутри докер-контейнера -----
-  docker-compose exec app python -m app.utils.fix_boolean_fields --apply
+  docker-compose exec app python -m tools.import.fix_boolean_fields --apply
 
   ----- Сценарий 2: С хост-машины -----
   docker-compose up -d db
   pip install -e .
-  python -m app.utils.fix_boolean_fields --apply --db-host localhost
+  python -m tools.import.fix_boolean_fields --apply --db-host localhost
   docker-compose down
 """,
     )

@@ -5,13 +5,13 @@
 
 Использование:
     # Dry-run (по умолчанию)
-    python -m app.utils.replace_topics --search волонтер --replace волонтёр
+    python -m tools.utils.replace_topics --search волонтер --replace волонтёр
 
     # Применить изменения
-    python -m app.utils.replace_topics --search волонтер --replace волонтёр --apply
+    python -m tools.utils.replace_topics --search волонтер --replace волонтёр --apply
 
     # С кастомным хостом БД
-    python -m app.utils.replace_topics --search TEXT --replace TEXT --apply --db-host localhost
+    python -m tools.utils.replace_topics --search TEXT --replace TEXT --apply --db-host localhost
 """
 
 import argparse
@@ -101,13 +101,13 @@ async def main():
         epilog="""
 Примеры:
   # Проверить замену (dry-run по умолчанию)
-  python -m app.utils.replace_topics --search волонтер --replace волонтёр
+  python -m tools.utils.replace_topics --search волонтер --replace волонтёр
 
   # Применить замену
-  python -m app.utils.replace_topics --search волонтер --replace волонтёр --apply
+  python -m tools.utils.replace_topics --search волонтер --replace волонтёр --apply
 
   # С кастомным хостом БД
-  python -m app.utils.replace_topics --search TEXT --replace TEXT --apply --db-host localhost
+  python -m tools.utils.replace_topics --search TEXT --replace TEXT --apply --db-host localhost
 """,
     )
     parser.add_argument(

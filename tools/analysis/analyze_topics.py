@@ -7,8 +7,8 @@
 - Содержащие пробел
 
 Использование:
-    python -m app.utils.analyze_topics
-    python -m app.utils.analyze_topics --db-host localhost
+    python -m tools.analysis.analyze_topics
+    python -m tools.analysis.analyze_topics --db-host localhost
 """
 
 import argparse

@@ -2,8 +2,8 @@
 Утилита для очистки всех эмбеддингов из чанков и вопросов.
 
 Использование:
-    python -m app.utils.clear_embeddings
-    python -m app.utils.clear_embeddings --db-host localhost
+    python -m tools.embeddings.clear_embeddings
+    python -m tools.embeddings.clear_embeddings --db-host localhost
 """
 
 import argparse

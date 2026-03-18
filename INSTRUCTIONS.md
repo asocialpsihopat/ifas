@@ -308,25 +308,25 @@ For manual testing without real LLM API (e.g., OpenRouter balance exhausted):
 #### Generate LLM Prompts from CSV
 ```bash
 # Output all prompts (JSONL format, includes function schema)
-python -m app.utils.generate_chunk_prompt sample.csv > prompts.jsonl
+python -m tools.prompts.generate_chunk_prompt sample.csv > prompts.jsonl
 
 # Output only user prompts (for manual copy-paste)
-python -m app.utils.generate_chunk_prompt sample.csv --raw > prompts.txt
+python -m tools.prompts.generate_chunk_prompt sample.csv --raw > prompts.txt
 ```
 
 Workflow:
-1. Generate prompts: `python -m app.utils.generate_chunk_prompt sample.csv --raw > prompts.txt`
+1. Generate prompts: `python -m tools.prompts.generate_chunk_prompt sample.csv --raw > prompts.txt`
 2. Copy prompts from `prompts.txt` and paste into LLM chat (via OpenRouter)
 3. Save LLM response to file (e.g., `response.jsonl`)
-4. Import chunks: `python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type philosophy`
+4. Import chunks: `python -m tools.import.import_chunks response.jsonl --feedback-id 1 --question-type philosophy`
 
 #### Import Chunks from LLM Response
 ```bash
 # Dry run (show what would be imported)
-python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type philosophy --dry-run
+python -m tools.import.import_chunks response.jsonl --feedback-id 1 --question-type philosophy --dry-run
 
 # Actually import to database
-python -m app.utils.import_chunks response.jsonl --feedback-id 1 --question-type philosophy
+python -m tools.import.import_chunks response.jsonl --feedback-id 1 --question-type philosophy
 ```
 
 Expected LLM response format (function calling - supports two variants):

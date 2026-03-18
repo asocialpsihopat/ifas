@@ -2,9 +2,9 @@
 Утилита для генерации промптов для LLM из базы данных.
 
 Использование:
-    python -m app.utils.generate_chunk_prompt --first-id 1
-    python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10
-    python -m app.utils.generate_chunk_prompt --ids 1,5,10,15
+    python -m tools.prompts.generate_chunk_prompt --first-id 1
+    python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10
+    python -m tools.prompts.generate_chunk_prompt --ids 1,5,10,15
 
 Вывод в JSONL формате (stdout), каждый вопрос - отдельная строка.
 """
@@ -152,16 +152,16 @@ async def main():
         epilog="""
 Примеры использования:
   # Экспорт 20 отзывов (с 1 по 20) в JSONL (вывод в stdout)
-  python -m app.utils.generate_chunk_prompt --first-id 1 > prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 > prompts.jsonl
 
   # Экспорт 10 отзывов (с 5 по 14) и сохранение в файл
-  python -m app.utils.generate_chunk_prompt --first-id 5 --last-id 14 -o prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --first-id 5 --last-id 14 -o prompts.jsonl
 
   # Экспорт конкретных ID (через запятую)
-  python -m app.utils.generate_chunk_prompt --ids 1,5,10,15 -o prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --ids 1,5,10,15 -o prompts.jsonl
 
   # Режим для ручного копирования в LLM (удобно для браузера)
-  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 5 --raw > prompts.txt
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 5 --raw > prompts.txt
 
 Сценарии запуска:
   ----- Сценарий 1: Изнутри докер-контейнера -----
@@ -172,7 +172,7 @@ async def main():
   docker-compose exec app bash
 
   # Сгенерировать промпты (результат в stdout)
-  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 -o /app/test_data/prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 -o /app/test_data/prompts.jsonl
 
   # Скопировать файл на хост (из другого терминала)
   docker-compose cp app:/app/test_data/prompts.jsonl ./test_data/
@@ -180,8 +180,8 @@ async def main():
   # После обработки в DeepSeek, положить response.jsonl в ./test_data/
 
   # Импортировать (проверить в dry-run режиме)
-  docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl --dry-run
-  docker-compose exec app python -m app.utils.import_chunks /app/test_data/response.jsonl
+  docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.jsonl --dry-run
+  docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.jsonl
 
   ----- Сценарий 2: С хост-машины (только БД в контейнере) -----
   # Поднять только БД
@@ -191,13 +191,13 @@ async def main():
   pip install -e .
 
   # Сгенерировать промпты (с --db-host localhost)
-  python -m app.utils.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
 
   # Обработать в DeepSeek (через браузер)
 
   # Импортировать (с --db-host localhost)
-  python -m app.utils.import_chunks response.jsonl --dry-run --db-host localhost
-  python -m app.utils.import_chunks response.jsonl --db-host localhost
+  python -m tools.import.import_chunks response.jsonl --dry-run --db-host localhost
+  python -m tools.import.import_chunks response.jsonl --db-host localhost
 
   # Остановить БД
   docker-compose down

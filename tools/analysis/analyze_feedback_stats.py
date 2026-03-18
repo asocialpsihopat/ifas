@@ -7,8 +7,8 @@
 - Топ-20 самых длинных чанков по количеству символов (с цитированием топ-5)
 
 Использование:
-    python -m app.utils.analyze_feedback_stats
-    python -m app.utils.analyze_feedback_stats --db-host localhost
+    python -m tools.analysis.analyze_feedback_stats
+    python -m tools.analysis.analyze_feedback_stats --db-host localhost
 """
 
 import argparse
