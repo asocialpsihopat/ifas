@@ -62,44 +62,48 @@ class TestInterpolateColor:
 
 
 class TestGetChunkColor:
-    def test_proposals_color(self):
-        color = get_chunk_color("proposals", 0.5)
+    def test_proposal_color(self):
+        color = get_chunk_color("proposal", 0.5)
         assert color == "#3b82f6"
+
+    def test_solution_color(self):
+        color = get_chunk_color("solution", 0.5)
+        assert color == "#14b8a6"
 
     def test_vibe_color(self):
         color = get_chunk_color("vibe", 0.5)
         assert color == "#f97316"
 
     def test_praise_positive_sentiment(self):
-        color = get_chunk_color("praises", 1.0)
+        color = get_chunk_color("praise", 1.0)
         assert color == "#22c55e"
 
     def test_praise_negative_sentiment(self):
-        color = get_chunk_color("praises", -1.0)
+        color = get_chunk_color("praise", -1.0)
         assert color == "#ef4444"
 
     def test_praise_neutral_sentiment(self):
-        color = get_chunk_color("praises", 0.0)
+        color = get_chunk_color("praise", 0.0)
         assert color == "#6b7280"
 
-    def test_problems_negative_sentiment(self):
-        color = get_chunk_color("problems", -1.0)
+    def test_problem_negative_sentiment(self):
+        color = get_chunk_color("problem", -1.0)
         assert color == "#ef4444"
 
-    def test_problems_positive_sentiment(self):
-        color = get_chunk_color("problems", 1.0)
+    def test_problem_positive_sentiment(self):
+        color = get_chunk_color("problem", 1.0)
         assert color == "#22c55e"
 
     def test_sentiment_clamped_positive(self):
-        color = get_chunk_color("praises", 2.0)
+        color = get_chunk_color("praise", 2.0)
         assert color == "#22c55e"
 
     def test_sentiment_clamped_negative(self):
-        color = get_chunk_color("praises", -2.0)
+        color = get_chunk_color("praise", -2.0)
         assert color == "#ef4444"
 
     def test_fractional_sentiment(self):
-        color = get_chunk_color("praises", 0.5)
+        color = get_chunk_color("praise", 0.5)
         assert color == "#469b6f"
 
 

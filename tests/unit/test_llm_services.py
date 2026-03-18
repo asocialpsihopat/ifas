@@ -11,7 +11,7 @@ class MockLLMProvider(LLMProvider):
 
     async def chat(self, messages, system_prompt=None, temperature=0.7):
         return ChatResult(
-            content='[{"text": "Test chunk", "sentiment": "positive", "topics": ["test"], "type": "praise"}]',
+            content='[{"text": "Test chunk", "sentiment": 0.5, "topics": ["test"]}]',
             model="mock",
             usage={"prompt_tokens": 10, "completion_tokens": 20, "total_tokens": 30},
         )
@@ -25,9 +25,21 @@ class MockLLMProvider(LLMProvider):
     async def parse_chunks(
         self, answer: str, question: str, question_type: str, system_prompt: str, user_template: str
     ) -> list[ChunkResult]:
+        return [ChunkResult(text="Test chunk", sentiment=0.5, topics=["test"], chunk_type="praise")]
+
+    async def parse_chunks_batch(
+        self,
+        feedbacks: list[dict],
+        system_prompt: str,
+        user_template: str,
+    ) -> list[ChunkResult]:
         return [
             ChunkResult(
-                text="Test chunk", sentiment="positive", topics=["test"], chunk_type="praise"
+                text="Test chunk",
+                sentiment=0.5,
+                topics=["test"],
+                chunk_type="praise",
+                feedback_id=1,
             )
         ]
 
@@ -46,7 +58,7 @@ class TestChunkingService:
 
         assert len(chunks) > 0
         assert chunks[0].text == "Test chunk"
-        assert chunks[0].sentiment == "positive"
+        assert chunks[0].sentiment == 0.5
         assert chunks[0].chunk_type == "praise"
 
     @pytest.mark.asyncio
@@ -78,6 +90,22 @@ class TestChunkingService:
 
         assert chunks == []
 
+    @pytest.mark.asyncio
+    async def test_chunk_answers_batch(self):
+        """Тест: batch-обработка чанков."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService(provider=MockLLMProvider())
+        feedbacks = [
+            {"feedback_id": 1, "question": "Q1", "question_type": "praise", "answer": "Great!"},
+            {"feedback_id": 2, "question": "Q2", "question_type": "problem", "answer": "Bad"},
+        ]
+        chunks = await service.chunk_answers_batch(feedbacks)
+
+        assert len(chunks) > 0
+        assert chunks[0].text == "Test chunk"
+        assert chunks[0].feedback_id == 1
+
 
 class TestEmbeddingService:
     @pytest.mark.asyncio
@@ -90,11 +118,16 @@ class TestEmbeddingService:
         assert embedding == [0.1, 0.2, 0.3]
 
     @pytest.mark.asyncio
-    async def test_embed_texts(self):
-        from app.services.chunking import EmbeddingService
+    async def test_embed_texts_with_chunk_data(self):
+        """Тест: embed_texts принимает list[ChunkData]."""
+        from app.services.chunking import ChunkData, EmbeddingService
 
         service = EmbeddingService(provider=MockLLMProvider())
-        embeddings = await service.embed_texts(["text1", "text2"])
+        chunks_data: list[ChunkData] = [
+            {"text": "text1", "chunk_type": "praise", "topics": ["test1"]},
+            {"text": "text2", "chunk_type": "problem", "topics": ["test2"]},
+        ]
+        embeddings = await service.embed_texts(chunks_data)
 
         assert len(embeddings) == 2
         assert embeddings[0] == [0.1, 0.2, 0.3]
@@ -112,50 +145,33 @@ class TestEmbeddingService:
 class TestRagService:
     @pytest.mark.asyncio
     async def test_answer_question(self):
+        """Тест: проверяем что RAG возвращает ответ."""
         from app.db.models import Chunk
         from app.services.rag import RagService
 
         mock_provider = MockLLMProvider()
-
-        mock_session = AsyncMock()
 
         test_chunks = [
             Chunk(
                 id=1,
                 feedback_id=1,
                 text="Test feedback text",
-                sentiment="positive",
+                sentiment=0.5,
                 topics=["test"],
                 chunk_type="praise",
             )
         ]
 
-        mock_cm = MagicMock()
-        mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
-        mock_cm.__aexit__ = AsyncMock(return_value=None)
+        service = RagService(provider=mock_provider)
+        service._search_chunks_with_retry = AsyncMock(return_value=test_chunks)
 
-        def mock_session_maker():
-            return mock_cm
+        result, chunk_ids = await service.answer_question(
+            question="Что понравилось?", conversation_history=[]
+        )
 
-        class MockChunkRepo:
-            def __init__(self, session):
-                pass
-
-            async def search_by_embedding(self, embedding, top_k):
-                return test_chunks
-
-        with patch("app.db.database.get_session_maker", return_value=mock_session_maker):
-            with patch("app.services.rag.get_llm_provider", return_value=mock_provider):
-                with patch("app.services.rag.ChunkRepository", MockChunkRepo):
-                    service = RagService(provider=mock_provider)
-
-                    result, chunk_ids = await service.answer_question(
-                        question="Что понравилось?", conversation_history=[]
-                    )
-
-                    assert isinstance(result, str)
-                    assert len(result) > 0
-                    assert isinstance(chunk_ids, list)
+        assert isinstance(result, str)
+        assert len(result) > 0
+        assert isinstance(chunk_ids, list)
 
     @pytest.mark.asyncio
     async def test_answer_question_no_chunks(self):
@@ -163,42 +179,21 @@ class TestRagService:
         from app.services.rag import RagService
 
         mock_provider = MockLLMProvider()
-        mock_session = AsyncMock()
-
-        mock_cm = MagicMock()
-        mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
-        mock_cm.__aexit__ = AsyncMock(return_value=None)
-
-        def mock_session_maker():
-            return mock_cm
-
-        class MockChunkRepo:
-            def __init__(self, session):
-                pass
-
-            async def search_by_embedding(self, embedding, top_k):
-                return []
-
-        mock_app_settings = MagicMock()
-        mock_app_settings.rag = {
+        service = RagService(provider=mock_provider)
+        service._search_chunks_with_retry = AsyncMock(return_value=[])
+        service._rag_settings = {
             "top_k": 10,
             "conversation_history_limit": 5,
             "insufficient_data_message": "Извините, у меня недостаточно данных для ответа.",
         }
 
-        with patch("app.db.database.get_session_maker", return_value=mock_session_maker):
-            with patch("app.services.rag.get_llm_provider", return_value=mock_provider):
-                with patch("app.services.rag.get_app_settings", return_value=mock_app_settings):
-                    with patch("app.services.rag.ChunkRepository", MockChunkRepo):
-                        service = RagService(provider=mock_provider)
+        result, chunk_ids = await service.answer_question(
+            question="Что понравилось?", conversation_history=[]
+        )
 
-                        _result, chunk_ids = await service.answer_question(
-                            question="Что понравилось?", conversation_history=[]
-                        )
-
-                        assert isinstance(_result, str)
-                        assert "извините" in _result.lower() or "недостаточно" in _result.lower()
-                        assert chunk_ids == []
+        assert isinstance(result, str)
+        assert "недостаточно" in result.lower()
+        assert chunk_ids == []
 
     @pytest.mark.asyncio
     async def test_answer_question_with_history(self):
@@ -208,42 +203,24 @@ class TestRagService:
 
         mock_provider = MockLLMProvider()
 
-        mock_session = AsyncMock()
-
         test_chunks = [
             Chunk(
                 id=1,
                 feedback_id=1,
                 text="Test feedback text",
-                sentiment="positive",
+                sentiment=0.5,
                 topics=["test"],
                 chunk_type="praise",
             )
         ]
 
-        mock_cm = MagicMock()
-        mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
-        mock_cm.__aexit__ = AsyncMock(return_value=None)
-
-        def mock_session_maker():
-            return mock_cm
-
-        class MockChunkRepo:
-            def __init__(self, session):
-                pass
-
-            async def search_by_embedding(self, embedding, top_k):
-                return test_chunks
+        service = RagService(provider=mock_provider)
+        service._search_chunks_with_retry = AsyncMock(return_value=test_chunks)
 
         history = [("Предыдущий вопрос", "Предыдущий ответ")]
 
-        with patch("app.db.database.get_session_maker", return_value=mock_session_maker):
-            with patch("app.services.rag.get_llm_provider", return_value=mock_provider):
-                with patch("app.services.rag.ChunkRepository", MockChunkRepo):
-                    service = RagService(provider=mock_provider)
+        result, chunk_ids = await service.answer_question(
+            question="Что ещё понравилось?", conversation_history=history
+        )
 
-                    _result, chunk_ids = await service.answer_question(
-                        question="Что ещё понравилось?", conversation_history=history
-                    )
-
-                    assert len(chunk_ids) > 0
+        assert len(chunk_ids) > 0

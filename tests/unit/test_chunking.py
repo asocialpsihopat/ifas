@@ -88,7 +88,7 @@ class TestEmbeddingService:
 
     @pytest.mark.asyncio
     async def test_embed_texts_success(self):
-        """Тест успешного получения эмбеддингов для списка текстов."""
+        """Тест успешного получения эмбеддингов для списка чанков."""
         mock_provider = AsyncMock()
         mock_provider.embed_batch = AsyncMock(
             return_value=[
@@ -97,11 +97,15 @@ class TestEmbeddingService:
             ]
         )
 
-        from app.services.chunking import EmbeddingService
+        from app.services.chunking import ChunkData, EmbeddingService
 
         service = EmbeddingService(provider=mock_provider)
 
-        result = await service.embed_texts(["Text 1", "Text 2"])
+        chunks: list[ChunkData] = [
+            {"text": "Text 1", "chunk_type": "praise", "topics": ["test"]},
+            {"text": "Text 2", "chunk_type": "problem", "topics": ["test"]},
+        ]
+        result = await service.embed_texts(chunks)
 
         assert result == [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
 
