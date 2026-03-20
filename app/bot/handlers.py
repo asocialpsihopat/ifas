@@ -156,33 +156,38 @@ async def cmd_feedback(message: Message) -> None:
     feedback_id = int(match.group(1))
 
     async with get_session_maker()() as session:
+        from app.db.repositories import FeedbackAnswerRepository, FeedbackRepository
+
         feedback_repo = FeedbackRepository(session)
+        feedback_answer_repo = FeedbackAnswerRepository(session)
+
         feedback = await feedback_repo.get_by_id(feedback_id)
 
-    if not feedback:
-        await message.answer(FEEDBACK_NOT_FOUND)
-        return
+        if not feedback:
+            await message.answer(FEEDBACK_NOT_FOUND)
+            return
+
+        feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback_id)
+        answers = {fa.question_type: fa.answer_text for fa in feedback_answers}
 
     # Маппинг типов вопросов к тексту вопроса
     questions_map = {
         "vibe": "Что такое «Бессонница» для вас?",
-        "praises": "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?",
-        "problems": "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?",
-        "solutions": "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?",
-        "proposals": "Есть ли у вас новые идеи для фестиваля на следующий год?",
+        "praise": "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?",
+        "problem": "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?",
+        "solution": "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?",
+        "proposal": "Есть ли у вас новые идеи для фестиваля на следующий год?",
     }
 
-    answer_order = ["vibe", "praises", "problems", "solutions", "proposals"]
+    answer_order = ["vibe", "praise", "problem", "solution", "proposal"]
 
     response = ""
     response = f"Отзыв #{feedback.id} (год: {feedback.year})\n\n"
     response += f"Возраст: {feedback.age or 'не указан'}\n"
-    response += f"Сфера: {feedback.job_field or 'не указана'}\n"
+    response += f"Сфера: {feedback.occupation or 'не указана'}\n"
     response += f"Позиция: {feedback.position or 'не указана'}\n"
     response += f"Первый раз: {'Да' if feedback.first_time else 'Нет' if feedback.first_time is not None else 'не указано'}\n"
     response += f"Готов помочь: {'Да' if feedback.willing_to_help else 'Нет' if feedback.willing_to_help is not None else 'не указано'}\n\n"
-
-    answers = feedback.answers or {}
     for answer_type in answer_order:
         answer = answers.get(answer_type)
         if answer:

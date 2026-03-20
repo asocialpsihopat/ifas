@@ -225,6 +225,9 @@ class FeedbackAnswer(Base):
         nullable=False,
         doc="Тип вопроса: vibe, praise, problem, solution, proposal",
     )
+    answer_text: Mapped[str | None] = mapped_column(
+        Text, nullable=True, doc="Текст ответа респондента"
+    )
     headline: Mapped[str | None] = mapped_column(
         String(200), nullable=True, doc="Эмоциональный заголовок ответа (до 10 слов)"
     )

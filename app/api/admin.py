@@ -9,9 +9,9 @@ from app.db.database import get_session_maker
 from app.db.repositories import (
     ChunkRepository,
     ChunkRelationRepository,
+    FeedbackAnswerRepository,
     FeedbackRepository,
     QuestionRepository,
-    SourceFeedbackRepository,
 )
 from app.services.chunking import EmbeddingService
 from app.utils.colors import get_chunk_color, get_sentiment_color
@@ -95,8 +95,8 @@ async def view_feedback(
     async with get_session_maker()() as session:
         feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
-        source_feedback_repo = SourceFeedbackRepository(session)
         chunk_relation_repo = ChunkRelationRepository(session)
+        feedback_answer_repo = FeedbackAnswerRepository(session)
 
         feedback = await feedback_repo.get_by_id(feedback_id)
         if not feedback:
@@ -104,9 +104,9 @@ async def view_feedback(
 
         chunks = await chunk_repo.get_by_feedback_id(feedback_id)
         chunk_relations = await chunk_relation_repo.get_by_feedback_id(feedback_id)
+        feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback_id)
 
-        source_feedback = await source_feedback_repo.get_by_id(feedback.source_id)
-        answers = source_feedback.answers if source_feedback else {}
+        answers = {fa.question_type: fa.answer_text for fa in feedback_answers}
 
     chunk_map = {c.id: c for c in chunks}
 

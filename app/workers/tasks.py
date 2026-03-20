@@ -209,11 +209,21 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             logger.error("source_feedback_not_found", source_id=feedback.source_id)
             return {"chunks_created": 0, "relations_created": 0}
 
+        await feedback_answer_repo.delete_by_feedback_id(feedback.id)
+
         chunking_service = ChunkingService()
         embedding_service = EmbeddingService()
 
         questions_map = get_csv_questions_mapping()
         type_to_question = {v: k for k, v in questions_map.items()}
+
+        for qtype, answer_text in (source_feedback.answers or {}).items():
+            if qtype in ["vibe", "praise", "problem", "solution", "proposal"]:
+                await feedback_answer_repo.create(
+                    feedback_id=feedback.id,
+                    question_type=qtype,
+                    answer_text=answer_text,
+                )
 
         feedbacks_for_llm = [
             {
@@ -249,7 +259,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
 
         if feedback.id in answers_details:
             for question_type, detail in answers_details[feedback.id].items():
-                await feedback_answer_repo.create(
+                await feedback_answer_repo.update_by_feedback_and_type(
                     feedback_id=feedback.id,
                     question_type=question_type,
                     headline=detail.headline,
@@ -257,6 +267,8 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                     is_coherent=detail.is_coherent,
                     detailed_topics=detail.detailed_topics,
                 )
+
+        feedback.is_processed = True
 
         chunks_by_feedback = chunking_service.extract_chunks_from_results(results)
         all_chunks = chunks_by_feedback.get(feedback.id, [])
@@ -573,11 +585,16 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
     Returns:
         dict: Результат с количеством обработанных отзывов, чанков и связей.
     """
-    from app.db.repositories import FeedbackAnswerRepository, FeedbackRepository
+    from app.db.repositories import (
+        FeedbackAnswerRepository,
+        FeedbackRepository,
+        SourceFeedbackRepository,
+    )
 
     session_maker = create_session_maker_for_worker()
     async with session_maker() as session:
         feedback_repo = FeedbackRepository(session)
+        source_feedback_repo = SourceFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
         chunk_relation_repo = ChunkRelationRepository(session)
         feedback_answer_repo = FeedbackAnswerRepository(session)
@@ -587,6 +604,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
 
         feedbacks_for_llm = []
         valid_feedback_ids = []
+        feedbacks_data = {}
 
         for feedback_id in feedback_ids:
             feedback = await feedback_repo.get_by_id(feedback_id)
@@ -594,10 +612,20 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
                 logger.warning("feedback_not_found_in_batch", feedback_id=feedback_id)
                 continue
 
-            source_feedback = await feedback_repo.get_by_source_id(feedback.source_id)
+            source_feedback = await source_feedback_repo.get_by_id(feedback.source_id)
             if not source_feedback:
                 logger.warning("source_feedback_not_found", source_id=feedback.source_id)
                 continue
+
+            await feedback_answer_repo.delete_by_feedback_id(feedback.id)
+
+            for qtype, answer_text in (source_feedback.answers or {}).items():
+                if qtype in ["vibe", "praise", "problem", "solution", "proposal"]:
+                    await feedback_answer_repo.create(
+                        feedback_id=feedback.id,
+                        question_type=qtype,
+                        answer_text=answer_text,
+                    )
 
             feedbacks_for_llm.append(
                 {
@@ -611,6 +639,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
                 }
             )
             valid_feedback_ids.append(feedback_id)
+            feedbacks_data[feedback.id] = feedback
 
         if not feedbacks_for_llm:
             logger.info("no_feedbacks_to_process_in_batch", feedback_count=len(feedback_ids))
@@ -635,7 +664,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
         for result in results:
             if result.feedback_id in summaries:
                 summary = summaries[result.feedback_id]
-                feedback = await feedback_repo.get_by_id(result.feedback_id)
+                feedback = feedbacks_data.get(result.feedback_id)
                 if feedback:
                     feedback.headline = summary.headline
                     feedback.overall_sentiment = summary.overall_sentiment
@@ -643,21 +672,18 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
                     feedback.main_topics = summary.main_topics
                     feedback.writing_style = summary.writing_style
                     feedback.detailed_topics_overall = summary.detailed_topics_overall
+                    feedback.is_processed = True
 
             if result.feedback_id in answers_details:
                 for question_type, detail in answers_details[result.feedback_id].items():
-                    existing = await feedback_answer_repo.get_by_feedback_and_type(
-                        result.feedback_id, question_type
+                    await feedback_answer_repo.update_by_feedback_and_type(
+                        feedback_id=result.feedback_id,
+                        question_type=question_type,
+                        headline=detail.headline,
+                        sentiment=detail.sentiment,
+                        is_coherent=detail.is_coherent,
+                        detailed_topics=detail.detailed_topics,
                     )
-                    if not existing:
-                        await feedback_answer_repo.create(
-                            feedback_id=result.feedback_id,
-                            question_type=question_type,
-                            headline=detail.headline,
-                            sentiment=detail.sentiment,
-                            is_coherent=detail.is_coherent,
-                            detailed_topics=detail.detailed_topics,
-                        )
 
         all_chunks: list[tuple[int, ChunkResult]] = []
         relations_to_create: list[dict] = []

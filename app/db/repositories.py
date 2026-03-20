@@ -1496,6 +1496,7 @@ class FeedbackAnswerRepository:
         self,
         feedback_id: int,
         question_type: str,
+        answer_text: str | None = None,
         headline: str | None = None,
         sentiment: float | None = None,
         is_coherent: bool | None = None,
@@ -1507,6 +1508,7 @@ class FeedbackAnswerRepository:
         Args:
             feedback_id: ID связанного отзыва.
             question_type: Тип вопроса (vibe/praise/problem/solution/proposal).
+            answer_text: Текст ответа респондента (опционально).
             headline: Эмоциональный заголовок ответа (опционально).
             sentiment: Тональность ответа (опционально).
             is_coherent: Связный текст или список (опционально).
@@ -1522,6 +1524,7 @@ class FeedbackAnswerRepository:
             answer = FeedbackAnswer(
                 feedback_id=feedback_id,
                 question_type=question_type,
+                answer_text=answer_text,
                 headline=headline,
                 sentiment=sentiment,
                 is_coherent=is_coherent,
@@ -1692,6 +1695,64 @@ class FeedbackAnswerRepository:
             raise DatabaseOperationError(
                 "Не удалось получить ответ на вопрос",
                 operation="get_feedback_answer_by_type",
+                original_error=e,
+            ) from e
+
+    async def update_by_feedback_and_type(
+        self,
+        feedback_id: int,
+        question_type: str,
+        headline: str | None = None,
+        sentiment: float | None = None,
+        is_coherent: bool | None = None,
+        detailed_topics: list[str] | None = None,
+    ) -> FeedbackAnswer | None:
+        """
+        Обновляет метаданные ответа на вопрос.
+
+        Args:
+            feedback_id: ID отзыва.
+            question_type: Тип вопроса.
+            headline: Новый заголовок (опционально).
+            sentiment: Новый сентимент (опционально).
+            is_coherent: Признак связности (опционально).
+            detailed_topics: Новый список тем (опционально).
+
+        Returns:
+            FeedbackAnswer | None: Обновлённый ответ или None.
+        """
+        try:
+            answer = await self.get_by_feedback_and_type(feedback_id, question_type)
+            if not answer:
+                return None
+
+            if headline is not None:
+                answer.headline = headline
+            if sentiment is not None:
+                answer.sentiment = sentiment
+            if is_coherent is not None:
+                answer.is_coherent = is_coherent
+            if detailed_topics is not None:
+                answer.detailed_topics = detailed_topics
+
+            await self.session.flush()
+            logger.debug(
+                "feedback_answer_updated",
+                feedback_id=feedback_id,
+                question_type=question_type,
+            )
+            return answer
+        except Exception as e:
+            logger.error(
+                "feedback_answer_update_failed",
+                operation="update_feedback_answer",
+                feedback_id=feedback_id,
+                question_type=question_type,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось обновить ответ на вопрос",
+                operation="update_feedback_answer",
                 original_error=e,
             ) from e
 
