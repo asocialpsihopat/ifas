@@ -152,11 +152,11 @@ class TestParseCSVRow:
         result = parse_csv_row(row)
 
         assert result["age"] == "18-24"
-        assert result["job_field"] == "IT"
+        assert result["occupation"] == "IT"
         assert result["position"] == "Developer"
         assert result["first_time"] is True
         assert result["willing_to_help"] is False
-        assert result["interview_date"] is not None
+        assert result["answered_at"] is not None
         # Проверяем нормализацию ключей - текст вопроса -> тип (singular)
         assert "vibe" in result["answers"]
         assert result["answers"]["vibe"] == "Это было круто!"
@@ -174,11 +174,11 @@ class TestParseCSVRow:
         result = parse_csv_row(row)
 
         assert result["age"] is None
-        assert result["job_field"] is None
+        assert result["occupation"] is None
         assert result["position"] is None
         assert result["first_time"] is None
         assert result["willing_to_help"] is None
-        assert result["interview_date"] is None
+        assert result["answered_at"] is None
         assert result["answers"]["vibe"] == "Test answer"
 
     def test_parse_csv_row_invalid_timestamp(self):
@@ -192,7 +192,7 @@ class TestParseCSVRow:
 
         result = parse_csv_row(row)
 
-        assert result["interview_date"] is None
+        assert result["answered_at"] is None
         assert result["age"] == "25-34"
 
     def test_parse_csv_row_no_timestamp(self):
@@ -203,7 +203,7 @@ class TestParseCSVRow:
 
         result = parse_csv_row(row)
 
-        assert result["interview_date"] is None
+        assert result["answered_at"] is None
         assert result["age"] == "35-44"
 
     def test_parse_csv_row_first_time_no(self):

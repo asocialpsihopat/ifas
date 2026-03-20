@@ -23,10 +23,11 @@ if config.config_file_name is not None:
 # Импортируем модели для target_metadata (необходимо для автогенерации)
 from app.db.models import (  # noqa: F401
     Chunk,
+    ChunkRelation,
     Feedback,
-    ProblemSolutionMapping,
+    FeedbackAnswer,
     Question,
-    RawFeedback,
+    SourceFeedback,
 )
 from app.db.database import Base
 

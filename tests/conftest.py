@@ -155,12 +155,16 @@ def sample_feedback_data() -> dict:
         "id": 1,
         "year": 2025,
         "age": "18—24",
-        "job_field": "IT",
+        "occupation": "IT",
         "position": "Руководитель",
-        "answers": {
-            "Что такое «Бессонница» для вас?": "Это свобода и самовыражение",
-            "Что на «Бессоннице—2025» было сделано особенно круто?": "Волонтеры",
-        },
+        "answered_at": None,
+        "headline": "Отличный фестиваль",
+        "overall_sentiment": 0.8,
+        "is_coherent": True,
+        "main_topics": ["атмосфера"],
+        "writing_style": "восторженный",
+        "detailed_topics_overall": ["атмосфера", "музыка"],
+        "response_length": 100,
     }
 
 

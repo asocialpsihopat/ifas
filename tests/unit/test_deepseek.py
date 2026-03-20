@@ -93,11 +93,7 @@ class TestDeepSeekProvider:
 
                 result = await provider.embed("Test text")
 
-                import numpy as np
-
-                expected = np.array([0.1, 0.2, 0.3])
-                expected = expected / np.linalg.norm(expected)
-                assert result.embedding == pytest.approx(expected.tolist())
+                assert result.embedding == [0.1, 0.2, 0.3]
 
     @pytest.mark.asyncio
     async def test_embed_batch_empty(self):

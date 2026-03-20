@@ -83,13 +83,13 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
                 <tr>
                     <th>{{ sort_link('topic', 'Тема', current_type, sort_by, sort_order, current_page) }}</th>
                     <th>{{ sort_link('count', 'Количество', current_type, sort_by, sort_order, current_page) }}</th>
-                    <th>Медианный сентимент</th>
+                    <th>{{ sort_link('median', 'Медианный сентимент', current_type, sort_by, sort_order, current_page) }}</th>
                 </tr>
             </thead>
             <tbody>
                 {% for topic in filtered_topics %}
                 <tr>
-                    <td><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ current_type }}{% endif %}">{{ topic.topic }}</a></td>
+                    <td><a class="badge bg-secondary" style="text-decoration: none;" href="/admin/topics/{{ topic.topic|urlencode }}{% if current_type %}?type={{ current_type }}{% endif %}">{{ topic.topic }}</a></td>
                     <td>{{ topic.count }}</td>
                     <td>
                         <span class="badge" style="background-color: {{ topic.median_sentiment | sentiment_color }};">
@@ -118,6 +118,7 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
                 <tr>
                     <th>{{ sort_link('topic', 'Тема', current_type, sort_by, sort_order, current_page) }}</th>
                     <th>{{ sort_link('total', 'Всего', current_type, sort_by, sort_order, current_page) }}</th>
+                    <th>{{ sort_link('median', 'Медиана', current_type, sort_by, sort_order, current_page) }}</th>
                     <th>{{ sort_link('praise', emojis.praise ~ ' ' ~ chunk_type_names.praise|capitalize, current_type, sort_by, sort_order, current_page) }}</th>
                     <th>{{ sort_link('problem', emojis.problem ~ ' ' ~ chunk_type_names.problem|capitalize, current_type, sort_by, sort_order, current_page) }}</th>
                     <th>{{ sort_link('solution', emojis.solution ~ ' ' ~ chunk_type_names.solution|capitalize, current_type, sort_by, sort_order, current_page) }}</th>
@@ -128,13 +129,18 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
             <tbody>
                 {% for topic in topics %}
                 <tr>
-                    <td><a class="topic-link" href="/admin/topics/{{ topic.topic|urlencode }}">{{ topic.topic }}</a></td>
+                    <td><a class="badge bg-secondary" style="text-decoration: none;" href="/admin/topics/{{ topic.topic|urlencode }}">{{ topic.topic }}</a></td>
                     <td>
                         <a href="/admin/topics/{{ topic.topic|urlencode }}">
                             <span class="badge" style="background-color: {{ topic.total_median_sentiment | sentiment_color }};">
                                 {{ topic.total }}
                             </span>
                         </a>
+                    </td>
+                    <td>
+                        <span class="badge" style="background-color: {{ topic.total_median_sentiment | sentiment_color }};">
+                            {{ "%.2f"|format(topic.total_median_sentiment) }}
+                        </span>
                     </td>
                     <td>
                         {% if topic.praise > 0 %}
@@ -194,7 +200,7 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="7" class="text-center">Темы не найдены</td>
+                    <td colspan="8" class="text-center">Темы не найдены</td>
                 </tr>
                 {% endfor %}
             </tbody>

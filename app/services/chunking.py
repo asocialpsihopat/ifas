@@ -16,7 +16,7 @@ from typing import TypedDict
 
 import yaml
 
-from app.llm.base import ChunkResult, LLMProvider
+from app.llm.base import AnswerDetail, ChunkResult, FeedbackResult, FeedbackSummary, LLMProvider
 from app.llm.deepseek import get_llm_provider
 from app.services.embeddings import format_chunk_for_embedding
 from app.utils.llm import skip_llm_call
@@ -35,7 +35,8 @@ class ChunkingService:
     Сервис для разбиения ответов респондентов на смысловые чанки.
 
     Использует LLM для семантического разбиения текста и извлечения
-    метаданных (сентимент, темы, тип).
+    метаданных (сентимент, темы, тип). Обрабатывает целые отзывы
+    (все 5 ответов) за один LLM вызов для понимания связей между ними.
 
     Attributes:
         _provider: LLM провайдер для запросов к модели.
@@ -66,68 +67,135 @@ class ChunkingService:
         return {}
 
     @skip_llm_call(default_return=[])
-    async def chunk_answer(
+    async def analyze_feedbacks_batch(
         self,
-        answer: str,
-        question: str,
-        question_type: str,
-    ) -> list[ChunkResult]:
+        feedbacks: list[dict],
+    ) -> list[FeedbackResult]:
         """
-        Разбивает ответ на вопрос на смысловые чанки.
+        Анализирует несколько отзывов за один LLM вызов.
+
+        Обрабатывает целые отзывы (все 5 ответов респондента) за один
+        LLM вызов, что позволяет LLM понимать связи между ответами.
 
         Args:
-            answer: Текст ответа респондента.
-            question: Вопрос, на который был дан ответ.
-            question_type: Тип вопроса (vibe/praise/problems/ideas).
+            feedbacks: Список словарей с данными отзывов:
+                - source_feedback_id: int - ID записи в source_feedbacks
+                - year: int - Год фестиваля
+                - age: str - Возрастная группа
+                - occupation: str - Сфера деятельности
+                - answers: dict - Ответы {question_type: answer_text}
+                - question_texts: dict - Тексты вопросов {question_type: text}
 
         Returns:
-            list[ChunkResult]: Список чанков с извлеченными данными.
+            list[FeedbackResult]: Список результатов анализа отзывов.
         """
-        chunking_config = self._prompts.get("chunking", {})
+        chunking_config = self._prompts.get("chunking_feedback", {})
+
+        if not chunking_config:
+            chunking_config = self._prompts.get("chunking", {})
+
         system = chunking_config.get("system", "")
         user_template = chunking_config.get("user_template", "")
 
-        if not answer or not answer.strip():
+        if not feedbacks:
             return []
 
-        return await self._provider.parse_chunks(
-            answer=answer,
-            question=question,
-            question_type=question_type,
-            system_prompt=system,
-            user_template=user_template,
-        )
-
-    @skip_llm_call(default_return=[])
-    async def chunk_answers_batch(
-        self,
-        feedbacks: list[dict],
-    ) -> list[ChunkResult]:
-        """
-        Разбивает несколько ответов на чанки за один LLM вызов.
-
-        Args:
-            feedbacks: Список словарей с ключами:
-                - feedback_id: int
-                - question: str
-                - question_type: str
-                - answer: str
-
-        Returns:
-            list[ChunkResult]: Список чанков от всех отзывов.
-        """
-        chunking_batch_config = self._prompts.get("chunking_batch", {})
-        if not chunking_batch_config:
-            chunking_batch_config = self._prompts.get("chunking", {})
-
-        system = chunking_batch_config.get("system", "")
-        user_template = chunking_batch_config.get("user_template", "")
-
-        return await self._provider.parse_chunks_batch(
+        return await self._provider.analyze_feedback(
             feedbacks=feedbacks,
             system_prompt=system,
             user_template=user_template,
         )
+
+    def extract_chunks_from_results(
+        self,
+        results: list[FeedbackResult],
+    ) -> dict[int, list[ChunkResult]]:
+        """
+        Извлекает чанки из результатов анализа.
+
+        Args:
+            results: Список результатов от LLM.
+
+        Returns:
+            dict[int, list[ChunkResult]]: Словарь {feedback_id: [chunks]}.
+        """
+        chunks_by_feedback: dict[int, list[ChunkResult]] = {}
+        for result in results:
+            chunks_by_feedback[result.feedback_id] = result.chunks
+        return chunks_by_feedback
+
+    def extract_answers_details_from_results(
+        self,
+        results: list[FeedbackResult],
+    ) -> dict[int, dict[str, AnswerDetail]]:
+        """
+        Извлекает метаданные ответов из результатов анализа.
+
+        Args:
+            results: Список результатов от LLM.
+
+        Returns:
+            dict[int, dict[str, AnswerDetail]]: Словарь {feedback_id: {question_type: AnswerDetail}}.
+        """
+        details_by_feedback: dict[int, dict[str, AnswerDetail]] = {}
+        for result in results:
+            details_by_feedback[result.feedback_id] = result.answers_details
+        return details_by_feedback
+
+    def extract_summaries_from_results(
+        self,
+        results: list[FeedbackResult],
+    ) -> dict[int, FeedbackSummary]:
+        """
+        Извлекает сводки по отзывам из результатов анализа.
+
+        Args:
+            results: Список результатов от LLM.
+
+        Returns:
+            dict[int, FeedbackSummary]: Словарь {feedback_id: FeedbackSummary}.
+        """
+        summaries_by_feedback: dict[int, FeedbackSummary] = {}
+        for result in results:
+            summaries_by_feedback[result.feedback_id] = result.feedback_summary
+        return summaries_by_feedback
+
+    def calculate_response_length(self, answers: dict[str, str]) -> int:
+        """
+        Вычисляет общую длину ответов.
+
+        Args:
+            answers: Словарь ответов {question_type: text}.
+
+        Returns:
+            int: Сумма длин всех ответов в символах.
+        """
+        return sum(len(text) for text in answers.values() if text)
+
+    def build_chunk_relations(
+        self,
+        result: FeedbackResult,
+    ) -> list[tuple[str, str, float]]:
+        """
+        Строит список связей между чанками из результата анализа.
+
+        Args:
+            result: Результат анализа одного отзыва.
+
+        Returns:
+            list[tuple[str, str, float]]: Список кортежей (source_chunk_id, target_chunk_id, confidence).
+        """
+        relations: list[tuple[str, str, float]] = []
+
+        chunk_ids_in_result = {chunk.chunk_id for chunk in result.chunks}
+
+        for chunk in result.chunks:
+            if chunk.related_chunk_ids:
+                for related_id in chunk.related_chunk_ids:
+                    if related_id in chunk_ids_in_result:
+                        relations.append((chunk.chunk_id, related_id, chunk.confidence))
+
+        return relations
 
 
 class EmbeddingService:

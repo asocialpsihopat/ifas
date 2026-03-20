@@ -2,12 +2,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.db.models import Chunk, RawFeedback
+from app.db.models import Chunk, ChunkRelation, Feedback, FeedbackAnswer, SourceFeedback
 
 
-class TestRawFeedbackModel:
-    def test_create_raw_feedback(self):
-        feedback = RawFeedback(
+class TestSourceFeedbackModel:
+    def test_create_source_feedback(self):
+        feedback = SourceFeedback(
             year=2025,
             answers={"question1": "answer1"},
         )
@@ -16,7 +16,7 @@ class TestRawFeedbackModel:
         assert feedback.answers == {"question1": "answer1"}
 
     def test_default_values(self):
-        feedback = RawFeedback(year=2025, answers={})
+        feedback = SourceFeedback(year=2025, answers={})
 
         assert feedback.answers == {}
 
@@ -71,16 +71,16 @@ class TestChunkModel:
             assert chunk.chunk_type == chunk_type
 
 
-class TestRawFeedbackRepository:
+class TestSourceFeedbackRepository:
     @pytest.mark.asyncio
     async def test_create(self):
         mock_session = AsyncMock()
         mock_session.flush = AsyncMock()
         mock_session.refresh = AsyncMock()
 
-        from app.db.repositories import RawFeedbackRepository
+        from app.db.repositories import SourceFeedbackRepository
 
-        repo = RawFeedbackRepository(mock_session)
+        repo = SourceFeedbackRepository(mock_session)
 
         await repo.create(
             year=2025,
@@ -98,9 +98,9 @@ class TestRawFeedbackRepository:
 
         mock_session.refresh = AsyncMock()
 
-        from app.db.repositories import RawFeedbackRepository
+        from app.db.repositories import SourceFeedbackRepository
 
-        repo = RawFeedbackRepository(mock_session)
+        repo = SourceFeedbackRepository(mock_session)
 
         _feedback = await repo.create(
             year=2025,
@@ -238,7 +238,7 @@ class TestChunkRepository:
     async def test_delete_by_feedback_id(self):
         mock_session = AsyncMock()
         mock_result = MagicMock()
-        mock_result.row_count = 3
+        type(mock_result).rowcount = property(lambda self: 3)
         mock_session.execute = AsyncMock(return_value=mock_result)
 
         from app.db.repositories import ChunkRepository
@@ -292,7 +292,7 @@ class TestChunkRepositoryTopics:
         ]
 
         mock_session.execute = AsyncMock(
-            side_effect=[mock_count_result, mock_result, mock_sentiment_result]
+            side_effect=[mock_sentiment_result, mock_count_result, mock_result]
         )
 
         from app.db.repositories import ChunkRepository
@@ -324,7 +324,7 @@ class TestChunkRepositoryTopics:
         mock_sentiment_result.fetchall.return_value = []
 
         mock_session.execute = AsyncMock(
-            side_effect=[mock_count_result, mock_result, mock_sentiment_result]
+            side_effect=[mock_sentiment_result, mock_count_result, mock_result]
         )
 
         from app.db.repositories import ChunkRepository
@@ -357,7 +357,7 @@ class TestChunkRepositoryTopics:
         ]
 
         mock_session.execute = AsyncMock(
-            side_effect=[mock_count_result, mock_result, mock_sentiment_result]
+            side_effect=[mock_sentiment_result, mock_count_result, mock_result]
         )
 
         from app.db.repositories import ChunkRepository
@@ -385,7 +385,7 @@ class TestChunkRepositoryTopics:
         mock_sentiment_result.fetchall.return_value = []
 
         mock_session.execute = AsyncMock(
-            side_effect=[mock_count_result, mock_result, mock_sentiment_result]
+            side_effect=[mock_sentiment_result, mock_count_result, mock_result]
         )
 
         from app.db.repositories import ChunkRepository

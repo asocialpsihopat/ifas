@@ -627,26 +627,27 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
-### AD-034: Matryoshka Embeddings - обрезание и нормализация
+### AD-034: Embeddings с параметром dimensions (обновлено)
 
-- **Дата**: 2026-03-18
+- **Дата**: 2026-03-18 (обновлено)
 - **Контекст**:
-  - OpenRouter возвращает разные векторы для 4096 и 1024 (не просто обрезанные)
   - pgvector 0.8.x не поддерживает HNSW индексы для >2000 измерений
-  - Matryoshka Representation Learning требует нормализации после обрезания
-- **Решение**:
-  - Запрашивать эмбеддинги без параметра dimensions (полная размерность 4096)
-  - Обрезать до 1024 измерений
-  - Выполнить L2 нормализацию
+  - Требовалось найти способ получить эмбеддинги нужной размерности
+- **Обновлённое решение**:
+  - Использовать параметр `dimensions` в API запросе для Qwen3-Embedding-8B
+  - LLM возвращает вектор нужной размерности (1024) уже нормализованный
+  - Не требуется обрезание и ручная L2 нормализация
 - **Изменения**:
-  - `app/llm/deepseek.py`: добавлены функции `_normalize_l2()` и `_truncate_and_normalize()`
-  - Методы `embed()` и `embed_batch()` теперь используют полную размерность с последующим обрезанием
+  - `app/llm/deepseek.py`: добавлен параметр `dimensions=TARGET_EMBEDDING_DIM` в запросах
+  - Удалены функции `_normalize_l2()` и `_truncate_and_normalize()`
+  - Удалён импорт numpy
 - **Причины решений**:
-  - Matryoshka embeddings сохраняют семантику при обрезании с нормализацией
-  - pgvector ограничение: HNSW только до 2000 измерений
+  - Qwen3-Embedding-8B поддерживает параметр dimensions и возвращает нормализованные векторы
+  - Упрощение кода, меньше операций с данными
+  - OpenRouter корректно обрабатывает параметр dimensions
 - **Последствия**:
   - ✅ Совместимость с pgvector HNSW индексами
-  - ✅ Корректные семантические расстояния
+  - ✅ Упрощённый код
   - ⚠️ Требуется удаление и перегенерация всех эмбеддингов
 
 ---
@@ -675,4 +676,142 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Корректная сортировка на всех страницах
   - ✅ Возможность делиться ссылками на конкретные страницы
   - ✅ Уменьшение нагрузки на клиент
+
+---
+
+### AD-036: Batch Processing с DeepSeek R1 Reasoning Model
+
+- **Дата**: 2026-03-18
+- **Контекст**:
+  - Обработка каждого отзыва по одному требует множества LLM запросов
+  - DeepSeek R1 поддерживает reasoning (цепочку рассуждений)
+  - OpenRouter позволяет использовать DeepSeek R1 для batch processing
+- **Решение**:
+  - Создать `process_feedbacks_batch()` task для обработки до 5 отзывов за один LLM вызов
+  - Использовать `_chat_with_reasoning()` метод с моделью `deepseek/deepseek-r1`
+  - Добавить `parse_chunks_batch()` для парсинга batch ответов
+- **Конфигурация** (`.env.example`):
+  - `CHUNKING_MODEL=deepseek/deepseek-chat` - основная модель
+  - `CHUNKING_REASONING_EFFORT=low` - усилие reasoning (low/medium/high)
+- **Изменения**:
+  - `app/workers/tasks.py`: добавлен `process_feedbacks_batch()` task
+  - `app/llm/deepseek.py`: добавлен `_chat_with_reasoning()` и `parse_chunks_batch()`
+  - `app/core/config.py`: добавлены настройки `chunking_model` и `chunking_reasoning_effort`
+- **Причины решений**:
+  - Batch processing снижает количество API вызовов
+  - R1 reasoning model генерирует цепочку рассуждений для лучшего разбиения
+  - Конфигурируемость позволяет выбрать качество vs стоимость
+- **Последствия**:
+  - ✅ Снижение стоимости обработки (меньше API вызовов)
+  - ✅ Улучшенное разбиение благодаря reasoning
+  - ⚠️ Требуется больше токенов на вывод (reasoning chain)
+
+---
+
+### AD-037: Instruction Prefixes для Qwen3-Embedding-8B
+
+- **Дата**: 2026-03-18
+- **Контекст**:
+  - Эмбеддинги используются для поиска чанков и вопросов
+  - Qwen3-Embedding-8B поддерживает instruction prefixes для улучшения качества
+  - Важно разделять форматы для разных типов контента
+- **Решение**:
+  - Использовать формат с instruction prefixes для эмбеддингов
+  - Для чанков: `Instruct: {type_instruction} Topics: {topics}\nDocument: {text}`
+  - Для вопросов: `{question_instruction}\n{text}`
+- **Конфигурация** (`config/settings.yaml`):
+  ```yaml
+  embeddings:
+    chunk_instruction_prefix: "Instruct: {type_instruction} Topics: {topics}\nDocument: "
+    question_instruction_prefix: "{question_instruction}\n"
+    type_instructions:
+      praise: "Кратко опиши, что хвалит человек в этом отзыве"
+      problem: "Кратко опиши проблему, которую описывает человек"
+      proposal: "Кратко опиши предложение или идею человека"
+      solution: "Кратко опиши решение, которое предлагает человек"
+      philosophy: "Кратко опиши метафору или философию человека"
+    question_instructions:
+      default: "Ответь на вопрос: {question}"
+  ```
+- **Изменения**:
+  - `app/services/embeddings.py`: новый модуль с `format_chunk_for_embedding()` и `format_question_for_embedding()`
+  - `app/services/chunking.py`: `EmbeddingService` использует функции из embeddings.py
+  - `config/settings.yaml`: добавлены настройки instruction prefixes
+- **Причины решений**:
+  - Qwen3-Embedding-8B оптимизирован для работы с instruction prefixes
+  - Разные форматы для разных задач улучшают качество поиска
+  - Topics в prefix помогают модели лучше понять контекст
+- **Последствия**:
+  - ✅ Улучшенное качество эмбеддингов
+  - ✅ Более релевантный поиск
+  - ✅ Гибкая конфигурация через YAML
+
+---
+
+### AD-038: Улучшения сортировки тем и отображения чанков
+
+- **Дата**: 2026-03-18
+- **Контекст**:
+  - Требовалась возможность сортировки по медианному сентименту на страницах тем
+  - Алфавитная сортировка по-русски работала некорректно
+  - На странице детализации темы с фильтром не показывался тип чанка
+- **Решения**:
+  1. Добавлена сортировка по медиане (`median`) для всех типов тем
+  2. Исправлена алфавитная сортировка с использованием `COLLATE "C"`
+  3. Добавлена колонка с emoji типа чанка на странице детализации (всегда, независимо от фильтра)
+- **Изменения**:
+  - `app/db/repositories.py`: добавлена поддержка `median` в `valid_sort_fields`, добавлен `COLLATE "C"` для русской сортировки
+  - `templates/topics/index.html`: добавлена колонка "Медиана" с сортировкой, добавлен `sort_link` для median
+  - `templates/topics/detail.html`: всегда показывается колонка "Тип" с emoji
+- **Причины решений**:
+  - COLLATE "C" обеспечивает корректную сортировку ASCII и совместимых символов
+  - Медианный сентимент важен для анализа тональности тем
+  - Тип чанка полезен для понимания контекста даже при фильтрации
+- **Последствия**:
+  - ✅ Корректная сортировка по алфавиту на русском
+  - ✅ Возможность сортировки по сентименту
+  - ✅ Улучшенная читаемость таблицы чанков
+
+---
+
+### AD-039: Новый подход к обработке отзывов - анализ всего отзыва за один LLM вызов
+
+- **Дата**: 2026-03-20
+- **Контекст**:
+  - Старый подход: обработка каждого вопроса (из 5) отдельно, множество LLM вызовов
+  - Не было возможности LLM понимать связи между ответами на разные вопросы
+  - Отсутствовали метаданные для каждого ответа (headline, sentiment, etc.)
+  - Таблица `problem_solution_mappings` имела ограниченную структуру
+- **Решение**:
+  - Обрабатывать целый отзыв (все 5 ответов) за один LLM вызов
+  - Добавить новую таблицу `feedback_answers` для хранения метаданных каждого ответа
+  - Добавить поля в `feedbacks`: headline, overall_sentiment, is_coherent, main_topics, writing_style, detailed_topics_overall, response_length
+  - Переименовать таблицы: `raw_feedbacks` → `source_feedbacks`, `problem_solution_mappings` → `chunk_relations`
+  - Переименовать поля: `raw_feedback_id` → `source_id`, `job_field` → `occupation`, `interview_date` → `answered_at`
+  - Добавить `confidence` в `chunk_relations` для оценки уверенности в связи
+  - Удалить `relation_type` из `chunk_relations` (только тип `addresses`)
+- **LLM Tool Schema** (`TOOL_ANALYZE_FEEDBACK`):
+  - `feedback_id`: ID отзыва
+  - `chunks`: массив чанков с chunk_id, text, sentiment, topics, chunk_type, related_chunk_ids, confidence
+  - `answers_details`: dict с метаданными для каждого ответа (headline, sentiment, is_coherent, detailed_topics)
+  - `feedback_summary`: общая сводка (headline, overall_sentiment, is_coherent, main_topics, writing_style, detailed_topics_overall)
+- **Изменения**:
+  - `app/db/models.py`: новые модели SourceFeedback, FeedbackAnswer, ChunkRelation; обновлены поля Feedback
+  - `app/db/repositories.py`: SourceFeedbackRepository, FeedbackAnswerRepository, ChunkRelationRepository
+  - `app/llm/base.py`: TOOL_ANALYZE_FEEDBACK, FeedbackResult, AnswerDetail, FeedbackSummary dataclasses
+  - `app/llm/deepseek.py`: analyze_feedback() метод
+  - `app/services/chunking.py`: analyze_feedbacks_batch(), extract_chunks_from_results(), build_chunk_relations()
+  - `app/workers/tasks.py`: process_feedback_chunking_async(), process_feedbacks_batch_async()
+  - `alembic_migrations/versions/005`: миграция для новой схемы
+- **Причины решений**:
+  - Анализ всего отзыва позволяет LLM видеть связи между ответами
+  - Метаданные для каждого ответа позволяют делать более точный анализ
+  - Единый `confidence` в связях - гибкость для разных типов связей
+  - Переименования улучшают читаемость кода
+- **Последствия**:
+  - ✅ Улучшенное понимание связей между проблемами и решениями
+  - ✅ Более богатые метаданные для аналитики
+  - ✅ Снижение стоимости (меньше LLM вызовов)
+  - ⚠️ Требуется удаление старых данных и переимпорт
+  - ⚠️ Старые связи не переносятся
 

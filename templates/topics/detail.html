@@ -3,7 +3,7 @@
 {% block content %}
 <div class="row">
     <div class="col-md-12">
-        <h2>Топик: {{ topic_data.topic }}</h2>
+        <h2>Топик: <span class="badge bg-secondary">{{ topic_data.topic }}</span></h2>
         
         <p class="text-muted">
             Всего чанков: <b>{{ topic_data.total_chunks }}</b> | 
@@ -34,9 +34,7 @@
         <table class="table table-striped">
             <thead>
                 <tr>
-                    {% if not current_type %}
                     <th style="width: 50px;">Тип</th>
-                    {% endif %}
                     <th>Текст чанка</th>
                     <th style="width: 150px;">Возраст</th>
                     <th style="width: 150px;">Сфера</th>
@@ -47,9 +45,7 @@
             <tbody>
                 {% for chunk in topic_data.chunks %}
                 <tr>
-                    {% if not current_type %}
                     <td>{{ emojis.get(chunk.chunk_type, '') }}</td>
-                    {% endif %}
                     <td>
                         <a class="topic-link" href="/admin/feedbacks/{{ chunk.feedback_id }}">{{ chunk.text }}</a>
                     </td>

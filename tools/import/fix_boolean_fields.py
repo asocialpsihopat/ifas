@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
-from app.db.models import Feedback, RawFeedback
+from app.db.models import Feedback, SourceFeedback
 
 
 def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
@@ -50,13 +50,13 @@ async def fix_boolean_fields(db_host: str | None = None, dry_run: bool = True) -
         error_count = 0
 
         for feedback in feedbacks:
-            raw_stmt = select(RawFeedback).where(RawFeedback.id == feedback.raw_feedback_id)
+            raw_stmt = select(SourceFeedback).where(SourceFeedback.id == feedback.source_id)
             raw_result = await session.execute(raw_stmt)
             raw_feedback = raw_result.scalar_one_or_none()
 
             if not raw_feedback:
                 print(
-                    f"Ошибка: не найден raw_feedback {feedback.raw_feedback_id} для feedback {feedback.id}",
+                    f"Ошибка: не найден source_feedback {feedback.source_id} для feedback {feedback.id}",
                     file=sys.stderr,
                 )
                 error_count += 1
@@ -64,14 +64,14 @@ async def fix_boolean_fields(db_host: str | None = None, dry_run: bool = True) -
 
             answers = raw_feedback.answers or {}
 
-            # ОТЛАДКА: показать структуру raw_feedback
+            # ОТЛАДКА: показать структуру source_feedback
             if feedback.id == 1:
                 print(
-                    f"DEBUG raw_feedback id={raw_feedback.id}, year={raw_feedback.year}",
+                    f"DEBUG source_feedback id={raw_feedback.id}, year={raw_feedback.year}",
                     file=sys.stderr,
                 )
                 print(
-                    f"DEBUG raw_feedback.answers keys={list((raw_feedback.answers or {}).keys())}",
+                    f"DEBUG source_feedback.answers keys={list((raw_feedback.answers or {}).keys())}",
                     file=sys.stderr,
                 )
 

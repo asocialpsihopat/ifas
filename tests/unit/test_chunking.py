@@ -4,19 +4,48 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.llm.base import AnswerDetail, ChunkResult, FeedbackSummary
+
 
 class TestChunkingService:
     """Tests for ChunkingService."""
 
     @pytest.mark.asyncio
-    async def test_chunk_answer_success(self):
-        """Тест успешного разбиения ответа на чанки."""
-        mock_provider = AsyncMock()
-        mock_provider.parse_chunks = AsyncMock(
-            return_value=[
-                MagicMock(text="Test chunk", sentiment=0.5, topics=["test"], chunk_type="praises")
-            ]
+    async def test_analyze_feedbacks_batch_success(self):
+        """Тест успешного анализа отзывов."""
+        mock_result = MagicMock()
+        mock_result.feedback_id = 1
+        mock_result.chunks = [
+            ChunkResult(
+                chunk_id="p1",
+                text="Great vibe",
+                sentiment=0.8,
+                topics=["атмосфера"],
+                chunk_type="praise",
+                related_chunk_ids=["s1"],
+                confidence=0.7,
+            )
+        ]
+        mock_result.answers_details = {
+            "vibe": AnswerDetail(
+                chunk_type="vibe",
+                headline="Amazing atmosphere",
+                sentiment=0.8,
+                is_coherent=True,
+                detailed_topics=["атмосфера"],
+            )
+        }
+        mock_result.feedback_summary = FeedbackSummary(
+            overall_sentiment=0.7,
+            headline="Great festival",
+            is_coherent=True,
+            main_topics=["атмосфера"],
+            writing_style="восторженный",
+            detailed_topics_overall=["атмосфера", "музыка"],
         )
+
+        mock_provider = AsyncMock()
+        mock_provider.analyze_feedback = AsyncMock(return_value=[mock_result])
 
         from app.services.chunking import ChunkingService
 
@@ -25,19 +54,29 @@ class TestChunkingService:
         with patch.object(
             service,
             "_load_prompts",
-            return_value={"chunking": {"system": "test", "user_template": "test"}},
+            return_value={"chunking_feedback": {"system": "test", "user_template": "test"}},
         ):
-            result = await service.chunk_answer(
-                answer="Test answer", question="Test question", question_type="praises"
-            )
+            feedbacks = [
+                {
+                    "source_feedback_id": 1,
+                    "feedback_id": 1,
+                    "year": 2025,
+                    "age": "18-24",
+                    "occupation": "IT",
+                    "answers": {"vibe": "Amazing!", "praise": "Great!"},
+                    "question_texts": {"vibe": "What is Besonnica?", "praise": "What was great?"},
+                }
+            ]
+            result = await service.analyze_feedbacks_batch(feedbacks)
 
         assert len(result) == 1
-        assert result[0].text == "Test chunk"
-        mock_provider.parse_chunks.assert_called_once()
+        assert result[0].feedback_id == 1
+        assert len(result[0].chunks) == 1
+        mock_provider.analyze_feedback.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_chunk_answer_empty(self):
-        """Тест пустого ответа."""
+    async def test_analyze_feedbacks_batch_empty(self):
+        """Тест пустого списка отзывов."""
         mock_provider = AsyncMock()
 
         from app.services.chunking import ChunkingService
@@ -45,27 +84,88 @@ class TestChunkingService:
         service = ChunkingService(provider=mock_provider)
 
         with patch.object(service, "_load_prompts", return_value={}):
-            result = await service.chunk_answer(answer="", question="Test", question_type="praises")
+            result = await service.analyze_feedbacks_batch([])
 
         assert result == []
-        mock_provider.parse_chunks.assert_not_called()
+        mock_provider.analyze_feedback.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_chunk_answer_whitespace_only(self):
-        """Тест ответа только с пробелами."""
-        mock_provider = AsyncMock()
-
+    async def test_extract_chunks_from_results(self):
+        """Тест извлечения чанков из результатов."""
         from app.services.chunking import ChunkingService
 
-        service = ChunkingService(provider=mock_provider)
-
-        with patch.object(service, "_load_prompts", return_value={}):
-            result = await service.chunk_answer(
-                answer="   ", question="Test", question_type="praises"
+        mock_result = MagicMock()
+        mock_result.feedback_id = 1
+        mock_result.chunks = [
+            ChunkResult(
+                chunk_id="p1",
+                text="Test",
+                sentiment=0.5,
+                topics=["test"],
+                chunk_type="praise",
             )
+        ]
 
-        assert result == []
-        mock_provider.parse_chunks.assert_not_called()
+        service = ChunkingService()
+        chunks = service.extract_chunks_from_results([mock_result])
+
+        assert 1 in chunks
+        assert len(chunks[1]) == 1
+
+    @pytest.mark.asyncio
+    async def test_calculate_response_length(self):
+        """Тест вычисления длины ответа."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService()
+        answers = {"vibe": "Hello", "praise": "World!"}
+
+        length = service.calculate_response_length(answers)
+
+        assert length == len("Hello") + len("World!")
+
+    @pytest.mark.asyncio
+    async def test_calculate_response_length_empty(self):
+        """Тест вычисления длины для пустых ответов."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService()
+        length = service.calculate_response_length({})
+
+        assert length == 0
+
+    @pytest.mark.asyncio
+    async def test_build_chunk_relations(self):
+        """Тест построения связей между чанками."""
+        from app.services.chunking import ChunkingService
+
+        mock_result = MagicMock()
+        mock_result.chunks = [
+            ChunkResult(
+                chunk_id="p1",
+                text="Problem with queues",
+                sentiment=-0.5,
+                topics=["очереди"],
+                chunk_type="problem",
+                related_chunk_ids=["s1"],
+                confidence=0.8,
+            ),
+            ChunkResult(
+                chunk_id="s1",
+                text="Solution: better organization",
+                sentiment=0.3,
+                topics=["организация"],
+                chunk_type="solution",
+                related_chunk_ids=[],
+                confidence=1.0,
+            ),
+        ]
+
+        service = ChunkingService()
+        relations = service.build_chunk_relations(mock_result)
+
+        assert len(relations) == 1
+        assert relations[0] == ("p1", "s1", 0.8)
 
 
 class TestEmbeddingService:
