@@ -2,7 +2,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.llm.base import ChatResult, ChunkResult, EmbeddingResult, LLMProvider
+from app.llm.base import (
+    AnswerDetail,
+    ChatResult,
+    ChunkResult,
+    EmbeddingResult,
+    FeedbackResult,
+    FeedbackSummary,
+    LLMProvider,
+)
 
 
 class MockLLMProvider(LLMProvider):
@@ -43,68 +51,126 @@ class MockLLMProvider(LLMProvider):
             )
         ]
 
+    async def analyze_feedback(
+        self,
+        feedbacks: list[dict],
+        system_prompt: str,
+        user_template: str,
+    ) -> list[FeedbackResult]:
+        return [
+            FeedbackResult(
+                feedback_id=1,
+                chunks=[
+                    ChunkResult(
+                        chunk_id="p1",
+                        text="Test chunk",
+                        sentiment=0.5,
+                        topics=["test"],
+                        chunk_type="praise",
+                        related_chunk_ids=["s1"],
+                        confidence=0.9,
+                    )
+                ],
+                answers_details={
+                    "praise": AnswerDetail(
+                        chunk_type="praise",
+                        headline="Отличный опыт",
+                        sentiment=0.5,
+                        is_coherent=True,
+                        detailed_topics=["атмосфера"],
+                    )
+                },
+                feedback_summary=FeedbackSummary(
+                    overall_sentiment=0.5,
+                    headline="Хороший отзыв",
+                    is_coherent=True,
+                    main_topics=["атмосфера"],
+                    writing_style="описательный",
+                    detailed_topics_overall=["атмосфера"],
+                ),
+            )
+        ]
+
 
 class TestChunkingService:
     @pytest.mark.asyncio
-    async def test_chunk_answer(self):
-        from app.services.chunking import ChunkingService
-
-        service = ChunkingService(provider=MockLLMProvider())
-        chunks = await service.chunk_answer(
-            answer="Все было круто! Особенно понравилась атмосфера.",
-            question="Что вам понравилось?",
-            question_type="praise",
-        )
-
-        assert len(chunks) > 0
-        assert chunks[0].text == "Test chunk"
-        assert chunks[0].sentiment == 0.5
-        assert chunks[0].chunk_type == "praise"
-
-    @pytest.mark.asyncio
-    async def test_chunk_answer_empty(self):
-        from app.services.chunking import ChunkingService
-
-        service = ChunkingService(provider=MockLLMProvider())
-        chunks = await service.chunk_answer(answer="", question="test", question_type="praise")
-
-        assert chunks == []
-
-    @pytest.mark.asyncio
-    async def test_chunk_answer_whitespace_only(self):
-        """Тест: ответ содержит только пробелы - должен вернуть пустой список."""
-        from app.services.chunking import ChunkingService
-
-        service = ChunkingService(provider=MockLLMProvider())
-        chunks = await service.chunk_answer(answer="   ", question="test", question_type="praise")
-
-        assert chunks == []
-
-    @pytest.mark.asyncio
-    async def test_chunk_vibe_empty(self):
-        """Тест: пустой ответ для вопроса о вайбе."""
-        from app.services.chunking import ChunkingService
-
-        service = ChunkingService(provider=MockLLMProvider())
-        chunks = await service.chunk_answer(answer="   ", question="test", question_type="vibe")
-
-        assert chunks == []
-
-    @pytest.mark.asyncio
-    async def test_chunk_answers_batch(self):
-        """Тест: batch-обработка чанков."""
+    async def test_analyze_feedbacks_batch(self):
+        """Тест: batch-анализ отзывов."""
         from app.services.chunking import ChunkingService
 
         service = ChunkingService(provider=MockLLMProvider())
         feedbacks = [
-            {"feedback_id": 1, "question": "Q1", "question_type": "praise", "answer": "Great!"},
-            {"feedback_id": 2, "question": "Q2", "question_type": "problem", "answer": "Bad"},
+            {
+                "source_feedback_id": 1,
+                "year": 2024,
+                "age": "18-25",
+                "occupation": "Студент",
+                "answers": {"praise": "Отличная атмосфера!", "problem": "Не хватило воды"},
+                "question_texts": {"praise": "Что понравилось?", "problem": "Что не понравилось?"},
+            }
         ]
-        chunks = await service.chunk_answers_batch(feedbacks)
+        results = await service.analyze_feedbacks_batch(feedbacks)
 
-        assert len(chunks) > 0
-        assert chunks[0].text == "Test chunk"
-        assert chunks[0].feedback_id == 1
+        assert len(results) > 0
+        assert results[0].feedback_id == 1
+        assert len(results[0].chunks) > 0
+        assert results[0].chunks[0].text == "Test chunk"
+
+    @pytest.mark.asyncio
+    async def test_extract_chunks_from_results(self):
+        """Тест: извлечение чанков из результатов."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService(provider=MockLLMProvider())
+        feedbacks = [
+            {
+                "source_feedback_id": 1,
+                "year": 2024,
+                "age": "18-25",
+                "occupation": "Студент",
+                "answers": {"praise": "Отлично!"},
+                "question_texts": {"praise": "Что понравилось?"},
+            }
+        ]
+        results = await service.analyze_feedbacks_batch(feedbacks)
+        chunks = service.extract_chunks_from_results(results)
+
+        assert 1 in chunks
+        assert chunks[1][0].text == "Test chunk"
+
+    @pytest.mark.asyncio
+    async def test_extract_summaries_from_results(self):
+        """Тест: извлечение сводок из результатов."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService(provider=MockLLMProvider())
+        feedbacks = [
+            {
+                "source_feedback_id": 1,
+                "year": 2024,
+                "age": "18-25",
+                "occupation": "Студент",
+                "answers": {"praise": "Отлично!"},
+                "question_texts": {"praise": "Что понравилось?"},
+            }
+        ]
+        results = await service.analyze_feedbacks_batch(feedbacks)
+        summaries = service.extract_summaries_from_results(results)
+
+        assert 1 in summaries
+        assert summaries[1].overall_sentiment == 0.5
+        assert summaries[1].headline == "Хороший отзыв"
+
+    @pytest.mark.asyncio
+    async def test_calculate_response_length(self):
+        """Тест: вычисление длины ответов."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService(provider=MockLLMProvider())
+        answers = {"praise": "Отлично", "problem": "Плохо"}
+        length = service.calculate_response_length(answers)
+
+        assert length == 12  # len("Отлично") + len("Плохо")
 
 
 class TestEmbeddingService:
