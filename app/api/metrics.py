@@ -97,6 +97,30 @@ RAG_REQUEST_DURATION = Histogram(
     "RAG request duration in seconds",
 )
 
+LLM_TOKENS_PROMPT = Counter(
+    "ifas_llm_tokens_prompt_total",
+    "Prompt tokens used",
+    ["type"],
+)
+
+LLM_TOKENS_COMPLETION = Counter(
+    "ifas_llm_tokens_completion_total",
+    "Completion tokens used",
+    ["type"],
+)
+
+LLM_TOKENS_REASONING = Counter(
+    "ifas_llm_tokens_reasoning_total",
+    "Reasoning tokens used (R1 models)",
+    ["type"],
+)
+
+LLM_COST = Counter(
+    "ifas_llm_cost_total",
+    "LLM cost in USD",
+    ["type"],
+)
+
 
 @router.get("/metrics")
 async def metrics():
@@ -140,6 +164,54 @@ def increment_llm_requests(request_type: str) -> None:
     """
     if METRICS_ENABLED:
         LLM_REQUESTS.labels(type=request_type).inc()
+
+
+def increment_llm_tokens_prompt(request_type: str, tokens: int) -> None:
+    """
+    Увеличивает счетчик prompt токенов.
+
+    Args:
+        request_type: Тип запроса (chunking/chat).
+        tokens: Количество токенов.
+    """
+    if METRICS_ENABLED:
+        LLM_TOKENS_PROMPT.labels(type=request_type).inc(tokens)
+
+
+def increment_llm_tokens_completion(request_type: str, tokens: int) -> None:
+    """
+    Увеличивает счетчик completion токенов.
+
+    Args:
+        request_type: Тип запроса (chunking/chat).
+        tokens: Количество токенов.
+    """
+    if METRICS_ENABLED:
+        LLM_TOKENS_COMPLETION.labels(type=request_type).inc(tokens)
+
+
+def increment_llm_tokens_reasoning(request_type: str, tokens: int) -> None:
+    """
+    Увеличивает счетчик reasoning токенов (для R1 моделей).
+
+    Args:
+        request_type: Тип запроса (chunking).
+        tokens: Количество токенов.
+    """
+    if METRICS_ENABLED:
+        LLM_TOKENS_REASONING.labels(type=request_type).inc(tokens)
+
+
+def increment_llm_cost(request_type: str, cost: float) -> None:
+    """
+    Увеличивает счетчик стоимости запросов к LLM.
+
+    Args:
+        request_type: Тип запроса (chunking/chat).
+        cost: Стоимость в USD.
+    """
+    if METRICS_ENABLED:
+        LLM_COST.labels(type=request_type).inc(cost)
 
 
 def increment_rag_requests() -> None:

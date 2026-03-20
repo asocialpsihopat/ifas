@@ -202,6 +202,11 @@ class AppSettings:
         return self.processing.get("chunking_reasoning_effort", "medium")
 
     @property
+    def chunking_temperature(self) -> float:
+        """Возвращает температуру для chunking модели."""
+        return float(self.processing.get("chunking_temperature", 0.2))
+
+    @property
     def chunk_batch_size(self) -> int:
         """Возвращает размер батча для обработки отзывов."""
         return self.processing.get("chunk_batch_size", 5)
