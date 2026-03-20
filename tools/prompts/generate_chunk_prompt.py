@@ -230,6 +230,8 @@ def generate_jsonl_for_feedback(
         "question_texts": questions_map,
         "answers": answers,
         "user_prompt": user_prompt,
+        "system_prompt": chunking_config.get("system", ""),
+        "function_schema": FEEDBACK_FUNCTION_SCHEMA,
     }
 
 
