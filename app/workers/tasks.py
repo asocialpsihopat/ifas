@@ -11,11 +11,12 @@ Functions:
     get_current_year: Возвращает текущий год для фестиваля.
     parse_csv_row: Парсит строку CSV в данные отзыва.
     process_csv_row_async: Обрабатывает одну строку CSV.
-    process_feedback_async: Обрабатывает один отзыв для создания чанков.
+    process_feedback_chunking_async: Обрабатывает один отзыв для создания чанков.
     generate_embeddings_async: Генерирует эмбеддинги для чанков.
     process_csv_upload: Обрабатывает загруженный CSV файл.
-    process_feedback_chunking: Обрабатывает один отзыв.
-    generate_embeddings_batch: Генерирует эмбеддинги для чанков.
+    process_feedback_chunking: Celery таск для обработки одного отзыва.
+    generate_embeddings_batch: Celery таск для генерации эмбеддингов.
+    process_feedbacks_batch: Celery таск для обработки батча отзывов.
 """
 
 import asyncio
@@ -23,14 +24,16 @@ import csv
 import io
 import time
 from datetime import datetime
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from app.api import metrics as app_metrics
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import create_session_maker_for_worker
-from app.db.repositories import ChunkRepository, RawFeedbackRepository
-from app.services.chunking import ChunkingService, EmbeddingService
+from app.db.repositories import ChunkRelationRepository, ChunkRepository, SourceFeedbackRepository
+from app.llm.base import ChunkResult
+from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
 from app.workers.celery import celery_app
 
 logger = get_logger(__name__)
@@ -80,15 +83,14 @@ def parse_csv_row(row: dict) -> dict:
     csv_answers = dict(row)
 
     timestamp_str = csv_answers.get("Отметка времени")
-    interview_date = None
+    answered_at = None
     if timestamp_str:
         try:
             dt = datetime.strptime(timestamp_str, "%m/%d/%Y %H:%M:%S")
-            interview_date = dt.replace(tzinfo=ZoneInfo("Europe/Moscow"))
+            answered_at = dt.replace(tzinfo=ZoneInfo("Europe/Moscow"))
         except ValueError:
             logger.warning("failed_parse_timestamp", value=timestamp_str)
 
-    # Нормализация ключей answers: вопрос → тип (singular)
     question_to_type = {
         "Что такое «Бессонница» для вас?": "vibe",
         "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?": "praise",
@@ -100,12 +102,11 @@ def parse_csv_row(row: dict) -> dict:
     answers = {}
     for key, value in csv_answers.items():
         if value:
-            # Нормализуем ключ вопроса в тип
             normalized_key = question_to_type.get(key, key)
             answers[normalized_key] = value
 
     age = csv_answers.get("Сколько вам лет?")
-    job_field = csv_answers.get("В какой сфере вы работаете?")
+    occupation = csv_answers.get("В какой сфере вы работаете?")
     position = csv_answers.get("Какая у вас позиция?")
 
     first_time_str = csv_answers.get("Вы были первый раз на «Бессоннице»?")
@@ -123,9 +124,9 @@ def parse_csv_row(row: dict) -> dict:
     return {
         "answers": answers,
         "age": age,
-        "job_field": job_field,
+        "occupation": occupation,
         "position": position,
-        "interview_date": interview_date,
+        "answered_at": answered_at,
         "first_time": first_time,
         "willing_to_help": willing_to_help,
     }
@@ -149,108 +150,179 @@ async def process_csv_row_async(
     """
     parsed = parse_csv_row(row)
 
-    feedback_repo = RawFeedbackRepository(session)
-    raw_feedback = await feedback_repo.create(
+    source_feedback_repo = SourceFeedbackRepository(session)
+    source_feedback = await source_feedback_repo.create(
         year=year,
         answers=parsed["answers"],
     )
 
     from app.db.repositories import FeedbackRepository
 
-    feedback_repo_normalized = FeedbackRepository(session)
-    feedback = await feedback_repo_normalized.create(
-        raw_feedback_id=raw_feedback.id,
+    feedback_repo = FeedbackRepository(session)
+    response_length = sum(len(v) for v in parsed["answers"].values()) if parsed["answers"] else 0
+    feedback = await feedback_repo.create(
+        source_id=source_feedback.id,
         year=year,
         age=parsed["age"],
-        job_field=parsed["job_field"],
+        occupation=parsed["occupation"],
         position=parsed["position"],
-        interview_date=parsed["interview_date"],
-        answers=parsed["answers"] if parsed["answers"] else None,
+        answered_at=parsed["answered_at"],
         first_time=parsed["first_time"],
         willing_to_help=parsed["willing_to_help"],
+        response_length=response_length,
     )
 
     return feedback.id
 
 
-async def process_feedback_async(feedback_id: int) -> dict:
+async def process_feedback_chunking_async(feedback_id: int) -> dict:
     """
-    Обрабатывает один отзыв - разбивает на чанки.
+    Обрабатывает один отзыв - разбивает на чанки с помощью LLM.
 
     Args:
         feedback_id: ID отзыва для обработки.
 
     Returns:
-        dict: Результат с количеством созданных чанков.
+        dict: Результат с количеством созданных чанков и связей.
     """
-    from app.db.repositories import FeedbackRepository
+    from app.db.repositories import (
+        FeedbackAnswerRepository,
+        FeedbackRepository,
+        SourceFeedbackRepository,
+    )
 
     session_maker = create_session_maker_for_worker()
     async with session_maker() as session:
         feedback_repo = FeedbackRepository(session)
+        source_feedback_repo = SourceFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
+        chunk_relation_repo = ChunkRelationRepository(session)
+        feedback_answer_repo = FeedbackAnswerRepository(session)
 
         feedback = await feedback_repo.get_by_id(feedback_id)
         if not feedback:
             logger.error("feedback_not_found", feedback_id=feedback_id)
-            return {"chunks_created": 0}
+            return {"chunks_created": 0, "relations_created": 0}
+
+        source_feedback = await source_feedback_repo.get_by_id(feedback.source_id)
+        if not source_feedback:
+            logger.error("source_feedback_not_found", source_id=feedback.source_id)
+            return {"chunks_created": 0, "relations_created": 0}
 
         chunking_service = ChunkingService()
         embedding_service = EmbeddingService()
 
         questions_map = get_csv_questions_mapping()
         type_to_question = {v: k for k, v in questions_map.items()}
-        chunks_to_create = []
 
-        for question_type, question_text in type_to_question.items():
-            answers_dict = feedback.answers or {}
-            answer = answers_dict.get(question_type, "")
+        feedbacks_for_llm = [
+            {
+                "source_feedback_id": feedback.source_id,
+                "feedback_id": feedback.id,
+                "year": feedback.year,
+                "age": feedback.age,
+                "occupation": feedback.occupation,
+                "answers": source_feedback.answers or {},
+                "question_texts": type_to_question,
+            }
+        ]
 
-            chunks = await chunking_service.chunk_answer(answer, question_text, question_type)
+        results = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm)
 
-            if not chunks:
-                continue
+        if not results:
+            logger.warning("no_results_from_llm", feedback_id=feedback_id)
+            return {"chunks_created": 0, "relations_created": 0}
 
-            # Если LLM отключён, chunking_service возвращает пустой список
-            # и мы не создаём чанки без эмбеддингов
-            chunks_for_embedding = [
-                {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
-                for chunk in chunks
-            ]
-            embeddings = await embedding_service.embed_texts(chunks_for_embedding)
+        result = results[0]
 
-            # Если эмбеддинги не сгенерированы (LLM отключён), пропускаем чанк
-            if not embeddings:
-                logger.debug(
-                    "skipping_chunks_no_embedding",
-                    feedback_id=feedback_id,
+        answers_details = chunking_service.extract_answers_details_from_results(results)
+        feedback_summary = chunking_service.extract_summaries_from_results(results)
+
+        if feedback.id in feedback_summary:
+            summary = feedback_summary[feedback.id]
+            feedback.headline = summary.headline
+            feedback.overall_sentiment = summary.overall_sentiment
+            feedback.is_coherent = summary.is_coherent
+            feedback.main_topics = summary.main_topics
+            feedback.writing_style = summary.writing_style
+            feedback.detailed_topics_overall = summary.detailed_topics_overall
+
+        if feedback.id in answers_details:
+            for question_type, detail in answers_details[feedback.id].items():
+                await feedback_answer_repo.create(
+                    feedback_id=feedback.id,
                     question_type=question_type,
+                    headline=detail.headline,
+                    sentiment=detail.sentiment,
+                    is_coherent=detail.is_coherent,
+                    detailed_topics=detail.detailed_topics,
                 )
-                continue
 
-            for chunk, embedding in zip(chunks, embeddings, strict=True):
-                chunks_to_create.append(
+        chunks_by_feedback = chunking_service.extract_chunks_from_results(results)
+        all_chunks = chunks_by_feedback.get(feedback.id, [])
+
+        if not all_chunks:
+            logger.warning("no_chunks_generated", feedback_id=feedback_id)
+            return {"chunks_created": 0, "relations_created": 0}
+
+        chunks_for_embedding: list[ChunkData] = [
+            {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
+            for chunk in all_chunks
+        ]
+        embeddings = await embedding_service.embed_texts(chunks_for_embedding)
+
+        if not embeddings:
+            logger.warning("no_embeddings_generated", feedback_id=feedback_id)
+            return {"chunks_created": 0, "relations_created": 0}
+
+        chunks_to_create = []
+        for chunk, embedding in zip(all_chunks, embeddings, strict=True):
+            chunks_to_create.append(
+                {
+                    "feedback_id": feedback.id,
+                    "text": chunk.text,
+                    "embedding": embedding,
+                    "sentiment": chunk.sentiment,
+                    "topics": chunk.topics,
+                    "chunk_type": chunk.chunk_type,
+                }
+            )
+
+        chunks_created = []
+        if chunks_to_create:
+            chunks_created = await chunk_repo.create_batch(chunks_to_create)
+
+        chunk_id_map = {
+            all_chunks[i].chunk_id: chunks_created[i].id for i in range(len(all_chunks))
+        }
+
+        relations_to_create = []
+        chunk_relations_raw = chunking_service.build_chunk_relations(result)
+        for source_id, target_id, confidence in chunk_relations_raw:
+            if source_id in chunk_id_map and target_id in chunk_id_map:
+                relations_to_create.append(
                     {
-                        "feedback_id": feedback_id,
-                        "text": chunk.text,
-                        "embedding": embedding,
-                        "sentiment": chunk.sentiment,
-                        "topics": chunk.topics,
-                        "chunk_type": chunk.chunk_type,
+                        "source_chunk_id": chunk_id_map[source_id],
+                        "target_chunk_id": chunk_id_map[target_id],
+                        "confidence": confidence,
                     }
                 )
 
-        if chunks_to_create:
-            await chunk_repo.create_batch(chunks_to_create)
-            await session.commit()
+        relations_created_count = 0
+        if relations_to_create:
+            await chunk_relation_repo.create_batch(relations_to_create)
+            relations_created_count = len(relations_to_create)
+
+        await session.commit()
 
         logger.info(
             "feedback_processed",
             feedback_id=feedback_id,
-            chunks_created=len(chunks_to_create),
+            chunks_created=len(chunks_created),
+            relations_created=relations_created_count,
         )
 
-        return {"chunks_created": len(chunks_to_create)}
+        return {"chunks_created": len(chunks_created), "relations_created": relations_created_count}
 
 
 async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
@@ -288,7 +360,7 @@ async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
 
 def _parse_csv_row(
     row: dict, question_to_type: dict
-) -> tuple[dict, dict | None, dict | None, datetime | None, bool | None, bool | None]:
+) -> tuple[dict, dict, datetime | None, bool | None, bool | None]:
     """
     Парсит одну строку CSV в данные отзыва.
 
@@ -297,21 +369,21 @@ def _parse_csv_row(
         question_to_type: Маппинг вопрос → тип.
 
     Returns:
-        Кортеж (answers, metadata, optional(f1, f2, dt, f3, f4)):
+        Кортеж (answers, metadata, answered_at, first_time, willing_to_help):
             - answers: нормализованные ответы
-            - metadata: {age, job_field, position}
+            - metadata: {age, occupation, position}
+            - answered_at: datetime | None
             - first_time: bool | None
-            - interview_date: datetime | None
             - willing_to_help: bool | None
     """
     csv_answers = dict(row)
 
     timestamp_str = csv_answers.get("Отметка времени")
-    interview_date = None
+    answered_at = None
     if timestamp_str:
         try:
             dt = datetime.strptime(timestamp_str, "%m/%d/%Y %H:%M:%S")
-            interview_date = dt.replace(tzinfo=ZoneInfo("Europe/Moscow"))
+            answered_at = dt.replace(tzinfo=ZoneInfo("Europe/Moscow"))
         except ValueError:
             logger.warning("failed_parse_timestamp", value=timestamp_str)
 
@@ -322,7 +394,7 @@ def _parse_csv_row(
             answers[normalized_key] = value
 
     age = csv_answers.get("Сколько вам лет?")
-    job_field = csv_answers.get("В какой сфере вы работаете?")
+    occupation = csv_answers.get("В какой сфере вы работаете?")
     position = csv_answers.get("Какая у вас позиция?")
 
     first_time_str = csv_answers.get("Вы были первый раз на «Бессоннице»?")
@@ -339,9 +411,9 @@ def _parse_csv_row(
 
     return (
         answers,
-        {"age": age, "job_field": job_field, "position": position},
+        {"age": age, "occupation": occupation, "position": position},
+        answered_at,
         first_time,
-        interview_date,
         willing_to_help,
     )
 
@@ -363,38 +435,39 @@ async def _process_csv_rows(
     """
     session_maker = create_session_maker_for_worker()
     async with session_maker() as session:
-        feedback_repo = RawFeedbackRepository(session)
+        source_feedback_repo = SourceFeedbackRepository(session)
         questions_mapping = get_csv_questions_mapping()
         feedback_ids: list[int] = []
 
         def flush_batch():
             if pending_batch:
-                process_feedbacks_batch.delay(pending_batch.copy())
+                process_feedbacks_batch.delay(pending_batch.copy())  # type: ignore[attr-defined]
                 pending_batch.clear()
 
         for row in rows:
-            answers, metadata, first_time, interview_date, willing_to_help = _parse_csv_row(
+            answers, metadata, answered_at, first_time, willing_to_help = _parse_csv_row(
                 row, questions_mapping
             )
 
-            raw_feedback = await feedback_repo.create(
+            source_feedback = await source_feedback_repo.create(
                 year=year,
                 answers=answers,
             )
 
             from app.db.repositories import FeedbackRepository
 
-            feedback_repo_normalized = FeedbackRepository(session)
-            feedback = await feedback_repo_normalized.create(
-                raw_feedback_id=raw_feedback.id,
+            feedback_repo = FeedbackRepository(session)
+            response_length = sum(len(v) for v in answers.values()) if answers else 0
+            feedback = await feedback_repo.create(
+                source_id=source_feedback.id,
                 year=year,
                 age=metadata["age"],
-                job_field=metadata["job_field"],
+                occupation=metadata["occupation"],
                 position=metadata["position"],
-                interview_date=interview_date,
-                answers=answers if answers else None,
+                answered_at=answered_at,
                 first_time=first_time,
                 willing_to_help=willing_to_help,
+                response_length=response_length,
             )
 
             feedback_ids.append(feedback.id)
@@ -445,7 +518,7 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 
     except Exception:
         if pending_batch:
-            process_feedbacks_batch.delay(pending_batch.copy())
+            process_feedbacks_batch.delay(pending_batch.copy())  # type: ignore[attr-defined]
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
@@ -457,14 +530,14 @@ def process_feedback_chunking(self, feedback_id: int):
     """
     Обрабатывает один отзыв - разбивает на чанки и создает эмбеддинги.
 
-    Для каждого вопроса из CSV вызывает LLM для разбиения
-    ответа на смысловые чанки, затем генерирует эмбеддинги.
+    Использует новый подход: обрабатывает целый отзыв (все 5 ответов)
+    за один LLM вызов для понимания связей между ними.
 
     Args:
         feedback_id: ID отзыва для обработки.
 
     Returns:
-        dict: Результат с количеством созданных чанков.
+        dict: Результат с количеством созданных чанков и связей.
     """
     start_time = time.time()
     task_name = "process_feedback_chunking"
@@ -472,7 +545,7 @@ def process_feedback_chunking(self, feedback_id: int):
     logger.info("processing_feedback", feedback_id=feedback_id)
 
     try:
-        result = asyncio.run(process_feedback_async(feedback_id))
+        result = asyncio.run(process_feedback_chunking_async(feedback_id))
 
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "success")
@@ -491,70 +564,150 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
     """
     Обрабатывает несколько отзывов за один LLM вызов - разбивает на чанки.
 
+    Использует новый подход: передает все 5 ответов каждого отзыва
+    в одном LLM вызове для понимания связей между ними.
+
     Args:
         feedback_ids: Список ID отзывов для обработки.
 
     Returns:
-        dict: Результат с количеством обработанных отзывов и созданных чанков.
+        dict: Результат с количеством обработанных отзывов, чанков и связей.
     """
-    from app.db.repositories import FeedbackRepository
+    from app.db.repositories import FeedbackAnswerRepository, FeedbackRepository
 
     session_maker = create_session_maker_for_worker()
     async with session_maker() as session:
         feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
+        chunk_relation_repo = ChunkRelationRepository(session)
+        feedback_answer_repo = FeedbackAnswerRepository(session)
 
-        feedbacks_data = []
+        questions_map = get_csv_questions_mapping()
+        type_to_question = {v: k for k, v in questions_map.items()}
+
+        feedbacks_for_llm = []
+        valid_feedback_ids = []
+
         for feedback_id in feedback_ids:
             feedback = await feedback_repo.get_by_id(feedback_id)
             if not feedback:
                 logger.warning("feedback_not_found_in_batch", feedback_id=feedback_id)
                 continue
 
-            questions_map = get_csv_questions_mapping()
-            type_to_question = {v: k for k, v in questions_map.items()}
+            source_feedback = await feedback_repo.get_by_source_id(feedback.source_id)
+            if not source_feedback:
+                logger.warning("source_feedback_not_found", source_id=feedback.source_id)
+                continue
 
-            for question_type, question_text in type_to_question.items():
-                answers_dict = feedback.answers or {}
-                answer = answers_dict.get(question_type, "")
-                if answer and answer.strip():
-                    feedbacks_data.append(
-                        {
-                            "feedback_id": feedback_id,
-                            "question": question_text,
-                            "question_type": question_type,
-                            "answer": answer,
-                        }
-                    )
+            feedbacks_for_llm.append(
+                {
+                    "source_feedback_id": feedback.source_id,
+                    "feedback_id": feedback.id,
+                    "year": feedback.year,
+                    "age": feedback.age,
+                    "occupation": feedback.occupation,
+                    "answers": source_feedback.answers or {},
+                    "question_texts": type_to_question,
+                }
+            )
+            valid_feedback_ids.append(feedback_id)
 
-        if not feedbacks_data:
+        if not feedbacks_for_llm:
             logger.info("no_feedbacks_to_process_in_batch", feedback_count=len(feedback_ids))
-            return {"feedbacks_processed": 0, "chunks_created": 0}
+            return {"feedbacks_processed": 0, "chunks_created": 0, "relations_created": 0}
 
         chunking_service = ChunkingService()
         embedding_service = EmbeddingService()
 
-        chunks = await chunking_service.chunk_answers_batch(feedbacks_data)
+        results = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm)
 
-        if not chunks:
+        if not results:
+            logger.warning("no_results_from_llm_batch")
+            return {
+                "feedbacks_processed": len(valid_feedback_ids),
+                "chunks_created": 0,
+                "relations_created": 0,
+            }
+
+        answers_details = chunking_service.extract_answers_details_from_results(results)
+        summaries = chunking_service.extract_summaries_from_results(results)
+
+        for result in results:
+            if result.feedback_id in summaries:
+                summary = summaries[result.feedback_id]
+                feedback = await feedback_repo.get_by_id(result.feedback_id)
+                if feedback:
+                    feedback.headline = summary.headline
+                    feedback.overall_sentiment = summary.overall_sentiment
+                    feedback.is_coherent = summary.is_coherent
+                    feedback.main_topics = summary.main_topics
+                    feedback.writing_style = summary.writing_style
+                    feedback.detailed_topics_overall = summary.detailed_topics_overall
+
+            if result.feedback_id in answers_details:
+                for question_type, detail in answers_details[result.feedback_id].items():
+                    existing = await feedback_answer_repo.get_by_feedback_and_type(
+                        result.feedback_id, question_type
+                    )
+                    if not existing:
+                        await feedback_answer_repo.create(
+                            feedback_id=result.feedback_id,
+                            question_type=question_type,
+                            headline=detail.headline,
+                            sentiment=detail.sentiment,
+                            is_coherent=detail.is_coherent,
+                            detailed_topics=detail.detailed_topics,
+                        )
+
+        all_chunks: list[tuple[int, ChunkResult]] = []
+        relations_to_create: list[dict] = []
+
+        for result in results:
+            chunks_by_feedback = chunking_service.extract_chunks_from_results([result])
+            feedback_chunks = chunks_by_feedback.get(result.feedback_id, [])
+
+            if feedback_chunks:
+                all_chunks.extend([(result.feedback_id, chunk) for chunk in feedback_chunks])
+
+            chunk_relations_raw = chunking_service.build_chunk_relations(result)
+
+            for source_id, target_id, confidence in chunk_relations_raw:
+                relations_to_create.append(
+                    {
+                        "source_chunk_local_id": source_id,
+                        "target_chunk_local_id": target_id,
+                        "confidence": confidence,
+                        "feedback_id": result.feedback_id,
+                    }
+                )
+
+        if not all_chunks:
             logger.warning("no_chunks_generated_in_batch")
-            return {"feedbacks_processed": len(feedbacks_data), "chunks_created": 0}
+            return {
+                "feedbacks_processed": len(valid_feedback_ids),
+                "chunks_created": 0,
+                "relations_created": 0,
+            }
 
-        chunks_for_embedding = [
+        chunks_for_embedding: list[ChunkData] = [
             {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
-            for chunk in chunks
+            for _, chunk in all_chunks
         ]
         embeddings = await embedding_service.embed_texts(chunks_for_embedding)
 
         if not embeddings:
             logger.warning("no_embeddings_generated_in_batch")
-            return {"feedbacks_processed": len(feedbacks_data), "chunks_created": 0}
+            return {
+                "feedbacks_processed": len(valid_feedback_ids),
+                "chunks_created": 0,
+                "relations_created": 0,
+            }
 
         chunks_to_create = []
-        for chunk, embedding in zip(chunks, embeddings, strict=True):
+        for (feedback_id, chunk), embedding in zip(all_chunks, embeddings, strict=True):
             chunks_to_create.append(
                 {
-                    "feedback_id": chunk.feedback_id,
+                    "feedback_id": feedback_id,
                     "text": chunk.text,
                     "embedding": embedding,
                     "sentiment": chunk.sentiment,
@@ -563,17 +716,49 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
                 }
             )
 
+        chunks_created = []
         if chunks_to_create:
-            await chunk_repo.create_batch(chunks_to_create)
-            await session.commit()
+            chunks_created = await chunk_repo.create_batch(chunks_to_create)
+
+        chunk_id_map: dict[str, int] = {}
+        for i, (_, chunk) in enumerate(all_chunks):
+            if i < len(chunks_created):
+                chunk_id_map[chunk.chunk_id] = chunks_created[i].id
+
+        final_relations_to_create = []
+        for rel in relations_to_create:
+            source_id = rel.pop("source_chunk_local_id")
+            target_id = rel.pop("target_chunk_local_id")
+            feedback_id = rel.pop("feedback_id")
+            if source_id in chunk_id_map and target_id in chunk_id_map:
+                final_relations_to_create.append(
+                    {
+                        "source_chunk_id": chunk_id_map[source_id],
+                        "target_chunk_id": chunk_id_map[target_id],
+                        "confidence": rel["confidence"],
+                    }
+                )
+
+        relations_created_count = 0
+        if final_relations_to_create:
+            await chunk_relation_repo.create_batch(final_relations_to_create)
+            relations_created_count = len(final_relations_to_create)
+
+        await session.commit()
 
         logger.info(
             "feedbacks_batch_processed",
             feedback_ids=feedback_ids,
-            chunks_created=len(chunks_to_create),
+            feedbacks_processed=len(valid_feedback_ids),
+            chunks_created=len(chunks_created),
+            relations_created=relations_created_count,
         )
 
-        return {"feedbacks_processed": len(feedbacks_data), "chunks_created": len(chunks_to_create)}
+        return {
+            "feedbacks_processed": len(valid_feedback_ids),
+            "chunks_created": len(chunks_created),
+            "relations_created": relations_created_count,
+        }
 
 
 @celery_app.task(bind=True, max_retries=3)
