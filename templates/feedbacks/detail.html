@@ -10,6 +10,11 @@
 
 {% set answer_order = ['vibe', 'praise', 'problem', 'solution', 'proposal'] %}
 
+{% set answers_lookup = {} %}
+{% for fa in feedback_answers %}
+    {% set _ = answers_lookup.update({fa.question_type: fa}) %}
+{% endfor %}
+
 {% block content %}
 <div class="row">
     <div class="col-md-12">
@@ -22,6 +27,37 @@
             </div>
         </div>
         {% endif %}
+        
+        <div class="row mb-3">
+            <div class="col-md-3">
+                <p><strong>Возраст:</strong> {{ feedback.age or 'не указан' }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Сфера:</strong> {{ feedback.occupation or 'не указана' }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Позиция:</strong> {{ feedback.position or 'не указана' }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Первый раз:</strong> {{ 'Да' if feedback.first_time else ('Нет' if feedback.first_time is not none else 'не указано') }}</p>
+            </div>
+        </div>
+        <div class="row mb-3">
+            <div class="col-md-3">
+                <p><strong>Готов помочь:</strong> {{ 'Да' if feedback.willing_to_help else ('Нет' if feedback.willing_to_help is not none else 'не указано') }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Год:</strong> {{ feedback.year }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Дата ответа:</strong> {{ feedback.answered_at.strftime('%d.%m.%Y %H:%M') if feedback.answered_at else 'не указана' }}</p>
+            </div>
+            <div class="col-md-3">
+                <p><strong>Создан:</strong> {{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</p>
+            </div>
+        </div>
+        
+        <hr>
         
         <div class="row mb-3">
             <div class="col-md-2">
@@ -85,35 +121,48 @@
         
         <hr>
         
-        <div class="row mb-3">
-            <div class="col-md-3">
-                <p><strong>Год:</strong> {{ feedback.year }}</p>
-            </div>
-            <div class="col-md-3">
-                <p><strong>Дата ответа:</strong> {{ feedback.answered_at.strftime('%d.%m.%Y %H:%M') if feedback.answered_at else 'не указана' }}</p>
-            </div>
-            <div class="col-md-3">
-                <p><strong>Создан:</strong> {{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</p>
-            </div>
-        </div>
-        
-        <hr>
-        
         <h3>Ответы</h3>
-        {% if answers %}
         {% for answer_type in answer_order %}
-        {% if answers[answer_type] %}
+        {% set fa = answers_lookup.get(answer_type) %}
         <div class="card mb-3">
             <div class="card-body">
                 <h5 class="card-title"><i><b>{{ questions_map[answer_type] }}</b></i></h5>
+                
+                {% if answers.get(answer_type) %}
+                
+                {% if fa and fa.headline %}
+                <p class="text-muted mb-1"><em>Кратко: {{ fa.headline }}</em></p>
+                {% endif %}
+                
+                {% if fa %}
+                <div class="mb-2">
+                    {% if fa.sentiment is not none %}
+                    {% set sent_color = 'text-success' if fa.sentiment > 0.2 else ('text-danger' if fa.sentiment < -0.2 else 'text-secondary') %}
+                    <span class="{{ sent_color }}">📊 {{ "+%.2f"|format(fa.sentiment) if fa.sentiment > 0 else "%.2f"|format(fa.sentiment) }}</span>
+                    {% endif %}
+                    {% if fa.is_coherent is not none %}
+                    <span class="ms-2">{{ '📝 Связный' if fa.is_coherent else '📋 Тезисы' }}</span>
+                    {% endif %}
+                </div>
+                {% if fa.detailed_topics %}
+                <div class="mb-2">
+                    {% for topic in fa.detailed_topics[:5] %}
+                    <span class="badge bg-secondary" style="font-size: 0.8em;">{{ topic }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% endif %}
+                
                 <p class="card-text preserve-whitespace">{{ answers[answer_type] }}</p>
+                
+                {% else %}
+                
+                <p class="text-muted"><em>Ответ не предоставлен</em></p>
+                
+                {% endif %}
             </div>
         </div>
-        {% endif %}
         {% endfor %}
-        {% else %}
-        <p class="text-muted">Ответы не найдены</p>
-        {% endif %}
         
         <hr>
         

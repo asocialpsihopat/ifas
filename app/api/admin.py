@@ -105,7 +105,6 @@ async def view_feedback(
         chunks = await chunk_repo.get_by_feedback_id(feedback_id)
         chunk_relations = await chunk_relation_repo.get_by_feedback_id(feedback_id)
         feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback_id)
-
         answers = {fa.question_type: fa.answer_text for fa in feedback_answers}
 
     chunk_map = {c.id: c for c in chunks}
@@ -116,6 +115,7 @@ async def view_feedback(
             "request": request,
             "feedback": feedback,
             "answers": answers,
+            "feedback_answers": feedback_answers,
             "chunks": chunks,
             "chunk_relations": chunk_relations,
             "chunk_map": chunk_map,
