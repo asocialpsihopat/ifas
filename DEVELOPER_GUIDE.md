@@ -300,6 +300,47 @@ pip install -e ".[dev]"
 # Очистить все данные (удалить чанки и отзывы)
 docker compose exec db psql -U ifas -d ifas -c "DELETE FROM chunks; DELETE FROM raw_feedbacks;"
 
+### Сброс базы данных (полная очистка)
+
+#### Вариант 1: Удалить и пересоздать все таблицы
+
+```bash
+# 1. Удалить все таблицы (данные + схема)
+docker compose exec db psql -U ifas -d ifas -c "
+DO \$\$ DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public') LOOP
+        EXECUTE 'DROP TABLE IF EXISTS ' || quote_ident(r.tablename) || ' CASCADE';
+    END LOOP;
+END \$\$;
+"
+
+# 2. Заново применить миграции Alembic
+docker compose run --rm -e DATABASE_URL="postgresql+asyncpg://ifas:ifas_password@db:5432/ifas" app alembic upgrade head
+```
+
+#### Вариант 2: Удалить docker volume (полный сброс)
+
+```bash
+# 1. Остановить контейнеры
+docker compose down
+
+# 2. Удалить volume базы данных
+docker volume rm ifas_postgres_data
+
+# 3. Поднять контейнеры заново (volume создастся автоматически)
+docker compose up -d
+
+# 4. Применить миграции Alembic
+docker compose run --rm -e DATABASE_URL="postgresql+asyncpg://ifas:ifas_password@db:5432/ifas" app alembic upgrade head
+```
+
+**Примечание:** Название volume может отличаться. Проверить можно командой:
+```bash
+docker volume ls | grep ifas
+```
+
 # Изменить тип колонки sentiment (float)
 docker compose exec db psql -U ifas -d ifas -c "ALTER TABLE chunks ALTER COLUMN sentiment TYPE float8 USING sentiment::double precision;"
 
