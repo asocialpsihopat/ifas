@@ -13,38 +13,84 @@
 {% block content %}
 <div class="row">
     <div class="col-md-12">
-        <h2>Отзыв #{{ feedback.id }}
-            {% if chunks %}
-            <span class="badge bg-success">Обработан</span>
-            {% else %}
-            <span class="badge bg-warning text-dark">Ожидает обработки</span>
-            {% endif %}
-        </h2>
+        <h2>Отзыв #{{ feedback.id }}</h2>
         
-        <h3>Метаинформация</h3>
+        {% if feedback.headline %}
+        <div class="card bg-light mb-3">
+            <div class="card-body">
+                <h4 class="card-title">{{ feedback.headline }}</h4>
+            </div>
+        </div>
+        {% endif %}
+        
+        <div class="row mb-3">
+            <div class="col-md-2">
+                {% if feedback.is_processed %}
+                <span class="badge bg-success fs-6">✅ Обработан</span>
+                {% else %}
+                <span class="badge bg-warning text-dark fs-6">⏳ В обработке</span>
+                {% endif %}
+            </div>
+            <div class="col-md-2">
+                {% if feedback.overall_sentiment is not none %}
+                {% set sent_color = 'bg-success' if feedback.overall_sentiment > 0.2 else ('bg-danger' if feedback.overall_sentiment < -0.2 else 'bg-secondary') %}
+                <span class="badge {{ sent_color }} fs-6">📊 {{ "+%.2f"|format(feedback.overall_sentiment) if feedback.overall_sentiment > 0 else "%.2f"|format(feedback.overall_sentiment) }}</span>
+                {% else %}
+                <span class="badge bg-secondary fs-6">📊 —</span>
+                {% endif %}
+            </div>
+            <div class="col-md-2">
+                {% if feedback.is_coherent is not none %}
+                <span class="badge {{ 'bg-success' if feedback.is_coherent else 'bg-warning text-dark' }} fs-6">
+                    📝 {{ 'Связный' if feedback.is_coherent else 'Тезисы' }}
+                </span>
+                {% else %}
+                <span class="badge bg-secondary fs-6">📝 —</span>
+                {% endif %}
+            </div>
+            <div class="col-md-2">
+                {% if feedback.writing_style %}
+                <span class="badge bg-info fs-6">✍️ {{ feedback.writing_style }}</span>
+                {% endif %}
+            </div>
+            <div class="col-md-2">
+                <span class="badge bg-dark fs-6">📝 Чанков: {{ chunks|length }}</span>
+            </div>
+            <div class="col-md-2">
+                <span class="badge bg-dark fs-6">🔤 {{ feedback.response_length }} символов</span>
+            </div>
+        </div>
+        
+        {% if feedback.main_topics %}
+        <div class="card mb-3">
+            <div class="card-header">Темы</div>
+            <div class="card-body">
+                {% for topic in feedback.main_topics %}
+                <span class="badge bg-primary me-1">{{ topic }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        
+        {% if feedback.detailed_topics_overall %}
+        <div class="card mb-3">
+            <div class="card-header">Подтемы</div>
+            <div class="card-body">
+                {% for topic in feedback.detailed_topics_overall %}
+                <span class="badge bg-secondary me-1" style="font-size: 0.85em;">{{ topic }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        
+        <hr>
+        
         <div class="row mb-3">
             <div class="col-md-3">
                 <p><strong>Год:</strong> {{ feedback.year }}</p>
             </div>
             <div class="col-md-3">
-                <p><strong>Возраст:</strong> {{ feedback.age or 'не указан' }}</p>
-            </div>
-            <div class="col-md-3">
-                <p><strong>Сфера:</strong> {{ feedback.occupation or 'не указана' }}</p>
-            </div>
-            <div class="col-md-3">
-                <p><strong>Позиция:</strong> {{ feedback.position or 'не указана' }}</p>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <div class="col-md-3">
                 <p><strong>Дата ответа:</strong> {{ feedback.answered_at.strftime('%d.%m.%Y %H:%M') if feedback.answered_at else 'не указана' }}</p>
-            </div>
-            <div class="col-md-3">
-                <p><strong>Первый раз:</strong> {{ 'Да' if feedback.first_time else ('Нет' if feedback.first_time is not none else 'не указано') }}</p>
-            </div>
-            <div class="col-md-3">
-                <p><strong>Готов помочь:</strong> {{ 'Да' if feedback.willing_to_help else ('Нет' if feedback.willing_to_help is not none else 'не указано') }}</p>
             </div>
             <div class="col-md-3">
                 <p><strong>Создан:</strong> {{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</p>

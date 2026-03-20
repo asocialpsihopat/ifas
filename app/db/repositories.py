@@ -1384,13 +1384,13 @@ class FeedbackRepository:
                     {
                         "id": feedback.id,
                         "year": feedback.year,
-                        "age": feedback.age,
-                        "occupation": feedback.occupation,
-                        "position": feedback.position,
-                        "answered_at": feedback.answered_at,
-                        "first_time": feedback.first_time,
-                        "willing_to_help": feedback.willing_to_help,
-                        "created_at": feedback.created_at,
+                        "is_processed": feedback.is_processed,
+                        "headline": feedback.headline,
+                        "overall_sentiment": feedback.overall_sentiment,
+                        "is_coherent": feedback.is_coherent,
+                        "main_topics": feedback.main_topics or [],
+                        "detailed_topics_overall": feedback.detailed_topics_overall or [],
+                        "response_length": feedback.response_length,
                         "chunks_count": chunks_count,
                     }
                 )
