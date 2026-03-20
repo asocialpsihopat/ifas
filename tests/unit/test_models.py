@@ -1,9 +1,9 @@
-from app.db.models import Chunk, Feedback, RawFeedback
+from app.db.models import Chunk, ChunkRelation, Feedback, FeedbackAnswer, SourceFeedback
 
 
-class TestRawFeedbackModel:
-    def test_create_raw_feedback(self):
-        feedback = RawFeedback(
+class TestSourceFeedbackModel:
+    def test_create_source_feedback(self):
+        feedback = SourceFeedback(
             year=2025,
             answers={"question1": "answer1"},
         )
@@ -12,7 +12,7 @@ class TestRawFeedbackModel:
         assert feedback.answers == {"question1": "answer1"}
 
     def test_default_values(self):
-        feedback = RawFeedback(year=2025, answers={})
+        feedback = SourceFeedback(year=2025, answers={})
 
         assert feedback.answers == {}
 
@@ -20,30 +20,79 @@ class TestRawFeedbackModel:
 class TestFeedbackModel:
     def test_create_feedback(self):
         feedback = Feedback(
-            raw_feedback_id=1,
+            source_id=1,
             year=2025,
             age="18—24",
-            job_field="IT",
+            occupation="IT",
             position="Руководитель",
             first_time=True,
             willing_to_help=False,
+            headline="Great festival",
+            overall_sentiment=0.7,
+            is_coherent=True,
+            main_topics=["атмосфера"],
+            writing_style="восторженный",
+            detailed_topics_overall=["атмосфера", "музыка"],
+            response_length=100,
+            is_processed=True,
         )
 
         assert feedback.year == 2025
         assert feedback.age == "18—24"
-        assert feedback.job_field == "IT"
+        assert feedback.occupation == "IT"
         assert feedback.position == "Руководитель"
         assert feedback.first_time is True
         assert feedback.willing_to_help is False
+        assert feedback.headline == "Great festival"
+        assert feedback.overall_sentiment == 0.7
+        assert feedback.is_coherent is True
+        assert feedback.main_topics == ["атмосфера"]
+        assert feedback.writing_style == "восторженный"
+        assert feedback.response_length == 100
+        assert feedback.is_processed is True
 
     def test_default_values(self):
-        feedback = Feedback(raw_feedback_id=1, year=2025)
+        feedback = Feedback(source_id=1, year=2025, response_length=0)
 
         assert feedback.age is None
-        assert feedback.job_field is None
+        assert feedback.occupation is None
         assert feedback.position is None
         assert feedback.first_time is None
         assert feedback.willing_to_help is None
+        assert feedback.response_length == 0
+
+
+class TestFeedbackAnswerModel:
+    def test_create_feedback_answer(self):
+        answer = FeedbackAnswer(
+            feedback_id=1,
+            question_type="vibe",
+            answer_text="Amazing atmosphere text",
+            headline="Amazing atmosphere",
+            sentiment=0.8,
+            is_coherent=True,
+            detailed_topics=["атмосфера"],
+        )
+
+        assert answer.feedback_id == 1
+        assert answer.question_type == "vibe"
+        assert answer.answer_text == "Amazing atmosphere text"
+        assert answer.headline == "Amazing atmosphere"
+        assert answer.sentiment == 0.8
+        assert answer.is_coherent is True
+        assert answer.detailed_topics == ["атмосфера"]
+
+    def test_default_values(self):
+        answer = FeedbackAnswer(
+            feedback_id=1,
+            question_type="praise",
+        )
+
+        assert answer.answer_text is None
+        assert answer.headline is None
+        assert answer.sentiment is None
+        assert answer.is_coherent is None
+        assert answer.detailed_topics is None
 
 
 class TestChunkModel:
@@ -94,3 +143,24 @@ class TestChunkModel:
                 chunk_type=chunk_type,
             )
             assert chunk.chunk_type == chunk_type
+
+
+class TestChunkRelationModel:
+    def test_create_chunk_relation(self):
+        relation = ChunkRelation(
+            source_chunk_id=1,
+            target_chunk_id=2,
+            confidence=0.8,
+        )
+
+        assert relation.source_chunk_id == 1
+        assert relation.target_chunk_id == 2
+        assert relation.confidence == 0.8
+
+    def test_default_values(self):
+        relation = ChunkRelation(
+            source_chunk_id=1,
+            target_chunk_id=2,
+        )
+
+        assert relation.confidence is None
