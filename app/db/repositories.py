@@ -2,12 +2,16 @@
 Репозитории для работы с базой данных.
 
 Содержит классы для выполнения CRUD операций над моделями
-RawFeedback, Feedback и Chunk. Использует асинхронный SQLAlchemy.
+SourceFeedback, Feedback, FeedbackAnswer, Chunk, ChunkRelation и Question.
+Использует асинхронный SQLAlchemy.
 
 Classes:
-    RawFeedbackRepository: Репозиторий для работы с сырыми отзывами (архив).
+    SourceFeedbackRepository: Репозиторий для работы с сырыми отзывами (архив).
     FeedbackRepository: Репозиторий для работы с нормализованными отзывами.
+    FeedbackAnswerRepository: Репозиторий для работы с ответами на вопросы.
     ChunkRepository: Репозиторий для работы с чанками.
+    ChunkRelationRepository: Репозиторий для работы со связями чанков.
+    QuestionRepository: Репозиторий для работы с вопросами.
 """
 
 import time
@@ -19,18 +23,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api import metrics as app_metrics
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
-from app.db.models import Chunk, Feedback, Question, RawFeedback
+from app.db.models import Chunk, ChunkRelation, Feedback, FeedbackAnswer, Question, SourceFeedback
 from app.events import ChunkCreated, QuestionCreated, emit
 
 logger = get_logger(__name__)
 
 
-class RawFeedbackRepository:
+class SourceFeedbackRepository:
     """
-    Репозиторий для работы с сырыми отзывами.
+    Репозиторий для работы с сырыми отзывами (архив).
 
     Предоставляет методы для создания, чтения, обновления и удаления
-    записей в таблице raw_feedbacks.
+    записей в таблице source_feedbacks.
 
     Attributes:
         session: Асинхронная сессия SQLAlchemy.
@@ -49,22 +53,22 @@ class RawFeedbackRepository:
         self,
         year: int,
         answers: dict,
-    ) -> RawFeedback:
+    ) -> SourceFeedback:
         """
         Создает новую запись сырого отзыва (архив).
 
         Args:
             year: Год фестиваля.
-            answers: JSON-строка с ответами на вопросы.
+            answers: JSON-объект с ответами на вопросы.
 
         Returns:
-            RawFeedback: Созданная запись с заполненным id.
+            SourceFeedback: Созданная запись с заполненным id.
 
         Raises:
             DatabaseOperationError: При ошибке создания записи.
         """
         try:
-            feedback = RawFeedback(
+            feedback = SourceFeedback(
                 year=year,
                 answers=answers,
                 uploaded_at=datetime.utcnow(),
@@ -72,17 +76,45 @@ class RawFeedbackRepository:
             self.session.add(feedback)
             await self.session.flush()
             await self.session.refresh(feedback)
-            logger.debug("feedback_created", feedback_id=feedback.id, year=year)
+            logger.debug("source_feedback_created", feedback_id=feedback.id, year=year)
             return feedback
         except Exception as e:
             logger.error(
-                "feedback_creation_failed",
-                operation="create_feedback",
+                "source_feedback_creation_failed",
+                operation="create_source_feedback",
                 error=str(e),
             )
             raise DatabaseOperationError(
-                "Не удалось удалить отзыв",
-                operation="delete_feedback",
+                "Не удалось создать сырой отзыв",
+                operation="create_source_feedback",
+                original_error=e,
+            ) from e
+
+    async def get_by_id(self, source_feedback_id: int) -> SourceFeedback | None:
+        """
+        Получает сырой отзыв по ID.
+
+        Args:
+            source_feedback_id: ID сырого отзыва.
+
+        Returns:
+            SourceFeedback | None: Найденный отзыв или None.
+        """
+        try:
+            result = await self.session.execute(
+                select(SourceFeedback).where(SourceFeedback.id == source_feedback_id)
+            )
+            return result.scalar_one_or_none()
+        except Exception as e:
+            logger.error(
+                "source_feedback_get_failed",
+                operation="get_source_feedback_by_id",
+                source_feedback_id=source_feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить сырой отзыв",
+                operation="get_source_feedback_by_id",
                 original_error=e,
             ) from e
 
@@ -257,7 +289,7 @@ class QuestionRepository:
             result = await self.session.execute(stmt)
             await self.session.flush()
             logger.debug("cache_hits_incremented", question_id=question_id)
-            return result.rowcount > 0
+            return result.rowcount > 0  # type: ignore[attr-defined,no-any-return]
         except Exception as e:
             logger.error(
                 "cache_hits_increment_failed",
@@ -572,7 +604,7 @@ class ChunkRepository:
                 delete(Chunk).where(Chunk.feedback_id == feedback_id)
             )
             await self.session.flush()
-            deleted_count = result.row_count if hasattr(result, "row_count") else result.rowcount
+            deleted_count = result.rowcount  # type: ignore[attr-defined,no-any-return]
             logger.info("chunks_deleted_by_feedback", feedback_id=feedback_id, count=deleted_count)
             return deleted_count
         except Exception as e:
@@ -625,7 +657,7 @@ class ChunkRepository:
         Args:
             limit: Максимальное количество записей.
             offset: Смещение для пагинации.
-            sort_by: Поле для сортировки (topic, total, praise, problem, proposal, solution, vibe).
+            sort_by: Поле для сортировки (topic, total, praise, problem, proposal, solution, vibe, median).
             sort_order: Направление сортировки (asc, desc).
 
         Returns:
@@ -641,6 +673,7 @@ class ChunkRepository:
             "proposal": "proposal_count",
             "solution": "solution_count",
             "vibe": "vibe_count",
+            "median": "total_median_sentiment",
         }
         sort_column = valid_sort_fields.get(sort_by, "total")
         sort_direction = "DESC" if sort_order.lower() == "desc" else "ASC"
@@ -648,6 +681,107 @@ class ChunkRepository:
         try:
             start_time = time.time()
 
+            # Получаем все сентименты для расчёта медиан
+            sentiment_query = text("""
+                SELECT
+                    topic,
+                    chunk_type,
+                    sentiment
+                FROM chunks,
+                     unnest(topics) as topic
+                WHERE chunk_type IN ('praise', 'problem')
+            """)
+            result = await self.session.execute(sentiment_query)
+            sentiment_rows = result.fetchall()
+            duration = time.time() - start_time
+            app_metrics.observe_database_query_duration("get_topics_summary_sentiments", duration)
+
+            from app.utils.colors import calculate_median
+
+            praise_sentiments: dict[str, list[float]] = {}
+            problem_sentiments: dict[str, list[float]] = {}
+
+            for row in sentiment_rows:
+                if row.chunk_type == "praise":
+                    if row.topic not in praise_sentiments:
+                        praise_sentiments[row.topic] = []
+                    praise_sentiments[row.topic].append(row.sentiment)
+                elif row.chunk_type == "problem":
+                    if row.topic not in problem_sentiments:
+                        problem_sentiments[row.topic] = []
+                    problem_sentiments[row.topic].append(row.sentiment)
+
+            topic_medians: dict[str, dict] = {}
+            all_topics = set(praise_sentiments.keys()) | set(problem_sentiments.keys())
+            for topic in all_topics:
+                praise_median = calculate_median(praise_sentiments.get(topic, []))
+                problem_median = calculate_median(problem_sentiments.get(topic, []))
+                all_sents = praise_sentiments.get(topic, []) + problem_sentiments.get(topic, [])
+                total_median = calculate_median(all_sents)
+                topic_medians[topic] = {
+                    "praise_median_sentiment": praise_median,
+                    "problem_median_sentiment": problem_median,
+                    "total_median_sentiment": total_median,
+                }
+
+            # Если сортировка по медиане - нужна специальная обработка
+            if sort_by == "median":
+                sorted_topics = sorted(
+                    topic_medians.items(),
+                    key=lambda x: x[1]["total_median_sentiment"],
+                    reverse=(sort_order.lower() == "desc"),
+                )
+                paginated = sorted_topics[offset : offset + limit]
+
+                count_query = text("""
+                    SELECT COUNT(DISTINCT topic) as cnt
+                    FROM chunks,
+                         unnest(topics) as topic
+                """)
+                result = await self.session.execute(count_query)
+                total = result.scalar() or 0
+
+                if not paginated:
+                    return [], 0
+
+                topics_for_query = [t[0] for t in paginated]
+
+                query = text("""
+                    SELECT
+                        topic,
+                        COUNT(*) as total,
+                        COUNT(*) FILTER (WHERE chunk_type = 'praise') as praise_count,
+                        COUNT(*) FILTER (WHERE chunk_type = 'problem') as problem_count,
+                        COUNT(*) FILTER (WHERE chunk_type = 'proposal') as proposal_count,
+                        COUNT(*) FILTER (WHERE chunk_type = 'solution') as solution_count,
+                        COUNT(*) FILTER (WHERE chunk_type = 'vibe') as vibe_count
+                    FROM chunks,
+                         unnest(topics) as topic
+                    WHERE topic = ANY(:topics)
+                    GROUP BY topic
+                """)
+                result = await self.session.execute(query, {"topics": topics_for_query})
+                topic_counts = {row.topic: row for row in result.fetchall()}
+
+                summary = []
+                for topic_name, medians in paginated:
+                    counts = topic_counts.get(topic_name)
+                    summary.append(
+                        {
+                            "topic": topic_name,
+                            "total": counts.total if counts else 0,
+                            "praise": counts.praise_count or 0 if counts else 0,
+                            "problem": counts.problem_count or 0 if counts else 0,
+                            "proposal": counts.proposal_count or 0 if counts else 0,
+                            "solution": counts.solution_count or 0 if counts else 0,
+                            "vibe": counts.vibe_count or 0 if counts else 0,
+                            **medians,
+                        }
+                    )
+
+                return summary, total
+
+            # Стандартная сортировка
             count_query = text("""
                 SELECT COUNT(DISTINCT topic) as cnt
                 FROM chunks,
@@ -655,6 +789,11 @@ class ChunkRepository:
             """)
             result = await self.session.execute(count_query)
             total = result.scalar() or 0
+
+            # Для сортировки по topic используем COLLATE для правильного порядка русских букв
+            order_clause = f"ORDER BY {sort_column} {sort_direction}"
+            if sort_by == "topic":
+                order_clause = f'ORDER BY topic COLLATE "C" {sort_direction}'
 
             query = text(f"""
                 SELECT
@@ -668,7 +807,7 @@ class ChunkRepository:
                 FROM chunks,
                      unnest(topics) as topic
                 GROUP BY topic
-                ORDER BY {sort_column} {sort_direction}
+                {order_clause}
                 LIMIT :limit OFFSET :offset
             """)
             result = await self.session.execute(query, {"limit": limit, "offset": offset})
@@ -677,70 +816,26 @@ class ChunkRepository:
             duration = time.time() - start_time
             app_metrics.observe_database_query_duration("get_topics_summary_counts", duration)
 
-            topic_counts = {}
-            for row in rows:
-                topic_counts[row.topic] = {
-                    "topic": row.topic,
-                    "total": row.total,
-                    "praise": row.praise_count or 0,
-                    "problem": row.problem_count or 0,
-                    "proposal": row.proposal_count or 0,
-                    "solution": row.solution_count or 0,
-                    "vibe": row.vibe_count or 0,
-                }
-
-            sentiment_query = text("""
-                SELECT
-                    topic,
-                    chunk_type,
-                    sentiment
-                FROM chunks,
-                     unnest(topics) as topic
-                WHERE chunk_type IN ('praise', 'problem')
-            """)
-            start_time = time.time()
-            result = await self.session.execute(sentiment_query)
-            rows = result.fetchall()
-            duration = time.time() - start_time
-            app_metrics.observe_database_query_duration("get_topics_summary_sentiments", duration)
-
-            praise_sentiments: dict[str, list[float]] = {}
-            problem_sentiments: dict[str, list[float]] = {}
-
-            for row in rows:
-                if row.chunk_type == "praise":
-                    if row.topic not in praise_sentiments:
-                        praise_sentiments[row.topic] = []
-                    praise_sentiments[row.topic].append(row.sentiment)
-                elif row.chunk_type == "problem":
-                    if row.topic not in problem_sentiments:
-                        problem_sentiments[row.topic] = []
-                    problem_sentiments[row.topic].append(row.sentiment)
-
-            from app.utils.colors import calculate_median
-
             summary = []
-            for topic, stats in topic_counts.items():
-                praise_median = calculate_median(praise_sentiments.get(topic, []))
-                problem_median = calculate_median(problem_sentiments.get(topic, []))
-
-                all_sentiments = praise_sentiments.get(topic, []) + problem_sentiments.get(
-                    topic, []
+            for row in rows:
+                medians = topic_medians.get(
+                    row.topic,
+                    {
+                        "praise_median_sentiment": 0.0,
+                        "problem_median_sentiment": 0.0,
+                        "total_median_sentiment": 0.0,
+                    },
                 )
-                total_median = calculate_median(all_sentiments)
-
                 summary.append(
                     {
-                        "topic": topic,
-                        "total": stats["total"],
-                        "praise": stats["praise"],
-                        "problem": stats["problem"],
-                        "proposal": stats["proposal"],
-                        "solution": stats["solution"],
-                        "vibe": stats["vibe"],
-                        "praise_median_sentiment": praise_median,
-                        "problem_median_sentiment": problem_median,
-                        "total_median_sentiment": total_median,
+                        "topic": row.topic,
+                        "total": row.total,
+                        "praise": row.praise_count or 0,
+                        "problem": row.problem_count or 0,
+                        "proposal": row.proposal_count or 0,
+                        "solution": row.solution_count or 0,
+                        "vibe": row.vibe_count or 0,
+                        **medians,
                     }
                 )
 
@@ -786,41 +881,13 @@ class ChunkRepository:
         valid_sort_fields = {
             "topic": "topic",
             "count": "count",
+            "median": "median_sentiment",
         }
         sort_column = valid_sort_fields.get(sort_by, "count")
         sort_direction = "DESC" if sort_order.lower() == "desc" else "ASC"
 
         try:
-            count_query = text("""
-                SELECT COUNT(DISTINCT topic) as cnt
-                FROM chunks,
-                     unnest(topics) as topic
-                WHERE chunk_type = :chunk_type
-            """)
-            result = await self.session.execute(count_query, {"chunk_type": chunk_type})
-            total = result.scalar() or 0
-
-            query = text(f"""
-                SELECT
-                    topic,
-                    COUNT(*) as count
-                FROM chunks,
-                     unnest(topics) as topic
-                WHERE chunk_type = :chunk_type
-                GROUP BY topic
-                ORDER BY {sort_column} {sort_direction}
-                LIMIT :limit OFFSET :offset
-            """)
-            start_time = time.time()
-            result = await self.session.execute(
-                query, {"chunk_type": chunk_type, "limit": limit, "offset": offset}
-            )
-            rows = result.fetchall()
-            duration = time.time() - start_time
-            app_metrics.observe_database_query_duration(
-                f"get_topics_by_{chunk_type}_counts", duration
-            )
-
+            # Получаем все сентименты для расчёта медиан
             sentiment_query = text("""
                 SELECT
                     topic,
@@ -845,9 +912,92 @@ class ChunkRepository:
                     topic_sentiments[row.topic] = []
                 topic_sentiments[row.topic].append(row.sentiment)
 
+            topic_medians: dict[str, float] = {
+                topic: calculate_median(sentiments)
+                for topic, sentiments in topic_sentiments.items()
+            }
+
+            # Если сортировка по медиане - нужна другая логика
+            if sort_by == "median":
+                sorted_topics = sorted(
+                    topic_medians.items(),
+                    key=lambda x: x[1],
+                    reverse=(sort_order.lower() == "desc"),
+                )
+                # Применяем пагинацию
+                paginated = sorted_topics[offset : offset + limit]
+                topics_for_query = [t[0] for t in paginated]
+                total = len(sorted_topics)
+
+                if not topics_for_query:
+                    return [], 0
+
+                # Получаем count для отсортированных тем
+                count_query = text("""
+                    SELECT
+                        topic,
+                        COUNT(*) as count
+                    FROM chunks,
+                         unnest(topics) as topic
+                    WHERE chunk_type = :chunk_type AND topic = ANY(:topics)
+                    GROUP BY topic
+                """)
+                result = await self.session.execute(
+                    count_query, {"chunk_type": chunk_type, "topics": topics_for_query}
+                )
+                topic_counts = {row.topic: row.count for row in result.fetchall()}
+
+                summary = []
+                for topic_name, median in paginated:
+                    summary.append(
+                        {
+                            "topic": topic_name,
+                            "count": topic_counts.get(topic_name, 0),
+                            "median_sentiment": median,
+                        }
+                    )
+
+                return summary, total
+
+            # Стандартная сортировка по count или topic
+            count_query = text("""
+                SELECT COUNT(DISTINCT topic) as cnt
+                FROM chunks,
+                     unnest(topics) as topic
+                WHERE chunk_type = :chunk_type
+            """)
+            result = await self.session.execute(count_query, {"chunk_type": chunk_type})
+            total = result.scalar() or 0
+
+            # Для сортировки по topic используем COLLATE для правильного порядка русских букв
+            order_clause = f"ORDER BY {sort_column} {sort_direction}"
+            if sort_by == "topic":
+                order_clause = f'ORDER BY topic COLLATE "C" {sort_direction}'
+
+            query = text(f"""
+                SELECT
+                    topic,
+                    COUNT(*) as count
+                FROM chunks,
+                     unnest(topics) as topic
+                WHERE chunk_type = :chunk_type
+                GROUP BY topic
+                {order_clause}
+                LIMIT :limit OFFSET :offset
+            """)
+            start_time = time.time()
+            result = await self.session.execute(
+                query, {"chunk_type": chunk_type, "limit": limit, "offset": offset}
+            )
+            rows = result.fetchall()
+            duration = time.time() - start_time
+            app_metrics.observe_database_query_duration(
+                f"get_topics_by_{chunk_type}_counts", duration
+            )
+
             summary = []
             for row in rows:
-                median = calculate_median(topic_sentiments.get(row.topic, []))
+                median = topic_medians.get(row.topic, 0.0)
                 summary.append(
                     {
                         "topic": row.topic,
@@ -906,7 +1056,7 @@ class ChunkRepository:
                     c.feedback_id,
                     c.created_at,
                     f.age,
-                    f.job_field,
+                    f.occupation,
                     f.position,
                     f.first_time
                 FROM chunks c
@@ -969,7 +1119,7 @@ class ChunkRepository:
                         "feedback_id": row.feedback_id,
                         "created_at": row.created_at,
                         "age": row.age,
-                        "job_field": row.job_field,
+                        "occupation": row.occupation,
                         "position": row.position,
                         "first_time": "Да"
                         if row.first_time
@@ -1022,29 +1172,41 @@ class FeedbackRepository:
 
     async def create(
         self,
-        raw_feedback_id: int,
+        source_id: int,
         year: int,
         age: str | None = None,
-        job_field: str | None = None,
+        occupation: str | None = None,
         position: str | None = None,
-        interview_date: datetime | None = None,
-        answers: dict | None = None,
+        answered_at: datetime | None = None,
         first_time: bool | None = None,
         willing_to_help: bool | None = None,
+        headline: str | None = None,
+        overall_sentiment: float | None = None,
+        is_coherent: bool | None = None,
+        main_topics: list[str] | None = None,
+        writing_style: str | None = None,
+        detailed_topics_overall: list[str] | None = None,
+        response_length: int = 0,
     ) -> Feedback:
         """
         Создает новую запись нормализованного отзыва.
 
         Args:
-            raw_feedback_id: ID связанной архивной записи raw_feedbacks.
+            source_id: ID связанной архивной записи source_feedbacks.
             year: Год фестиваля.
             age: Возрастная группа (опционально).
-            job_field: Сфера деятельности (опционально).
+            occupation: Сфера деятельности (опционально).
             position: Позиция/должность (опционально).
-            interview_date: Дата и время интервью из CSV (опционально).
-            answers: Ответы на вопросы {type: answer} (опционально).
+            answered_at: Дата и время ответа из CSV (опционально).
             first_time: Первый раз на фестивале? (опционально).
             willing_to_help: Готов помочь? (опционально).
+            headline: Эмоциональный заголовок отзыва (опционально).
+            overall_sentiment: Общая тональность отзыва (опционально).
+            is_coherent: Связный текст или список (опционально).
+            main_topics: 1-2 главные темы (опционально).
+            writing_style: Стиль написания (опционально).
+            detailed_topics_overall: Все подробно раскрытые темы (опционально).
+            response_length: Общая длина ответа (по умолчанию 0).
 
         Returns:
             Feedback: Созданная запись с заполненным id.
@@ -1054,15 +1216,21 @@ class FeedbackRepository:
         """
         try:
             feedback = Feedback(
-                raw_feedback_id=raw_feedback_id,
+                source_id=source_id,
                 year=year,
                 age=age,
-                job_field=job_field,
+                occupation=occupation,
                 position=position,
-                interview_date=interview_date,
-                answers=answers,
+                answered_at=answered_at,
                 first_time=first_time,
                 willing_to_help=willing_to_help,
+                headline=headline,
+                overall_sentiment=overall_sentiment,
+                is_coherent=is_coherent,
+                main_topics=main_topics,
+                writing_style=writing_style,
+                detailed_topics_overall=detailed_topics_overall,
+                response_length=response_length,
                 created_at=datetime.utcnow(),
             )
             self.session.add(feedback)
@@ -1071,7 +1239,7 @@ class FeedbackRepository:
             logger.debug(
                 "feedback_normalized_created",
                 feedback_id=feedback.id,
-                raw_feedback_id=raw_feedback_id,
+                source_id=source_id,
             )
             return feedback
         except Exception as e:
@@ -1113,30 +1281,30 @@ class FeedbackRepository:
                 original_error=e,
             ) from e
 
-    async def get_by_raw_feedback_id(self, raw_feedback_id: int) -> Feedback | None:
+    async def get_by_source_id(self, source_id: int) -> Feedback | None:
         """
         Получает нормализованный отзыв по ID архивной записи.
 
         Args:
-            raw_feedback_id: ID архивной записи raw_feedbacks.
+            source_id: ID архивной записи source_feedbacks.
 
         Returns:
             Optional[Feedback]: Найденный отзыв или None.
         """
         try:
-            stmt = select(Feedback).where(Feedback.raw_feedback_id == raw_feedback_id)
+            stmt = select(Feedback).where(Feedback.source_id == source_id)
             result = await self.session.execute(stmt)
             return result.scalar_one_or_none()
         except Exception as e:
             logger.error(
-                "feedback_get_by_raw_id_failed",
-                operation="get_feedback_by_raw_feedback_id",
-                raw_feedback_id=raw_feedback_id,
+                "feedback_get_by_source_id_failed",
+                operation="get_feedback_by_source_id",
+                source_id=source_id,
                 error=str(e),
             )
             raise DatabaseOperationError(
                 "Не удалось получить отзыв",
-                operation="get_feedback_by_raw_feedback_id",
+                operation="get_feedback_by_source_id",
                 original_error=e,
             ) from e
 
@@ -1155,7 +1323,7 @@ class FeedbackRepository:
             year: Год для фильтрации (опционально).
             limit: Максимальное количество записей.
             offset: Смещение для пагинации.
-            sort_by: Поле для сортировки (id, year, age, job_field, interview_date, created_at).
+            sort_by: Поле для сортировки (id, year, age, occupation, answered_at, created_at).
             sort_order: Направление сортировки (asc, desc).
 
         Returns:
@@ -1179,16 +1347,16 @@ class FeedbackRepository:
 
             if sort_by == "created_at":
                 stmt = stmt.order_by(sort_func(Feedback.created_at))
-            elif sort_by == "interview_date":
-                stmt = stmt.order_by(sort_func(Feedback.interview_date))
+            elif sort_by == "answered_at":
+                stmt = stmt.order_by(sort_func(Feedback.answered_at))
             elif sort_by == "id":
                 stmt = stmt.order_by(sort_func(Feedback.id))
             elif sort_by == "year":
                 stmt = stmt.order_by(sort_func(Feedback.year))
             elif sort_by == "age":
                 stmt = stmt.order_by(sort_func(Feedback.age))
-            elif sort_by == "job_field":
-                stmt = stmt.order_by(sort_func(Feedback.job_field))
+            elif sort_by == "occupation":
+                stmt = stmt.order_by(sort_func(Feedback.occupation))
             elif sort_by == "chunks_count":
                 stmt = stmt.order_by(sort_func(func.coalesce(chunks_count_stmt.c.chunks_count, 0)))
             else:
@@ -1217,9 +1385,9 @@ class FeedbackRepository:
                         "id": feedback.id,
                         "year": feedback.year,
                         "age": feedback.age,
-                        "job_field": feedback.job_field,
+                        "occupation": feedback.occupation,
                         "position": feedback.position,
-                        "interview_date": feedback.interview_date,
+                        "answered_at": feedback.answered_at,
                         "first_time": feedback.first_time,
                         "willing_to_help": feedback.willing_to_help,
                         "created_at": feedback.created_at,
@@ -1268,5 +1436,552 @@ class FeedbackRepository:
             raise DatabaseOperationError(
                 "Не удалось удалить отзыв",
                 operation="delete_feedback",
+                original_error=e,
+            ) from e
+
+
+class FeedbackAnswerRepository:
+    """
+    Репозиторий для работы с ответами на вопросы.
+
+    Предоставляет методы для создания, чтения и управления
+    записями в таблице feedback_answers.
+
+    Attributes:
+        session: Асинхронная сессия SQLAlchemy.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        """
+        Инициализирует репозиторий.
+
+        Args:
+            session: Асинхронная сессия базы данных.
+        """
+        self.session = session
+
+    async def create(
+        self,
+        feedback_id: int,
+        question_type: str,
+        headline: str | None = None,
+        sentiment: float | None = None,
+        is_coherent: bool | None = None,
+        detailed_topics: list[str] | None = None,
+    ) -> FeedbackAnswer:
+        """
+        Создает новую запись ответа на вопрос.
+
+        Args:
+            feedback_id: ID связанного отзыва.
+            question_type: Тип вопроса (vibe/praise/problem/solution/proposal).
+            headline: Эмоциональный заголовок ответа (опционально).
+            sentiment: Тональность ответа (опционально).
+            is_coherent: Связный текст или список (опционально).
+            detailed_topics: Темы, подробно раскрытые в ответе (опционально).
+
+        Returns:
+            FeedbackAnswer: Созданная запись с заполненным id.
+
+        Raises:
+            DatabaseOperationError: При ошибке создания записи.
+        """
+        try:
+            answer = FeedbackAnswer(
+                feedback_id=feedback_id,
+                question_type=question_type,
+                headline=headline,
+                sentiment=sentiment,
+                is_coherent=is_coherent,
+                detailed_topics=detailed_topics,
+                created_at=datetime.utcnow(),
+            )
+            self.session.add(answer)
+            await self.session.flush()
+            await self.session.refresh(answer)
+            logger.debug(
+                "feedback_answer_created",
+                answer_id=answer.id,
+                feedback_id=feedback_id,
+                question_type=question_type,
+            )
+            return answer
+        except Exception as e:
+            logger.error(
+                "feedback_answer_creation_failed",
+                operation="create_feedback_answer",
+                feedback_id=feedback_id,
+                question_type=question_type,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать ответ на вопрос",
+                operation="create_feedback_answer",
+                original_error=e,
+            ) from e
+
+    async def create_batch(
+        self,
+        feedback_id: int,
+        answers_data: list[dict],
+    ) -> list[FeedbackAnswer]:
+        """
+        Создает несколько ответов на вопросы за один запрос.
+
+        Args:
+            feedback_id: ID связанного отзыва.
+            answers_data: Список словарей с данными ответов.
+
+        Returns:
+            list[FeedbackAnswer]: Созданные ответы.
+        """
+        try:
+            answers = []
+            for data in answers_data:
+                answer = FeedbackAnswer(
+                    feedback_id=feedback_id,
+                    question_type=data["question_type"],
+                    headline=data.get("headline"),
+                    sentiment=data.get("sentiment"),
+                    is_coherent=data.get("is_coherent"),
+                    detailed_topics=data.get("detailed_topics"),
+                    created_at=datetime.utcnow(),
+                )
+                answers.append(answer)
+            self.session.add_all(answers)
+            await self.session.flush()
+            for answer in answers:
+                await self.session.refresh(answer)
+            logger.info(
+                "feedback_answers_batch_created",
+                feedback_id=feedback_id,
+                count=len(answers),
+            )
+            return answers
+        except Exception as e:
+            logger.error(
+                "feedback_answers_batch_creation_failed",
+                operation="create_feedback_answers_batch",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать ответы на вопросы",
+                operation="create_feedback_answers_batch",
+                original_error=e,
+            ) from e
+
+    async def get_by_id(self, answer_id: int) -> FeedbackAnswer | None:
+        """
+        Получает ответ по ID.
+
+        Args:
+            answer_id: ID ответа.
+
+        Returns:
+            FeedbackAnswer | None: Найденный ответ или None.
+        """
+        try:
+            result = await self.session.execute(
+                select(FeedbackAnswer).where(FeedbackAnswer.id == answer_id)
+            )
+            return result.scalar_one_or_none()
+        except Exception as e:
+            logger.error(
+                "feedback_answer_get_failed",
+                operation="get_feedback_answer_by_id",
+                answer_id=answer_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить ответ на вопрос",
+                operation="get_feedback_answer_by_id",
+                original_error=e,
+            ) from e
+
+    async def get_by_feedback_id(self, feedback_id: int) -> list[FeedbackAnswer]:
+        """
+        Получает все ответы для конкретного отзыва.
+
+        Args:
+            feedback_id: ID отзыва.
+
+        Returns:
+            list[FeedbackAnswer]: Список ответов.
+        """
+        try:
+            result = await self.session.execute(
+                select(FeedbackAnswer)
+                .where(FeedbackAnswer.feedback_id == feedback_id)
+                .order_by(FeedbackAnswer.question_type)
+            )
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "feedback_answers_get_by_feedback_failed",
+                operation="get_feedback_answers_by_feedback_id",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить ответы на вопросы",
+                operation="get_feedback_answers_by_feedback_id",
+                original_error=e,
+            ) from e
+
+    async def get_by_feedback_and_type(
+        self, feedback_id: int, question_type: str
+    ) -> FeedbackAnswer | None:
+        """
+        Получает ответ по ID отзыва и типу вопроса.
+
+        Args:
+            feedback_id: ID отзыва.
+            question_type: Тип вопроса.
+
+        Returns:
+            FeedbackAnswer | None: Найденный ответ или None.
+        """
+        try:
+            result = await self.session.execute(
+                select(FeedbackAnswer)
+                .where(FeedbackAnswer.feedback_id == feedback_id)
+                .where(FeedbackAnswer.question_type == question_type)
+            )
+            return result.scalar_one_or_none()
+        except Exception as e:
+            logger.error(
+                "feedback_answer_get_by_type_failed",
+                operation="get_feedback_answer_by_type",
+                feedback_id=feedback_id,
+                question_type=question_type,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить ответ на вопрос",
+                operation="get_feedback_answer_by_type",
+                original_error=e,
+            ) from e
+
+    async def delete_by_feedback_id(self, feedback_id: int) -> int:
+        """
+        Удаляет все ответы связанные с отзывом.
+
+        Args:
+            feedback_id: ID отзыва.
+
+        Returns:
+            int: Количество удаленных ответов.
+        """
+        try:
+            result = await self.session.execute(
+                delete(FeedbackAnswer).where(FeedbackAnswer.feedback_id == feedback_id)
+            )
+            await self.session.flush()
+            deleted_count = result.rowcount  # type: ignore[attr-defined,no-any-return]
+            logger.info(
+                "feedback_answers_deleted_by_feedback",
+                feedback_id=feedback_id,
+                count=deleted_count,
+            )
+            return deleted_count
+        except Exception as e:
+            logger.error(
+                "feedback_answers_delete_by_feedback_failed",
+                operation="delete_feedback_answers_by_feedback",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось удалить ответы на вопросы",
+                operation="delete_feedback_answers_by_feedback",
+                original_error=e,
+            ) from e
+
+
+class ChunkRelationRepository:
+    """
+    Репозиторий для работы со связями чанков.
+
+    Предоставляет методы для создания, чтения и управления
+    записями в таблице chunk_relations.
+
+    Attributes:
+        session: Асинхронная сессия SQLAlchemy.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        """
+        Инициализирует репозиторий.
+
+        Args:
+            session: Асинхронная сессия базы данных.
+        """
+        self.session = session
+
+    async def create(
+        self,
+        source_chunk_id: int,
+        target_chunk_id: int,
+        confidence: float | None = None,
+    ) -> ChunkRelation:
+        """
+        Создает новую связь между чанками.
+
+        Args:
+            source_chunk_id: ID чанка-источника связи.
+            target_chunk_id: ID чанка-цели.
+            confidence: Уверенность в связи (0-1).
+
+        Returns:
+            ChunkRelation: Созданная связь с заполненным id.
+
+        Raises:
+            DatabaseOperationError: При ошибке создания записи.
+        """
+        try:
+            relation = ChunkRelation(
+                source_chunk_id=source_chunk_id,
+                target_chunk_id=target_chunk_id,
+                confidence=confidence,
+                created_at=datetime.utcnow(),
+            )
+            self.session.add(relation)
+            await self.session.flush()
+            await self.session.refresh(relation)
+            logger.debug(
+                "chunk_relation_created",
+                relation_id=relation.id,
+                source_chunk_id=source_chunk_id,
+                target_chunk_id=target_chunk_id,
+            )
+            return relation
+        except Exception as e:
+            logger.error(
+                "chunk_relation_creation_failed",
+                operation="create_chunk_relation",
+                source_chunk_id=source_chunk_id,
+                target_chunk_id=target_chunk_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать связь между чанками",
+                operation="create_chunk_relation",
+                original_error=e,
+            ) from e
+
+    async def create_batch(
+        self,
+        relations_data: list[dict],
+    ) -> list[ChunkRelation]:
+        """
+        Создает несколько связей между чанками за один запрос.
+
+        Args:
+            relations_data: Список словарей с данными связей.
+
+        Returns:
+            list[ChunkRelation]: Созданные связи.
+        """
+        try:
+            relations = []
+            for data in relations_data:
+                relation = ChunkRelation(
+                    source_chunk_id=data["source_chunk_id"],
+                    target_chunk_id=data["target_chunk_id"],
+                    confidence=data.get("confidence"),
+                    created_at=datetime.utcnow(),
+                )
+                relations.append(relation)
+            self.session.add_all(relations)
+            await self.session.flush()
+            for relation in relations:
+                await self.session.refresh(relation)
+            logger.info("chunk_relations_batch_created", count=len(relations))
+            return relations
+        except Exception as e:
+            logger.error(
+                "chunk_relations_batch_creation_failed",
+                operation="create_chunk_relations_batch",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать связи между чанками",
+                operation="create_chunk_relations_batch",
+                original_error=e,
+            ) from e
+
+    async def get_by_id(self, relation_id: int) -> ChunkRelation | None:
+        """
+        Получает связь по ID.
+
+        Args:
+            relation_id: ID связи.
+
+        Returns:
+            ChunkRelation | None: Найденная связь или None.
+        """
+        try:
+            result = await self.session.execute(
+                select(ChunkRelation).where(ChunkRelation.id == relation_id)
+            )
+            return result.scalar_one_or_none()
+        except Exception as e:
+            logger.error(
+                "chunk_relation_get_failed",
+                operation="get_chunk_relation_by_id",
+                relation_id=relation_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить связь между чанками",
+                operation="get_chunk_relation_by_id",
+                original_error=e,
+            ) from e
+
+    async def get_by_source_chunk_id(self, source_chunk_id: int) -> list[ChunkRelation]:
+        """
+        Получает все связи где чанк является источником.
+
+        Args:
+            source_chunk_id: ID чанка-источника.
+
+        Returns:
+            list[ChunkRelation]: Список связей.
+        """
+        try:
+            result = await self.session.execute(
+                select(ChunkRelation)
+                .where(ChunkRelation.source_chunk_id == source_chunk_id)
+                .order_by(ChunkRelation.confidence.desc())
+            )
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "chunk_relations_get_by_source_failed",
+                operation="get_chunk_relations_by_source",
+                source_chunk_id=source_chunk_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить связи чанка",
+                operation="get_chunk_relations_by_source",
+                original_error=e,
+            ) from e
+
+    async def get_by_target_chunk_id(self, target_chunk_id: int) -> list[ChunkRelation]:
+        """
+        Получает все связи где чанк является целью.
+
+        Args:
+            target_chunk_id: ID чанка-цели.
+
+        Returns:
+            list[ChunkRelation]: Список связей.
+        """
+        try:
+            result = await self.session.execute(
+                select(ChunkRelation)
+                .where(ChunkRelation.target_chunk_id == target_chunk_id)
+                .order_by(ChunkRelation.confidence.desc())
+            )
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "chunk_relations_get_by_target_failed",
+                operation="get_chunk_relations_by_target",
+                target_chunk_id=target_chunk_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить связи чанка",
+                operation="get_chunk_relations_by_target",
+                original_error=e,
+            ) from e
+
+    async def get_by_feedback_id(self, feedback_id: int) -> list[ChunkRelation]:
+        """
+        Получает все связи для чанков данного отзыва.
+
+        Args:
+            feedback_id: ID отзыва.
+
+        Returns:
+            list[ChunkRelation]: Список связей.
+        """
+        try:
+            from sqlalchemy import or_
+
+            result = await self.session.execute(
+                select(ChunkRelation)
+                .where(
+                    or_(
+                        ChunkRelation.source_chunk_id.in_(
+                            select(Chunk.id).where(Chunk.feedback_id == feedback_id)
+                        ),
+                        ChunkRelation.target_chunk_id.in_(
+                            select(Chunk.id).where(Chunk.feedback_id == feedback_id)
+                        ),
+                    )
+                )
+                .order_by(ChunkRelation.confidence.desc())
+            )
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "chunk_relations_get_by_feedback_failed",
+                operation="get_chunk_relations_by_feedback",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить связи чанков отзыва",
+                operation="get_chunk_relations_by_feedback",
+                original_error=e,
+            ) from e
+
+    async def delete_by_feedback_id(self, feedback_id: int) -> int:
+        """
+        Удаляет все связи связанные с отзывом через чанки.
+
+        Args:
+            feedback_id: ID отзыва.
+
+        Returns:
+            int: Количество удаленных связей.
+        """
+        try:
+            from sqlalchemy import or_
+
+            result = await self.session.execute(
+                delete(ChunkRelation).where(
+                    or_(
+                        ChunkRelation.source_chunk_id.in_(
+                            select(Chunk.id).where(Chunk.feedback_id == feedback_id)
+                        ),
+                        ChunkRelation.target_chunk_id.in_(
+                            select(Chunk.id).where(Chunk.feedback_id == feedback_id)
+                        ),
+                    )
+                )
+            )
+            await self.session.flush()
+            deleted_count = result.rowcount  # type: ignore[attr-defined,no-any-return]
+            logger.info(
+                "chunk_relations_deleted_by_feedback",
+                feedback_id=feedback_id,
+                count=deleted_count,
+            )
+            return deleted_count
+        except Exception as e:
+            logger.error(
+                "chunk_relations_delete_by_feedback_failed",
+                operation="delete_chunk_relations_by_feedback",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось удалить связи между чанками",
+                operation="delete_chunk_relations_by_feedback",
                 original_error=e,
             ) from e

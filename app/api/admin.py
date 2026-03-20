@@ -6,7 +6,13 @@ from starlette.templating import Jinja2Templates
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
-from app.db.repositories import ChunkRepository, FeedbackRepository, QuestionRepository
+from app.db.repositories import (
+    ChunkRepository,
+    ChunkRelationRepository,
+    FeedbackRepository,
+    QuestionRepository,
+    SourceFeedbackRepository,
+)
 from app.services.chunking import EmbeddingService
 from app.utils.colors import get_chunk_color, get_sentiment_color
 from app.workers.tasks import get_current_year, process_csv_upload
@@ -89,19 +95,30 @@ async def view_feedback(
     async with get_session_maker()() as session:
         feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
+        source_feedback_repo = SourceFeedbackRepository(session)
+        chunk_relation_repo = ChunkRelationRepository(session)
 
         feedback = await feedback_repo.get_by_id(feedback_id)
         if not feedback:
             raise HTTPException(status_code=404, detail="Отзыв не найден")
 
         chunks = await chunk_repo.get_by_feedback_id(feedback_id)
+        chunk_relations = await chunk_relation_repo.get_by_feedback_id(feedback_id)
+
+        source_feedback = await source_feedback_repo.get_by_id(feedback.source_id)
+        answers = source_feedback.answers if source_feedback else {}
+
+    chunk_map = {c.id: c for c in chunks}
 
     return templates.TemplateResponse(
         "feedbacks/detail.html",
         {
             "request": request,
             "feedback": feedback,
+            "answers": answers,
             "chunks": chunks,
+            "chunk_relations": chunk_relations,
+            "chunk_map": chunk_map,
             "title": f"Отзыв #{feedback_id}",
             "emojis": get_app_settings().emojis,
             "chunk_type_names": get_app_settings().chunk_type_names,
@@ -249,23 +266,23 @@ async def list_topics(
         filtered_total = 0
         if type == "praise":
             filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
-                "praise", limit=limit, offset=offset, sort_by="count", sort_order=order
+                "praise", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
         elif type == "problem":
             filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
-                "problem", limit=limit, offset=offset, sort_by="count", sort_order=order
+                "problem", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
         elif type == "proposal":
             filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
-                "proposal", limit=limit, offset=offset, sort_by="count", sort_order=order
+                "proposal", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
         elif type == "solution":
             filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
-                "solution", limit=limit, offset=offset, sort_by="count", sort_order=order
+                "solution", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
         elif type == "vibe":
             filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
-                "vibe", limit=limit, offset=offset, sort_by="count", sort_order=order
+                "vibe", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
 
     all_pages = (all_total + limit - 1) // limit if all_total > 0 else 1

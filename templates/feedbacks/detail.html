@@ -30,7 +30,7 @@
                 <p><strong>Возраст:</strong> {{ feedback.age or 'не указан' }}</p>
             </div>
             <div class="col-md-3">
-                <p><strong>Сфера:</strong> {{ feedback.job_field or 'не указана' }}</p>
+                <p><strong>Сфера:</strong> {{ feedback.occupation or 'не указана' }}</p>
             </div>
             <div class="col-md-3">
                 <p><strong>Позиция:</strong> {{ feedback.position or 'не указана' }}</p>
@@ -38,7 +38,7 @@
         </div>
         <div class="row mb-3">
             <div class="col-md-3">
-                <p><strong>Дата интервью:</strong> {{ feedback.interview_date.strftime('%d.%m.%Y %H:%M') if feedback.interview_date else 'не указана' }}</p>
+                <p><strong>Дата ответа:</strong> {{ feedback.answered_at.strftime('%d.%m.%Y %H:%M') if feedback.answered_at else 'не указана' }}</p>
             </div>
             <div class="col-md-3">
                 <p><strong>Первый раз:</strong> {{ 'Да' if feedback.first_time else ('Нет' if feedback.first_time is not none else 'не указано') }}</p>
@@ -54,13 +54,13 @@
         <hr>
         
         <h3>Ответы</h3>
-        {% if feedback.answers %}
+        {% if answers %}
         {% for answer_type in answer_order %}
-        {% if feedback.answers[answer_type] %}
+        {% if answers[answer_type] %}
         <div class="card mb-3">
             <div class="card-body">
                 <h5 class="card-title"><i><b>{{ questions_map[answer_type] }}</b></i></h5>
-                <p class="card-text preserve-whitespace">{{ feedback.answers[answer_type] }}</p>
+                <p class="card-text preserve-whitespace">{{ answers[answer_type] }}</p>
             </div>
         </div>
         {% endif %}
@@ -131,6 +131,48 @@
         </table>
         {% else %}
         <p class="text-muted">Чанки ещё не сгенерированы</p>
+        {% endif %}
+        
+        {% if chunk_relations %}
+        <h4>Связи между чанками</h4>
+        <table class="table table-sm table-bordered">
+            <thead>
+                <tr>
+                    <th style="width: 35%">Источник</th>
+                    <th style="width: 10%">Confidence</th>
+                    <th style="width: 35%">Цель</th>
+                    <th style="width: 20%">Тип связи</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rel in chunk_relations %}
+                {% set source_chunk = chunk_map.get(rel.source_chunk_id) %}
+                {% set target_chunk = chunk_map.get(rel.target_chunk_id) %}
+                {% if source_chunk and target_chunk %}
+                <tr>
+                    <td class="preserve-whitespace">
+                        <span class="badge" style="background-color: #6b7280; margin-right: 0.5rem;">
+                            {{ emojis.get(source_chunk.chunk_type, '') }}
+                        </span>
+                        {{ source_chunk.text }}
+                    </td>
+                    <td>
+                        <span class="badge bg-secondary">{{ "%.2f"|format(rel.confidence) if rel.confidence else '—' }}</span>
+                    </td>
+                    <td class="preserve-whitespace">
+                        <span class="badge" style="background-color: #6b7280; margin-right: 0.5rem;">
+                            {{ emojis.get(target_chunk.chunk_type, '') }}
+                        </span>
+                        {{ target_chunk.text }}
+                    </td>
+                    <td>
+                        {{ source_chunk.chunk_type }} → {{ target_chunk.chunk_type }}
+                    </td>
+                </tr>
+                {% endif %}
+                {% endfor %}
+            </tbody>
+        </table>
         {% endif %}
         
         <hr>
