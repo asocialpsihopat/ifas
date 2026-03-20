@@ -1439,6 +1439,38 @@ class FeedbackRepository:
                 original_error=e,
             ) from e
 
+    async def set_processed(self, feedback_id: int, processed: bool = True) -> bool:
+        """
+        Устанавливает признак обработки отзыва.
+
+        Args:
+            feedback_id: ID отзыва.
+            processed: Значение признака (по умолчанию True).
+
+        Returns:
+            bool: True если обновление успешно.
+        """
+        try:
+            feedback = await self.get_by_id(feedback_id)
+            if feedback:
+                feedback.is_processed = processed
+                await self.session.flush()
+                logger.debug("feedback_processed_set", feedback_id=feedback_id, processed=processed)
+                return True
+            return False
+        except Exception as e:
+            logger.error(
+                "feedback_processed_set_failed",
+                operation="set_processed",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось установить признак обработки",
+                operation="set_processed",
+                original_error=e,
+            ) from e
+
 
 class FeedbackAnswerRepository:
     """

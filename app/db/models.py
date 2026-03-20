@@ -2,29 +2,43 @@
 Модели базы данных для системы анализа отзывов.
 
 Содержит SQLAlchemy модели для хранения:
-- raw_feedbacks: Сырые отзывы из CSV файлов (архив)
+- source_feedbacks: Сырые отзывы из CSV файлов (архив)
 - feedbacks: Нормализованные данные отзывов
+- feedback_answers: Ответы на вопросы с метаданными
 - chunks: Разбитые на смысловые части отзывы с эмбеддингами
-- problem_solution_mappings: Связи между проблемами и решениями
+- chunk_relations: Связи между чанками
+- questions: Кэш вопросов пользователей для RAG
 
 Classes:
-    RawFeedback: Модель для хранения сырых отзывов (архив).
+    SourceFeedback: Модель для хранения сырых отзывов (архив).
     Feedback: Модель для хранения нормализованных данных отзывов.
+    FeedbackAnswer: Модель для хранения ответов с метаданными.
     Chunk: Модель для хранения обработанных чанков с векторами.
-    ProblemSolutionMapping: Модель для связи проблем и решений.
+    ChunkRelation: Модель для связи чанков.
+    Question: Модель для кэширования вопросов.
 """
 
 from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
 
 
-class RawFeedback(Base):
+class SourceFeedback(Base):
     """
     Модель для хранения сырых отзывов с фестиваля (архив).
 
@@ -38,7 +52,7 @@ class RawFeedback(Base):
         uploaded_at: Дата и время загрузки в систему.
     """
 
-    __tablename__ = "raw_feedbacks"
+    __tablename__ = "source_feedbacks"
 
     id: Mapped[int] = mapped_column(
         Integer, primary_key=True, autoincrement=True, doc="Уникальный идентификатор отзыва"
@@ -54,7 +68,7 @@ class RawFeedback(Base):
         doc="Дата и время загрузки в систему",
     )
 
-    __table_args__ = (Index("ix_raw_feedbacks_year_uploaded", "year", "uploaded_at"),)
+    __table_args__ = (Index("ix_source_feedbacks_year_uploaded", "year", "uploaded_at"),)
 
 
 class Feedback(Base):
@@ -65,17 +79,25 @@ class Feedback(Base):
     - демографическая информация
     - технические поля (год, дата)
     - бинарные флаги
+    - метаданные отзыва (headline, sentiment, etc.)
 
     Attributes:
         id: Уникальный идентификатор.
-        raw_feedback_id: Ссылка на архивную запись raw_feedbacks.
+        source_id: Ссылка на архивную запись source_feedbacks.
         year: Год проведения фестиваля.
-        feedback_datetime: Дата и время ответа из CSV (Москва).
+        answered_at: Дата и время ответа из CSV (Москва).
         age: Возрастная группа респондента.
-        job_field: Сфера деятельности.
+        occupation: Сфера деятельности.
         position: Позиция/должность.
         first_time: Первый раз на фестивале?
         willing_to_help: Готов помочь?
+        headline: Эмоциональный заголовок отзыва.
+        overall_sentiment: Общая тональность отзыва (-1.0 до 1.0).
+        is_coherent: Связный текст или список тезисов.
+        main_topics: 1-2 главные темы отзыва.
+        writing_style: Стиль написания.
+        detailed_topics_overall: Все подробно раскрытые темы.
+        response_length: Общая длина ответа (сумма символов).
     """
 
     __tablename__ = "feedbacks"
@@ -83,28 +105,23 @@ class Feedback(Base):
     id: Mapped[int] = mapped_column(
         Integer, primary_key=True, autoincrement=True, doc="Уникальный идентификатор"
     )
-    raw_feedback_id: Mapped[int] = mapped_column(
+    source_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("raw_feedbacks.id", ondelete="CASCADE"),
+        ForeignKey("source_feedbacks.id", ondelete="CASCADE"),
         nullable=False,
         unique=True,
-        doc="Ссылка на архивную запись raw_feedbacks",
+        doc="Ссылка на архивную запись source_feedbacks",
     )
     year: Mapped[int] = mapped_column(Integer, nullable=False, index=True, doc="Год фестиваля")
-    interview_date: Mapped[datetime | None] = mapped_column(
+    answered_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         doc="Дата и время интервью/ответа из CSV (часовой пояс: Europe/Moscow)",
     )
-    answers: Mapped[dict | None] = mapped_column(
-        JSONB,
-        nullable=True,
-        doc="Ответы на вопросы: {vibe: str, praises: str, problems: str, solutions: str, proposals: str}",
-    )
     age: Mapped[str | None] = mapped_column(
         String(50), nullable=True, doc="Возрастная группа (например, '18—24')"
     )
-    job_field: Mapped[str | None] = mapped_column(
+    occupation: Mapped[str | None] = mapped_column(
         Text, nullable=True, doc="Сфера деятельности респондента"
     )
     position: Mapped[str | None] = mapped_column(Text, nullable=True, doc="Позиция/должность")
@@ -114,6 +131,33 @@ class Feedback(Base):
     willing_to_help: Mapped[bool | None] = mapped_column(
         Boolean, nullable=True, doc="Готов помочь?"
     )
+    headline: Mapped[str | None] = mapped_column(
+        String(200), nullable=True, doc="Эмоциональный заголовок отзыва (до 10 слов)"
+    )
+    overall_sentiment: Mapped[float | None] = mapped_column(
+        Float, nullable=True, doc="Общая тональность отзыва (-1.0 до 1.0)"
+    )
+    is_coherent: Mapped[bool | None] = mapped_column(
+        Boolean, nullable=True, doc="True если связный текст, False если список тезисов"
+    )
+    main_topics: Mapped[list[str] | None] = mapped_column(
+        ARRAY(String), nullable=True, doc="1-2 главные темы отзыва"
+    )
+    writing_style: Mapped[str | None] = mapped_column(
+        String(50), nullable=True, doc="Стиль написания отзыва"
+    )
+    detailed_topics_overall: Mapped[list[str] | None] = mapped_column(
+        ARRAY(String), nullable=True, doc="Все подробно раскрытые темы"
+    )
+    response_length: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, doc="Общая длина ответа (сумма символов)"
+    )
+    is_processed: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        doc="Признак полной обработки анкеты (все чанки и связи созданы)",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -121,6 +165,15 @@ class Feedback(Base):
         doc="Дата и время создания записи",
     )
 
+    source: Mapped["SourceFeedback"] = relationship(
+        "SourceFeedback", doc="Связанная архивная запись"
+    )
+    answers: Mapped[list["FeedbackAnswer"]] = relationship(
+        "FeedbackAnswer",
+        back_populates="feedback",
+        cascade="all, delete-orphan",
+        doc="Ответы на вопросы этого отзыва",
+    )
     chunks: Mapped[list["Chunk"]] = relationship(
         "Chunk",
         back_populates="feedback",
@@ -130,9 +183,74 @@ class Feedback(Base):
 
     __table_args__ = (
         Index("ix_feedbacks_year", "year"),
-        Index("ix_feedbacks_raw_feedback_id", "raw_feedback_id", unique=True),
+        Index("ix_feedbacks_source_id", "source_id", unique=True),
         Index("ix_feedbacks_created_at", "created_at"),
-        Index("ix_feedbacks_interview_date", "interview_date"),
+        Index("ix_feedbacks_answered_at", "answered_at"),
+        Index("ix_feedbacks_overall_sentiment", "overall_sentiment"),
+    )
+
+
+class FeedbackAnswer(Base):
+    """
+    Модель для хранения ответов на вопросы с метаданными.
+
+    Каждый отзыв содержит 5 ответов на вопросы (vibe, praise, problem, solution, proposal).
+    Для каждого ответа хранятся метаданные от LLM.
+
+    Attributes:
+        id: Уникальный идентификатор.
+        feedback_id: Ссылка на отзыв.
+        question_type: Тип вопроса (vibe/praise/problem/solution/proposal).
+        headline: Эмоциональный заголовок ответа.
+        sentiment: Тональность ответа (-1.0 до 1.0).
+        is_coherent: Связный текст или список.
+        detailed_topics: Темы, подробно раскрытые в ответе.
+        created_at: Дата создания записи.
+    """
+
+    __tablename__ = "feedback_answers"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, doc="Уникальный идентификатор"
+    )
+    feedback_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("feedbacks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        doc="ID связанного отзыва",
+    )
+    question_type: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        doc="Тип вопроса: vibe, praise, problem, solution, proposal",
+    )
+    headline: Mapped[str | None] = mapped_column(
+        String(200), nullable=True, doc="Эмоциональный заголовок ответа (до 10 слов)"
+    )
+    sentiment: Mapped[float | None] = mapped_column(
+        Float, nullable=True, doc="Тональность ответа (-1.0 до 1.0)"
+    )
+    is_coherent: Mapped[bool | None] = mapped_column(
+        Boolean, nullable=True, doc="True если связный текст, False если список"
+    )
+    detailed_topics: Mapped[list[str] | None] = mapped_column(
+        ARRAY(String), nullable=True, doc="Темы, подробно раскрытые в ответе"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=datetime.utcnow,
+        doc="Дата и время создания",
+    )
+
+    feedback: Mapped["Feedback"] = relationship(
+        "Feedback", back_populates="answers", doc="Отзыв, которому принадлежит ответ"
+    )
+
+    __table_args__ = (
+        UniqueConstraint("feedback_id", "question_type", name="uq_feedback_answer_type"),
+        Index("ix_feedback_answers_question_type", "question_type"),
     )
 
 
@@ -153,7 +271,6 @@ class Chunk(Base):
     - предложение (proposal) - идеи и предложения
     - решение (solution) - понимание как решить проблему
     - вайб (vibe) - философские размышления о фестивале
-    - общее (general) - остальное
 
     Attributes:
         id: Уникальный идентификатор чанка.
@@ -218,37 +335,37 @@ class Chunk(Base):
     )
 
 
-class ProblemSolutionMapping(Base):
+class ChunkRelation(Base):
     """
-    Модель для связи проблем и решений.
+    Модель для связи чанков.
 
-    Позволяет сопоставить чанк-проблему с чанком-решением.
-    Не все проблемы имеют решения - связывание используется для анализа.
+    Позволяет сопоставить чанки между собой (например, проблема - решение).
+    Связи устанавливаются LLM при анализе отзыва.
 
     Attributes:
         id: Уникальный идентификатор.
-        problem_chunk_id: ID чанка-проблемы.
-        solution_chunk_id: ID чанка-решения.
-        confidence: Уверенность в связи (опционально).
+        source_chunk_id: ID чанка-источника связи.
+        target_chunk_id: ID чанка-цели (который адресуется).
+        confidence: Уверенность в связи (0-1).
         created_at: Дата создания записи.
     """
 
-    __tablename__ = "problem_solution_mappings"
+    __tablename__ = "chunk_relations"
 
     id: Mapped[int] = mapped_column(
         Integer, primary_key=True, autoincrement=True, doc="Уникальный идентификатор"
     )
-    problem_chunk_id: Mapped[int] = mapped_column(
+    source_chunk_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("chunks.id", ondelete="CASCADE"),
         nullable=False,
-        doc="ID чанка-проблемы",
+        doc="ID чанка-источника связи",
     )
-    solution_chunk_id: Mapped[int] = mapped_column(
+    target_chunk_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("chunks.id", ondelete="CASCADE"),
         nullable=False,
-        doc="ID чанка-решения",
+        doc="ID чанка, который адресуется (цель связи)",
     )
     confidence: Mapped[float | None] = mapped_column(
         Float, nullable=True, doc="Уверенность в связи (0-1)"
@@ -261,8 +378,8 @@ class ProblemSolutionMapping(Base):
     )
 
     __table_args__ = (
-        Index("ix_problem_solution_mappings_problem", "problem_chunk_id"),
-        Index("ix_problem_solution_mappings_solution", "solution_chunk_id"),
+        Index("ix_chunk_relations_source", "source_chunk_id"),
+        Index("ix_chunk_relations_target", "target_chunk_id"),
     )
 
 
