@@ -31,21 +31,21 @@ class TestChunkingService:
                 chunk_type="vibe",
                 headline="Amazing atmosphere",
                 sentiment=0.8,
-                is_coherent=True,
+                is_detailed=True,
                 detailed_topics=["атмосфера"],
             )
         }
         mock_result.feedback_summary = FeedbackSummary(
             overall_sentiment=0.7,
             headline="Great festival",
-            is_coherent=True,
+            is_detailed=True,
             main_topics=["атмосфера"],
             writing_style="восторженный",
             detailed_topics_overall=["атмосфера", "музыка"],
         )
 
         mock_provider = AsyncMock()
-        mock_provider.analyze_feedback = AsyncMock(return_value=[mock_result])
+        mock_provider.analyze_feedbacks = AsyncMock(return_value=[mock_result])
 
         from app.services.chunking import ChunkingService
 
@@ -72,7 +72,7 @@ class TestChunkingService:
         assert len(result) == 1
         assert result[0].feedback_id == 1
         assert len(result[0].chunks) == 1
-        mock_provider.analyze_feedback.assert_called_once()
+        mock_provider.analyze_feedbacks.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_analyze_feedbacks_batch_empty(self):
@@ -87,7 +87,7 @@ class TestChunkingService:
             result = await service.analyze_feedbacks_batch([])
 
         assert result == []
-        mock_provider.analyze_feedback.assert_not_called()
+        mock_provider.analyze_feedbacks.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_extract_chunks_from_results(self):

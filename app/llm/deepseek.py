@@ -416,7 +416,7 @@ class DeepSeekProvider(LLMProvider):
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
 
-    async def analyze_feedback(
+    async def analyze_feedbacks(
         self,
         feedbacks: list[dict],
         system_prompt: str,
@@ -535,6 +535,14 @@ class DeepSeekProvider(LLMProvider):
                         "prompt_tokens": raw_response.usage.prompt_tokens,
                         "total_tokens": raw_response.usage.total_tokens,
                     }
+                message = raw_response.choices[0].message
+                if message.tool_calls:
+                    tool_call = message.tool_calls[0]
+                    if hasattr(tool_call, "function"):
+                        response_dict["tool_call"] = {
+                            "name": tool_call.function.name,
+                            "arguments": tool_call.function.arguments,
+                        }
                 response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
                 logger.info("llm_debug_response_saved", path=str(response_file))
 
@@ -593,7 +601,7 @@ class DeepSeekProvider(LLMProvider):
                         chunk_type=qt,
                         headline=detail.get("headline", ""),
                         sentiment=float(detail.get("sentiment", 0)),
-                        is_coherent=bool(detail.get("is_coherent", True)),
+                        is_detailed=bool(detail.get("is_detailed", True)),
                         detailed_topics=detail.get("detailed_topics", []),
                     )
 
@@ -601,7 +609,7 @@ class DeepSeekProvider(LLMProvider):
                 feedback_summary = FeedbackSummary(
                     overall_sentiment=float(summary_raw.get("overall_sentiment", 0)),
                     headline=summary_raw.get("headline", ""),
-                    is_coherent=bool(summary_raw.get("is_coherent", True)),
+                    is_detailed=bool(summary_raw.get("is_detailed", True)),
                     main_topics=summary_raw.get("main_topics", [])[:2],
                     writing_style=summary_raw.get("writing_style"),
                     detailed_topics_overall=summary_raw.get("detailed_topics_overall", []),

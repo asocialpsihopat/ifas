@@ -100,7 +100,7 @@ class ChunkingService:
         if not feedbacks:
             return []
 
-        return await self._provider.analyze_feedback(
+        return await self._provider.analyze_feedbacks(
             feedbacks=feedbacks,
             system_prompt=system,
             user_template=user_template,

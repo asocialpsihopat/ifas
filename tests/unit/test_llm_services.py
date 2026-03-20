@@ -51,7 +51,7 @@ class MockLLMProvider(LLMProvider):
             )
         ]
 
-    async def analyze_feedback(
+    async def analyze_feedbacks(
         self,
         feedbacks: list[dict],
         system_prompt: str,
@@ -76,14 +76,14 @@ class MockLLMProvider(LLMProvider):
                         chunk_type="praise",
                         headline="Отличный опыт",
                         sentiment=0.5,
-                        is_coherent=True,
+                        is_detailed=True,
                         detailed_topics=["атмосфера"],
                     )
                 },
                 feedback_summary=FeedbackSummary(
                     overall_sentiment=0.5,
                     headline="Хороший отзыв",
-                    is_coherent=True,
+                    is_detailed=True,
                     main_topics=["атмосфера"],
                     writing_style="описательный",
                     detailed_topics_overall=["атмосфера"],

@@ -252,7 +252,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             summary = feedback_summary[feedback.id]
             feedback.headline = summary.headline
             feedback.overall_sentiment = summary.overall_sentiment
-            feedback.is_coherent = summary.is_coherent
+            feedback.is_coherent = summary.is_detailed
             feedback.main_topics = summary.main_topics
             feedback.writing_style = summary.writing_style
             feedback.detailed_topics_overall = summary.detailed_topics_overall
@@ -264,7 +264,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                     question_type=question_type,
                     headline=detail.headline,
                     sentiment=detail.sentiment,
-                    is_coherent=detail.is_coherent,
+                    is_coherent=detail.is_detailed,
                     detailed_topics=detail.detailed_topics,
                 )
 
@@ -668,7 +668,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
                 if feedback:
                     feedback.headline = summary.headline
                     feedback.overall_sentiment = summary.overall_sentiment
-                    feedback.is_coherent = summary.is_coherent
+                    feedback.is_coherent = summary.is_detailed
                     feedback.main_topics = summary.main_topics
                     feedback.writing_style = summary.writing_style
                     feedback.detailed_topics_overall = summary.detailed_topics_overall
@@ -681,7 +681,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
                         question_type=question_type,
                         headline=detail.headline,
                         sentiment=detail.sentiment,
-                        is_coherent=detail.is_coherent,
+                        is_coherent=detail.is_detailed,
                         detailed_topics=detail.detailed_topics,
                     )
 

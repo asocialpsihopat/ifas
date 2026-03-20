@@ -114,9 +114,9 @@ TOOL_ANALYZE_FEEDBACKS = {
                                             "type": "number",
                                             "description": "Общая тональность всего ответа от -1 до 1.",
                                         },
-                                        "is_coherent": {
+                                        "is_detailed": {
                                             "type": "boolean",
-                                            "description": "True, если ответ написан связными абзацами; false, если это список тезисов.",
+                                            "description": "True, если ответ написан развёрнуто с деталями и примерами; false, если это краткий список или односложный ответ.",
                                         },
                                         "detailed_topics": {
                                             "type": "array",
@@ -127,7 +127,7 @@ TOOL_ANALYZE_FEEDBACKS = {
                                     "required": [
                                         "headline",
                                         "sentiment",
-                                        "is_coherent",
+                                        "is_detailed",
                                         "detailed_topics",
                                     ],
                                 },
@@ -145,9 +145,9 @@ TOOL_ANALYZE_FEEDBACKS = {
                                         "maxLength": 200,
                                         "description": "Общий заголовок для всего отзыва (до 10 слов).",
                                     },
-                                    "is_coherent": {
+                                    "is_detailed": {
                                         "type": "boolean",
-                                        "description": "True, если отзыв написан связно; false, если преобладают списки.",
+                                        "description": "True, если отзыв написан развёрнуто с деталями и примерами; false, если это краткий список или односложные ответы.",
                                     },
                                     "main_topics": {
                                         "type": "array",
@@ -178,7 +178,7 @@ TOOL_ANALYZE_FEEDBACKS = {
                                 "required": [
                                     "overall_sentiment",
                                     "headline",
-                                    "is_coherent",
+                                    "is_detailed",
                                     "main_topics",
                                     "writing_style",
                                     "detailed_topics_overall",
@@ -233,14 +233,14 @@ class AnswerDetail:
         chunk_type: Тип ответа (vibe/praise/problem/solution/proposal).
         headline: Эмоциональный заголовок ответа.
         sentiment: Общая тональность ответа (-1.0 до 1.0).
-        is_coherent: Связный текст или список тезисов.
+        is_detailed: Развёрнутый ответ или краткий список.
         detailed_topics: Темы, подробно раскрытые в ответе.
     """
 
     chunk_type: str
     headline: str
     sentiment: float
-    is_coherent: bool
+    is_detailed: bool
     detailed_topics: list[str] = field(default_factory=list)
 
 
@@ -252,7 +252,7 @@ class FeedbackSummary:
     Attributes:
         overall_sentiment: Общая тональность (-1.0 до 1.0).
         headline: Общий заголовок (до 10 слов).
-        is_coherent: Связный текст или список.
+        is_detailed: Развёрнутый отзыв или краткий список.
         main_topics: 1-2 главные темы.
         writing_style: Стиль написания.
         detailed_topics_overall: Все подробно раскрытые темы.
@@ -260,7 +260,7 @@ class FeedbackSummary:
 
     overall_sentiment: float
     headline: str
-    is_coherent: bool
+    is_detailed: bool
     main_topics: list[str] = field(default_factory=list)
     writing_style: str | None = None
     detailed_topics_overall: list[str] = field(default_factory=list)
@@ -391,7 +391,7 @@ class LLMProvider(ABC):
         pass
 
     @abstractmethod
-    async def analyze_feedback(
+    async def analyze_feedbacks(
         self,
         feedbacks: list[dict],
         system_prompt: str,

@@ -26,58 +26,68 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import get_settings
 from app.db.models import Feedback, SourceFeedback
 
-FEEDBACK_FUNCTION_SCHEMA = """Функция analyze_feedback для JSON tool calling:
+FEEDBACK_FUNCTION_SCHEMA = """Функция analyze_feedbacks для JSON tool calling:
 {
-  "name": "analyze_feedback",
-  "description": "Анализирует целый отзыв (все 5 ответов) и разбивает на смысловые чанки",
+  "name": "analyze_feedbacks",
+  "description": "Анализирует массив отзывов, разбивает каждый на чанки и возвращает структурированные метаданные",
   "parameters": {
     "type": "object",
     "properties": {
-      "feedback_id": {"type": "integer", "description": "ID отзыва из таблицы feedbacks"},
-      "chunks": {
+      "feedbacks": {
         "type": "array",
-        "description": "Массив чанков - смысловых фрагментов текста",
+        "description": "Массив результатов анализа — по одному объекту для каждого отзыва",
         "items": {
           "type": "object",
           "properties": {
-            "chunk_id": {"type": "string", "description": "Уникальный ID чанка (краткое описание, например: p1, s1)"},
-            "text": {"type": "string", "description": "Текст чанка"},
-            "sentiment": {"type": "number", "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)"},
-            "topics": {"type": "array", "items": {"type": "string"}, "description": "Темы чанка (до 3 на русском)"},
-            "chunk_type": {"type": "string", "description": "Тип: praise, problem, solution, proposal, vibe"},
-            "related_chunk_ids": {"type": "array", "items": {"type": "string"}, "description": "ID связанных чанков"},
-            "confidence": {"type": "number", "description": "Уверенность 0-1"}
+            "feedback_id": {"type": "number", "description": "ID отзыва"},
+            "chunks": {
+              "type": "array",
+              "description": "Массив чанков - смысловых фрагментов текста",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "chunk_id": {"type": "string", "description": "Уникальный ID чанка (краткое описание, например: p1, s1)"},
+                  "text": {"type": "string", "description": "Текст чанка"},
+                  "sentiment": {"type": "number", "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)"},
+                  "topics": {"type": "array", "items": {"type": "string"}, "description": "Темы чанка (до 3 на русском)"},
+                  "chunk_type": {"type": "string", "description": "Тип: praise, problem, solution, proposal, vibe"},
+                  "related_chunk_ids": {"type": "array", "items": {"type": "string"}, "description": "ID связанных чанков"},
+                  "confidence": {"type": "number", "description": "Уверенность 0-1"}
+                },
+                "required": ["chunk_id", "text", "sentiment", "topics", "chunk_type", "related_chunk_ids", "confidence"]
+              }
+            },
+            "answers_details": {
+              "type": "object",
+              "description": "Метаданные для каждого ответа",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "chunk_type": {"type": "string"},
+                  "headline": {"type": "string", "description": "Эмоциональный заголовок"},
+                  "sentiment": {"type": "number"},
+                  "is_detailed": {"type": "boolean", "description": "True если ответ развёрнут с деталями"},
+                  "detailed_topics": {"type": "array", "items": {"type": "string"}}
+                }
+              }
+            },
+            "feedback_summary": {
+              "type": "object",
+              "properties": {
+                "overall_sentiment": {"type": "number"},
+                "headline": {"type": "string"},
+                "is_detailed": {"type": "boolean", "description": "True если отзыв развёрнут с деталями"},
+                "main_topics": {"type": "array", "items": {"type": "string"}},
+                "writing_style": {"type": "string"},
+                "detailed_topics_overall": {"type": "array", "items": {"type": "string"}}
+              }
+            }
           },
-          "required": ["chunk_id", "text", "sentiment", "topics", "chunk_type", "related_chunk_ids", "confidence"]
-        }
-      },
-      "answers_details": {
-        "type": "object",
-        "description": "Метаданные для каждого ответа",
-        "additionalProperties": {
-          "type": "object",
-          "properties": {
-            "chunk_type": {"type": "string"},
-            "headline": {"type": "string", "description": "Эмоциональный заголовок"},
-            "sentiment": {"type": "number"},
-            "is_coherent": {"type": "boolean"},
-            "detailed_topics": {"type": "array", "items": {"type": "string"}}
-          }
-        }
-      },
-      "feedback_summary": {
-        "type": "object",
-        "properties": {
-          "overall_sentiment": {"type": "number"},
-          "headline": {"type": "string"},
-          "is_coherent": {"type": "boolean"},
-          "main_topics": {"type": "array", "items": {"type": "string"}},
-          "writing_style": {"type": "string"},
-          "detailed_topics_overall": {"type": "array", "items": {"type": "string"}}
+          "required": ["feedback_id", "chunks", "answers_details", "feedback_summary"]
         }
       }
     },
-    "required": ["feedback_id", "chunks", "answers_details", "feedback_summary"]
+    "required": ["feedbacks"]
   }
 }"""
 
@@ -345,8 +355,8 @@ async def main():
         output_parts.append("ИНСТРУКЦИЯ:")
         output_parts.append("=" * 60)
         output_parts.append(
-            "Верни результаты анализа для КАЖДОГО отзыва функцией analyze_feedback."
-            "\nJSON должен содержать feedback_id, chunks, answers_details и feedback_summary."
+            "Верни результаты анализа для КАЖДОГО отзыва функцией analyze_feedbacks."
+            "\nJSON должен содержать feedbacks — массив объектов с feedback_id, chunks, answers_details и feedback_summary."
         )
         output_parts.append("")
         output_parts.append("=" * 60)
