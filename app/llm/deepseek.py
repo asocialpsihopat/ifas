@@ -361,6 +361,7 @@ class DeepSeekProvider(LLMProvider):
         model: str,
         system_prompt: str | None = None,
         temperature: float = 0.7,
+        return_raw_response: bool = False,
     ) -> dict:
         """
         Отправляет сообщения в модель с reasoning (R1) и получает результат.
@@ -370,9 +371,11 @@ class DeepSeekProvider(LLMProvider):
             model: Название модели для использования.
             system_prompt: Системный промпт.
             temperature: Температура генерации.
+            return_raw_response: Если True, возвращает сырой ответ API.
 
         Returns:
-            dict: Словарь с данными из function call.
+            dict: Словарь с данными из function call, либо сырой ответ если
+                  return_raw_response=True.
         """
         try:
             app_settings = get_app_settings()
@@ -381,9 +384,11 @@ class DeepSeekProvider(LLMProvider):
             if system_prompt:
                 messages = [ChatMessage(role="system", content=system_prompt), *messages]
 
+            messages_dict = [{"role": m.role, "content": m.content} for m in messages]
+
             response = await self._client.chat.completions.create(
                 model=model,
-                messages=[{"role": m.role, "content": m.content} for m in messages],
+                messages=messages_dict,
                 tools=[TOOL_ANALYZE_FEEDBACK],
                 temperature=temperature,
                 extra_body={
@@ -393,6 +398,9 @@ class DeepSeekProvider(LLMProvider):
                     }
                 },
             )
+
+            if return_raw_response:
+                return response
 
             message = response.choices[0].message
 
@@ -430,8 +438,15 @@ class DeepSeekProvider(LLMProvider):
         Returns:
             list[FeedbackResult]: Список результатов анализа отзывов.
         """
+        from app.core.config import get_settings
+
+        settings = get_settings()
         app_settings = get_app_settings()
         chunking_model = app_settings.chunking_model
+
+        feedback_ids = [str(fb.get("feedback_id", fb.get("id"))) for fb in feedbacks]
+        ids_str = "_".join(feedback_ids)
+        timestamp = int(time.time() * 1000)
 
         feedbacks_json = []
         for fb in feedbacks:
@@ -454,11 +469,72 @@ class DeepSeekProvider(LLMProvider):
         user_content = user_template.format(feedbacks=feedbacks_block)
 
         messages = [ChatMessage(role="user", content=user_content)]
-        result = await self._chat_with_reasoning(
+
+        messages_for_debug = [{"role": "user", "content": user_content}]
+        if system_prompt:
+            messages_for_debug = [{"role": "system", "content": system_prompt}] + messages_for_debug
+
+        reasoning_effort = app_settings.chunking_reasoning_effort
+        request_body = {
+            "model": chunking_model,
+            "messages": messages_for_debug,
+            "tools": TOOL_ANALYZE_FEEDBACK,
+            "temperature": 0.7,
+            "extra_body": {
+                "reasoning": {
+                    "effort": reasoning_effort,
+                    "exclude": True,
+                }
+            },
+        }
+
+        if settings.llm_debug:
+            debug_dir = Path(settings.llm_debug_dir)
+            debug_dir.mkdir(parents=True, exist_ok=True)
+            prompt_file = debug_dir / f"prompt_{ids_str}_{timestamp}.json"
+            prompt_file.write_text(json.dumps(request_body, ensure_ascii=False, indent=2))
+            logger.info("llm_debug_request_saved", path=str(prompt_file))
+
+        raw_response = await self._chat_with_reasoning(
             messages,
             model=chunking_model,
             system_prompt=system_prompt,
+            return_raw_response=True,
         )
+
+        if settings.llm_debug:
+            response_data = {
+                "id": raw_response.id,
+                "model": raw_response.model,
+                "choices": [
+                    {
+                        "index": c.index,
+                        "message": {
+                            "role": c.message.role,
+                            "content": c.message.content,
+                        },
+                        "finish_reason": c.finish_reason,
+                    }
+                    for c in raw_response.choices
+                ],
+                "usage": raw_response.usage.model_dump()
+                if hasattr(raw_response.usage, "model_dump")
+                else None,
+            }
+            response_file = debug_dir / f"response_{ids_str}_{timestamp}.json"
+            response_file.write_text(json.dumps(response_data, ensure_ascii=False, indent=2))
+            logger.info("llm_debug_response_saved", path=str(response_file))
+
+        message = raw_response.choices[0].message
+        if message.tool_calls:
+            tool_call = message.tool_calls[0]
+            if hasattr(tool_call, "function"):
+                result = json.loads(tool_call.function.arguments)
+            else:
+                result = {}
+        else:
+            logger.warning("no_tool_call_response", content=message.content)
+            result = {}
 
         try:
             results = []

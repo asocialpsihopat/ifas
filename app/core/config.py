@@ -86,6 +86,8 @@ class Settings(BaseSettings):
 
     # LLM Control
     llm_enabled: bool = Field(default=False, alias="LLM_ENABLED")
+    llm_debug: bool = Field(default=False, alias="LLM_DEBUG")
+    llm_debug_dir: str = Field(default="./debug", alias="LLM_DEBUG_DIR")
 
     @property
     def database_url(self) -> str:
