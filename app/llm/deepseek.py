@@ -18,9 +18,12 @@ from pathlib import Path
 from typing import ClassVar
 
 import httpx
+import nest_asyncio
 import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
+
+nest_asyncio.apply()
 
 from app.api import metrics as app_metrics
 from app.core.config import get_app_settings, get_settings
@@ -570,10 +573,6 @@ class DeepSeekProvider(LLMProvider):
             cost: Стоимость запроса.
         """
         try:
-            import nest_asyncio
-
-            nest_asyncio.apply()
-
             from app.db.database import create_session_maker_for_worker
             from app.db.repositories import FeedbackChunkingStatsRepository
 

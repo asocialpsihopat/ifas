@@ -91,7 +91,6 @@ csv:
 processing:
   chunk_batch_size: 50
   embedding_batch_size: 100
-  celery_concurrency: 8
 
 metrics:
   enabled: false
@@ -115,7 +114,6 @@ logging:
         assert app_settings.rag["top_k"] == 20
         assert app_settings.telegram["commands"]["help"] == "Помощь"
         assert app_settings.csv["encoding"] == "utf-16"
-        assert app_settings.processing["celery_concurrency"] == 8
         assert app_settings.metrics["enabled"] is False
         assert app_settings.logging["level"] == "DEBUG"
 
