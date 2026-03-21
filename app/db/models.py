@@ -434,14 +434,15 @@ class FeedbackChunkingStats(Base):
     """
     Модель для хранения статистики обработки отзывов через LLM.
 
-    Фиксирует метрики каждого LLM запроса: токены, стоимость, время.
+    Фиксирует метрики каждого LLM запроса (батча): токены, стоимость, время.
 
     Attributes:
         id: Уникальный идентификатор записи.
-        feedback_id: Ссылка на обработанный отзыв.
-        feedback_created_at: Дата создания записи feedback (для анализа).
+        feedback_ids: Список ID отзывов в батче.
+        batch_count: Количество отзывов в батче.
         llm_request_id: ID запроса к LLM (из raw_response.id).
         model: Название модели LLM.
+        provider: Провайдер LLM (например, OpenRouter provider).
         duration_ms: Время выполнения запроса в миллисекундах.
         prompt_tokens: Количество токенов в запросе.
         completion_tokens: Количество токенов в ответе.
@@ -456,21 +457,23 @@ class FeedbackChunkingStats(Base):
     id: Mapped[int] = mapped_column(
         Integer, primary_key=True, autoincrement=True, doc="Уникальный идентификатор"
     )
-    feedback_id: Mapped[int] = mapped_column(
-        Integer,
-        ForeignKey("feedbacks.id", ondelete="CASCADE"),
-        nullable=False,
-        doc="Ссылка на обработанный отзыв",
-    )
-    feedback_created_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
+    feedback_ids: Mapped[list[int] | None] = mapped_column(
+        ARRAY(Integer),
         nullable=True,
-        doc="Дата создания записи feedback",
+        doc="Список ID отзывов в батче",
+    )
+    batch_count: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+        doc="Количество отзывов в батче",
     )
     llm_request_id: Mapped[str | None] = mapped_column(
         String(100), nullable=True, doc="ID запроса к LLM"
     )
     model: Mapped[str | None] = mapped_column(String(100), nullable=True, doc="Название модели LLM")
+    provider: Mapped[str | None] = mapped_column(
+        String(100), nullable=True, doc="Провайдер LLM (например, OpenRouter)"
+    )
     duration_ms: Mapped[float | None] = mapped_column(
         Float, nullable=True, doc="Время выполнения в миллисекундах"
     )
@@ -492,9 +495,4 @@ class FeedbackChunkingStats(Base):
         doc="Дата и время создания записи",
     )
 
-    feedback: Mapped["Feedback"] = relationship("Feedback", doc="Связанный отзыв")
-
-    __table_args__ = (
-        Index("ix_feedback_chunking_stats_feedback_id", "feedback_id"),
-        Index("ix_feedback_chunking_stats_created_at", "created_at"),
-    )
+    __table_args__ = (Index("ix_feedback_chunking_stats_created_at", "created_at"),)

@@ -11,6 +11,7 @@ Classes:
 """
 
 import json
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -429,7 +430,7 @@ class DeepSeekProvider(LLMProvider):
         timestamp: int,
     ) -> None:
         """
-        Сохраняет полный ответ LLM и статистику в debug файлы и БД.
+        Сохраняет полный ответ LLM и статистику в debug файлы и БД (per batch).
 
         Args:
             settings: Настройки приложения.
@@ -442,6 +443,14 @@ class DeepSeekProvider(LLMProvider):
             timestamp: Временная метка.
         """
         if not settings.llm_debug:
+            self._save_stats_to_db(
+                feedbacks=feedbacks,
+                feedbacks_results=feedbacks_results,
+                raw_response=raw_response,
+                duration=duration,
+                reasoning_tokens=None,
+                cost=None,
+            )
             return
 
         debug_dir = Path(settings.llm_debug_dir)
@@ -457,58 +466,55 @@ class DeepSeekProvider(LLMProvider):
             reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", 0) or 0
 
         cost = None
-        if usage and hasattr(usage, "cost") and usage.cost:
-            cost = usage.cost
+        provider = None
+        if usage:
+            if hasattr(usage, "cost") and usage.cost:
+                cost = usage.cost
+            if hasattr(usage, "provider") and usage.provider:
+                provider = str(usage.provider)
 
-        for fb_result in feedbacks_results:
-            feedback_id = fb_result.get("feedback_id")
-            if feedback_id is None:
-                continue
-
-            fb_id_str = str(int(feedback_id))
-            feedback_timestamp = int(timestamp + int(feedback_id) % 1000)
-
-            full_file = debug_dir / f"full_{fb_id_str}_{feedback_timestamp}.json"
-            full_data = {
-                "id": raw_response.id,
-                "model": raw_response.model,
-                "choices": [
-                    {
-                        "index": c.index,
-                        "message": {
-                            "role": c.message.role,
-                            "content": c.message.content,
-                            "reasoning": getattr(c.message, "reasoning", "") or "",
-                            "tool_calls": (
-                                [
-                                    {
-                                        "id": tc.id,
-                                        "type": tc.type,
-                                        "function": {
-                                            "name": tc.function.name,
-                                            "arguments": tc.function.arguments,
-                                        },
-                                    }
-                                    for tc in c.message.tool_calls
-                                ]
-                                if hasattr(c.message, "tool_calls") and c.message.tool_calls
-                                else []
-                            ),
-                        },
-                        "finish_reason": c.finish_reason,
-                    }
-                    for c in raw_response.choices
-                ],
-            }
-            if usage:
-                full_data["usage"] = {
-                    "completion_tokens": usage.completion_tokens,
-                    "prompt_tokens": usage.prompt_tokens,
-                    "total_tokens": usage.total_tokens,
+        full_file = debug_dir / f"full_{ids_str}_{timestamp}.json"
+        full_data = {
+            "id": raw_response.id,
+            "model": raw_response.model,
+            "choices": [
+                {
+                    "index": c.index,
+                    "message": {
+                        "role": c.message.role,
+                        "content": c.message.content,
+                        "reasoning": getattr(c.message, "reasoning", "") or "",
+                        "tool_calls": (
+                            [
+                                {
+                                    "id": tc.id,
+                                    "type": tc.type,
+                                    "function": {
+                                        "name": tc.function.name,
+                                        "arguments": tc.function.arguments,
+                                    },
+                                }
+                                for tc in c.message.tool_calls
+                            ]
+                            if hasattr(c.message, "tool_calls") and c.message.tool_calls
+                            else []
+                        ),
+                    },
+                    "finish_reason": c.finish_reason,
                 }
-            full_data["parsed_json"] = parsed_result
-            full_file.write_text(json.dumps(full_data, ensure_ascii=False, indent=2))
-            logger.info("llm_debug_full_saved", path=str(full_file))
+                for c in raw_response.choices
+            ],
+        }
+        if usage:
+            full_data["usage"] = {
+                "completion_tokens": usage.completion_tokens,
+                "prompt_tokens": usage.prompt_tokens,
+                "total_tokens": usage.total_tokens,
+                "provider": provider,
+            }
+        full_data["parsed_json"] = parsed_result
+        full_file.write_text(json.dumps(full_data, ensure_ascii=False, indent=2))
+        logger.info("llm_debug_full_saved", path=str(full_file))
 
         if feedbacks_results:
             stats_file = debug_dir / f"stats_{ids_str}_{timestamp}.json"
@@ -519,7 +525,9 @@ class DeepSeekProvider(LLMProvider):
                     for fb in feedbacks_results
                     if fb.get("feedback_id")
                 ],
+                "batch_count": len(feedbacks_results),
                 "model": raw_response.model,
+                "provider": provider,
                 "duration_ms": duration * 1000,
                 "usage": {
                     "prompt_tokens": usage.prompt_tokens if usage else None,
@@ -551,7 +559,7 @@ class DeepSeekProvider(LLMProvider):
         cost: float | None,
     ) -> None:
         """
-        Сохраняет статистику в таблицу БД feedback_chunking_stats.
+        Сохраняет статистику в таблицу БД feedback_chunking_stats (per batch).
 
         Args:
             feedbacks: Исходные данные отзывов.
@@ -572,34 +580,28 @@ class DeepSeekProvider(LLMProvider):
                     stats_repo = FeedbackChunkingStatsRepository(session)
                     usage = raw_response.usage
 
-                    feedback_map = {
-                        int(fb.get("feedback_id", fb.get("id"))): fb for fb in feedbacks
-                    }
+                    feedback_ids = [
+                        int(fb.get("feedback_id", fb.get("id")))
+                        for fb in feedbacks_results
+                        if fb.get("feedback_id")
+                    ]
 
-                    for fb_result in feedbacks_results:
-                        feedback_id = fb_result.get("feedback_id")
-                        if feedback_id is None:
-                            continue
+                    provider = None
+                    if usage and hasattr(usage, "provider") and usage.provider:
+                        provider = str(usage.provider)
 
-                        fb_id = int(feedback_id)
-                        fb_data = feedback_map.get(fb_id, {})
-
-                        feedback_created_at = None
-                        if isinstance(fb_data.get("created_at"), datetime):
-                            feedback_created_at = fb_data["created_at"]
-
-                        await stats_repo.create(
-                            feedback_id=fb_id,
-                            feedback_created_at=feedback_created_at,
-                            llm_request_id=raw_response.id,
-                            model=raw_response.model,
-                            duration_ms=duration * 1000,
-                            prompt_tokens=usage.prompt_tokens if usage else None,
-                            completion_tokens=usage.completion_tokens if usage else None,
-                            reasoning_tokens=reasoning_tokens,
-                            total_tokens=usage.total_tokens if usage else None,
-                            cost=cost,
-                        )
+                    await stats_repo.create(
+                        feedback_ids=feedback_ids,
+                        llm_request_id=raw_response.id,
+                        model=raw_response.model,
+                        provider=provider,
+                        duration_ms=duration * 1000,
+                        prompt_tokens=usage.prompt_tokens if usage else None,
+                        completion_tokens=usage.completion_tokens if usage else None,
+                        reasoning_tokens=reasoning_tokens,
+                        total_tokens=usage.total_tokens if usage else None,
+                        cost=cost,
+                    )
 
                     await session.commit()
 
@@ -769,8 +771,22 @@ class DeepSeekProvider(LLMProvider):
                     )
                     return []
             else:
-                logger.warning("no_tool_call_response", content=message.content)
-                return []
+                logger.warning(
+                    "no_tool_call_trying_content_parse",
+                    content_preview=(message.content or "")[:500],
+                )
+                content = message.content
+                if content:
+                    try:
+                        json_match = re.search(r"\[.*\]|\{.*\}", content, re.DOTALL)
+                        if json_match:
+                            parsed_result = json.loads(json_match.group())
+                            logger.info("parsed_json_from_content_fallback")
+                    except json.JSONDecodeError:
+                        pass
+
+                if parsed_result is None:
+                    return []
 
             if settings.llm_debug:
                 response_dict["parsed_json"] = parsed_result

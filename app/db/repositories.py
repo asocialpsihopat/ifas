@@ -2107,25 +2107,25 @@ class FeedbackChunkingStatsRepository:
 
     async def create(
         self,
-        feedback_id: int,
-        feedback_created_at: datetime | None,
+        feedback_ids: list[int],
         llm_request_id: str | None,
         model: str | None,
+        provider: str | None,
         duration_ms: float,
-        prompt_tokens: int,
-        completion_tokens: int,
+        prompt_tokens: int | None,
+        completion_tokens: int | None,
         reasoning_tokens: int | None,
-        total_tokens: int,
+        total_tokens: int | None,
         cost: float | None,
     ) -> FeedbackChunkingStats:
         """
-        Создаёт запись статистики обработки отзыва.
+        Создаёт запись статистики обработки батча отзывов.
 
         Args:
-            feedback_id: ID отзыва.
-            feedback_created_at: Дата создания записи feedback.
+            feedback_ids: Список ID отзывов в батче.
             llm_request_id: ID запроса к LLM.
             model: Название модели LLM.
+            provider: Провайдер LLM (например, OpenRouter).
             duration_ms: Время выполнения в миллисекундах.
             prompt_tokens: Количество токенов в запросе.
             completion_tokens: Количество токенов в ответе.
@@ -2138,10 +2138,11 @@ class FeedbackChunkingStatsRepository:
         """
         try:
             stats = FeedbackChunkingStats(
-                feedback_id=feedback_id,
-                feedback_created_at=feedback_created_at,
+                feedback_ids=feedback_ids,
+                batch_count=len(feedback_ids) if feedback_ids else None,
                 llm_request_id=llm_request_id,
                 model=model,
+                provider=provider,
                 duration_ms=duration_ms,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
@@ -2155,7 +2156,8 @@ class FeedbackChunkingStatsRepository:
             logger.debug(
                 "feedback_chunking_stats_created",
                 stats_id=stats.id,
-                feedback_id=feedback_id,
+                feedback_ids=feedback_ids,
+                batch_count=stats.batch_count,
                 cost=cost,
             )
             return stats
@@ -2163,7 +2165,7 @@ class FeedbackChunkingStatsRepository:
             logger.error(
                 "feedback_chunking_stats_creation_failed",
                 operation="create_feedback_chunking_stats",
-                feedback_id=feedback_id,
+                feedback_ids=feedback_ids,
                 error=str(e),
             )
             raise DatabaseOperationError(
