@@ -47,10 +47,11 @@ csv:
 processing:
   chunking_model: "deepseek/deepseek-r1"
   chunking_reasoning_effort: "medium"
-  chunking_temperature: 0.2
+  chunking_temperature: 0.5
+  chunking_max_tokens: 16000
   chunk_batch_size: 4
   embedding_batch_size: 32
-  celery_concurrency: 4
+  celery_concurrency: 3
 
 metrics:
   enabled: true

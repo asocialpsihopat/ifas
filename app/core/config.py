@@ -207,6 +207,11 @@ class AppSettings:
         return float(self.processing.get("chunking_temperature", 0.2))
 
     @property
+    def chunking_max_tokens(self) -> int:
+        """Возвращает максимальное количество токенов для chunking модели."""
+        return int(self.processing.get("chunking_max_tokens", 16000))
+
+    @property
     def chunk_batch_size(self) -> int:
         """Возвращает размер батча для обработки отзывов."""
         return self.processing.get("chunk_batch_size", 5)
