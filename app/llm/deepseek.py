@@ -418,7 +418,7 @@ class DeepSeekProvider(LLMProvider):
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
 
-    def _save_debug_full_and_stats(
+    async def _save_debug_full_and_stats(
         self,
         settings,
         raw_response,
@@ -443,7 +443,7 @@ class DeepSeekProvider(LLMProvider):
             timestamp: Временная метка.
         """
         if not settings.llm_debug:
-            self._save_stats_to_db(
+            await self._save_stats_to_db(
                 feedbacks=feedbacks,
                 feedbacks_results=feedbacks_results,
                 raw_response=raw_response,
@@ -540,7 +540,7 @@ class DeepSeekProvider(LLMProvider):
             stats_file.write_text(json.dumps(stats_data, ensure_ascii=False, indent=2))
             logger.info("llm_debug_stats_saved", path=str(stats_file))
 
-        self._save_stats_to_db(
+        await self._save_stats_to_db(
             feedbacks=feedbacks,
             feedbacks_results=feedbacks_results,
             raw_response=raw_response,
@@ -549,7 +549,7 @@ class DeepSeekProvider(LLMProvider):
             cost=cost,
         )
 
-    def _save_stats_to_db(
+    async def _save_stats_to_db(
         self,
         feedbacks: list[dict],
         feedbacks_results: list[dict],
@@ -570,6 +570,10 @@ class DeepSeekProvider(LLMProvider):
             cost: Стоимость запроса.
         """
         try:
+            import nest_asyncio
+
+            nest_asyncio.apply()
+
             from app.db.database import create_session_maker_for_worker
             from app.db.repositories import FeedbackChunkingStatsRepository
 
@@ -605,9 +609,7 @@ class DeepSeekProvider(LLMProvider):
 
                     await session.commit()
 
-            import asyncio
-
-            asyncio.run(_save())
+            await _save()
 
         except Exception as e:
             logger.error(
@@ -915,7 +917,7 @@ class DeepSeekProvider(LLMProvider):
                             )
                         )
 
-            self._save_debug_full_and_stats(
+            await self._save_debug_full_and_stats(
                 settings=settings,
                 raw_response=raw_response,
                 feedbacks=feedbacks,

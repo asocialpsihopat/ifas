@@ -1444,6 +1444,129 @@ class FeedbackRepository:
                 original_error=e,
             ) from e
 
+    async def get_summary_stats(self, year: int | None = None) -> dict | None:
+        """
+        Получает агрегированную статистику по всем отзывам.
+
+        Args:
+            year: Год для фильтрации (опционально).
+
+        Returns:
+            dict: Словарь с суммой, средним и медианой для каждого показателя.
+        """
+        from sqlalchemy import func, select, case
+
+        try:
+            unnested_stats = select(
+                func.unnest(FeedbackChunkingStats.feedback_ids).label("feedback_id"),
+                FeedbackChunkingStats.total_tokens,
+                FeedbackChunkingStats.prompt_tokens,
+                FeedbackChunkingStats.reasoning_tokens,
+                FeedbackChunkingStats.completion_tokens,
+                FeedbackChunkingStats.duration_ms,
+                FeedbackChunkingStats.cost,
+            ).subquery()
+
+            chunks_count_stmt = (
+                select(Chunk.feedback_id, func.count(Chunk.id).label("chunks_count"))
+                .group_by(Chunk.feedback_id)
+                .subquery()
+            )
+
+            response_length_stmt = select(
+                Feedback.id.label("feedback_id"), Feedback.response_length
+            ).subquery()
+
+            combined = (
+                select(
+                    Feedback.id,
+                    Feedback.response_length,
+                    func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
+                    unnested_stats.c.total_tokens,
+                    unnested_stats.c.prompt_tokens,
+                    unnested_stats.c.reasoning_tokens,
+                    unnested_stats.c.completion_tokens,
+                    unnested_stats.c.duration_ms,
+                    unnested_stats.c.cost,
+                )
+                .outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
+                .outerjoin(unnested_stats, Feedback.id == unnested_stats.c.feedback_id)
+            )
+
+            if year is not None:
+                combined = combined.where(Feedback.year == year)
+
+            result = await self.session.execute(combined)
+            rows = result.all()
+
+            if not rows:
+                return None
+
+            response_lengths = [r.response_length for r in rows if r.response_length is not None]
+            chunks_counts = [r.chunks_count for r in rows if r.chunks_count is not None]
+            total_tokens_list = [r.total_tokens for r in rows if r.total_tokens is not None]
+            prompt_tokens_list = [r.prompt_tokens for r in rows if r.prompt_tokens is not None]
+            reasoning_tokens_list = [
+                r.reasoning_tokens for r in rows if r.reasoning_tokens is not None
+            ]
+            completion_tokens_list = [
+                r.completion_tokens for r in rows if r.completion_tokens is not None
+            ]
+            durations = [r.duration_ms for r in rows if r.duration_ms is not None]
+            costs = [r.cost for r in rows if r.cost is not None]
+
+            def calc_stats(values: list[float | int]) -> dict:
+                if not values:
+                    return {"sum": None, "avg": None, "median": None}
+                sorted_vals = sorted(values)
+                n = len(sorted_vals)
+                median = (
+                    sorted_vals[n // 2]
+                    if n % 2 == 1
+                    else (sorted_vals[n // 2 - 1] + sorted_vals[n // 2]) / 2
+                )
+                return {
+                    "sum": sum(values),
+                    "avg": sum(values) / n,
+                    "median": median,
+                }
+
+            def calc_stats_int(values: list[float | int]) -> dict:
+                stats = calc_stats(values)
+                if stats["sum"] is not None:
+                    stats["sum"] = round(stats["sum"])
+                    stats["avg"] = round(stats["avg"])
+                    stats["median"] = round(stats["median"])
+                return stats
+
+            return {
+                "response_length": calc_stats_int(response_lengths),
+                "chunks_count": calc_stats_int(chunks_counts),
+                "total_tokens": calc_stats_int(total_tokens_list),
+                "prompt_tokens": calc_stats_int(prompt_tokens_list),
+                "reasoning_tokens": calc_stats_int(reasoning_tokens_list),
+                "completion_tokens": calc_stats_int(completion_tokens_list),
+                "duration_ms": {
+                    "sum": sum(durations) / 1000 if durations else None,
+                    "avg": sum(durations) / len(durations) / 1000 if durations else None,
+                    "median": calc_stats(durations)["median"] / 1000 if durations else None,
+                },
+                "cost": calc_stats(costs),
+                "feedbacks_count": len(rows),
+            }
+
+        except Exception as e:
+            logger.error(
+                "feedback_summary_stats_failed",
+                operation="get_summary_stats",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить статистику",
+                operation="get_summary_stats",
+                original_error=e,
+            ) from e
+
     async def delete(self, feedback_id: int) -> bool:
         """
         Удаляет отзыв по ID.
