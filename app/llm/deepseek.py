@@ -24,7 +24,7 @@ from app.api import metrics as app_metrics
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.llm.base import (
-    TOOL_ANALYZE_FEEDBACKS,  # Схема для function call (временно заменён на response_format)
+    TOOL_ANALYZE_FEEDBACKS,
     AnswerDetail,
     ChatMessage,
     ChatResult,
@@ -478,7 +478,7 @@ class DeepSeekProvider(LLMProvider):
         request_body = {
             "model": chunking_model,
             "messages": messages_for_debug,
-            "response_format": {"type": "json_object"},
+            "tools": [TOOL_ANALYZE_FEEDBACKS],
             "temperature": 0.7,
             "max_tokens": max_tokens,
             "extra_body": {
@@ -501,7 +501,7 @@ class DeepSeekProvider(LLMProvider):
             raw_response = await self._client.chat.completions.create(
                 model=chunking_model,
                 messages=[{"role": m.role, "content": m.content} for m in messages],
-                response_format={"type": "json_object"},
+                tools=[TOOL_ANALYZE_FEEDBACKS],
                 temperature=0.7,
                 max_tokens=max_tokens,
                 extra_body={
@@ -537,23 +537,38 @@ class DeepSeekProvider(LLMProvider):
                         "total_tokens": raw_response.usage.total_tokens,
                     }
                 message = raw_response.choices[0].message
+                if message.tool_calls:
+                    tool_call = message.tool_calls[0]
+                    try:
+                        response_dict["tool_call"] = {
+                            "name": tool_call.function.name,
+                            "arguments": tool_call.function.arguments,
+                        }
+                    except AttributeError:
+                        logger.warning(
+                            "llm_debug_tool_call_extract_failed",
+                            tool_call_type=type(tool_call).__name__,
+                        )
                 response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
                 logger.info("llm_debug_response_saved", path=str(response_file))
 
             message = raw_response.choices[0].message
             parsed_result = None
-            if message.content:
+            arguments = None
+            if message.tool_calls:
+                tool_call = message.tool_calls[0]
                 try:
-                    parsed_result = json.loads(message.content)
-                except json.JSONDecodeError as e:
+                    arguments = tool_call.function.arguments
+                    parsed_result = json.loads(arguments)
+                except (AttributeError, json.JSONDecodeError) as e:
                     logger.error(
                         "feedback_parsing_failed",
                         error=str(e),
-                        raw_content=message.content[:500] if message.content else None,
+                        raw_arguments=arguments[:500] if arguments else None,
                     )
                     return []
             else:
-                logger.warning("no_content_response", content=message.content)
+                logger.warning("no_tool_call_response", content=message.content)
                 return []
 
             usage = raw_response.usage
@@ -595,6 +610,8 @@ class DeepSeekProvider(LLMProvider):
                         sentiment=float(chunk.get("sentiment", 0)),
                         topics=chunk.get("topics", [])[:3],
                         chunk_type=chunk.get("chunk_type", "общее"),
+                        # related_chunk_ids и confidence не заполняются —
+                        # поиск связей между чанками отключён, так как перегружает LLM
                         related_chunk_ids=chunk.get("related_chunk_ids", []),
                         confidence=float(chunk.get("confidence", 1.0)),
                     )

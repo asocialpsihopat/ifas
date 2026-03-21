@@ -308,22 +308,24 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             all_chunks[i].chunk_id: chunks_created[i].id for i in range(len(all_chunks))
         }
 
-        relations_to_create = []
-        chunk_relations_raw = chunking_service.build_chunk_relations(result)
-        for source_id, target_id, confidence in chunk_relations_raw:
-            if source_id in chunk_id_map and target_id in chunk_id_map:
-                relations_to_create.append(
-                    {
-                        "source_chunk_id": chunk_id_map[source_id],
-                        "target_chunk_id": chunk_id_map[target_id],
-                        "confidence": confidence,
-                    }
-                )
-
-        relations_created_count = 0
-        if relations_to_create:
-            await chunk_relation_repo.create_batch(relations_to_create)
-            relations_created_count = len(relations_to_create)
+        # NOTE: Поиск связей между чанками временно отключён
+        # (перегружает LLM и ухудшает качество чанкинга)
+        # relations_to_create = []
+        # chunk_relations_raw = chunking_service.build_chunk_relations(result)
+        # for source_id, target_id, confidence in chunk_relations_raw:
+        #     if source_id in chunk_id_map and target_id in chunk_id_map:
+        #         relations_to_create.append(
+        #             {
+        #                 "source_chunk_id": chunk_id_map[source_id],
+        #                 "target_chunk_id": chunk_id_map[target_id],
+        #                 "confidence": confidence,
+        #             }
+        #         )
+        # relations_created_count = 0
+        # if relations_to_create:
+        #     await chunk_relation_repo.create_batch(relations_to_create)
+        #     relations_created_count = len(relations_to_create)
+        relations_created_count = 0  # отключено
 
         await session.commit()
 
@@ -686,7 +688,9 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
                     )
 
         all_chunks: list[tuple[int, ChunkResult]] = []
-        relations_to_create: list[dict] = []
+        # NOTE: Поиск связей между чанками временно отключён
+        # (перегружает LLM и ухудшает качество чанкинга)
+        # relations_to_create: list[dict] = []
 
         for result in results:
             chunks_by_feedback = chunking_service.extract_chunks_from_results([result])
@@ -695,17 +699,16 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
             if feedback_chunks:
                 all_chunks.extend([(result.feedback_id, chunk) for chunk in feedback_chunks])
 
-            chunk_relations_raw = chunking_service.build_chunk_relations(result)
-
-            for source_id, target_id, confidence in chunk_relations_raw:
-                relations_to_create.append(
-                    {
-                        "source_chunk_local_id": source_id,
-                        "target_chunk_local_id": target_id,
-                        "confidence": confidence,
-                        "feedback_id": result.feedback_id,
-                    }
-                )
+            # chunk_relations_raw = chunking_service.build_chunk_relations(result)
+            # for source_id, target_id, confidence in chunk_relations_raw:
+            #     relations_to_create.append(
+            #         {
+            #             "source_chunk_local_id": source_id,
+            #             "target_chunk_local_id": target_id,
+            #             "confidence": confidence,
+            #             "feedback_id": result.feedback_id,
+            #         }
+            #     )
 
         if not all_chunks:
             logger.warning("no_chunks_generated_in_batch")
@@ -751,24 +754,26 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
             if i < len(chunks_created):
                 chunk_id_map[chunk.chunk_id] = chunks_created[i].id
 
-        final_relations_to_create = []
-        for rel in relations_to_create:
-            source_id = rel.pop("source_chunk_local_id")
-            target_id = rel.pop("target_chunk_local_id")
-            feedback_id = rel.pop("feedback_id")
-            if source_id in chunk_id_map and target_id in chunk_id_map:
-                final_relations_to_create.append(
-                    {
-                        "source_chunk_id": chunk_id_map[source_id],
-                        "target_chunk_id": chunk_id_map[target_id],
-                        "confidence": rel["confidence"],
-                    }
-                )
-
-        relations_created_count = 0
-        if final_relations_to_create:
-            await chunk_relation_repo.create_batch(final_relations_to_create)
-            relations_created_count = len(final_relations_to_create)
+        # NOTE: Создание связей между чанками отключено
+        # (перегружает LLM и ухудшает качество чанкинга)
+        # final_relations_to_create = []
+        # for rel in relations_to_create:
+        #     source_id = rel.pop("source_chunk_local_id")
+        #     target_id = rel.pop("target_chunk_local_id")
+        #     feedback_id = rel.pop("feedback_id")
+        #     if source_id in chunk_id_map and target_id in chunk_id_map:
+        #         final_relations_to_create.append(
+        #             {
+        #                 "source_chunk_id": chunk_id_map[source_id],
+        #                 "target_chunk_id": chunk_id_map[target_id],
+        #                 "confidence": rel["confidence"],
+        #             }
+        #         )
+        # relations_created_count = 0
+        # if final_relations_to_create:
+        #     await chunk_relation_repo.create_batch(final_relations_to_create)
+        #     relations_created_count = len(final_relations_to_create)
+        relations_created_count = 0  # отключено
 
         await session.commit()
 

@@ -76,17 +76,19 @@ TOOL_ANALYZE_FEEDBACKS = {
                                             "maxItems": 3,
                                             "description": "Конкретные темы чанка (до 3), извлечённые из текста.",
                                         },
-                                        "related_chunk_ids": {
-                                            "type": "array",
-                                            "items": {"type": "string"},
-                                            "description": "ID чанков этого же отзыва, которые напрямую связаны с данным (например, problem → solution). Если связей нет, массив пуст.",
-                                        },
-                                        "confidence": {
-                                            "type": "number",
-                                            "minimum": 0,
-                                            "maximum": 1,
-                                            "description": "Уверенность в связи (0..1). Используй 3 уровня: 0.3 (низкая), 0.6 (средняя), 0.9 (высокая).",
-                                        },
+                                        # related_chunk_ids и confidence временно отключены
+                                        # (поиск связей между чанками перегружает LLM и ухудшает качество чанкинга)
+                                        # "related_chunk_ids": {
+                                        #     "type": "array",
+                                        #     "items": {"type": "string"},
+                                        #     "description": "ID чанков этого же отзыва, которые напрямую связаны с данным (например, problem → solution). Если связей нет, массив пуст.",
+                                        # },
+                                        # "confidence": {
+                                        #     "type": "number",
+                                        #     "minimum": 0,
+                                        #     "maximum": 1,
+                                        #     "description": "Уверенность в связи (0..1). Используй 3 уровня: 0.3 (низкая), 0.6 (средняя), 0.9 (высокая).",
+                                        # },
                                     },
                                     "required": [
                                         "chunk_id",
@@ -94,8 +96,8 @@ TOOL_ANALYZE_FEEDBACKS = {
                                         "text",
                                         "sentiment",
                                         "topics",
-                                        "related_chunk_ids",
-                                        "confidence",
+                                        # "related_chunk_ids",  # отключено
+                                        # "confidence",         # отключено
                                     ],
                                 },
                             },
