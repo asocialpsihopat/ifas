@@ -501,8 +501,8 @@ class DeepSeekProvider(LLMProvider):
             raw_response = await self._client.chat.completions.create(
                 model=chunking_model,
                 messages=[{"role": m.role, "content": m.content} for m in messages],
-                response_format={"type": "json_object"},
-                temperature=0.7,
+                tools=[TOOL_ANALYZE_FEEDBACKS],
+                temperature=0.3,
                 max_tokens=max_tokens,
                 extra_body={
                     "reasoning": {
@@ -536,8 +536,6 @@ class DeepSeekProvider(LLMProvider):
                         "prompt_tokens": raw_response.usage.prompt_tokens,
                         "total_tokens": raw_response.usage.total_tokens,
                     }
-                # Save parsed JSON from message.content (using response_format=json_object)
-                response_dict["parsed_json"] = parsed_result
                 response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
                 logger.info("llm_debug_response_saved", path=str(response_file))
 
@@ -558,22 +556,28 @@ class DeepSeekProvider(LLMProvider):
                 )
                 logger.info("llm_debug_reasoning_saved", path=str(reasoning_file))
 
-            # Parse JSON from message.content (using response_format=json_object)
+            # Parse JSON from tool_call.function.arguments
             parsed_result = None
-            content = message.content
-            if content:
+            arguments = None
+            if message.tool_calls:
+                tool_call = message.tool_calls[0]
                 try:
-                    parsed_result = json.loads(content)
-                except json.JSONDecodeError as e:
+                    arguments = tool_call.function.arguments
+                    parsed_result = json.loads(arguments)
+                except (AttributeError, json.JSONDecodeError) as e:
                     logger.error(
                         "feedback_parsing_failed",
                         error=str(e),
-                        raw_content=content[:500] if content else None,
+                        raw_arguments=arguments[:500] if arguments else None,
                     )
                     return []
             else:
-                logger.warning("no_content_response", content=content)
+                logger.warning("no_tool_call_response", content=message.content)
                 return []
+
+            if settings.llm_debug:
+                response_dict["parsed_json"] = parsed_result
+                response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
 
             usage = raw_response.usage
             if usage:
