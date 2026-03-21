@@ -554,20 +554,20 @@ class DeepSeekProvider(LLMProvider):
 
             message = raw_response.choices[0].message
 
-            # Save full response for debugging - need to find where reasoning is
+            # Save reasoning (when exclude=false, reasoning is in message.reasoning field)
             if settings.llm_debug:
-                full_response_file = debug_dir / f"full_{ids_str}_{timestamp}.json"
-                full_response_file.write_text(
+                reasoning_file = debug_dir / f"reasoning_{ids_str}_{timestamp}.json"
+                reasoning_file.write_text(
                     json.dumps(
                         {
                             "feedback_ids": feedback_ids,
-                            "raw_response": raw_response.model_dump(),
+                            "reasoning": message.reasoning or "",
                         },
                         ensure_ascii=False,
                         indent=2,
                     )
                 )
-                logger.info("llm_debug_full_response_saved", path=str(full_response_file))
+                logger.info("llm_debug_reasoning_saved", path=str(reasoning_file))
 
             parsed_result = None
             arguments = None
