@@ -23,7 +23,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api import metrics as app_metrics
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
-from app.db.models import Chunk, ChunkRelation, Feedback, FeedbackAnswer, Question, SourceFeedback
+from app.db.models import (
+    Chunk,
+    ChunkRelation,
+    Feedback,
+    FeedbackAnswer,
+    FeedbackChunkingStats,
+    Question,
+    SourceFeedback,
+)
 from app.events import ChunkCreated, QuestionCreated, emit
 
 logger = get_logger(__name__)
@@ -2076,5 +2084,90 @@ class ChunkRelationRepository:
             raise DatabaseOperationError(
                 "Не удалось удалить связи между чанками",
                 operation="delete_chunk_relations_by_feedback",
+                original_error=e,
+            ) from e
+
+
+class FeedbackChunkingStatsRepository:
+    """
+    Репозиторий для работы со статистикой обработки отзывов через LLM.
+
+    Attributes:
+        session: Асинхронная сессия SQLAlchemy.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        """
+        Инициализирует репозиторий.
+
+        Args:
+            session: Асинхронная сессия базы данных.
+        """
+        self.session = session
+
+    async def create(
+        self,
+        feedback_id: int,
+        feedback_created_at: datetime | None,
+        llm_request_id: str | None,
+        model: str | None,
+        duration_ms: float,
+        prompt_tokens: int,
+        completion_tokens: int,
+        reasoning_tokens: int | None,
+        total_tokens: int,
+        cost: float | None,
+    ) -> FeedbackChunkingStats:
+        """
+        Создаёт запись статистики обработки отзыва.
+
+        Args:
+            feedback_id: ID отзыва.
+            feedback_created_at: Дата создания записи feedback.
+            llm_request_id: ID запроса к LLM.
+            model: Название модели LLM.
+            duration_ms: Время выполнения в миллисекундах.
+            prompt_tokens: Количество токенов в запросе.
+            completion_tokens: Количество токенов в ответе.
+            reasoning_tokens: Количество токенов в reasoning.
+            total_tokens: Общее количество токенов.
+            cost: Стоимость в USD.
+
+        Returns:
+            FeedbackChunkingStats: Созданная запись.
+        """
+        try:
+            stats = FeedbackChunkingStats(
+                feedback_id=feedback_id,
+                feedback_created_at=feedback_created_at,
+                llm_request_id=llm_request_id,
+                model=model,
+                duration_ms=duration_ms,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                reasoning_tokens=reasoning_tokens,
+                total_tokens=total_tokens,
+                cost=cost,
+            )
+            self.session.add(stats)
+            await self.session.flush()
+            await self.session.refresh(stats)
+            logger.debug(
+                "feedback_chunking_stats_created",
+                stats_id=stats.id,
+                feedback_id=feedback_id,
+                cost=cost,
+            )
+            return stats
+        except Exception as e:
+            logger.error(
+                "feedback_chunking_stats_creation_failed",
+                operation="create_feedback_chunking_stats",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать статистику обработки отзыва",
+                operation="create_feedback_chunking_stats",
                 original_error=e,
             ) from e

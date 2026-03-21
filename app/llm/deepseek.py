@@ -12,6 +12,7 @@ Classes:
 
 import json
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import ClassVar
 
@@ -416,6 +417,202 @@ class DeepSeekProvider(LLMProvider):
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
 
+    def _save_debug_full_and_stats(
+        self,
+        settings,
+        raw_response,
+        feedbacks: list[dict],
+        feedbacks_results: list[dict],
+        duration: float,
+        parsed_result: dict | None,
+        ids_str: str,
+        timestamp: int,
+    ) -> None:
+        """
+        Сохраняет полный ответ LLM и статистику в debug файлы и БД.
+
+        Args:
+            settings: Настройки приложения.
+            raw_response: Полный ответ от LLM API.
+            feedbacks: Исходные данные отзывов.
+            feedbacks_results: Результаты парсинга от LLM.
+            duration: Время выполнения запроса в секундах.
+            parsed_result: Распарсенный JSON из tool_call.
+            ids_str: Строка с ID для имени файла.
+            timestamp: Временная метка.
+        """
+        if not settings.llm_debug:
+            return
+
+        debug_dir = Path(settings.llm_debug_dir)
+        debug_dir.mkdir(parents=True, exist_ok=True)
+
+        usage = raw_response.usage
+        reasoning_tokens = None
+        if (
+            usage
+            and hasattr(usage, "completion_tokens_details")
+            and usage.completion_tokens_details
+        ):
+            reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", 0) or 0
+
+        cost = None
+        if usage and hasattr(usage, "cost") and usage.cost:
+            cost = usage.cost
+
+        for fb_result in feedbacks_results:
+            feedback_id = fb_result.get("feedback_id")
+            if feedback_id is None:
+                continue
+
+            fb_id_str = str(int(feedback_id))
+            feedback_timestamp = int(timestamp + int(feedback_id) % 1000)
+
+            full_file = debug_dir / f"full_{fb_id_str}_{feedback_timestamp}.json"
+            full_data = {
+                "id": raw_response.id,
+                "model": raw_response.model,
+                "choices": [
+                    {
+                        "index": c.index,
+                        "message": {
+                            "role": c.message.role,
+                            "content": c.message.content,
+                            "reasoning": getattr(c.message, "reasoning", "") or "",
+                            "tool_calls": (
+                                [
+                                    {
+                                        "id": tc.id,
+                                        "type": tc.type,
+                                        "function": {
+                                            "name": tc.function.name,
+                                            "arguments": tc.function.arguments,
+                                        },
+                                    }
+                                    for tc in c.message.tool_calls
+                                ]
+                                if hasattr(c.message, "tool_calls") and c.message.tool_calls
+                                else []
+                            ),
+                        },
+                        "finish_reason": c.finish_reason,
+                    }
+                    for c in raw_response.choices
+                ],
+            }
+            if usage:
+                full_data["usage"] = {
+                    "completion_tokens": usage.completion_tokens,
+                    "prompt_tokens": usage.prompt_tokens,
+                    "total_tokens": usage.total_tokens,
+                }
+            full_data["parsed_json"] = parsed_result
+            full_file.write_text(json.dumps(full_data, ensure_ascii=False, indent=2))
+            logger.info("llm_debug_full_saved", path=str(full_file))
+
+        if feedbacks_results:
+            stats_file = debug_dir / f"stats_{ids_str}_{timestamp}.json"
+            stats_data = {
+                "timestamp": timestamp,
+                "feedback_ids": [
+                    str(int(fb.get("feedback_id", 0)))
+                    for fb in feedbacks_results
+                    if fb.get("feedback_id")
+                ],
+                "model": raw_response.model,
+                "duration_ms": duration * 1000,
+                "usage": {
+                    "prompt_tokens": usage.prompt_tokens if usage else None,
+                    "completion_tokens": usage.completion_tokens if usage else None,
+                    "reasoning_tokens": reasoning_tokens,
+                    "total_tokens": usage.total_tokens if usage else None,
+                },
+                "cost": cost,
+            }
+            stats_file.write_text(json.dumps(stats_data, ensure_ascii=False, indent=2))
+            logger.info("llm_debug_stats_saved", path=str(stats_file))
+
+        self._save_stats_to_db(
+            feedbacks=feedbacks,
+            feedbacks_results=feedbacks_results,
+            raw_response=raw_response,
+            duration=duration,
+            reasoning_tokens=reasoning_tokens,
+            cost=cost,
+        )
+
+    def _save_stats_to_db(
+        self,
+        feedbacks: list[dict],
+        feedbacks_results: list[dict],
+        raw_response,
+        duration: float,
+        reasoning_tokens: int | None,
+        cost: float | None,
+    ) -> None:
+        """
+        Сохраняет статистику в таблицу БД feedback_chunking_stats.
+
+        Args:
+            feedbacks: Исходные данные отзывов.
+            feedbacks_results: Результаты парсинга от LLM.
+            raw_response: Полный ответ от LLM API.
+            duration: Время выполнения запроса в секундах.
+            reasoning_tokens: Количество токенов в reasoning.
+            cost: Стоимость запроса.
+        """
+        try:
+            from app.db.database import create_session_maker_for_worker
+            from app.db.repositories import FeedbackChunkingStatsRepository
+
+            session_maker = create_session_maker_for_worker()
+
+            async def _save():
+                async with session_maker() as session:
+                    stats_repo = FeedbackChunkingStatsRepository(session)
+                    usage = raw_response.usage
+
+                    feedback_map = {
+                        int(fb.get("feedback_id", fb.get("id"))): fb for fb in feedbacks
+                    }
+
+                    for fb_result in feedbacks_results:
+                        feedback_id = fb_result.get("feedback_id")
+                        if feedback_id is None:
+                            continue
+
+                        fb_id = int(feedback_id)
+                        fb_data = feedback_map.get(fb_id, {})
+
+                        feedback_created_at = None
+                        if isinstance(fb_data.get("created_at"), datetime):
+                            feedback_created_at = fb_data["created_at"]
+
+                        await stats_repo.create(
+                            feedback_id=fb_id,
+                            feedback_created_at=feedback_created_at,
+                            llm_request_id=raw_response.id,
+                            model=raw_response.model,
+                            duration_ms=duration * 1000,
+                            prompt_tokens=usage.prompt_tokens if usage else None,
+                            completion_tokens=usage.completion_tokens if usage else None,
+                            reasoning_tokens=reasoning_tokens,
+                            total_tokens=usage.total_tokens if usage else None,
+                            cost=cost,
+                        )
+
+                    await session.commit()
+
+            import asyncio
+
+            asyncio.run(_save())
+
+        except Exception as e:
+            logger.error(
+                "failed_to_save_chunking_stats_to_db",
+                error=str(e),
+            )
+
     async def analyze_feedbacks(
         self,
         feedbacks: list[dict],
@@ -655,6 +852,17 @@ class DeepSeekProvider(LLMProvider):
                         feedback_summary=feedback_summary,
                     )
                 )
+
+            self._save_debug_full_and_stats(
+                settings=settings,
+                raw_response=raw_response,
+                feedbacks=feedbacks,
+                feedbacks_results=feedbacks_results,
+                duration=duration,
+                parsed_result=parsed_result,
+                ids_str=ids_str,
+                timestamp=timestamp,
+            )
 
             return results
 

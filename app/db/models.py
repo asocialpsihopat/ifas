@@ -7,6 +7,7 @@
 - feedback_answers: Ответы на вопросы с метаданными
 - chunks: Разбитые на смысловые части отзывы с эмбеддингами
 - chunk_relations: Связи между чанками
+- feedback_chunking_stats: Статистика обработки отзывов через LLM
 - questions: Кэш вопросов пользователей для RAG
 
 Classes:
@@ -15,6 +16,7 @@ Classes:
     FeedbackAnswer: Модель для хранения ответов с метаданными.
     Chunk: Модель для хранения обработанных чанков с векторами.
     ChunkRelation: Модель для связи чанков.
+    FeedbackChunkingStats: Модель для статистики обработки отзывов.
     Question: Модель для кэширования вопросов.
 """
 
@@ -425,4 +427,74 @@ class Question(Base):
     __table_args__ = (
         Index("ix_questions_created_at", "created_at"),
         Index("ix_questions_cache_hits", "cache_hits"),
+    )
+
+
+class FeedbackChunkingStats(Base):
+    """
+    Модель для хранения статистики обработки отзывов через LLM.
+
+    Фиксирует метрики каждого LLM запроса: токены, стоимость, время.
+
+    Attributes:
+        id: Уникальный идентификатор записи.
+        feedback_id: Ссылка на обработанный отзыв.
+        feedback_created_at: Дата создания записи feedback (для анализа).
+        llm_request_id: ID запроса к LLM (из raw_response.id).
+        model: Название модели LLM.
+        duration_ms: Время выполнения запроса в миллисекундах.
+        prompt_tokens: Количество токенов в запросе.
+        completion_tokens: Количество токенов в ответе.
+        reasoning_tokens: Количество токенов в reasoning (если есть).
+        total_tokens: Общее количество токенов.
+        cost: Стоимость запроса в USD.
+        created_at: Дата и время создания записи.
+    """
+
+    __tablename__ = "feedback_chunking_stats"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, doc="Уникальный идентификатор"
+    )
+    feedback_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("feedbacks.id", ondelete="CASCADE"),
+        nullable=False,
+        doc="Ссылка на обработанный отзыв",
+    )
+    feedback_created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        doc="Дата создания записи feedback",
+    )
+    llm_request_id: Mapped[str | None] = mapped_column(
+        String(100), nullable=True, doc="ID запроса к LLM"
+    )
+    model: Mapped[str | None] = mapped_column(String(100), nullable=True, doc="Название модели LLM")
+    duration_ms: Mapped[float | None] = mapped_column(
+        Float, nullable=True, doc="Время выполнения в миллисекундах"
+    )
+    prompt_tokens: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, doc="Токены в запросе"
+    )
+    completion_tokens: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, doc="Токены в ответе"
+    )
+    reasoning_tokens: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, doc="Токены в reasoning"
+    )
+    total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True, doc="Всего токенов")
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True, doc="Стоимость в USD")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=datetime.utcnow,
+        doc="Дата и время создания записи",
+    )
+
+    feedback: Mapped["Feedback"] = relationship("Feedback", doc="Связанный отзыв")
+
+    __table_args__ = (
+        Index("ix_feedback_chunking_stats_feedback_id", "feedback_id"),
+        Index("ix_feedback_chunking_stats_created_at", "created_at"),
     )
