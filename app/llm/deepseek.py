@@ -690,7 +690,7 @@ class DeepSeekProvider(LLMProvider):
                     "model": chunking_model,
                     "messages": messages_for_debug,
                     "tools": [TOOL_ANALYZE_FEEDBACKS],
-                    "temperature": 0.3,
+                    "temperature": app_settings.chunking_temperature,
                     "max_tokens": max_tokens,
                     "extra_body": extra_body,
                 }
