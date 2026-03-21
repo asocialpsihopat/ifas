@@ -683,6 +683,21 @@ class DeepSeekProvider(LLMProvider):
             if max_completion_tokens:
                 extra_body["max_completion_tokens"] = max_completion_tokens
 
+            if settings.llm_debug:
+                debug_dir = Path(settings.llm_debug_dir)
+                debug_dir.mkdir(parents=True, exist_ok=True)
+                request_body = {
+                    "model": chunking_model,
+                    "messages": messages_for_debug,
+                    "tools": [TOOL_ANALYZE_FEEDBACKS],
+                    "temperature": 0.3,
+                    "max_tokens": max_tokens,
+                    "extra_body": extra_body,
+                }
+                prompt_file = debug_dir / f"prompt_{ids_str}_{timestamp}.json"
+                prompt_file.write_text(json.dumps(request_body, ensure_ascii=False, indent=2))
+                logger.info("llm_debug_request_saved", path=str(prompt_file))
+
             raw_response = await self._client.chat.completions.create(
                 model=chunking_model,
                 messages=[{"role": m.role, "content": m.content} for m in messages],
