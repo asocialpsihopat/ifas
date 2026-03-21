@@ -643,6 +643,7 @@ class DeepSeekProvider(LLMProvider):
         app_settings = get_app_settings()
         chunking_model = app_settings.chunking_model
         max_tokens = app_settings.chunking_max_tokens
+        max_completion_tokens = app_settings.chunking_max_completion_tokens
 
         feedback_ids = [str(fb.get("feedback_id", fb.get("id"))) for fb in feedbacks]
         ids_str = "_".join(feedback_ids)
@@ -697,18 +698,22 @@ class DeepSeekProvider(LLMProvider):
 
         try:
             start_time = time.time()
+            extra_body = {
+                "reasoning": {
+                    "effort": "high",
+                    "exclude": False,
+                }
+            }
+            if max_completion_tokens:
+                extra_body["max_completion_tokens"] = max_completion_tokens
+
             raw_response = await self._client.chat.completions.create(
                 model=chunking_model,
                 messages=[{"role": m.role, "content": m.content} for m in messages],
                 tools=[TOOL_ANALYZE_FEEDBACKS],
                 temperature=0.3,
                 max_tokens=max_tokens,
-                extra_body={
-                    "reasoning": {
-                        "effort": "high",
-                        "exclude": False,
-                    }
-                },
+                extra_body=extra_body,
             )
             duration = time.time() - start_time
 

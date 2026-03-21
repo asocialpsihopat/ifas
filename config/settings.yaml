@@ -49,6 +49,7 @@ processing:
   chunking_reasoning_effort: "medium"
   chunking_temperature: 0.3
   chunking_max_tokens: 32000
+  chunking_max_completion_tokens: 15000
   chunk_batch_size: 3
   embedding_batch_size: 32
   celery_concurrency: 3

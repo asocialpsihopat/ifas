@@ -212,6 +212,12 @@ class AppSettings:
         return int(self.processing.get("chunking_max_tokens", 16000))
 
     @property
+    def chunking_max_completion_tokens(self) -> int | None:
+        """Возвращает лимит на completion токены (без reasoning). None = без лимита."""
+        value = self.processing.get("chunking_max_completion_tokens")
+        return int(value) if value is not None else None
+
+    @property
     def chunk_batch_size(self) -> int:
         """Возвращает размер батча для обработки отзывов."""
         return self.processing.get("chunk_batch_size", 5)
