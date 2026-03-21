@@ -538,11 +538,16 @@ class DeepSeekProvider(LLMProvider):
                 message = raw_response.choices[0].message
                 if message.tool_calls:
                     tool_call = message.tool_calls[0]
-                    if hasattr(tool_call, "function"):
+                    try:
                         response_dict["tool_call"] = {
                             "name": tool_call.function.name,
                             "arguments": tool_call.function.arguments,
                         }
+                    except AttributeError:
+                        logger.warning(
+                            "llm_debug_tool_call_extract_failed",
+                            tool_call_type=type(tool_call).__name__,
+                        )
                 response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
                 logger.info("llm_debug_response_saved", path=str(response_file))
 
