@@ -62,8 +62,14 @@ def upgrade() -> None:
         ["created_at"],
     )
 
+    op.execute(
+        "CREATE INDEX ix_feedback_chunking_stats_feedback_ids "
+        "ON feedback_chunking_stats USING GIN (feedback_ids)"
+    )
+
 
 def downgrade() -> None:
+    op.execute("DROP INDEX IF EXISTS ix_feedback_chunking_stats_feedback_ids")
     op.drop_index(
         "ix_feedback_chunking_stats_created_at",
         table_name="feedback_chunking_stats",

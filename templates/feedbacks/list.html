@@ -58,10 +58,14 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
             <th>Заголовок</th>
             <th>{{ sort_link('overall_sentiment', '📊') }}</th>
             <th>📝</th>
+            <th>✍️</th>
             <th>Темы</th>
             <th>Подтемы</th>
             <th>{{ sort_link('chunks_count', 'Чанков') }}</th>
             <th>Символов</th>
+            <th>Токенов</th>
+            <th>Время</th>
+            <th>$</th>
         </tr>
     </thead>
     <tbody>
@@ -100,6 +104,13 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
                 {% endif %}
             </td>
             <td>
+                {% if feedback.writing_style %}
+                <span title="Стиль написания">{{ feedback.writing_style }}</span>
+                {% else %}
+                —
+                {% endif %}
+            </td>
+            <td>
                 {% for topic in feedback.main_topics[:2] %}
                 <span class="badge bg-primary" style="margin-right: 2px;">{{ topic }}</span>
                 {% endfor %}
@@ -114,10 +125,31 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
             </td>
             <td>{{ feedback.chunks_count }}</td>
             <td>{{ feedback.response_length }}</td>
+            <td>
+                {% if feedback.total_tokens is not none %}
+                {{ feedback.total_tokens }} ({{ feedback.prompt_tokens }}/{{ feedback.reasoning_tokens }}/{{ feedback.completion_tokens }})
+                {% else %}
+                —
+                {% endif %}
+            </td>
+            <td>
+                {% if feedback.duration_ms is not none %}
+                {{ "%.2f"|format(feedback.duration_ms / 1000) }}s
+                {% else %}
+                —
+                {% endif %}
+            </td>
+            <td>
+                {% if feedback.cost is not none %}
+                ${{ "%.6f"|format(feedback.cost) }}
+                {% else %}
+                —
+                {% endif %}
+            </td>
         </tr>
         {% else %}
         <tr>
-            <td colspan="9" class="text-center">Отзывов не найдено</td>
+            <td colspan="13" class="text-center">Отзывов не найдено</td>
         </tr>
         {% endfor %}
     </tbody>

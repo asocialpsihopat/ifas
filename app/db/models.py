@@ -495,4 +495,11 @@ class FeedbackChunkingStats(Base):
         doc="Дата и время создания записи",
     )
 
-    __table_args__ = (Index("ix_feedback_chunking_stats_created_at", "created_at"),)
+    __table_args__ = (
+        Index("ix_feedback_chunking_stats_created_at", "created_at"),
+        Index(
+            "ix_feedback_chunking_stats_feedback_ids",
+            "feedback_ids",
+            postgresql_using="gin",
+        ),
+    )

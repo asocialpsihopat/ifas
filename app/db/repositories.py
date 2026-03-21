@@ -1337,7 +1337,7 @@ class FeedbackRepository:
         Returns:
             tuple[list[dict], int]: Список отзывов и общее количество.
         """
-        from sqlalchemy import asc, desc, func
+        from sqlalchemy import asc, desc, func, literal_column
 
         try:
             chunks_count_stmt = (
@@ -1346,9 +1346,30 @@ class FeedbackRepository:
                 .subquery()
             )
 
-            stmt = select(
-                Feedback, func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count")
-            ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
+            unnested_stats = select(
+                func.unnest(FeedbackChunkingStats.feedback_ids).label("feedback_id"),
+                FeedbackChunkingStats.total_tokens,
+                FeedbackChunkingStats.prompt_tokens,
+                FeedbackChunkingStats.reasoning_tokens,
+                FeedbackChunkingStats.completion_tokens,
+                FeedbackChunkingStats.duration_ms,
+                FeedbackChunkingStats.cost,
+            ).subquery()
+
+            stmt = (
+                select(
+                    Feedback,
+                    func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
+                    unnested_stats.c.total_tokens,
+                    unnested_stats.c.prompt_tokens,
+                    unnested_stats.c.reasoning_tokens,
+                    unnested_stats.c.completion_tokens,
+                    unnested_stats.c.duration_ms,
+                    unnested_stats.c.cost,
+                )
+                .outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
+                .outerjoin(unnested_stats, Feedback.id == unnested_stats.c.feedback_id)
+            )
 
             sort_order_lower = sort_order.lower()
             sort_func = desc if sort_order_lower == "desc" else asc
@@ -1396,10 +1417,17 @@ class FeedbackRepository:
                         "headline": feedback.headline,
                         "overall_sentiment": feedback.overall_sentiment,
                         "is_coherent": feedback.is_coherent,
+                        "writing_style": feedback.writing_style,
                         "main_topics": feedback.main_topics or [],
                         "detailed_topics_overall": feedback.detailed_topics_overall or [],
                         "response_length": feedback.response_length,
                         "chunks_count": chunks_count,
+                        "total_tokens": row[2],
+                        "prompt_tokens": row[3],
+                        "reasoning_tokens": row[4],
+                        "completion_tokens": row[5],
+                        "duration_ms": row[6],
+                        "cost": row[7],
                     }
                 )
 
