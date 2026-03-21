@@ -50,7 +50,7 @@ TOOL_ANALYZE_FEEDBACKS = {
                                     "properties": {
                                         "chunk_id": {
                                             "type": "string",
-                                            "description": "Уникальный ID чанка в рамках этого отзыва (например, 'p1', 's2'). Первая буква указывает тип: p – problem, s – solution, i – idea, v – vibe, r – praise.",
+                                            "description": "Уникальный ID чанка (просто строка, например 'chunk_1').",
                                         },
                                         "chunk_type": {
                                             "type": "string",

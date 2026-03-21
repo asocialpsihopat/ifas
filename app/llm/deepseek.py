@@ -501,7 +501,7 @@ class DeepSeekProvider(LLMProvider):
             raw_response = await self._client.chat.completions.create(
                 model=chunking_model,
                 messages=[{"role": m.role, "content": m.content} for m in messages],
-                tools=[TOOL_ANALYZE_FEEDBACKS],
+                response_format={"type": "json_object"},
                 temperature=0.7,
                 max_tokens=max_tokens,
                 extra_body={
@@ -536,19 +536,8 @@ class DeepSeekProvider(LLMProvider):
                         "prompt_tokens": raw_response.usage.prompt_tokens,
                         "total_tokens": raw_response.usage.total_tokens,
                     }
-                message = raw_response.choices[0].message
-                if message.tool_calls:
-                    tool_call = message.tool_calls[0]
-                    try:
-                        response_dict["tool_call"] = {
-                            "name": tool_call.function.name,
-                            "arguments": tool_call.function.arguments,
-                        }
-                    except AttributeError:
-                        logger.warning(
-                            "llm_debug_tool_call_extract_failed",
-                            tool_call_type=type(tool_call).__name__,
-                        )
+                # Save parsed JSON from message.content (using response_format=json_object)
+                response_dict["parsed_json"] = parsed_result
                 response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
                 logger.info("llm_debug_response_saved", path=str(response_file))
 
@@ -561,7 +550,7 @@ class DeepSeekProvider(LLMProvider):
                     json.dumps(
                         {
                             "feedback_ids": feedback_ids,
-                            "reasoning": message.reasoning or "",
+                            "reasoning": getattr(message, "reasoning", "") or "",
                         },
                         ensure_ascii=False,
                         indent=2,
@@ -569,22 +558,21 @@ class DeepSeekProvider(LLMProvider):
                 )
                 logger.info("llm_debug_reasoning_saved", path=str(reasoning_file))
 
+            # Parse JSON from message.content (using response_format=json_object)
             parsed_result = None
-            arguments = None
-            if message.tool_calls:
-                tool_call = message.tool_calls[0]
+            content = message.content
+            if content:
                 try:
-                    arguments = tool_call.function.arguments
-                    parsed_result = json.loads(arguments)
-                except (AttributeError, json.JSONDecodeError) as e:
+                    parsed_result = json.loads(content)
+                except json.JSONDecodeError as e:
                     logger.error(
                         "feedback_parsing_failed",
                         error=str(e),
-                        raw_arguments=arguments[:500] if arguments else None,
+                        raw_content=content[:500] if content else None,
                     )
                     return []
             else:
-                logger.warning("no_tool_call_response", content=message.content)
+                logger.warning("no_content_response", content=content)
                 return []
 
             usage = raw_response.usage
