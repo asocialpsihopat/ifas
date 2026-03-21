@@ -577,6 +577,14 @@ class DeepSeekProvider(LLMProvider):
 
             feedbacks_results = parsed_result.get("feedbacks", []) if parsed_result else []
 
+            if not isinstance(feedbacks_results, list):
+                logger.error(
+                    "feedbacks_not_array",
+                    feedbacks_type=type(feedbacks_results).__name__,
+                    feedbacks_preview=str(feedbacks_results)[:500] if feedbacks_results else None,
+                )
+                return []
+
             results = []
             for fb_result in feedbacks_results:
                 feedback_id = fb_result.get("feedback_id")
