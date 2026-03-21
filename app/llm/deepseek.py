@@ -443,7 +443,6 @@ class DeepSeekProvider(LLMProvider):
         settings = get_settings()
         app_settings = get_app_settings()
         chunking_model = app_settings.chunking_model
-        temperature = app_settings.chunking_temperature
         max_tokens = app_settings.chunking_max_tokens
 
         feedback_ids = [str(fb.get("feedback_id", fb.get("id"))) for fb in feedbacks]
@@ -480,8 +479,14 @@ class DeepSeekProvider(LLMProvider):
             "model": chunking_model,
             "messages": messages_for_debug,
             "tools": [TOOL_ANALYZE_FEEDBACKS],
-            "temperature": temperature,
+            "temperature": 0.7,
             "max_tokens": max_tokens,
+            "extra_body": {
+                "reasoning": {
+                    "effort": "high",
+                    "exclude": False,
+                }
+            },
         }
 
         if settings.llm_debug:
@@ -497,8 +502,14 @@ class DeepSeekProvider(LLMProvider):
                 model=chunking_model,
                 messages=[{"role": m.role, "content": m.content} for m in messages],
                 tools=[TOOL_ANALYZE_FEEDBACKS],
-                temperature=temperature,
+                temperature=0.7,
                 max_tokens=max_tokens,
+                extra_body={
+                    "reasoning": {
+                        "effort": "high",
+                        "exclude": False,
+                    }
+                },
             )
             duration = time.time() - start_time
 
