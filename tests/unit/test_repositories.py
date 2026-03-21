@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.db.models import Chunk, ChunkRelation, Feedback, FeedbackAnswer, SourceFeedback
+from app.db.models import Chunk, SourceFeedback
 
 
 class TestSourceFeedbackModel:

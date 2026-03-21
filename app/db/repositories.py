@@ -1337,7 +1337,7 @@ class FeedbackRepository:
         Returns:
             tuple[list[dict], int]: Список отзывов и общее количество.
         """
-        from sqlalchemy import asc, desc, func, literal_column
+        from sqlalchemy import asc, desc, func
 
         try:
             chunks_count_stmt = (
@@ -1454,7 +1454,7 @@ class FeedbackRepository:
         Returns:
             dict: Словарь с суммой, средним и медианой для каждого показателя.
         """
-        from sqlalchemy import func, select, case
+        from sqlalchemy import func, select
 
         try:
             unnested_stats = select(

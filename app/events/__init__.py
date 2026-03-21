@@ -19,10 +19,14 @@ Best Practices (2026):
     - Testability: легко тестировать независимо
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
 
 EventHandler = Callable[..., Any]
 
@@ -63,22 +67,18 @@ class EventEmitter:
             self._handlers[event_type] = []
         self._handlers[event_type].append(handler)
 
-    def emit(self, event: ChunkCreated | QuestionCreated) -> None:
+    def emit(self, event_obj: ChunkCreated | QuestionCreated) -> None:
         """Испускает событие всем подписанным обработчикам."""
-        event_type = type(event)
+        event_type = type(event_obj)
         handlers = self._handlers.get(event_type, [])
         for handler in handlers:
             try:
-                handler(event)
+                handler(event_obj)
             except Exception as e:
-                # Логируем, но не падаем - события не должны ломать основной поток
-                import logging
-
-                logger = logging.getLogger(__name__)
                 logger.error(
                     "event_handler_failed",
-                    event=event_type.__name__,
-                    handler=handler.__name__,
+                    event_type=event_type.__name__,
+                    handler_name=handler.__name__,
                     error=str(e),
                 )
 

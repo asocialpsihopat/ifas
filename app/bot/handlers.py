@@ -24,7 +24,7 @@ from app.bot.templates import get_bot_messages, render_bot_template
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
-from app.db.repositories import ChunkRepository, FeedbackRepository
+from app.db.repositories import ChunkRepository
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMBalanceError,

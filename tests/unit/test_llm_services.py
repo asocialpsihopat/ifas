@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -29,27 +29,6 @@ class MockLLMProvider(LLMProvider):
 
     async def embed_batch(self, texts: list[str]) -> list[EmbeddingResult]:
         return [EmbeddingResult(embedding=[0.1, 0.2, 0.3], model="mock") for _ in texts]
-
-    async def parse_chunks(
-        self, answer: str, question: str, question_type: str, system_prompt: str, user_template: str
-    ) -> list[ChunkResult]:
-        return [ChunkResult(text="Test chunk", sentiment=0.5, topics=["test"], chunk_type="praise")]
-
-    async def parse_chunks_batch(
-        self,
-        feedbacks: list[dict],
-        system_prompt: str,
-        user_template: str,
-    ) -> list[ChunkResult]:
-        return [
-            ChunkResult(
-                text="Test chunk",
-                sentiment=0.5,
-                topics=["test"],
-                chunk_type="praise",
-                feedback_id=1,
-            )
-        ]
 
     async def analyze_feedbacks(
         self,

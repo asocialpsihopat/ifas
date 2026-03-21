@@ -13,17 +13,12 @@ Classes:
 import json
 import re
 import time
-from datetime import datetime
 from pathlib import Path
-from typing import ClassVar
 
 import httpx
-import nest_asyncio
 import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
-
-nest_asyncio.apply()
 
 from app.api import metrics as app_metrics
 from app.core.config import get_app_settings, get_settings
@@ -677,27 +672,6 @@ class DeepSeekProvider(LLMProvider):
         if system_prompt:
             messages_for_debug = [{"role": "system", "content": system_prompt}] + messages_for_debug
 
-        request_body = {
-            "model": chunking_model,
-            "messages": messages_for_debug,
-            "tools": [TOOL_ANALYZE_FEEDBACKS],
-            "temperature": 0.7,
-            "max_tokens": max_tokens,
-            "extra_body": {
-                "reasoning": {
-                    "effort": "high",
-                    "exclude": False,
-                }
-            },
-        }
-
-        if settings.llm_debug:
-            debug_dir = Path(settings.llm_debug_dir)
-            debug_dir.mkdir(parents=True, exist_ok=True)
-            prompt_file = debug_dir / f"prompt_{ids_str}_{timestamp}.json"
-            prompt_file.write_text(json.dumps(request_body, ensure_ascii=False, indent=2))
-            logger.info("llm_debug_request_saved", path=str(prompt_file))
-
         try:
             start_time = time.time()
             extra_body = {
@@ -720,6 +694,8 @@ class DeepSeekProvider(LLMProvider):
             duration = time.time() - start_time
 
             if settings.llm_debug:
+                debug_dir = Path(settings.llm_debug_dir)
+                debug_dir.mkdir(parents=True, exist_ok=True)
                 response_file = debug_dir / f"response_{ids_str}_{timestamp}.json"
                 response_dict = {
                     "id": raw_response.id,
@@ -749,6 +725,8 @@ class DeepSeekProvider(LLMProvider):
 
             # Save reasoning (when exclude=false, reasoning is in message.reasoning field)
             if settings.llm_debug:
+                debug_dir = Path(settings.llm_debug_dir)
+                debug_dir.mkdir(parents=True, exist_ok=True)
                 reasoning_file = debug_dir / f"reasoning_{ids_str}_{timestamp}.json"
                 reasoning_file.write_text(
                     json.dumps(
@@ -830,7 +808,7 @@ class DeepSeekProvider(LLMProvider):
                         )
 
                 if parsed_result is None:
-                    parse_error = f"no valid JSON found in content/reasoning"
+                    parse_error = "no valid JSON found in content/reasoning"
                     logger.error(
                         "feedback_parsing_no_json_found",
                         content_preview=(message.content or "")[:500],

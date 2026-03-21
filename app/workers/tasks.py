@@ -24,7 +24,6 @@ import csv
 import io
 import time
 from datetime import datetime
-from typing import cast
 from zoneinfo import ZoneInfo
 
 from app.api import metrics as app_metrics

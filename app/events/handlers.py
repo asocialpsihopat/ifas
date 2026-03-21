@@ -6,7 +6,6 @@
 """
 
 import logging
-from datetime import datetime
 
 from app.events import ChunkCreated, QuestionCreated, get_event_emitter
 
