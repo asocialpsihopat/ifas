@@ -2,7 +2,6 @@
 Тесты для кастомных исключений LLM.
 """
 
-
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMBalanceError,

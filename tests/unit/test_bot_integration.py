@@ -1,8 +1,6 @@
 """Integration tests for bot handlers."""
 
 
-
-
 class TestBotConstants:
     """Tests for bot constants."""
 
