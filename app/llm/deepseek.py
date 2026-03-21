@@ -542,15 +542,23 @@ class DeepSeekProvider(LLMProvider):
                 logger.info("llm_debug_response_saved", path=str(response_file))
 
             message = raw_response.choices[0].message
+            parsed_result = None
+            arguments = None
             if message.tool_calls:
                 tool_call = message.tool_calls[0]
-                if hasattr(tool_call, "function"):
-                    parsed_result = json.loads(tool_call.function.arguments)
-                else:
-                    parsed_result = {}
+                try:
+                    arguments = tool_call.function.arguments
+                    parsed_result = json.loads(arguments)
+                except (AttributeError, json.JSONDecodeError) as e:
+                    logger.error(
+                        "feedback_parsing_failed",
+                        error=str(e),
+                        raw_arguments=arguments[:500] if arguments else None,
+                    )
+                    return []
             else:
                 logger.warning("no_tool_call_response", content=message.content)
-                parsed_result = {}
+                return []
 
             usage = raw_response.usage
             if usage:
@@ -624,7 +632,7 @@ class DeepSeekProvider(LLMProvider):
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
         except (KeyError, TypeError, ValueError) as e:
-            logger.error("feedback_parsing_failed", error=str(e), parsed_result=parsed_result)
+            logger.error("feedback_processing_failed", error=str(e))
             return []
 
 
