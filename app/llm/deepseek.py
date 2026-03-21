@@ -644,6 +644,7 @@ class DeepSeekProvider(LLMProvider):
         chunking_model = app_settings.chunking_model
         max_tokens = app_settings.chunking_max_tokens
         max_completion_tokens = app_settings.chunking_max_completion_tokens
+        reasoning_exclude = app_settings.chunking_reasoning_exclude
 
         feedback_ids = [str(fb.get("feedback_id", fb.get("id"))) for fb in feedbacks]
         ids_str = "_".join(feedback_ids)
@@ -701,7 +702,7 @@ class DeepSeekProvider(LLMProvider):
             extra_body = {
                 "reasoning": {
                     "effort": "high",
-                    "exclude": False,
+                    "exclude": reasoning_exclude,
                 }
             }
             if max_completion_tokens:

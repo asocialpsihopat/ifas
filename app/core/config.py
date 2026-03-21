@@ -202,6 +202,11 @@ class AppSettings:
         return self.processing.get("chunking_reasoning_effort", "medium")
 
     @property
+    def chunking_reasoning_exclude(self) -> bool:
+        """Возвращает whether reasoning should be excluded from response."""
+        return bool(self.processing.get("chunking_reasoning_exclude", False))
+
+    @property
     def chunking_temperature(self) -> float:
         """Возвращает температуру для chunking модели."""
         return float(self.processing.get("chunking_temperature", 0.2))
