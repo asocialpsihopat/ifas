@@ -755,42 +755,80 @@ class DeepSeekProvider(LLMProvider):
                 )
                 logger.info("llm_debug_reasoning_saved", path=str(reasoning_file))
 
-            # Parse JSON from tool_call.function.arguments
             parsed_result = None
-            arguments = None
+            parse_error = None
+
             if message.tool_calls:
                 tool_call = message.tool_calls[0]
                 try:
                     arguments = tool_call.function.arguments
                     parsed_result = json.loads(arguments)
+                    logger.info("parsed_json_from_tool_call")
                 except (AttributeError, json.JSONDecodeError) as e:
+                    parse_error = f"tool_call parse failed: {e}"
                     logger.error(
                         "feedback_parsing_failed",
+                        source="tool_call",
                         error=str(e),
                         raw_arguments=arguments[:500] if arguments else None,
                     )
-                    return []
             else:
                 logger.warning(
-                    "no_tool_call_trying_content_parse",
-                    content_preview=(message.content or "")[:500],
+                    "no_tool_call_attempting_fallback",
+                    content_preview=(message.content or "")[:200],
                 )
-                content = message.content
-                if content:
+
+                fallback_source = None
+                fallback_text = None
+
+                if message.content:
+                    content = message.content
+                    json_match = re.search(r"\[.*\]|\{.*\}", content, re.DOTALL)
+                    if json_match:
+                        fallback_text = json_match.group()
+                        fallback_source = "content"
+
+                if not parsed_result and hasattr(message, "reasoning") and message.reasoning:
+                    reasoning_text = message.reasoning
+                    json_match = re.search(
+                        r"analyze_feedbacks\s*\(\s*(\{[\s\S]*?\})\s*\)"
+                        r"|"
+                        r'"feedbacks"\s*:\s*\[([\s\S]*?)\]',
+                        reasoning_text,
+                    )
+                    if not json_match:
+                        json_match = re.search(
+                            r'\{[^{}]*(?:"feedbacks"[\s\S]*?)\}',
+                            reasoning_text,
+                        )
+                    if json_match:
+                        fallback_text = json_match.group()
+                        fallback_source = "reasoning"
+
+                if fallback_text:
                     try:
-                        json_match = re.search(r"\[.*\]|\{.*\}", content, re.DOTALL)
-                        if json_match:
-                            parsed_result = json.loads(json_match.group())
-                            logger.info("parsed_json_from_content_fallback")
-                    except json.JSONDecodeError:
-                        pass
+                        parsed_result = json.loads(fallback_text)
+                        logger.info(
+                            "parsed_json_from_fallback",
+                            source=fallback_source,
+                            text_preview=fallback_text[:200],
+                        )
+                    except json.JSONDecodeError as e:
+                        parse_error = f"fallback parse failed: {e}"
+                        logger.error(
+                            "feedback_parsing_fallback_failed",
+                            source=fallback_source,
+                            error=str(e),
+                            text_preview=fallback_text[:500],
+                        )
 
                 if parsed_result is None:
-                    return []
-
-            if settings.llm_debug:
-                response_dict["parsed_json"] = parsed_result
-                response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
+                    parse_error = f"no valid JSON found in content/reasoning"
+                    logger.error(
+                        "feedback_parsing_no_json_found",
+                        content_preview=(message.content or "")[:500],
+                        reasoning_preview=(getattr(message, "reasoning", "") or "")[:500],
+                    )
 
             usage = raw_response.usage
             if usage:
@@ -807,67 +845,69 @@ class DeepSeekProvider(LLMProvider):
             app_metrics.increment_llm_requests("chunking")
             app_metrics.observe_llm_duration("chunking", duration)
 
-            feedbacks_results = parsed_result.get("feedbacks", []) if parsed_result else []
-
-            if not isinstance(feedbacks_results, list):
-                logger.error(
-                    "feedbacks_not_array",
-                    feedbacks_type=type(feedbacks_results).__name__,
-                    feedbacks_preview=str(feedbacks_results)[:500] if feedbacks_results else None,
-                )
-                return []
-
+            feedbacks_results = []
             results = []
-            for fb_result in feedbacks_results:
-                feedback_id = fb_result.get("feedback_id")
-                if feedback_id is None:
-                    continue
 
-                chunks_data = fb_result.get("chunks", [])
-                chunks = [
-                    ChunkResult(
-                        chunk_id=chunk.get("chunk_id", ""),
-                        text=chunk.get("text", ""),
-                        sentiment=float(chunk.get("sentiment", 0)),
-                        topics=chunk.get("topics", [])[:3],
-                        chunk_type=chunk.get("chunk_type", "общее"),
-                        # related_chunk_ids и confidence не заполняются —
-                        # поиск связей между чанками отключён, так как перегружает LLM
-                        related_chunk_ids=chunk.get("related_chunk_ids", []),
-                        confidence=float(chunk.get("confidence", 1.0)),
+            if parsed_result:
+                feedbacks_results = parsed_result.get("feedbacks", [])
+                if not isinstance(feedbacks_results, list):
+                    logger.error(
+                        "feedbacks_not_array",
+                        feedbacks_type=type(feedbacks_results).__name__,
+                        feedbacks_preview=str(feedbacks_results)[:500]
+                        if feedbacks_results
+                        else None,
                     )
-                    for chunk in chunks_data
-                ]
+                    feedbacks_results = []
+                else:
+                    for fb_result in feedbacks_results:
+                        feedback_id = fb_result.get("feedback_id")
+                        if feedback_id is None:
+                            continue
 
-                answers_details_raw = fb_result.get("answers_details", {})
-                answers_details = {}
-                for qt, detail in answers_details_raw.items():
-                    answers_details[qt] = AnswerDetail(
-                        chunk_type=qt,
-                        headline=detail.get("headline", ""),
-                        sentiment=float(detail.get("sentiment", 0)),
-                        is_detailed=bool(detail.get("is_detailed", True)),
-                        detailed_topics=detail.get("detailed_topics", []),
-                    )
+                        chunks_data = fb_result.get("chunks", [])
+                        chunks = [
+                            ChunkResult(
+                                chunk_id=chunk.get("chunk_id", ""),
+                                text=chunk.get("text", ""),
+                                sentiment=float(chunk.get("sentiment", 0)),
+                                topics=chunk.get("topics", [])[:3],
+                                chunk_type=chunk.get("chunk_type", "общее"),
+                                related_chunk_ids=chunk.get("related_chunk_ids", []),
+                                confidence=float(chunk.get("confidence", 1.0)),
+                            )
+                            for chunk in chunks_data
+                        ]
 
-                summary_raw = fb_result.get("feedback_summary", {})
-                feedback_summary = FeedbackSummary(
-                    overall_sentiment=float(summary_raw.get("overall_sentiment", 0)),
-                    headline=summary_raw.get("headline", ""),
-                    is_detailed=bool(summary_raw.get("is_detailed", True)),
-                    main_topics=summary_raw.get("main_topics", [])[:2],
-                    writing_style=summary_raw.get("writing_style"),
-                    detailed_topics_overall=summary_raw.get("detailed_topics_overall", []),
-                )
+                        answers_details_raw = fb_result.get("answers_details", {})
+                        answers_details = {}
+                        for qt, detail in answers_details_raw.items():
+                            answers_details[qt] = AnswerDetail(
+                                chunk_type=qt,
+                                headline=detail.get("headline", ""),
+                                sentiment=float(detail.get("sentiment", 0)),
+                                is_detailed=bool(detail.get("is_detailed", True)),
+                                detailed_topics=detail.get("detailed_topics", []),
+                            )
 
-                results.append(
-                    FeedbackResult(
-                        feedback_id=int(feedback_id),
-                        chunks=chunks,
-                        answers_details=answers_details,
-                        feedback_summary=feedback_summary,
-                    )
-                )
+                        summary_raw = fb_result.get("feedback_summary", {})
+                        feedback_summary = FeedbackSummary(
+                            overall_sentiment=float(summary_raw.get("overall_sentiment", 0)),
+                            headline=summary_raw.get("headline", ""),
+                            is_detailed=bool(summary_raw.get("is_detailed", True)),
+                            main_topics=summary_raw.get("main_topics", [])[:2],
+                            writing_style=summary_raw.get("writing_style"),
+                            detailed_topics_overall=summary_raw.get("detailed_topics_overall", []),
+                        )
+
+                        results.append(
+                            FeedbackResult(
+                                feedback_id=int(feedback_id),
+                                chunks=chunks,
+                                answers_details=answers_details,
+                                feedback_summary=feedback_summary,
+                            )
+                        )
 
             self._save_debug_full_and_stats(
                 settings=settings,
