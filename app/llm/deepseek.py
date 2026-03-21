@@ -647,7 +647,7 @@ class DeepSeekProvider(LLMProvider):
         reasoning_exclude = app_settings.chunking_reasoning_exclude
 
         feedback_ids = [str(fb.get("feedback_id", fb.get("id"))) for fb in feedbacks]
-        ids_str = "_".join(feedback_ids)
+        ids_str = "_".join(f"{int(fid):04d}" for fid in feedback_ids)
         timestamp = int(time.time() * 1000)
 
         feedbacks_json = []
