@@ -1550,11 +1550,8 @@ class FeedbackRepository:
                 "prompt_tokens": calc_stats_int(prompt_tokens_list),
                 "reasoning_tokens": calc_stats_int(reasoning_tokens_list),
                 "completion_tokens": calc_stats_int(completion_tokens_list),
-                "duration_ms": {
-                    "sum": sum(durations) / 1000 if durations else None,
-                    "avg": sum(durations) / len(durations) / 1000 if durations else None,
-                    "median": calc_stats(durations)["median"] / 1000 if durations else None,
-                },
+                "duration_ms": calc_stats(durations),
+                "cost": calc_stats(costs),
                 "cost": calc_stats(costs),
                 "feedbacks_count": len(rows),
             }
