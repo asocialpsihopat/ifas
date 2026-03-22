@@ -1517,7 +1517,7 @@ class FeedbackRepository:
 
             def calc_stats(values: list[float | int]) -> dict:
                 if not values:
-                    return {"sum": None, "avg": None, "median": None}
+                    return {"sum": None, "avg": None, "median": None, "min": None, "max": None}
                 sorted_vals = sorted(values)
                 n = len(sorted_vals)
                 median = (
@@ -1529,6 +1529,8 @@ class FeedbackRepository:
                     "sum": sum(values),
                     "avg": sum(values) / n,
                     "median": median,
+                    "min": sorted_vals[0],
+                    "max": sorted_vals[-1],
                 }
 
             def calc_stats_int(values: list[float | int]) -> dict:
@@ -1537,6 +1539,8 @@ class FeedbackRepository:
                     stats["sum"] = round(stats["sum"])
                     stats["avg"] = round(stats["avg"])
                     stats["median"] = round(stats["median"])
+                    stats["min"] = round(stats["min"])
+                    stats["max"] = round(stats["max"])
                 return stats
 
             return {
