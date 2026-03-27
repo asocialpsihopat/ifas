@@ -21,9 +21,8 @@ logger = get_logger(__name__)
 router = APIRouter()
 
 security = HTTPBasic()
-templates = Jinja2Templates(directory="templates")
 
-# Регистрируем фильтр для расчёта цвета чанка
+templates = Jinja2Templates(directory="templates")
 templates.env.filters["chunk_color"] = get_chunk_color
 templates.env.filters["sentiment_color"] = get_sentiment_color
 

@@ -692,8 +692,6 @@ class DeepSeekProvider(LLMProvider):
             fb_data = {
                 "id": fb.get("feedback_id", fb.get("id")),
                 "year": fb["year"],
-                "age": fb.get("age"),
-                "occupation": fb.get("occupation"),
                 "answers": {
                     "vibe": fb["answers"].get("vibe", ""),
                     "praise": fb["answers"].get("praise", ""),
@@ -702,6 +700,9 @@ class DeepSeekProvider(LLMProvider):
                     "proposal": fb["answers"].get("proposal", ""),
                 },
             }
+            # Include answers_basics from stage1 for stage2
+            if "answers_basics" in fb:
+                fb_data["answers_basics"] = fb["answers_basics"]
             feedbacks_json.append(fb_data)
 
         feedbacks_block = json.dumps(feedbacks_json, ensure_ascii=False, indent=2)
@@ -930,9 +931,13 @@ class DeepSeekProvider(LLMProvider):
                         answers_details_raw = fb_result.get("answers_details", {})
                         answers_details = {}
                         for qt, detail in answers_details_raw.items():
+                            headline = detail.get("headline")
+                            # Handle nullable headline for non-detailed answers
+                            if headline is None:
+                                headline = None
                             answers_details[qt] = AnswerDetail(
                                 chunk_type=qt,
-                                headline=detail.get("headline", ""),
+                                headline=headline,
                                 sentiment=float(detail.get("sentiment", 0)),
                                 is_detailed=bool(detail.get("is_detailed", True)),
                                 detailed_topics=detail.get("detailed_topics", []),
@@ -948,10 +953,14 @@ class DeepSeekProvider(LLMProvider):
                             detailed_topics_overall=summary_raw.get("detailed_topics_overall", []),
                         )
 
+                        # Extract answers_basics from input (passed from stage1 for stage2)
+                        answers_basics_input = fb.get("answers_basics", {})
+
                         results.append(
                             FeedbackResult(
                                 feedback_id=int(feedback_id),
                                 chunks=chunks,
+                                answers_basics=answers_basics_input,
                                 answers_details=answers_details,
                                 feedback_summary=feedback_summary,
                             )

@@ -316,25 +316,21 @@ TOOL_STAGE2_ANALYSIS = {
                             },
                             "answers_details": {
                                 "type": "object",
-                                "description": "Детальные метаданные только для ответов с is_detailed=true. Ключи — типы ответов.",
+                                "description": "Детальные метаданные для ответов. Для is_detailed=false возвращай headline=null, detailed_topics=[].",
                                 "additionalProperties": {
                                     "type": "object",
                                     "properties": {
                                         "headline": {
-                                            "type": "string",
+                                            "type": ["string", "null"],
                                             "maxLength": 200,
-                                            "description": "Эмоциональный заголовок ответа (до 10 слов).",
+                                            "description": "Эмоциональный заголовок ответа (до 10 слов). null для не-детальных ответов.",
                                         },
                                         "detailed_topics": {
                                             "type": "array",
                                             "items": {"type": "string"},
-                                            "description": "Темы, подробно раскрытые в ответе.",
+                                            "description": "Темы, подробно раскрытые в ответе. Пустой массив для не-детальных ответов.",
                                         },
                                     },
-                                    "required": [
-                                        "headline",
-                                        "detailed_topics",
-                                    ],
                                 },
                             },
                             "feedback_summary": {
@@ -467,14 +463,18 @@ class FeedbackResult:
     Attributes:
         feedback_id: ID отзыва.
         chunks: Список чанков.
-        answers_details: Метаданные ответов (dict по chunk_type).
+        answers_details: Метаданные ответов (headline, detailed_topics) из stage2.
         feedback_summary: Сводка по отзыву.
+        answers_basics: Базовые метаданные ответов (sentiment, is_detailed) из stage1.
     """
 
     feedback_id: int
     chunks: list[ChunkResult]
     answers_details: dict[str, AnswerDetail]
     feedback_summary: FeedbackSummary
+    answers_basics: dict[str, dict] = field(
+        default_factory=dict
+    )  # {question_type: {sentiment, is_detailed}}
 
 
 @dataclass

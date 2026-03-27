@@ -240,10 +240,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                 "source_feedback_id": feedback.source_id,
                 "feedback_id": feedback.id,
                 "year": feedback.year,
-                "age": feedback.age,
-                "occupation": feedback.occupation,
                 "answers": source_feedback.answers or {},
-                "question_texts": type_to_question,
             }
         ]
 

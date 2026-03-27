@@ -159,6 +159,15 @@ class ChunkingService:
             )
             result.stage1_results = stage1_results
 
+            # Extract answers_basics from stage1 results to pass to stage2
+            if stage1_results:
+                stage1_answers_basics = self.extract_answers_basics_from_results(stage1_results)
+                # Add answers_basics to each feedback for stage2
+                for fb in feedbacks:
+                    fb_id = fb.get("feedback_id")
+                    if fb_id and fb_id in stage1_answers_basics:
+                        fb["answers_basics"] = stage1_answers_basics[fb_id]
+
         # Stage 2
         if app_settings.stage2_enabled and feedbacks:
             stage2_config = self._prompts.get("chunking_stage2", {})
@@ -177,6 +186,24 @@ class ChunkingService:
             result.stage2_results = stage2_results
 
         return result
+
+    def extract_answers_basics_from_results(
+        self,
+        results: list[FeedbackResult],
+    ) -> dict[int, dict[str, dict]]:
+        """
+        Извлекает базовые метаданные ответов (sentiment, is_detailed) из результатов stage1.
+
+        Args:
+            results: Список результатов от LLM.
+
+        Returns:
+            dict[int, dict[str, dict]]: Словарь {feedback_id: {question_type: {sentiment, is_detailed}}}.
+        """
+        basics_by_feedback: dict[int, dict[str, dict]] = {}
+        for result in results:
+            basics_by_feedback[result.feedback_id] = result.answers_basics
+        return basics_by_feedback
 
     @skip_llm_call(default_return=[])
     async def analyze_feedbacks_batch(
