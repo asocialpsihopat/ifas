@@ -4,24 +4,26 @@
 
 ## Возможности
 
-- Загрузка CSV файлов с отзывами
-- Автоматическое разбиение ответов на смысловые чанки (LLM)
-- Анализ тональности и тематик
-- Векторный поиск с помощью pgvector
-- Telegram бот для вопросов организаторов
-- Web-админка для управления данными и вопросами
-- Кэширование вопросов с семантическим поиском похожих чанков
-- Prometheus метрики
+- **Загрузка CSV файлов** — массовый импорт отзывов через админку
+- **Многоэтапная обработка** — Stage 1 (чанкинг) + Stage 2 (детальный анализ)
+- **Анализ тональности и тематик** — автоматическое разбиение на чанки с LLM
+- **Векторный поиск** — pgvector HNSW индексирование для RAG
+- **Telegram бот** — вопросы организаторов к базе отзывов
+- **Web-админка** — управление данными, просмотр тем, вопросы пользователей
+- **Кэширование вопросов** — семантический поиск похожих чанков
+- **Prometheus метрики** — мониторинг LLM запросов и БД операций
+- **Многоэтапная обработка** — конфигурируемые этапы с флагами включения
+- **Retry механизм** — повтор второго этапа для неудачных обработок
 
 ## Быстрый старт
 
 ### Требования
 
 - Python 3.13+
-- PostgreSQL 15+ с расширением pgvector
+- PostgreSQL 15+ с расширением pgvector (0.8+)
 - Redis
-- Telegram бот токен
 - OpenRouter API ключ
+- Telegram бот токен (опционально)
 
 ### Установка
 
@@ -39,7 +41,12 @@ cp .env.example .env
 
 3. Запустить с Docker Compose:
 ```bash
-docker-compose up -d
+docker compose up -d
+```
+
+4. Применить миграции:
+```bash
+docker compose exec app alembic upgrade head
 ```
 
 ### Ручная установка
@@ -77,58 +84,169 @@ python -m app.bot.main
 
 ### Telegram бот
 
-- `/help` — показать справку
-- `/sources` — показать источники последнего ответа
-- `/feedback_<id>` — показать полный отзыв по ID
-- `/topics` — показать все темы с разбивкой по типам
-- `/topic_praise` — темы из похвалы с сентиментом
-- `/topic_problems` — темы из проблем с сентиментом
-- `/topic_proposals` — темы из предложений
-- `/topic_solutions` — темы из решений
-- `/topic_philosophy` — темы из философии
-- `/topic <название> [тип]` — детали конкретной темы
-- Просто задайте вопрос о отзывах
+```
+/help              — показать справку
+/sources           — показать источники последнего ответа
+/feedback_<id>     — показать полный отзыв по ID
+/topics            — все темы с разбивкой по типам
+/topic_praise      — темы из похвалы с сентиментом
+/topic_problems   — темы из проблем с сентиментом
+/topic_proposals  — темы из предложений
+/topic_solutions  — темы из решений
+/topic_vibe       — темы из философии
+/topic <название> — детали конкретной темы
+```
+
+Просто задайте вопрос о отзывах — бот ответит используя RAG.
 
 ### Web-админка
 
-- Откройте `http://localhost:8000/admin`
-- Войдите с учетными данными из `.env`
-- Загрузите CSV файл с отзывами
-- Просматривайте и удаляйте отзывы
-- Перейдите на страницу `/admin/topics` для просмотра статистики по темам
-- Перейдите на страницу `/admin/questions` для управления вопросами пользователей
+- **URL**: `http://localhost:8000/admin`
+- **Вход**: учётные данные из `.env`
+- **Возможности**:
+  - Загрузка CSV файлов с отзывами
+  - Просмотр и удаление отзывов
+  - Переразбиение чанков (`/feedbacks/{id}/rechunk`)
+  - Повтор второго этапа (`/feedbacks/{id}/retry-stage2`)
+  - Статистика по темам (`/admin/topics`)
+  - Управление вопросами пользователей (`/admin/questions`)
+
+## Многоэтапная обработка отзывов
+
+Система использует два этапа обработки отзывов:
+
+### Этап 1: Базовое чанкирование
+- **Модель**: `deepseek/deepseek-chat`
+- **Задачи**:
+  - Разбиение ответов на смысловые чанки
+  - Определение тональности каждого чанка
+  - Извлечение тем (до 3 на чанк)
+  - Определение `is_detailed` для каждого ответа
+
+### Этап 2: Детальный анализ
+- **Модель**: `deepseek/deepseek-r1-0528`
+- **Задачи** (только для ответов с `is_detailed=true`):
+  - Создание заголовков для развёрнутых ответов
+  - Извлечение подробно раскрытых тем
+  - Определение главных тем всего отзыва
+  - Определение стиля написания
+  - Общая тональность отзыва
+
+### Конфигурация этапов
+
+В `config/settings.yaml`:
+```yaml
+processing:
+  stage1_enabled: true
+  stage2_enabled: true
+  stage1_model: "deepseek/deepseek-chat"
+  stage2_model: "deepseek/deepseek-r1-0528"
+  stage1_temperature: 0.3
+  stage2_temperature: 0.5
+```
+
+Флаги позволяют отключать этапы для экономии токенов при отладке.
+
+### Отслеживание состояния
+
+Поле `processing_stage` в таблице `feedbacks`:
+- `stage1` — первый этап выполнен
+- `stage2` — второй этап выполнен  
+- `completed` — обработка завершена
+
+### Retry механизм
+
+Если второй этап не выполнился, можно запустить его повторно:
+```bash
+curl -X POST http://localhost:8000/admin/feedbacks/123/retry-stage2
+```
+
+## Debug режим
+
+При включенном `LLM_DEBUG=true` сохраняются все промпты и ответы LLM:
+
+```
+debug/
+├── stage1/
+│   ├── prompt_0001_*.json
+│   ├── response_0001_*.json
+│   ├── reasoning_0001_*.json
+│   └── full_0001_*.json
+├── stage2/
+│   └── ...
+└── stats_*.json
+```
 
 ## Структура проекта
 
 ```
 ifas/
 ├── app/
-│   ├── api/          # API эндпоинты
-│   ├── bot/          # Telegram бот
-│   ├── core/         # Конфигурация
-│   ├── db/           # Модели БД и репозитории
-│   ├── llm/          # LLM провайдеры
-│   ├── services/     # Бизнес-логика
-│   └── workers/      # Celery задачи
+│   ├── api/          # FastAPI эндпоинты (admin, metrics)
+│   ├── bot/          # Telegram бот (aiogram 3.x)
+│   ├── core/         # Конфигурация, логирование, main
+│   ├── db/           # Модели, репозитории, миграции
+│   ├── events/       # Domain events для async embeddings
+│   ├── llm/          # LLM провайдеры (OpenRouter/DeepSeek)
+│   ├── services/     # Бизнес-логика (chunking, rag, embeddings)
+│   ├── utils/        # Утилиты (retry, colors, llm)
+│   └── workers/       # Celery задачи
 ├── config/           # YAML конфигурации
-├── tests/           # Тесты
+│   ├── settings.yaml
+│   ├── prompts.yaml
+│   └── error_messages.yaml
 ├── templates/        # Jinja2 шаблоны
-└── docs/            # Документация
+├── tests/            # Тесты (300+ unit тестов)
+├── alembic_migrations/  # Миграции БД
+├── docker-compose.yml
+└── pyproject.toml
 ```
 
 ## Разработка
 
-### Запуск тестов
+### Тесты
 
 ```bash
-pytest tests/ -v --cov=app
+# Все тесты
+pytest tests/ -v
+
+# С покрытием
+pytest --cov=app --cov-report=term-missing
 ```
 
 ### Linting
 
 ```bash
+# Ruff - проверка
 ruff check app/ tests/
+
+# Ruff - форматирование
+ruff format .
+
+# MyPy
+mypy app/
 ```
+
+### Pre-commit
+
+```bash
+pre-commit install
+pre-commit run --all-files
+```
+
+## Мониторинг
+
+### Prometheus метрики
+
+- `/metrics` — эндпоинт для Prometheus
+- `ifas_llm_requests_total` — счётчик LLM запросов
+- `ifas_llm_request_duration_seconds` — длительность LLM запросов
+- `ifas_celery_task_total` — счётчик задач Celery
+- `ifas_database_query_duration_seconds` — длительность запросов к БД
+
+### Health check
+
+- `/health` — проверка состояния приложения и БД
 
 ## Лицензия
 
