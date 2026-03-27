@@ -28,6 +28,7 @@ extensions = [
     "sphinx.ext.intersphinx",  # Link to other documentation
     "sphinx.ext.todo",  # Todo lists
     "myst_parser",  # Markdown support
+    "sphinxcontrib.mermaid",  # Mermaid diagrams support
 ]
 
 templates_path = ["_templates"]

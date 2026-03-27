@@ -70,10 +70,13 @@ Docker Compose развёртывание
 ---------------------
 
 - **app** - FastAPI приложение: http://localhost:8000
-- **admin** - Панель администратора: http://localhost:8000/admin
+- **worker** - Celery worker для асинхронных задач
+- **bot** - Telegram бот (опционально)
 - **db** - PostgreSQL: localhost:5432
+- **db-test** - PostgreSQL для тестов: localhost:5433
 - **redis** - Redis: localhost:6379
-- **worker** - Celery worker (логи в контейнере)
+
+Примечание: админка доступна по адресу ``http://localhost:8000/admin`` (входит в состав app).
 
 Остановка системы
 -----------------
@@ -112,7 +115,7 @@ Docker Compose развёртывание
 
 .. code-block:: bash
 
-    pip install -e ".[dev]"
+    pip install -e ".[dev,docs]"
 
 Настройка базы данных
 ---------------------

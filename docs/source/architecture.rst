@@ -66,10 +66,11 @@ C4 модель - это иерархическая система для виз
    - HTTP Basic Auth для администраторов
    - Загрузка CSV файлов
    - Просмотр и удаление отзывов
+   - Управление темами и вопросами
 
 3. **Celery workers**
    - Обработка CSV загрузок
-   - Разбиение отзывов на чанки
+   - Разбиение отзывов на чанки (многоэтапное)
    - Генерация эмбеддингов
 
 4. **PostgreSQL + pgvector**
@@ -100,6 +101,141 @@ C4 модель - это иерархическая система для виз
 2. Векторный поиск в PostgreSQL находит похожие чанки
 3. Формируется контекст из найденных чанков
 4. LLM генерирует ответ на основе контекста
+
+Модели данных
+=============
+
+.. mermaid::
+
+    erDiagram
+        SourceFeedback ||--|| Feedback : "1:1"
+        Feedback ||--o{ FeedbackAnswer : has
+        Feedback ||--o{ Chunk : produces
+        Feedback ||--o{ ChunkRelation : relates
+        Chunk ||--o{ ChunkRelation : relates
+        
+        SourceFeedback {
+            int id PK
+            int year
+            json answers
+            datetime uploaded_at
+        }
+        
+        Feedback {
+            int id PK
+            int source_id FK
+            int year
+            datetime answered_at
+            string age
+            string occupation
+            string position
+            bool first_time
+            bool willing_to_help
+            string headline
+            float overall_sentiment
+            bool is_coherent
+            array main_topics
+            string writing_style
+            array detailed_topics_overall
+            int response_length
+            bool is_processed
+            string processing_stage
+            datetime created_at
+        }
+        
+        FeedbackAnswer {
+            int id PK
+            int feedback_id FK
+            string question_type
+            text answer_text
+            string headline
+            float sentiment
+            bool is_coherent
+            array detailed_topics
+            datetime created_at
+        }
+        
+        Chunk {
+            int id PK
+            int feedback_id FK
+            string chunk_type
+            text text
+            float sentiment
+            array topics
+            vector embedding
+            datetime created_at
+        }
+        
+        ChunkRelation {
+            int id PK
+            int source_chunk_id FK
+            int target_chunk_id FK
+            float confidence
+            datetime created_at
+        }
+        
+        Question {
+            int id PK
+            text text
+            vector embedding
+            int cache_hits
+            datetime created_at
+        }
+        
+        FeedbackChunkingStats {
+            int id PK
+            array feedback_ids
+            int batch_count
+            string llm_request_id
+            string model
+            string provider
+            float duration_ms
+            int prompt_tokens
+            int completion_tokens
+            int reasoning_tokens
+            int total_tokens
+            float cost
+            string stage
+            datetime created_at
+        }
+
+Многоэтапная обработка отзывов
+==============================
+
+Система использует двухэтапную архитектуру обработки отзывов для повышения качества анализа:
+
+.. mermaid::
+
+    graph LR
+        A[Отзыв] -->|Этап 1| B[Базовое разбиение<br/>deepseek-chat]
+        B -->|Этап 2| C[Детальный анализ<br/>deepseek-r1]
+        C --> D[Чанки]
+        
+        style B fill:#9ff,stroke:#333
+        style C fill:#9ff,stroke:#333
+
+**Этап 1 (Stage 1):**
+- Модель: ``deepseek-chat`` (быстрая, экономичная)
+- Задачи: разбиение текста на смысловые чанки, определение типа, сентимента, уровень детализации
+- Температура: 0.3 (низкая для консистентности)
+- Выходные данные:
+  - ``chunks[]``: массив чанков (type, text, sentiment, topics)
+  - ``answers_baselines{}``: базовые характеристики ответов (sentiment, is_detailed)
+
+**Этап 2 (Stage 2):**
+- Модель: ``deepseek-r1`` (с reasoning для глубокого анализа)
+- Задачи: генерация заголовков, ключевых тем, детального summary
+- Температура: 0.5 (баланс креативности и точности)
+- Retry при неудаче для повышения надёжности
+- Выходные данные:
+  - ``answers_details{}``: заголовки и детальные темы для развёрнутых ответов
+  - ``feedback_summary``: сводка по всему отзыву (headline, main_topics, writing_style, overall_sentiment)
+
+**Отладка:**
+Логи отладки сохраняются в директории ``debug/`` с поддиректориями:
+
+- ``debug/stage1/`` - промпты и ответы этапа 1 (prompt_*.json, response_*.json, reasoning_*.json, full_*.json)
+- ``debug/stage2/`` - промпты и ответы этапа 2
 
 Блок-схема потока данных
 =======================
@@ -133,25 +269,52 @@ C4 модель - это иерархическая система для виз
         A[CSV файл] -->|upload| B[Веб-админка]
         B -->|async| C[Celery задача]
         C -->|parse| D[Парсинг CSV]
-        D -->|save| E[(raw_feedbacks)]
-        E -->|trigger| F[Чанкинг задача]
-        F -->|LLM| G[Разбиение на чанки]
-        G -->|LLM| H[Генерация эмбеддингов]
-        H -->|save| I[(chunks)]
+        D -->|save| E[(source_feedbacks<br/>архив)]
+        D -->|save| F[(feedbacks<br/>нормализация)]
+        F -->|trigger| G[Чанкинг задача]
+        G -->|Stage 1| H[Базовое разбиение]
+        H -->|Stage 2| I[Детальный анализ]
+        I -->|save| J[(chunks)]
+        J -->|trigger| K[Эмбеддинги задача]
+        K -->|save| J
         
         style E fill:#f9f,stroke:#333
-        style I fill:#f9f,stroke:#333
+        style F fill:#f9f,stroke:#333
+        style J fill:#f9f,stroke:#333
 
 Стек технологий
-===============
+================
 
 - **Python 3.13** - основной язык разработки
 - **FastAPI** - веб-фреймворк и админка
 - **aiogram 3.x** - Telegram бот
-- **SQLAlchemy 2.0** - ORM
+- **SQLAlchemy 2.0** - ORM с async поддержкой
 - **PostgreSQL + pgvector** - база данных и векторный поиск
 - **Celery** - асинхронные задачи
 - **Redis** - кэш и брокер сообщений
-- **DeepSeek** - LLM для анализа и генерации
+- **DeepSeek** - LLM для анализа и генерации (chat и reasoning модели)
+- **Qwen** - модель для эмбеддингов
 - **Prometheus** - метрики
 - **structlog** - структурированное логирование
+
+Структура проекта
+=================
+
+::
+
+    app/
+    ├── api/              # API эндпоинты (admin, metrics, health)
+    ├── bot/              # Telegram бот
+    ├── core/             # Конфигурация, логирование, безопасность
+    ├── db/               # Модели SQLAlchemy, репозитории, миграции
+    ├── llm/              # Интеграция с LLM (DeepSeek, OpenAI compatible)
+    ├── services/         # Бизнес-логика (chunking, embeddings, RAG)
+    ├── workers/          # Celery задачи
+    └── utils/            # Утилиты (цвета, форматирование)
+
+    config/
+    ├── settings.yaml    # Основные настройки приложения
+    └── prompts.yaml      # Промпты для LLM (multi-stage)
+
+    templates/            # Jinja2 шаблоны для админки
+    alembic_migrations/   # Миграции базы данных
