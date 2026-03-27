@@ -201,6 +201,198 @@ TOOL_ANALYZE_FEEDBACKS = {
 }
 
 
+# Stage 1: Basic chunking (chunks, sentiment, is_detailed per answer)
+TOOL_STAGE1_CHUNKING = {
+    "type": "function",
+    "function": {
+        "name": "stage1_chunking",
+        "description": "Выполняет базовое чанкирование отзывов: разбиение на чанки, определение тональности и развёрнутости каждого ответа.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "feedbacks": {
+                    "type": "array",
+                    "description": "Массив отзывов для чанкирования.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "feedback_id": {
+                                "type": "number",
+                                "description": "ID отзыва.",
+                            },
+                            "chunks": {
+                                "type": "array",
+                                "description": "Массив чанков из всех ответов этого отзыва.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "chunk_type": {
+                                            "type": "string",
+                                            "enum": [
+                                                "vibe",
+                                                "praise",
+                                                "problem",
+                                                "solution",
+                                                "proposal",
+                                            ],
+                                        },
+                                        "text": {
+                                            "type": "string",
+                                            "description": "Дословная цитата из ответа.",
+                                        },
+                                        "sentiment": {
+                                            "type": "number",
+                                            "description": "Тональность чанка от -1 до 1 с шагом 0.1.",
+                                        },
+                                        "topics": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                            "maxItems": 3,
+                                            "description": "Темы чанка (до 3).",
+                                        },
+                                    },
+                                    "required": [
+                                        "chunk_type",
+                                        "text",
+                                        "sentiment",
+                                        "topics",
+                                    ],
+                                },
+                            },
+                            "answers_basics": {
+                                "type": "object",
+                                "description": "Базовые метаданные для каждого ответа. Ключи — типы ответов (vibe, praise, problem, solution, proposal).",
+                                "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                        "sentiment": {
+                                            "type": "number",
+                                            "description": "Общая тональность ответа от -1 до 1.",
+                                        },
+                                        "is_detailed": {
+                                            "type": "boolean",
+                                            "description": "True, если ответ развёрнутый (2+ связанных предложений), false если краткий.",
+                                        },
+                                    },
+                                    "required": [
+                                        "sentiment",
+                                        "is_detailed",
+                                    ],
+                                },
+                            },
+                        },
+                        "required": [
+                            "feedback_id",
+                            "chunks",
+                            "answers_basics",
+                        ],
+                    },
+                },
+            },
+            "required": ["feedbacks"],
+        },
+    },
+}
+
+
+# Stage 2: Enhanced analysis (headlines, detailed_topics, feedback_summary)
+TOOL_STAGE2_ANALYSIS = {
+    "type": "function",
+    "function": {
+        "name": "stage2_analysis",
+        "description": "Выполняет детальный анализ отзывов: заголовки для развёрнутых ответов, главные темы и стиль всего отзыва.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "feedbacks": {
+                    "type": "array",
+                    "description": "Массив отзывов для детального анализа.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "feedback_id": {
+                                "type": "number",
+                                "description": "ID отзыва.",
+                            },
+                            "answers_details": {
+                                "type": "object",
+                                "description": "Детальные метаданные только для ответов с is_detailed=true. Ключи — типы ответов.",
+                                "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                        "headline": {
+                                            "type": "string",
+                                            "maxLength": 200,
+                                            "description": "Эмоциональный заголовок ответа (до 10 слов).",
+                                        },
+                                        "detailed_topics": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                            "description": "Темы, подробно раскрытые в ответе.",
+                                        },
+                                    },
+                                    "required": [
+                                        "headline",
+                                        "detailed_topics",
+                                    ],
+                                },
+                            },
+                            "feedback_summary": {
+                                "type": "object",
+                                "description": "Сводная информация по всему отзыву.",
+                                "properties": {
+                                    "headline": {
+                                        "type": "string",
+                                        "maxLength": 200,
+                                        "description": "Общий заголовок отзыва (до 10 слов).",
+                                    },
+                                    "main_topics": {
+                                        "type": "array",
+                                        "items": {"type": "string"},
+                                        "maxItems": 2,
+                                        "description": "1-2 главные темы отзыва.",
+                                    },
+                                    "writing_style": {
+                                        "type": ["string", "null"],
+                                        "enum": [
+                                            "эмоциональный",
+                                            "сдержанный",
+                                            "с юмором",
+                                            "критичный",
+                                            "восторженный",
+                                            "фактологический",
+                                            "телеграфный",
+                                            None,
+                                        ],
+                                        "description": "Стиль написания отзыва.",
+                                    },
+                                    "overall_sentiment": {
+                                        "type": "number",
+                                        "description": "Общая тональность отзыва от -1 до 1.",
+                                    },
+                                },
+                                "required": [
+                                    "headline",
+                                    "main_topics",
+                                    "writing_style",
+                                    "overall_sentiment",
+                                ],
+                            },
+                        },
+                        "required": [
+                            "feedback_id",
+                            "answers_details",
+                            "feedback_summary",
+                        ],
+                    },
+                },
+            },
+            "required": ["feedbacks"],
+        },
+    },
+}
+
+
 @dataclass
 class ChunkResult:
     """

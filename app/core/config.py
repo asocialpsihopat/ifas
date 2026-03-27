@@ -223,6 +223,68 @@ class AppSettings:
         return int(value) if value is not None else None
 
     @property
+    def stage1_enabled(self) -> bool:
+        """Включён ли первый этап обработки (базовое чанкирование)."""
+        return bool(self.processing.get("stage1_enabled", True))
+
+    @property
+    def stage2_enabled(self) -> bool:
+        """Включён ли второй этап обработки (детальный анализ)."""
+        return bool(self.processing.get("stage2_enabled", True))
+
+    @property
+    def stage1_model(self) -> str:
+        """Возвращает модель для первого этапа обработки."""
+        return self.processing.get("stage1_model", "deepseek/deepseek-chat")
+
+    @property
+    def stage2_model(self) -> str:
+        """Возвращает модель для второго этапа обработки."""
+        return self.processing.get("stage2_model", "deepseek/deepseek-r1-0528")
+
+    @property
+    def stage1_temperature(self) -> float:
+        """Возвращает температуру для первого этапа."""
+        return float(self.processing.get("stage1_temperature", 0.3))
+
+    @property
+    def stage2_temperature(self) -> float:
+        """Возвращает температуру для второго этапа."""
+        return float(self.processing.get("stage2_temperature", 0.5))
+
+    @property
+    def stage1_max_tokens(self) -> int:
+        """Возвращает максимальное количество токенов для первого этапа."""
+        return int(self.processing.get("stage1_max_tokens", 16384))
+
+    @property
+    def stage2_max_tokens(self) -> int:
+        """Возвращает максимальное количество токенов для второго этапа."""
+        return int(self.processing.get("stage2_max_tokens", 16384))
+
+    @property
+    def stage1_max_completion_tokens(self) -> int | None:
+        """Возвращает лимит на completion токены для первого этапа."""
+        value = self.processing.get("stage1_max_completion_tokens")
+        return int(value) if value is not None else None
+
+    @property
+    def stage2_max_completion_tokens(self) -> int | None:
+        """Возвращает лимит на completion токены для второго этапа."""
+        value = self.processing.get("stage2_max_completion_tokens")
+        return int(value) if value is not None else None
+
+    @property
+    def stage1_reasoning_effort(self) -> str:
+        """Возвращает уровень reasoning для первого этапа."""
+        return self.processing.get("stage1_reasoning_effort", "low")
+
+    @property
+    def stage2_reasoning_effort(self) -> str:
+        """Возвращает уровень reasoning для второго этапа."""
+        return self.processing.get("stage2_reasoning_effort", "high")
+
+    @property
     def chunk_batch_size(self) -> int:
         """Возвращает размер батча для обработки отзывов."""
         return self.processing.get("chunk_batch_size", 5)

@@ -176,7 +176,10 @@ async def process_csv_row_async(
 
 async def process_feedback_chunking_async(feedback_id: int) -> dict:
     """
-    Обрабатывает один отзыв - разбивает на чанки с помощью LLM.
+    Обрабатывает один отзыв - разбивает на чанки с помощью LLM (многоэтапная обработка).
+
+    Stage 1: Базовое чанкирование - создание чанков, sentiment, is_detailed.
+    Stage 2: Детальный анализ - headline, detailed_topics, feedback summary.
 
     Args:
         feedback_id: ID отзыва для обработки.
@@ -184,12 +187,15 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
     Returns:
         dict: Результат с количеством созданных чанков и связей.
     """
+    from app.core.config import get_app_settings
     from app.db.repositories import (
         FeedbackAnswerRepository,
         FeedbackRepository,
         SourceFeedbackRepository,
     )
+    from app.services.chunking import ChunkingService
 
+    app_settings = get_app_settings()
     session_maker = create_session_maker_for_worker()
     async with session_maker() as session:
         feedback_repo = FeedbackRepository(session)
@@ -207,6 +213,11 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
         if not source_feedback:
             logger.error("source_feedback_not_found", source_id=feedback.source_id)
             return {"chunks_created": 0, "relations_created": 0}
+
+        # Update processing stage
+        if app_settings.stage1_enabled:
+            feedback.processing_stage = "stage1"
+            await session.commit()
 
         await feedback_answer_repo.delete_by_feedback_id(feedback.id)
 
@@ -236,106 +247,103 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             }
         ]
 
-        results = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm)
+        # Multi-stage processing
+        multistage_result = await chunking_service.process_feedbacks_multistage(feedbacks_for_llm)
 
-        if not results:
-            logger.warning("no_results_from_llm", feedback_id=feedback_id)
-            return {"chunks_created": 0, "relations_created": 0}
+        # Process Stage 1 results (chunks, sentiment, is_detailed)
+        if app_settings.stage1_enabled and multistage_result.stage1_results:
+            stage1_results = multistage_result.stage1_results
+            result = stage1_results[0]
 
-        result = results[0]
+            answers_details = chunking_service.extract_answers_details_from_results(stage1_results)
 
-        answers_details = chunking_service.extract_answers_details_from_results(results)
-        feedback_summary = chunking_service.extract_summaries_from_results(results)
+            if feedback.id in answers_details:
+                for question_type, detail in answers_details[feedback.id].items():
+                    await feedback_answer_repo.update_by_feedback_and_type(
+                        feedback_id=feedback.id,
+                        question_type=question_type,
+                        headline=None,  # Will be set in stage 2
+                        sentiment=detail.sentiment,
+                        is_coherent=detail.is_detailed,
+                        detailed_topics=None,  # Will be set in stage 2
+                    )
 
-        if feedback.id in feedback_summary:
-            summary = feedback_summary[feedback.id]
-            feedback.headline = summary.headline
-            feedback.overall_sentiment = summary.overall_sentiment
-            feedback.is_coherent = summary.is_detailed
-            feedback.main_topics = summary.main_topics
-            feedback.writing_style = summary.writing_style
-            feedback.detailed_topics_overall = summary.detailed_topics_overall
+            # Create chunks from stage 1
+            chunks_by_feedback = chunking_service.extract_chunks_from_results(stage1_results)
+            all_chunks = chunks_by_feedback.get(feedback.id, [])
 
-        if feedback.id in answers_details:
-            for question_type, detail in answers_details[feedback.id].items():
-                await feedback_answer_repo.update_by_feedback_and_type(
-                    feedback_id=feedback.id,
-                    question_type=question_type,
-                    headline=detail.headline,
-                    sentiment=detail.sentiment,
-                    is_coherent=detail.is_detailed,
-                    detailed_topics=detail.detailed_topics,
-                )
+            if all_chunks:
+                chunks_for_embedding = [
+                    {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
+                    for chunk in all_chunks
+                ]
+                embeddings = await embedding_service.embed_texts(chunks_for_embedding)
 
-        feedback.is_processed = True
+                if embeddings:
+                    chunks_to_create = []
+                    for chunk, embedding in zip(all_chunks, embeddings, strict=True):
+                        chunks_to_create.append(
+                            {
+                                "feedback_id": feedback.id,
+                                "text": chunk.text,
+                                "embedding": embedding,
+                                "sentiment": chunk.sentiment,
+                                "topics": chunk.topics,
+                                "chunk_type": chunk.chunk_type,
+                            }
+                        )
+                    await chunk_repo.create_batch(chunks_to_create)
+                    logger.info(
+                        "chunks_created", count=len(chunks_to_create), feedback_id=feedback_id
+                    )
 
-        chunks_by_feedback = chunking_service.extract_chunks_from_results(results)
-        all_chunks = chunks_by_feedback.get(feedback.id, [])
+        # Process Stage 2 results (headlines, detailed_topics, summary)
+        if app_settings.stage2_enabled and multistage_result.stage2_results:
+            # Update processing stage to stage2
+            feedback.processing_stage = "stage2"
+            await session.commit()
 
-        if not all_chunks:
-            logger.warning("no_chunks_generated", feedback_id=feedback_id)
-            return {"chunks_created": 0, "relations_created": 0}
+            stage2_results = multistage_result.stage2_results
+            result = stage2_results[0]
 
-        chunks_for_embedding: list[ChunkData] = [
-            {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
-            for chunk in all_chunks
-        ]
-        embeddings = await embedding_service.embed_texts(chunks_for_embedding)
+            answers_details = chunking_service.extract_answers_details_from_results(stage2_results)
+            feedback_summary = chunking_service.extract_summaries_from_results(stage2_results)
 
-        if not embeddings:
-            logger.warning("no_embeddings_generated", feedback_id=feedback_id)
-            return {"chunks_created": 0, "relations_created": 0}
+            # Update answers with detailed info (only for is_detailed=true)
+            if feedback.id in answers_details:
+                for question_type, detail in answers_details[feedback.id].items():
+                    # Only update if detail has headline (means is_detailed was true)
+                    if detail.headline:
+                        await feedback_answer_repo.update_by_feedback_and_type(
+                            feedback_id=feedback.id,
+                            question_type=question_type,
+                            headline=detail.headline,
+                            detailed_topics=detail.detailed_topics,
+                        )
 
-        chunks_to_create = []
-        for chunk, embedding in zip(all_chunks, embeddings, strict=True):
-            chunks_to_create.append(
-                {
-                    "feedback_id": feedback.id,
-                    "text": chunk.text,
-                    "embedding": embedding,
-                    "sentiment": chunk.sentiment,
-                    "topics": chunk.topics,
-                    "chunk_type": chunk.chunk_type,
-                }
-            )
+            # Update feedback summary
+            if feedback.id in feedback_summary:
+                summary = feedback_summary[feedback.id]
+                feedback.headline = summary.headline
+                feedback.overall_sentiment = summary.overall_sentiment
+                feedback.is_coherent = summary.is_detailed
+                feedback.main_topics = summary.main_topics
+                feedback.writing_style = summary.writing_style
+                feedback.detailed_topics_overall = summary.detailed_topics_overall
 
-        chunks_created = []
-        if chunks_to_create:
-            chunks_created = await chunk_repo.create_batch(chunks_to_create)
+            # Mark as completed
+            feedback.processing_stage = "completed"
+            feedback.is_processed = True
 
-        chunk_id_map = {
-            all_chunks[i].chunk_id: chunks_created[i].id for i in range(len(all_chunks))
-        }
-
-        # NOTE: Поиск связей между чанками временно отключён
-        # (перегружает LLM и ухудшает качество чанкинга)
-        # relations_to_create = []
-        # chunk_relations_raw = chunking_service.build_chunk_relations(result)
-        # for source_id, target_id, confidence in chunk_relations_raw:
-        #     if source_id in chunk_id_map and target_id in chunk_id_map:
-        #         relations_to_create.append(
-        #             {
-        #                 "source_chunk_id": chunk_id_map[source_id],
-        #                 "target_chunk_id": chunk_id_map[target_id],
-        #                 "confidence": confidence,
-        #             }
-        #         )
-        # relations_created_count = 0
-        # if relations_to_create:
-        #     await chunk_relation_repo.create_batch(relations_to_create)
-        #     relations_created_count = len(relations_to_create)
-        relations_created_count = 0  # отключено
+        elif app_settings.stage1_enabled and not app_settings.stage2_enabled:
+            # Stage 1 only - mark as completed
+            feedback.processing_stage = "completed"
+            feedback.is_processed = True
 
         await session.commit()
 
-        logger.info(
-            "feedback_processed",
-            feedback_id=feedback_id,
-            chunks_created=len(chunks_created),
-            relations_created=relations_created_count,
-        )
-
-        return {"chunks_created": len(chunks_created), "relations_created": relations_created_count}
+        created_chunks = await chunk_repo.count_by_feedback_id(feedback.id)
+        return {"chunks_created": created_chunks, "relations_created": 0}
 
 
 async def generate_embeddings_async(chunk_ids: list[int]) -> dict:

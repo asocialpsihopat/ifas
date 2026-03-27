@@ -45,6 +45,25 @@ csv:
     proposal: "Есть ли у вас новые идеи для фестиваля на следующий год?"
 
 processing:
+  # Stage control flags
+  stage1_enabled: true
+  stage2_enabled: true
+  
+  # Stage-specific models
+  stage1_model: "deepseek/deepseek-chat"
+  stage2_model: "deepseek/deepseek-r1-0528"
+  
+  # Stage-specific settings
+  stage1_temperature: 0.3
+  stage2_temperature: 0.5
+  stage1_reasoning_effort: "low"
+  stage2_reasoning_effort: "high"
+  stage1_max_tokens: 16384
+  stage2_max_tokens: 16384
+  stage1_max_completion_tokens: 8192
+  stage2_max_completion_tokens: 8192
+  
+  # Legacy settings (used as fallback)
   chunking_model: "deepseek/deepseek-r1-0528"
   chunking_reasoning_effort: "high"
   chunking_reasoning_exclude: false

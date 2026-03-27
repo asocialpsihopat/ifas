@@ -160,6 +160,11 @@ class Feedback(Base):
         default=False,
         doc="Признак полной обработки анкеты (все чанки и связи созданы)",
     )
+    processing_stage: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+        doc="Текущий этап обработки: stage1, stage2, completed, или null если не обрабатывается",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -189,6 +194,7 @@ class Feedback(Base):
         Index("ix_feedbacks_created_at", "created_at"),
         Index("ix_feedbacks_answered_at", "answered_at"),
         Index("ix_feedbacks_overall_sentiment", "overall_sentiment"),
+        Index("ix_feedbacks_processing_stage", "processing_stage"),
     )
 
 
@@ -488,6 +494,11 @@ class FeedbackChunkingStats(Base):
     )
     total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True, doc="Всего токенов")
     cost: Mapped[float | None] = mapped_column(Float, nullable=True, doc="Стоимость в USD")
+    stage: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+        doc="Этап обработки: stage1, stage2, или null для старых записей",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -497,6 +508,7 @@ class FeedbackChunkingStats(Base):
 
     __table_args__ = (
         Index("ix_feedback_chunking_stats_created_at", "created_at"),
+        Index("ix_feedback_chunking_stats_stage", "stage"),
         Index(
             "ix_feedback_chunking_stats_feedback_ids",
             "feedback_ids",

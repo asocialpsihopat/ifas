@@ -25,6 +25,8 @@ from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.llm.base import (
     TOOL_ANALYZE_FEEDBACKS,
+    TOOL_STAGE1_CHUNKING,
+    TOOL_STAGE2_ANALYSIS,
     AnswerDetail,
     ChatMessage,
     ChatResult,
@@ -616,19 +618,30 @@ class DeepSeekProvider(LLMProvider):
         feedbacks: list[dict],
         system_prompt: str,
         user_template: str,
+        stage: str | None = None,
+        tool_schema: dict | None = None,
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        max_completion_tokens: int | None = None,
+        reasoning_effort: str = "high",
+        reasoning_exclude: bool = False,
     ) -> list[FeedbackResult]:
         """
         Анализирует массив отзывов за один LLM вызов.
 
         Args:
-            feedbacks: Список словарей с данными отзывов:
-                - id: int
-                - year: int
-                - age: str (optional)
-                - occupation: str (optional)
-                - answers: dict с ключами vibe, praise, problem, solution, proposal
+            feedbacks: Список словарей с данными отзывов.
             system_prompt: Системный промпт с инструкциями.
             user_template: Шаблон пользовательского промпта.
+            stage: Этап обработки (stage1, stage2) для debug файлов и статистики.
+            tool_schema: Кастомная схема для function calling.
+            model: Модель для использования (по умолчанию из конфига).
+            temperature: Температура генерации.
+            max_tokens: Максимальное количество токенов.
+            max_completion_tokens: Лимит на completion токены.
+            reasoning_effort: Уровень reasoning (low/medium/high).
+            reasoning_exclude: Исключить reasoning из ответа.
 
         Returns:
             list[FeedbackResult]: Список результатов анализа отзывов.
@@ -637,10 +650,38 @@ class DeepSeekProvider(LLMProvider):
 
         settings = get_settings()
         app_settings = get_app_settings()
-        chunking_model = app_settings.chunking_model
-        max_tokens = app_settings.chunking_max_tokens
-        max_completion_tokens = app_settings.chunking_max_completion_tokens
-        reasoning_exclude = app_settings.chunking_reasoning_exclude
+
+        # Use stage-specific or fallback to legacy settings
+        if stage == "stage1":
+            chunking_model = model or app_settings.stage1_model
+            chunking_temperature = temperature or app_settings.stage1_temperature
+            stage_max_tokens = max_tokens or app_settings.stage1_max_tokens
+            stage_max_completion_tokens = (
+                max_completion_tokens or app_settings.stage1_max_completion_tokens
+            )
+            stage_reasoning_effort = reasoning_effort or app_settings.stage1_reasoning_effort
+        elif stage == "stage2":
+            chunking_model = model or app_settings.stage2_model
+            chunking_temperature = temperature or app_settings.stage2_temperature
+            stage_max_tokens = max_tokens or app_settings.stage2_max_tokens
+            stage_max_completion_tokens = (
+                max_completion_tokens or app_settings.stage2_max_completion_tokens
+            )
+            stage_reasoning_effort = reasoning_effort or app_settings.stage2_reasoning_effort
+        else:
+            chunking_model = model or app_settings.chunking_model
+            chunking_temperature = temperature or app_settings.chunking_temperature
+            stage_max_tokens = max_tokens or app_settings.chunking_max_tokens
+            stage_max_completion_tokens = (
+                max_completion_tokens or app_settings.chunking_max_completion_tokens
+            )
+            stage_reasoning_effort = reasoning_effort
+
+        # Determine tool schema
+        effective_tool_schema = tool_schema
+        if effective_tool_schema is None:
+            # Default to the old schema for backward compatibility
+            effective_tool_schema = TOOL_ANALYZE_FEEDBACKS
 
         feedback_ids = [str(fb.get("feedback_id", fb.get("id"))) for fb in feedbacks]
         ids_str = "_".join(f"{int(fid):04d}" for fid in feedback_ids)
@@ -676,40 +717,45 @@ class DeepSeekProvider(LLMProvider):
             start_time = time.time()
             extra_body = {
                 "reasoning": {
-                    "effort": "high",
+                    "effort": stage_reasoning_effort,
                     "exclude": reasoning_exclude,
                 }
             }
-            if max_completion_tokens:
-                extra_body["max_completion_tokens"] = max_completion_tokens
+            if stage_max_completion_tokens:
+                extra_body["max_completion_tokens"] = stage_max_completion_tokens
 
             if settings.llm_debug:
                 debug_dir = Path(settings.llm_debug_dir)
+                # Use stage subdirectory if specified
+                if stage:
+                    debug_dir = debug_dir / stage
                 debug_dir.mkdir(parents=True, exist_ok=True)
                 request_body = {
                     "model": chunking_model,
                     "messages": messages_for_debug,
-                    "tools": [TOOL_ANALYZE_FEEDBACKS],
-                    "temperature": app_settings.chunking_temperature,
-                    "max_tokens": max_tokens,
+                    "tools": [effective_tool_schema],
+                    "temperature": chunking_temperature,
+                    "max_tokens": stage_max_tokens,
                     "extra_body": extra_body,
                 }
                 prompt_file = debug_dir / f"prompt_{ids_str}_{timestamp}.json"
                 prompt_file.write_text(json.dumps(request_body, ensure_ascii=False, indent=2))
-                logger.info("llm_debug_request_saved", path=str(prompt_file))
+                logger.info("llm_debug_request_saved", path=str(prompt_file), stage=stage)
 
             raw_response = await self._client.chat.completions.create(
                 model=chunking_model,
                 messages=[{"role": m.role, "content": m.content} for m in messages],
-                tools=[TOOL_ANALYZE_FEEDBACKS],
-                temperature=0.3,
-                max_tokens=max_tokens,
+                tools=[effective_tool_schema],
+                temperature=chunking_temperature,
+                max_tokens=stage_max_tokens,
                 extra_body=extra_body,
             )
             duration = time.time() - start_time
 
             if settings.llm_debug:
                 debug_dir = Path(settings.llm_debug_dir)
+                if stage:
+                    debug_dir = debug_dir / stage
                 debug_dir.mkdir(parents=True, exist_ok=True)
                 response_file = debug_dir / f"response_{ids_str}_{timestamp}.json"
                 response_dict = {
@@ -734,13 +780,15 @@ class DeepSeekProvider(LLMProvider):
                         "total_tokens": raw_response.usage.total_tokens,
                     }
                 response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
-                logger.info("llm_debug_response_saved", path=str(response_file))
+                logger.info("llm_debug_response_saved", path=str(response_file), stage=stage)
 
             message = raw_response.choices[0].message
 
             # Save reasoning (when exclude=false, reasoning is in message.reasoning field)
             if settings.llm_debug:
                 debug_dir = Path(settings.llm_debug_dir)
+                if stage:
+                    debug_dir = debug_dir / stage
                 debug_dir.mkdir(parents=True, exist_ok=True)
                 reasoning_file = debug_dir / f"reasoning_{ids_str}_{timestamp}.json"
                 reasoning_file.write_text(
@@ -753,7 +801,7 @@ class DeepSeekProvider(LLMProvider):
                         indent=2,
                     )
                 )
-                logger.info("llm_debug_reasoning_saved", path=str(reasoning_file))
+                logger.info("llm_debug_reasoning_saved", path=str(reasoning_file), stage=stage)
 
             parsed_result = None
             parse_error = None

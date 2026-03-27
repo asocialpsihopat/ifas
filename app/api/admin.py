@@ -173,6 +173,64 @@ async def rechunk_feedback(feedback_id: int, authenticated: bool = Depends(verif
     )
 
 
+@router.post("/feedbacks/{feedback_id}/retry-stage2")
+async def retry_stage2(feedback_id: int, authenticated: bool = Depends(verify_credentials)):
+    """
+    Повторяет второй этап обработки отзыва (детальный анализ).
+
+    Используется, если первый этап выполнен, но второй по какой-то причине не был.
+    """
+    from app.core.config import get_app_settings
+    from app.workers.tasks import process_feedback_chunking
+
+    settings = get_settings()
+    app_settings = get_app_settings()
+
+    if not settings.llm_enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="LLM отключён. Включите LLM для повтора второго этапа.",
+        )
+
+    if not app_settings.stage2_enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="Второй этап отключён в конфигурации.",
+        )
+
+    async with get_session_maker()() as session:
+        feedback_repo = FeedbackRepository(session)
+        feedback = await feedback_repo.get_by_id(feedback_id)
+
+        if not feedback:
+            raise HTTPException(status_code=404, detail="Отзыв не найден")
+
+        if feedback.processing_stage not in ("stage1", "completed"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Невозможно выполнить Stage 2: текущий этап = {feedback.processing_stage}",
+            )
+
+        if feedback.processing_stage == "completed":
+            raise HTTPException(
+                status_code=400,
+                detail="Второй этап уже выполнен. Используйте /rechunk для полной пере обработки.",
+            )
+
+        # Reset to stage1 and trigger reprocessing
+        feedback.processing_stage = "stage1"
+        await session.commit()
+
+    process_feedback_chunking.delay(feedback_id)
+
+    logger.info("feedback_stage2_retry", feedback_id=feedback_id)
+
+    return RedirectResponse(
+        url=f"/admin/feedbacks/{feedback_id}?message=stage2_retry_started",
+        status_code=303,
+    )
+
+
 @router.post("/chunks/{chunk_id}/regenerate-embedding")
 async def regenerate_chunk_embedding(
     chunk_id: int, authenticated: bool = Depends(verify_credentials)

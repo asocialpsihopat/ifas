@@ -5,12 +5,16 @@
 - Разбиения ответов на смысловые чанки
 - Генерации эмбеддингов
 - Ответов на вопросы через RAG
+- Многоэтапной обработки отзывов
 
 Classes:
     ChunkingService: Сервис для разбиения текстов на чанки.
     EmbeddingService: Сервис для генерации эмбеддингов.
+    MultistageResult: Результат многоэтапной обработки.
+    StageResult: Результат одного этапа обработки.
 """
 
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypedDict
 
@@ -30,18 +34,53 @@ class ChunkData(TypedDict):
     topics: list[str]
 
 
+@dataclass
+class StageStats:
+    """Статистика выполнения одного этапа."""
+
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    reasoning_tokens: int = 0
+    total_tokens: int = 0
+    cost: float = 0.0
+    duration_ms: float = 0.0
+    requests_count: int = 0
+
+
+@dataclass
+class StageResult:
+    """Результат одного этапа обработки."""
+
+    stage_name: str
+    results: list[FeedbackResult]
+    stats: StageStats = field(default_factory=StageStats)
+
+
+@dataclass
+class MultistageResult:
+    """Результат многоэтапной обработки отзывов."""
+
+    stage1_results: list[FeedbackResult] | None = None
+    stage2_results: list[FeedbackResult] | None = None
+    stage1_stats: StageStats = field(default_factory=StageStats)
+    stage2_stats: StageStats = field(default_factory=StageStats)
+    total_stats: StageStats = field(default_factory=StageStats)
+
+
 class ChunkingService:
     """
     Сервис для разбиения ответов респондентов на смысловые чанки.
 
     Использует LLM для семантического разбиения текста и извлечения
-    метаданных (сентимент, темы, тип). Обрабатывает целые отзывы
-    (все 5 ответов) за один LLM вызов для понимания связей между ними.
+    метаданных (сентимент, темы, тип). Поддерживает многоэтапную
+    обработку: Stage 1 - базовое чанкирование, Stage 2 - детальный анализ.
 
     Attributes:
         _provider: LLM провайдер для запросов к модели.
         _prompts: Загруженные промпты из конфигурации.
     """
+
+    STAGES = ["stage1", "stage2"]
 
     def __init__(self, provider: LLMProvider | None = None) -> None:
         """
@@ -52,6 +91,7 @@ class ChunkingService:
         """
         self._provider = provider or get_llm_provider()
         self._prompts = self._load_prompts()
+        self._app_settings = None
 
     def _load_prompts(self) -> dict:
         """
@@ -65,6 +105,78 @@ class ChunkingService:
             with open(prompts_path) as f:
                 return yaml.safe_load(f) or {}
         return {}
+
+    def _get_app_settings(self):
+        """Лениво загружает настройки приложения."""
+        if self._app_settings is None:
+            from app.core.config import get_app_settings
+
+            self._app_settings = get_app_settings()
+        return self._app_settings
+
+    def _inject_common_preamble(self, system_prompt: str) -> str:
+        """Вставляет общую преамбулу в системный промпт."""
+        common = self._prompts.get("common", {})
+        preamble = common.get("preamble", "")
+        if preamble and "{common_preamble}" in system_prompt:
+            return system_prompt.replace("{common_preamble}", preamble)
+        return system_prompt
+
+    @skip_llm_call(default_return=MultistageResult())
+    async def process_feedbacks_multistage(
+        self,
+        feedbacks: list[dict],
+    ) -> MultistageResult:
+        """
+        Обрабатывает отзывы в несколько этапов.
+
+        Stage 1: Базовое чанкирование - возвращает чанки, sentiment, is_detailed.
+        Stage 2: Детальный анализ - возвращает headline, detailed_topics, feedback_summary.
+
+        Args:
+            feedbacks: Список словарей с данными отзывов.
+
+        Returns:
+            MultistageResult: Результаты всех этапов и статистика.
+        """
+        app_settings = self._get_app_settings()
+        result = MultistageResult()
+
+        # Stage 1
+        if app_settings.stage1_enabled and feedbacks:
+            stage1_config = self._prompts.get("chunking_stage1", {})
+            system = self._inject_common_preamble(stage1_config.get("system", ""))
+            user_template = stage1_config.get("user_template", "")
+
+            from app.llm.base import TOOL_STAGE1_CHUNKING
+
+            stage1_results = await self._provider.analyze_feedbacks(
+                feedbacks=feedbacks,
+                system_prompt=system,
+                user_template=user_template,
+                stage="stage1",
+                tool_schema=TOOL_STAGE1_CHUNKING,
+            )
+            result.stage1_results = stage1_results
+
+        # Stage 2
+        if app_settings.stage2_enabled and feedbacks:
+            stage2_config = self._prompts.get("chunking_stage2", {})
+            system = self._inject_common_preamble(stage2_config.get("system", ""))
+            user_template = stage2_config.get("user_template", "")
+
+            from app.llm.base import TOOL_STAGE2_ANALYSIS
+
+            stage2_results = await self._provider.analyze_feedbacks(
+                feedbacks=feedbacks,
+                system_prompt=system,
+                user_template=user_template,
+                stage="stage2",
+                tool_schema=TOOL_STAGE2_ANALYSIS,
+            )
+            result.stage2_results = stage2_results
+
+        return result
 
     @skip_llm_call(default_return=[])
     async def analyze_feedbacks_batch(

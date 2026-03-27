@@ -815,3 +815,45 @@ New decisions should be added with date, context, decision, and consequences.
   - ⚠️ Требуется удаление старых данных и переимпорт
   - ⚠️ Старые связи не переносятся
 
+---
+
+### AD-040: Многоэтапная обработка отзывов
+
+- **Дата**: 2026-03-27
+- **Контекст**:
+  - Обработка всего отзыва за один LLM запрос давала низкокачественные результаты
+  - LLM пытался сделать чанкинг + детальный анализ + сводку одновременно
+  - Нужна возможность отключать отдельные этапы для экономии токенов при отладке
+- **Решение**:
+  - Разделить обработку на два этапа:
+    - **Stage 1** (базовое чанкирование): чанки, sentiment, is_detailed — использует `deepseek/deepseek-chat`
+    - **Stage 2** (детальный анализ): headline, detailed_topics, feedback_summary — использует `deepseek/deepseek-r1`
+  - Добавить флаги конфигурации `stage1_enabled` и `stage2_enabled` для контроля этапов
+  - Сохранять `processing_stage` в БД для отслеживания состояния
+  - Сохранять статистику с полем `stage` для анализа затрат по этапам
+  - Debug файлы сохранять в подкаталогах `stage1/` и `stage2/`
+- **Изменения**:
+  - `config/prompts.yaml`: структура с `common.preamble`, `chunking_stage1`, `chunking_stage2`
+  - `config/settings.yaml`: `stage1_enabled`, `stage2_enabled`, модели и температуры для каждого этапа
+  - `app/db/models.py`: добавлены поля `processing_stage` (Feedback) и `stage` (FeedbackChunkingStats)
+  - `app/llm/base.py`: добавлены схемы `TOOL_STAGE1_CHUNKING` и `TOOL_STAGE2_ANALYSIS`
+  - `app/core/config.py`: добавлены свойства для stage-настроек
+  - `app/llm/deepseek.py`: поддержка параметра `stage` для debug subdirs
+  - `app/services/chunking.py`: добавлен `process_feedbacks_multistage()` с orchestration
+  - `app/workers/tasks.py`: обновлён `process_feedback_chunking_async` для многоэтапности
+  - `app/api/admin.py`: добавлен endpoint `/feedbacks/{id}/retry-stage2`
+  - `alembic_migrations/versions/008`: миграция для новых полей
+- **Причины решений**:
+  - Stage 1 использует более простую модель (chat) для базового чанкинга — дешевле
+  - Stage 2 использует reasoning модель (R1) для анализа — качественнее
+  - Флаги позволяют отключать этапы при отладке без изменения кода
+  - `processing_stage` позволяет retry stage 2 отдельно
+  - Подкаталоги в debug/ упрощают анализ и сравнение этапов
+- **Последствия**:
+  - ✅ Лучшее качество обработки за счёт разделения задач
+  - ✅ Гибкая конфигурация этапов
+  - ✅ Возможность retry stage 2 без повтора stage 1
+  - ✅ Детальная статистика по этапам
+  - ⚠️ Требуется запуск миграции 008
+  - ⚠️ Требуется обновление промптов вручную (пользователь дорабатывает)
+
