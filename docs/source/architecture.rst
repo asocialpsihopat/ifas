@@ -210,32 +210,51 @@ C4 модель - это иерархическая система для виз
         A[Отзыв] -->|Этап 1| B[Базовое разбиение<br/>deepseek-chat]
         B -->|Этап 2| C[Детальный анализ<br/>deepseek-r1]
         C --> D[Чанки]
-        
+
         style B fill:#9ff,stroke:#333
         style C fill:#9ff,stroke:#333
 
+**Batch-обработка:**
+Система поддерживает batch-обработку, где несколько отзывов обрабатываются за один LLM вызов.
+Это позволяет LLM видеть связи между отзывами. Размер батча настраивается в ``config/settings.yaml``.
+
 **Этап 1 (Stage 1):**
-- Модель: ``deepseek-chat`` (быстрая, экономичная)
+- Модель: ``stage1_model`` (по умолчанию ``deepseek/deepseek-chat``)
+- Tool schema: ``stage1_chunking``
 - Задачи: разбиение текста на смысловые чанки, определение типа, сентимента, уровень детализации
-- Температура: 0.3 (низкая для консистентности)
+- Температура: ``stage1_temperature`` (по умолчанию 0.3)
+- Reasoning effort: ``stage1_reasoning_effort`` (по умолчанию "low")
 - Выходные данные:
-  - ``chunks[]``: массив чанков (type, text, sentiment, topics)
-  - ``answers_baselines{}``: базовые характеристики ответов (sentiment, is_detailed)
+  - ``chunks[]``: массив чанков (chunk_type, text, sentiment, topics)
+  - ``answers_basics{}``: базовые характеристики ответов (sentiment, is_detailed)
 
 **Этап 2 (Stage 2):**
-- Модель: ``deepseek-r1`` (с reasoning для глубокого анализа)
+- Модель: ``stage2_model`` (по умолчанию ``deepseek/deepseek-r1``)
+- Tool schema: ``stage2_analysis``
 - Задачи: генерация заголовков, ключевых тем, детального summary
-- Температура: 0.5 (баланс креативности и точности)
-- Retry при неудаче для повышения надёжности
+- Температура: ``stage2_temperature`` (по умолчанию 0.5)
+- Reasoning effort: ``stage2_reasoning_effort`` (по умолчанию "high")
+- Входные данные: получает ``answers_basics`` из результатов stage1 для контекста
 - Выходные данные:
   - ``answers_details{}``: заголовки и детальные темы для развёрнутых ответов
   - ``feedback_summary``: сводка по всему отзыву (headline, main_topics, writing_style, overall_sentiment)
 
+**Автоматический запуск stage2:**
+После успешного завершения stage1 автоматически запускается stage2 для тех же feedback_ids.
+Stage2 обновляет существующие записи (headlines, detailed_topics), не создаёт новые чанки.
+
 **Отладка:**
 Логи отладки сохраняются в директории ``debug/`` с поддиректориями:
 
-- ``debug/stage1/`` - промпты и ответы этапа 1 (prompt_*.json, response_*.json, reasoning_*.json, full_*.json)
+- ``debug/stage1/`` - промпты и ответы этапа 1 (prompt_*.json, response_*.json, reasoning_*.json, full_*.json, stats_*.json)
 - ``debug/stage2/`` - промпты и ответы этапа 2
+
+Debug файлы содержат:
+- ``prompt_*.json`` - отправленный запрос к LLM
+- ``response_*.json`` - ответ LLM (включая tool_calls)
+- ``reasoning_*.json`` - reasoning модельки (если есть)
+- ``full_*.json`` - полный ответ с parsed_json
+- ``stats_*.json`` - статистика (токены, стоимость, время)
 
 Блок-схема потока данных
 =======================

@@ -25,71 +25,23 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.db.models import Feedback, SourceFeedback
+from app.llm.base import TOOL_STAGE1_CHUNKING, TOOL_STAGE2_ANALYSIS
 
-FEEDBACK_FUNCTION_SCHEMA = """Функция analyze_feedbacks для JSON tool calling:
-{
-  "name": "analyze_feedbacks",
-  "description": "Анализирует массив отзывов, разбивает каждый на чанки и возвращает структурированные метаданные",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "feedbacks": {
-        "type": "array",
-        "description": "Массив результатов анализа — по одному объекту для каждого отзыва",
-        "items": {
-          "type": "object",
-          "properties": {
-            "feedback_id": {"type": "number", "description": "ID отзыва"},
-            "chunks": {
-              "type": "array",
-              "description": "Массив чанков - смысловых фрагментов текста",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "chunk_id": {"type": "string", "description": "Уникальный ID чанка (краткое описание, например: p1, s1)"},
-                  "text": {"type": "string", "description": "Текст чанка"},
-                  "sentiment": {"type": "number", "description": "Оценка от -1 (очень негативная) до 1 (очень позитивная)"},
-                  "topics": {"type": "array", "items": {"type": "string"}, "description": "Темы чанка (до 3 на русском)"},
-                  "chunk_type": {"type": "string", "description": "Тип: praise, problem, solution, proposal, vibe"},
-                  "related_chunk_ids": {"type": "array", "items": {"type": "string"}, "description": "ID связанных чанков"},
-                  "confidence": {"type": "number", "description": "Уверенность 0-1"}
-                },
-                "required": ["chunk_id", "text", "sentiment", "topics", "chunk_type", "related_chunk_ids", "confidence"]
-              }
-            },
-            "answers_details": {
-              "type": "object",
-              "description": "Метаданные для каждого ответа",
-              "additionalProperties": {
-                "type": "object",
-                "properties": {
-                  "chunk_type": {"type": "string"},
-                  "headline": {"type": "string", "description": "Эмоциональный заголовок"},
-                  "sentiment": {"type": "number"},
-                  "is_detailed": {"type": "boolean", "description": "True если ответ развёрнут с деталями"},
-                  "detailed_topics": {"type": "array", "items": {"type": "string"}}
-                }
-              }
-            },
-            "feedback_summary": {
-              "type": "object",
-              "properties": {
-                "overall_sentiment": {"type": "number"},
-                "headline": {"type": "string"},
-                "is_detailed": {"type": "boolean", "description": "True если отзыв развёрнут с деталями"},
-                "main_topics": {"type": "array", "items": {"type": "string"}},
-                "writing_style": {"type": "string"},
-                "detailed_topics_overall": {"type": "array", "items": {"type": "string"}}
-              }
-            }
-          },
-          "required": ["feedback_id", "chunks", "answers_details", "feedback_summary"]
-        }
-      }
-    },
-    "required": ["feedbacks"]
-  }
-}"""
+
+def get_function_schema(stage: str = "stage1") -> str:
+    """
+    Возвращает JSON-схему функции для указанного этапа обработки.
+
+    Args:
+        stage: Этап обработки ("stage1" или "stage2")
+
+    Returns:
+        JSON-строка со схемой функции
+    """
+    schema = TOOL_STAGE2_ANALYSIS if stage == "stage2" else TOOL_STAGE1_CHUNKING
+    import json
+
+    return json.dumps(schema, ensure_ascii=False, indent=2)
 
 
 def load_prompts() -> dict:
@@ -241,7 +193,7 @@ def generate_jsonl_for_feedback(
         "answers": answers,
         "user_prompt": user_prompt,
         "system_prompt": chunking_config.get("system", ""),
-        "function_schema": FEEDBACK_FUNCTION_SCHEMA,
+        "function_schema": get_function_schema(stage="stage1"),
     }
 
 
@@ -251,8 +203,11 @@ async def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Примеры использования:
-  # Экспорт 10 отзывов в JSONL
+  # Экспорт 10 отзывов в JSONL (stage1 по умолчанию)
   python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10
+
+  # Экспорт для stage2 (детальный анализ)
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --stage stage2
 
   # Экспорт конкретных ID
   python -m tools.prompts.generate_chunk_prompt --ids 1,5,10
@@ -261,10 +216,11 @@ async def main():
   python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
 
   # Режим для ручного копирования (--raw)
-  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 3 --raw > prompts.txt
+  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 3 --raw --stage stage1 > prompts.txt
 
-Важно: Новый подход передаёт ВСЕ 5 ответов одного отзыва в одном запросе к LLM.
-Это позволяет LLM понимать связи между ответами.
+Важно: Система использует двухэтапную обработку:
+  - stage1: базовый чанкинг (chunk_type, text, sentiment, topics)
+  - stage2: детальный анализ (headline, detailed_topics, feedback_summary)
         """,
     )
     parser.add_argument("--first-id", type=int, help="Первый ID feedback для экспорта")
@@ -298,14 +254,27 @@ async def main():
         default=None,
         help="Хост БД (для запуска с хост-машины использовать localhost)",
     )
+    parser.add_argument(
+        "--stage",
+        type=str,
+        default="stage1",
+        choices=["stage1", "stage2"],
+        help="Этап обработки: stage1 (базовый чанкинг) или stage2 (детальный анализ)",
+    )
 
     args = parser.parse_args()
 
     prompts = load_prompts()
     questions_map = load_questions_mapping()
 
-    # Используем новый chunking_feedback промпт
-    chunking_config = prompts.get("chunking_feedback", prompts.get("chunking", {}))
+    # Выбираем конфиг промпта на основе этапа
+    stage = args.stage
+    if stage == "stage2":
+        chunking_config = prompts.get("chunking_stage2", prompts.get("chunking_feedback", {}))
+    else:
+        chunking_config = prompts.get(
+            "chunking_stage1", prompts.get("chunking_feedback", prompts.get("chunking", {}))
+        )
     system_prompt = chunking_config.get("system", "")
 
     # Получаем feedbacks
@@ -342,6 +311,9 @@ async def main():
         # Режим для ручного копирования
         output_parts = []
         output_parts.append("=" * 60)
+        output_parts.append(f"STAGE: {stage.upper()}")
+        output_parts.append("=" * 60)
+        output_parts.append("")
         output_parts.append("SYSTEM PROMPT:")
         output_parts.append("=" * 60)
         output_parts.append(system_prompt)
@@ -349,15 +321,7 @@ async def main():
         output_parts.append("=" * 60)
         output_parts.append("FUNCTION SCHEMA:")
         output_parts.append("=" * 60)
-        output_parts.append(FEEDBACK_FUNCTION_SCHEMA)
-        output_parts.append("")
-        output_parts.append("=" * 60)
-        output_parts.append("ИНСТРУКЦИЯ:")
-        output_parts.append("=" * 60)
-        output_parts.append(
-            "Верни результаты анализа для КАЖДОГО отзыва функцией analyze_feedbacks."
-            "\nJSON должен содержать feedbacks — массив объектов с feedback_id, chunks, answers_details и feedback_summary."
-        )
+        output_parts.append(get_function_schema(stage=stage))
         output_parts.append("")
         output_parts.append("=" * 60)
         output_parts.append("ДАННЫЕ ДЛЯ АНАЛИЗА:")
