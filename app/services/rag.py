@@ -24,16 +24,19 @@ from app.utils.llm import skip_llm_call
 from app.utils.retry import async_retry
 
 
-def sentiment_to_str(sentiment: float | str) -> str:
+def sentiment_to_str(sentiment: float | str | None) -> str:
     """
     Конвертирует числовое значение sentiment в строку на русском языке.
 
     Args:
-        sentiment: Числовое значение от -1 до 1 или строка.
+        sentiment: Числовое значение от -1 до 1, строка или None.
 
     Returns:
         str: Строковое представление (положительная/нейтральная/отрицательная).
     """
+    if sentiment is None:
+        return "нейтральная"
+
     if isinstance(sentiment, str):
         mapping = {
             "positive": "положительная",

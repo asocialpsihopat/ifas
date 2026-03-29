@@ -25,8 +25,6 @@ from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.llm.base import (
     TOOL_ANALYZE_FEEDBACKS,
-    TOOL_STAGE1_CHUNKING,
-    TOOL_STAGE2_ANALYSIS,
     AnswerDetail,
     ChatMessage,
     ChatResult,
@@ -240,6 +238,7 @@ class DeepSeekProvider(LLMProvider):
         except AttributeError as e:
             if "str" in str(e) and "data" in str(e):
                 logger.warning("llm_embed_string_response", error=str(e))
+                start_time = time.time()
                 async with httpx.AsyncClient() as client:
                     resp = await client.post(
                         "https://openrouter.ai/api/v1/embeddings",
@@ -256,7 +255,9 @@ class DeepSeekProvider(LLMProvider):
                     data = resp.json()
                     embedding = data["data"][0]["embedding"]
 
+                    duration = time.time() - start_time
                     app_metrics.increment_llm_requests("embedding")
+                    app_metrics.observe_llm_duration("embedding", duration)
                     return EmbeddingResult(
                         embedding=embedding,
                         model=self._embedding_model,
@@ -328,6 +329,7 @@ class DeepSeekProvider(LLMProvider):
         except AttributeError as e:
             if "str" in str(e) and "data" in str(e):
                 logger.warning("llm_embed_batch_string_response", error=str(e))
+                start_time = time.time()
                 async with httpx.AsyncClient() as client:
                     resp = await client.post(
                         "https://openrouter.ai/api/v1/embeddings",
@@ -343,6 +345,10 @@ class DeepSeekProvider(LLMProvider):
                     )
                     data = resp.json()
                     items = data["data"]
+
+                    duration = time.time() - start_time
+                    app_metrics.increment_llm_requests("embedding_batch")
+                    app_metrics.observe_llm_duration("embedding_batch", duration)
 
                     results = []
                     for item in items:
@@ -920,7 +926,6 @@ class DeepSeekProvider(LLMProvider):
                         )
 
                 if parsed_result is None:
-                    parse_error = "no valid JSON found in content/reasoning"
                     logger.error(
                         "feedback_parsing_no_json_found",
                         content_preview=(message.content or "")[:500],

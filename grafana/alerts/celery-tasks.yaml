@@ -1,0 +1,50 @@
+groups:
+  - name: ifas-celery-tasks
+    rules:
+      - alert: CeleryTasksFailureRateHigh
+        expr: |
+          (
+            rate(ifas_celery_tasks_total{status="fail"}[15m]) /
+            rate(ifas_celery_tasks_total[15m])
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Celery task failure rate exceeds 5%"
+          description: "{{ $value | printf \"%.2f\" }}% of tasks are failing"
+          runbook_url: "https://wiki.internal/runbooks/celery-failures"
+
+      - alert: CeleryTaskDurationHigh
+        expr: histogram_quantile(0.95, rate(ifas_celery_task_duration_seconds_bucket[5m])) > 600
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Celery task duration p95 exceeds 10 minutes"
+          description: "{{ $labels.task_name }} p95 duration: {{ $value | printf \"%.1f\" }}s"
+          runbook_url: "https://wiki.internal/runbooks/celery-slow"
+
+      - alert: CeleryTaskQueueBacklog
+        expr: celery_queue_size > 100
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Celery task queue has backlog"
+          description: "Queue {{ $labels.queue }} has {{ $value }} pending tasks"
+          runbook_url: "https://wiki.internal/runbooks/celery-backlog"
+
+      - alert: CeleryWorkerDown
+        expr: celery_workers_online < 1
+        for: 2m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "No Celery workers online"
+          description: "All Celery workers are down!"
+          runbook_url: "https://wiki.internal/runbooks/celery-workers"

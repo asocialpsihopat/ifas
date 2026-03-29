@@ -3,14 +3,20 @@ Celery задачи для асинхронной обработки данны�
 
 Содержит фоновые задачи для:
 - Обработки загруженных CSV файлов
-- Разбиения отзывов на чанки
+- Разбиения отзывов на чанки (многоэтапная обработка)
 - Генерации эмбеддингов
+
+Multi-stage Processing:
+    Stage 1: Базовое чанкирование - создание чанков, sentiment, is_detailed
+    Stage 2: Детальный анализ - headline, detailed_topics, feedback summary
+
+    Stage2 запускается автоматически через Celery chain после успешного
+    завершения Stage1 (если stage2_enabled=True в настройках).
 
 Functions:
     get_csv_questions_mapping: Возвращает маппинг вопросов из CSV.
     get_current_year: Возвращает текущий год для фестиваля.
     parse_csv_row: Парсит строку CSV в данные отзыва.
-    process_csv_row_async: Обрабатывает одну строку CSV.
     process_feedback_chunking_async: Обрабатывает один отзыв для создания чанков.
     generate_embeddings_async: Генерирует эмбеддинги для чанков.
     process_csv_upload: Обрабатывает загруженный CSV файл.
@@ -30,7 +36,7 @@ from app.api import metrics as app_metrics
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import create_session_maker_for_worker
-from app.db.repositories import ChunkRelationRepository, ChunkRepository, SourceFeedbackRepository
+from app.db.repositories import ChunkRepository, SourceFeedbackRepository
 from app.llm.base import ChunkResult
 from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
 from app.workers.celery import celery_app
@@ -69,111 +75,6 @@ def get_current_year() -> int:
     return now.year
 
 
-def parse_csv_row(row: dict) -> dict:
-    """
-    Парсит строку CSV в структурированные данные.
-
-    Args:
-        row: Строка из CSV словаря.
-
-    Returns:
-        dict: Словарь с данными для создания отзыва.
-    """
-    csv_answers = dict(row)
-
-    timestamp_str = csv_answers.get("Отметка времени")
-    answered_at = None
-    if timestamp_str:
-        try:
-            dt = datetime.strptime(timestamp_str, "%m/%d/%Y %H:%M:%S")
-            answered_at = dt.replace(tzinfo=ZoneInfo("Europe/Moscow"))
-        except ValueError:
-            logger.warning("failed_parse_timestamp", value=timestamp_str)
-
-    question_to_type = {
-        "Что такое «Бессонница» для вас?": "vibe",
-        "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?": "praise",
-        "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?": "problem",
-        "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?": "solution",
-        "Есть ли у вас новые идеи для фестиваля на следующий год?": "proposal",
-    }
-
-    answers = {}
-    for key, value in csv_answers.items():
-        if value:
-            normalized_key = question_to_type.get(key, key)
-            answers[normalized_key] = value
-
-    age = csv_answers.get("Сколько вам лет?")
-    occupation = csv_answers.get("В какой сфере вы работаете?")
-    position = csv_answers.get("Какая у вас позиция?")
-
-    first_time_str = csv_answers.get("Вы были первый раз на «Бессоннице»?")
-    first_time = None
-    if first_time_str:
-        first_time = first_time_str.strip().lower() == "да"
-
-    willing_to_help_str = csv_answers.get(
-        "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?"
-    )
-    willing_to_help = None
-    if willing_to_help_str:
-        willing_to_help = willing_to_help_str.strip().lower() == "да"
-
-    return {
-        "answers": answers,
-        "age": age,
-        "occupation": occupation,
-        "position": position,
-        "answered_at": answered_at,
-        "first_time": first_time,
-        "willing_to_help": willing_to_help,
-    }
-
-
-async def process_csv_row_async(
-    session,
-    row: dict,
-    year: int,
-) -> int | None:
-    """
-    Обрабатывает одну строку CSV - создает записи в БД.
-
-    Args:
-        session: Сессия БД.
-        row: Строка из CSV.
-        year: Год фестиваля.
-
-    Returns:
-        ID созданного отзыва или None в случае ошибки.
-    """
-    parsed = parse_csv_row(row)
-
-    source_feedback_repo = SourceFeedbackRepository(session)
-    source_feedback = await source_feedback_repo.create(
-        year=year,
-        answers=parsed["answers"],
-    )
-
-    from app.db.repositories import FeedbackRepository
-
-    feedback_repo = FeedbackRepository(session)
-    response_length = sum(len(v) for v in parsed["answers"].values()) if parsed["answers"] else 0
-    feedback = await feedback_repo.create(
-        source_id=source_feedback.id,
-        year=year,
-        age=parsed["age"],
-        occupation=parsed["occupation"],
-        position=parsed["position"],
-        answered_at=parsed["answered_at"],
-        first_time=parsed["first_time"],
-        willing_to_help=parsed["willing_to_help"],
-        response_length=response_length,
-    )
-
-    return feedback.id
-
-
 async def process_feedback_chunking_async(feedback_id: int) -> dict:
     """
     Обрабатывает один отзыв - разбивает на чанки с помощью LLM (многоэтапная обработка).
@@ -201,7 +102,6 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
         feedback_repo = FeedbackRepository(session)
         source_feedback_repo = SourceFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
-        chunk_relation_repo = ChunkRelationRepository(session)
         feedback_answer_repo = FeedbackAnswerRepository(session)
 
         feedback = await feedback_repo.get_by_id(feedback_id)
@@ -223,9 +123,6 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
 
         chunking_service = ChunkingService()
         embedding_service = EmbeddingService()
-
-        questions_map = get_csv_questions_mapping()
-        type_to_question = {v: k for k, v in questions_map.items()}
 
         for qtype, answer_text in (source_feedback.answers or {}).items():
             if qtype in ["vibe", "praise", "problem", "solution", "proposal"]:
@@ -301,7 +198,6 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             await session.commit()
 
             stage2_results = multistage_result.stage2_results
-            result = stage2_results[0]
 
             answers_details = chunking_service.extract_answers_details_from_results(stage2_results)
             feedback_summary = chunking_service.extract_summaries_from_results(stage2_results)
@@ -376,7 +272,7 @@ async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
         return {"updated_count": updated_count}
 
 
-def _parse_csv_row(
+def parse_csv_row(
     row: dict, question_to_type: dict
 ) -> tuple[dict, dict, datetime | None, bool | None, bool | None]:
     """
@@ -463,7 +359,7 @@ async def _process_csv_rows(
                 pending_batch.clear()
 
         for row in rows:
-            answers, metadata, answered_at, first_time, willing_to_help = _parse_csv_row(
+            answers, metadata, answered_at, first_time, willing_to_help = parse_csv_row(
                 row, questions_mapping
             )
 
@@ -604,11 +500,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         feedback_repo = FeedbackRepository(session)
         source_feedback_repo = SourceFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
-        chunk_relation_repo = ChunkRelationRepository(session)
         feedback_answer_repo = FeedbackAnswerRepository(session)
-
-        questions_map = get_csv_questions_mapping()
-        type_to_question = {v: k for k, v in questions_map.items()}
 
         feedbacks_for_llm = []
         valid_feedback_ids = []
@@ -829,10 +721,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             stage=stage,
         )
 
-        # Automatically launch stage2 after stage1 completes
-        if stage == "stage1" and app_settings.stage2_enabled and valid_feedback_ids:
-            process_feedbacks_batch.delay(valid_feedback_ids, stage="stage2")  # type: ignore[attr-defined]
-
         return {
             "feedbacks_processed": len(valid_feedback_ids),
             "chunks_created": len(chunks_created),
@@ -845,6 +733,13 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
     """
     Обрабатывает несколько отзывов за один LLM вызов.
 
+    Multi-stage processing:
+    - Stage1: Базовое чанкирование с созданием чанков и эмбеддингов
+    - Stage2: Детальный анализ с headlines и detailed_topics
+
+    После успешного завершения Stage1 автоматически запускается Stage2
+    через Celery chain (если stage2_enabled=True в настройках).
+
     Args:
         feedback_ids: Список ID отзывов для обработки.
         stage: Этап обработки (stage1 или stage2).
@@ -853,7 +748,7 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
         dict: Результат с количеством обработанных отзывов и созданных чанков.
     """
     start_time = time.time()
-    task_name = "process_feedbacks_batch"
+    task_name = f"process_feedbacks_batch_{stage}"
 
     logger.info("processing_feedbacks_batch", feedback_ids=feedback_ids, stage=stage)
 
@@ -864,6 +759,20 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
         app_metrics.increment_celery_task(task_name, "success")
         app_metrics.observe_celery_task_duration(task_name, "success", duration)
 
+        if stage == "stage1" and result.get("feedbacks_processed", 0) > 0:
+            app_settings = get_app_settings()
+            if app_settings.stage2_enabled:
+                process_feedbacks_batch.apply_async(
+                    args=[feedback_ids],
+                    kwargs={"stage": "stage2"},
+                    link_error=_handle_stage_error.s(stage="stage2"),
+                )
+                logger.info(
+                    "stage2_scheduled_via_chain",
+                    feedback_ids=feedback_ids,
+                    feedbacks_count=result.get("feedbacks_processed", 0),
+                )
+
         return result
 
     except Exception:
@@ -871,6 +780,29 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
         raise
+
+
+@celery_app.task(bind=True)
+def _handle_stage_error(self, request, exc, traceback, stage: str = "unknown"):
+    """
+    Обрабатывает ошибки при выполнении этапов обработки.
+
+    Логирует ошибку для дальнейшего анализа.
+
+    Args:
+        request: Celery request object.
+        exc: Исключение.
+        traceback: Traceback ошибки.
+        stage: Название этапа (stage1 или stage2).
+    """
+    logger.error(
+        "stage_processing_failed",
+        stage=stage,
+        task_id=request.id,
+        error=str(exc),
+        traceback=str(traceback),
+    )
+    app_metrics.increment_celery_task(f"process_feedbacks_batch_{stage}", "error")
 
 
 @celery_app.task(bind=True, max_retries=3)

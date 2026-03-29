@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 from pydantic import Field
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -45,6 +45,12 @@ class Settings(BaseSettings):
         debug: Режим отладки.
         log_level: Уровень логирования.
     """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        case_sensitive=False,
+        extra="ignore",
+    )
 
     # OpenAI / DeepSeek API (via OpenRouter)
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
@@ -103,12 +109,6 @@ class Settings(BaseSettings):
     def redis_url(self) -> str:
         """Возвращает URL для подключения к Redis."""
         return f"redis://{self.redis_host}:{self.redis_port}/{self.redis_db}"
-
-    class Config:
-        # Pydantic настройки для загрузки из .env файла
-        env_file = ".env"
-        case_sensitive = False
-        extra = "ignore"
 
 
 class AppSettings:

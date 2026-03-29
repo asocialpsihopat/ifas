@@ -1557,7 +1557,6 @@ class FeedbackRepository:
                 "completion_tokens": calc_stats_int(completion_tokens_list),
                 "duration_ms": calc_stats(durations),
                 "cost": calc_stats(costs),
-                "cost": calc_stats(costs),
                 "feedbacks_count": len(rows),
             }
 

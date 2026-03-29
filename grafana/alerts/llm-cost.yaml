@@ -1,0 +1,27 @@
+groups:
+  - name: ifas-llm-cost
+    rules:
+      - alert: LLMCOSTRateHigh
+        expr: increase(ifas_llm_cost_total[1h]) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "LLM cost rate exceeded $0.5/hour"
+          description: "Current cost rate: ${{ $value | printf \"%.2f\" }}/hour"
+          runbook_url: "https://wiki.internal/runbooks/llm-cost-high"
+
+      - alert: LLMCOSTDailyHigh
+        expr: increase(ifas_llm_cost_total[24h]) > 2
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "LLM daily cost exceeded $2"
+          description: "Current daily cost: ${{ $value | printf \"%.2f\" }}"
+          runbook_url: "https://wiki.internal/runbooks/llm-cost-daily"
+        # Contact placeholders - TO BE CONFIGURED
+        # Telegram: Create bot and add chat ID
+        # Email: Configure SMTP and add recipient

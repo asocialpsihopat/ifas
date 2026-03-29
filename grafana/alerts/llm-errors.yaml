@@ -1,0 +1,50 @@
+groups:
+  - name: ifas-llm-errors
+    rules:
+      - alert: LLMErrorRateHigh
+        expr: |
+          (
+            rate(ifas_llm_requests_total{status="error"}[5m]) /
+            rate(ifas_llm_requests_total[5m])
+          ) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "LLM error rate exceeds 10%"
+          description: "Current error rate: {{ $value | printf \"%.2f\" }}%"
+          runbook_url: "https://wiki.internal/runbooks/llm-errors"
+
+      - alert: LLMLatencyHigh
+        expr: histogram_quantile(0.95, rate(ifas_llm_request_duration_seconds_bucket[5m])) > 30
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "LLM p95 latency exceeds 30 seconds"
+          description: "Current p95 latency: {{ $value | printf \"%.1f\" }}s"
+          runbook_url: "https://wiki.internal/runbooks/llm-latency"
+
+      - alert: LLMRateLimitHit
+        expr: increase(ifas_llm_requests_total{status="rate_limited"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "LLM rate limit being hit"
+          description: "{{ $value }} rate limit errors in the last 5 minutes"
+          runbook_url: "https://wiki.internal/runbooks/llm-rate-limit"
+
+      - alert: LLMConnectionFailures
+        expr: increase(ifas_llm_requests_total{status="connection_error"}[5m]) > 5
+        for: 2m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Multiple LLM connection failures"
+          description: "{{ $value }} connection failures in the last 5 minutes"
+          runbook_url: "https://wiki.internal/runbooks/llm-connection"

@@ -1,0 +1,183 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: ifas-llm-cost
+    folder: IFAS Alerts
+    interval: 1m
+    rules:
+      - uid: llm-cost-rate-high
+        title: LLM Cost Rate High
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: increase(ifas_llm_cost_total[1h]) > 0.5
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: LLM cost rate exceeded $0.5/hour
+          description: "Current cost rate: ${{ $value | printf \"%.2f\" }}/hour"
+        labels:
+          severity: warning
+          team: platform
+        # Contact points - TO BE CONFIGURED
+        # grafanaAlerting:
+        #   contactPoints:
+        #     - name: telegram-placeholder
+        #       receivers:
+        #         - uid: telegram-placeholder
+        #     - name: email-placeholder
+        #       receivers:
+        #         - uid: email-placeholder
+
+      - uid: llm-cost-daily-high
+        title: LLM Daily Cost High
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: increase(ifas_llm_cost_total[24h]) > 2
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: LLM daily cost exceeded $2
+          description: "Current daily cost: ${{ $value | printf \"%.2f\" }}"
+        labels:
+          severity: critical
+          team: platform
+
+  - orgId: 1
+    name: ifas-llm-errors
+    folder: IFAS Alerts
+    interval: 1m
+    rules:
+      - uid: llm-error-rate-high
+        title: LLM Error Rate High
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: |
+                (
+                  rate(ifas_llm_requests_total{status="error"}[5m]) /
+                  rate(ifas_llm_requests_total[5m])
+                ) > 0.1
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: LLM error rate exceeds 10%
+          description: "Current error rate: {{ $value | printf \"%.2f\" }}%"
+        labels:
+          severity: warning
+          team: platform
+
+      - uid: llm-latency-high
+        title: LLM Latency High
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: histogram_quantile(0.95, rate(ifas_llm_request_duration_seconds_bucket[5m])) > 30
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: LLM p95 latency exceeds 30 seconds
+          description: "Current p95 latency: {{ $value | printf \"%.1f\" }}s"
+        labels:
+          severity: warning
+          team: platform
+
+  - orgId: 1
+    name: ifas-celery-tasks
+    folder: IFAS Alerts
+    interval: 1m
+    rules:
+      - uid: celery-tasks-failure-rate-high
+        title: Celery Tasks Failure Rate High
+        condition: A
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: |
+                (
+                  rate(ifas_celery_tasks_total{status="fail"}[15m]) /
+                  rate(ifas_celery_tasks_total[15m])
+                ) > 0.05
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: Celery task failure rate exceeds 5%
+          description: "{{ $value | printf \"%.2f\" }}% of tasks are failing"
+        labels:
+          severity: warning
+          team: platform
+
+# Contact points configuration
+# NOTE: These are placeholders and need to be configured with actual values
+# 
+# Telegram contact point:
+# apiVersion: 1
+# contactPoints:
+#   - orgId: 1
+#     name: telegram
+#     receivers:
+#       - uid: telegram-placeholder
+#         type: telegram
+#         settings:
+#           bot_token: YOUR_BOT_TOKEN
+#           chat_id: YOUR_CHAT_ID
+#         disableResolveMessage: false
+#
+# Email contact point:
+# apiVersion: 1
+# contactPoints:
+#   - orgId: 1
+#     name: email
+#     receivers:
+#       - uid: email-placeholder
+#         type: email
+#         settings:
+#           addresses: admin@example.com
+#           singleEmail: false
+#         disableResolveMessage: false
