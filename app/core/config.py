@@ -192,37 +192,6 @@ class AppSettings:
         return self._data.get("chunk_type_names", {})
 
     @property
-    def chunking_model(self) -> str:
-        """Возвращает модель для разбиения на чанки."""
-        return self.processing.get("chunking_model", "deepseek/deepseek-chat")
-
-    @property
-    def chunking_reasoning_effort(self) -> str:
-        """Возвращает уровень усилия для reasoning модели (low/medium/high)."""
-        return self.processing.get("chunking_reasoning_effort", "medium")
-
-    @property
-    def chunking_reasoning_exclude(self) -> bool:
-        """Возвращает whether reasoning should be excluded from response."""
-        return bool(self.processing.get("chunking_reasoning_exclude", False))
-
-    @property
-    def chunking_temperature(self) -> float:
-        """Возвращает температуру для chunking модели."""
-        return float(self.processing.get("chunking_temperature", 0.2))
-
-    @property
-    def chunking_max_tokens(self) -> int:
-        """Возвращает максимальное количество токенов для chunking модели."""
-        return int(self.processing.get("chunking_max_tokens", 16000))
-
-    @property
-    def chunking_max_completion_tokens(self) -> int | None:
-        """Возвращает лимит на completion токены (без reasoning). None = без лимита."""
-        value = self.processing.get("chunking_max_completion_tokens")
-        return int(value) if value is not None else None
-
-    @property
     def stage1_enabled(self) -> bool:
         """Включён ли первый этап обработки (базовое чанкирование)."""
         return bool(self.processing.get("stage1_enabled", True))

@@ -164,8 +164,8 @@ embedding:
   question_instruction: "Find relevant."
 
 processing:
-  chunking_model: "deepseek/deepseek-r1"
-  chunking_reasoning_effort: "high"
+  stage1_model: "deepseek/deepseek-r1"
+  stage1_reasoning_effort: "high"
   chunk_batch_size: 10
   embedding_batch_size: 32
 """
@@ -179,7 +179,7 @@ processing:
         assert app_settings.embedding["question_instruction"] == "Find relevant."
 
     def test_chunking_model_defaults(self, tmp_path):
-        """Тест: значения по умолчанию для chunking модели."""
+        """Тест: значения по умолчанию для stage1 модели."""
         yaml_content = """
 app:
   name: Test
@@ -189,20 +189,20 @@ app:
 
         app_settings = AppSettings(str(config_file))
 
-        assert app_settings.chunking_model == "deepseek/deepseek-chat"
-        assert app_settings.chunking_reasoning_effort == "medium"
+        assert app_settings.stage1_model == "deepseek/deepseek-chat"
+        assert app_settings.stage1_reasoning_effort == "low"
         assert app_settings.chunk_batch_size == 5
         assert app_settings.embedding_batch_size == 1
 
     def test_chunking_model_configured(self, tmp_path):
-        """Тест: настроенная chunking модель."""
+        """Тест: настроенная stage1 модель."""
         yaml_content = """
 app:
   name: Test
 
 processing:
-  chunking_model: "deepseek/deepseek-r1"
-  chunking_reasoning_effort: "low"
+  stage1_model: "deepseek/deepseek-r1"
+  stage1_reasoning_effort: "low"
   chunk_batch_size: 10
   embedding_batch_size: 64
 """
@@ -211,7 +211,7 @@ processing:
 
         app_settings = AppSettings(str(config_file))
 
-        assert app_settings.chunking_model == "deepseek/deepseek-r1"
-        assert app_settings.chunking_reasoning_effort == "low"
+        assert app_settings.stage1_model == "deepseek/deepseek-r1"
+        assert app_settings.stage1_reasoning_effort == "low"
         assert app_settings.chunk_batch_size == 10
         assert app_settings.embedding_batch_size == 64

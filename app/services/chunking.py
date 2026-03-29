@@ -20,7 +20,14 @@ from typing import TypedDict
 
 import yaml
 
-from app.llm.base import AnswerDetail, ChunkResult, FeedbackResult, FeedbackSummary, LLMProvider
+from app.llm.base import (
+    TOOL_STAGE1_CHUNKING,
+    AnswerDetail,
+    ChunkResult,
+    FeedbackResult,
+    FeedbackSummary,
+    LLMProvider,
+)
 from app.llm.deepseek import get_llm_provider
 from app.services.embeddings import format_chunk_for_embedding
 from app.utils.llm import skip_llm_call
@@ -209,6 +216,7 @@ class ChunkingService:
     async def analyze_feedbacks_batch(
         self,
         feedbacks: list[dict],
+        stage: str = "stage1",
     ) -> list[FeedbackResult]:
         """
         Анализирует несколько отзывов за один LLM вызов.
@@ -224,25 +232,47 @@ class ChunkingService:
                 - occupation: str - Сфера деятельности
                 - answers: dict - Ответы {question_type: answer_text}
                 - question_texts: dict - Тексты вопросов {question_type: text}
+            stage: Этап обработки (stage1 или stage2).
 
         Returns:
             list[FeedbackResult]: Список результатов анализа отзывов.
         """
-        chunking_config = self._prompts.get("chunking_feedback", {})
+        # Select prompt config based on stage
+        chunking_config = {}
+        if stage == "stage2":
+            chunking_config = self._prompts.get("chunking_stage2", {})
+
+        if not chunking_config:
+            chunking_config = self._prompts.get("chunking_stage1", {})
+
+        if not chunking_config:
+            chunking_config = self._prompts.get("chunking_feedback", {})
 
         if not chunking_config:
             chunking_config = self._prompts.get("chunking", {})
 
-        system = chunking_config.get("system", "")
+        system = self._inject_common_preamble(chunking_config.get("system", ""))
         user_template = chunking_config.get("user_template", "")
 
         if not feedbacks:
             return []
 
+        # Select tool schema based on stage
+        if stage == "stage2":
+            from app.llm.base import TOOL_STAGE2_ANALYSIS
+
+            tool_schema = TOOL_STAGE2_ANALYSIS
+        else:
+            from app.llm.base import TOOL_STAGE1_CHUNKING
+
+            tool_schema = TOOL_STAGE1_CHUNKING
+
         return await self._provider.analyze_feedbacks(
             feedbacks=feedbacks,
             system_prompt=system,
             user_template=user_template,
+            tool_schema=tool_schema,
+            stage=stage,
         )
 
     def extract_chunks_from_results(

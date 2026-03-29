@@ -124,11 +124,12 @@
         <h3>Ответы</h3>
         {% for answer_type in answer_order %}
         {% set fa = answers_lookup.get(answer_type) %}
+        {% set answer_text = answers.get(answer_type) %}
         <div class="card mb-3">
             <div class="card-body">
                 <h5 class="card-title"><i><b>{{ questions_map[answer_type] }}</b></i></h5>
                 
-                {% if answers.get(answer_type) %}
+                {% if answer_text is not none %}
                 
                 {% if fa and fa.headline %}
                 <p class="text-muted mb-1"><em>Кратко: {{ fa.headline }}</em></p>
@@ -153,11 +154,11 @@
                 {% endif %}
                 {% endif %}
                 
-                <p class="card-text preserve-whitespace">{{ answers[answer_type] }}</p>
+                <p class="card-text preserve-whitespace">{{ answer_text }}</p>
                 
                 {% else %}
                 
-                <p class="text-muted"><em>Ответ не предоставлен</em></p>
+                <p class="card-text preserve-whitespace text-muted">{{ answers_lookup[answer_type].answer_text if answers_lookup[answer_type] else '—' }}</p>
                 
                 {% endif %}
             </div>

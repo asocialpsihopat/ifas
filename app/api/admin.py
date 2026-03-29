@@ -65,7 +65,9 @@ async def list_feedbacks(
             year=year, limit=limit, offset=offset, sort_by=sort, sort_order=order
         )
 
-        summary_stats = await feedback_repo.get_summary_stats(year=year)
+        summary_stats_combined = await feedback_repo.get_summary_stats(year=year, stage=None)
+        summary_stats_stage1 = await feedback_repo.get_summary_stats(year=year, stage="stage1")
+        summary_stats_stage2 = await feedback_repo.get_summary_stats(year=year, stage="stage2")
 
     pages = (total + limit - 1) // limit
 
@@ -85,7 +87,9 @@ async def list_feedbacks(
             "sort_order": order,
             "title": "Список отзывов",
             "message": message,
-            "summary_stats": summary_stats,
+            "summary_stats_combined": summary_stats_combined,
+            "summary_stats_stage1": summary_stats_stage1,
+            "summary_stats_stage2": summary_stats_stage2,
         },
     )
 

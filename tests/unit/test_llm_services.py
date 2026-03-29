@@ -35,6 +35,7 @@ class MockLLMProvider(LLMProvider):
         feedbacks: list[dict],
         system_prompt: str,
         user_template: str,
+        **kwargs,
     ) -> list[FeedbackResult]:
         return [
             FeedbackResult(

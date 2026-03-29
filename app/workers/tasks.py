@@ -457,9 +457,9 @@ async def _process_csv_rows(
         questions_mapping = get_csv_questions_mapping()
         feedback_ids: list[int] = []
 
-        def flush_batch():
+        def flush_batch(stage: str = "stage1"):
             if pending_batch:
-                process_feedbacks_batch.delay(pending_batch.copy())  # type: ignore[attr-defined]
+                process_feedbacks_batch.delay(pending_batch.copy(), stage=stage)  # type: ignore[attr-defined]
                 pending_batch.clear()
 
         for row in rows:
@@ -536,7 +536,7 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 
     except Exception:
         if pending_batch:
-            process_feedbacks_batch.delay(pending_batch.copy())  # type: ignore[attr-defined]
+            process_feedbacks_batch.delay(pending_batch.copy(), stage="stage1")  # type: ignore[attr-defined]
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
@@ -578,7 +578,7 @@ def process_feedback_chunking(self, feedback_id: int):
         raise
 
 
-async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
+async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "stage1") -> dict:
     """
     Обрабатывает несколько отзывов за один LLM вызов - разбивает на чанки.
 
@@ -587,6 +587,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
 
     Args:
         feedback_ids: Список ID отзывов для обработки.
+        stage: Этап обработки (stage1 или stage2).
 
     Returns:
         dict: Результат с количеством обработанных отзывов, чанков и связей.
@@ -597,6 +598,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
         SourceFeedbackRepository,
     )
 
+    app_settings = get_app_settings()
     session_maker = create_session_maker_for_worker()
     async with session_maker() as session:
         feedback_repo = FeedbackRepository(session)
@@ -654,7 +656,22 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
         chunking_service = ChunkingService()
         embedding_service = EmbeddingService()
 
-        results = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm)
+        # For stage2, we need to pass answers_basics from existing chunks
+        if stage == "stage2":
+            for fb in feedbacks_for_llm:
+                fb_id = fb.get("feedback_id")
+                if fb_id:
+                    existing_chunks = await chunk_repo.get_by_feedback_id(fb_id)
+                    if existing_chunks:
+                        fb["answers_basics"] = {
+                            chunk.question_type: {
+                                "sentiment": chunk.sentiment,
+                                "is_detailed": getattr(chunk, "is_coherent", None),
+                            }
+                            for chunk in existing_chunks
+                        }
+
+        results = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)
 
         if not results:
             logger.warning("no_results_from_llm_batch")
@@ -667,41 +684,63 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
         answers_details = chunking_service.extract_answers_details_from_results(results)
         summaries = chunking_service.extract_summaries_from_results(results)
 
-        for result in results:
-            if result.feedback_id in summaries:
-                summary = summaries[result.feedback_id]
-                feedback = feedbacks_data.get(result.feedback_id)
-                if feedback:
-                    feedback.headline = summary.headline
-                    feedback.overall_sentiment = summary.overall_sentiment
-                    feedback.is_coherent = summary.is_detailed
-                    feedback.main_topics = summary.main_topics
-                    feedback.writing_style = summary.writing_style
-                    feedback.detailed_topics_overall = summary.detailed_topics_overall
-                    feedback.is_processed = True
+        # Different processing based on stage
+        if stage == "stage1":
+            # Stage 1: Create chunks and embeddings
+            for result in results:
+                if result.feedback_id in summaries:
+                    summary = summaries[result.feedback_id]
+                    feedback = feedbacks_data.get(result.feedback_id)
+                    if feedback:
+                        feedback.headline = summary.headline
+                        feedback.overall_sentiment = summary.overall_sentiment
+                        feedback.is_coherent = summary.is_detailed
+                        feedback.main_topics = summary.main_topics
+                        feedback.writing_style = summary.writing_style
+                        feedback.detailed_topics_overall = summary.detailed_topics_overall
 
-            if result.feedback_id in answers_details:
-                for question_type, detail in answers_details[result.feedback_id].items():
-                    await feedback_answer_repo.update_by_feedback_and_type(
-                        feedback_id=result.feedback_id,
-                        question_type=question_type,
-                        headline=detail.headline,
-                        sentiment=detail.sentiment,
-                        is_coherent=detail.is_detailed,
-                        detailed_topics=detail.detailed_topics,
-                    )
+                if result.feedback_id in answers_details:
+                    for question_type, detail in answers_details[result.feedback_id].items():
+                        await feedback_answer_repo.update_by_feedback_and_type(
+                            feedback_id=result.feedback_id,
+                            question_type=question_type,
+                            headline=detail.headline,
+                            sentiment=detail.sentiment,
+                            is_coherent=detail.is_detailed,
+                            detailed_topics=detail.detailed_topics,
+                        )
 
-        all_chunks: list[tuple[int, ChunkResult]] = []
-        # NOTE: Поиск связей между чанками временно отключён
-        # (перегружает LLM и ухудшает качество чанкинга)
-        # relations_to_create: list[dict] = []
+            all_chunks: list[tuple[int, ChunkResult]] = []
+            for result in results:
+                chunks_by_feedback = chunking_service.extract_chunks_from_results([result])
+                feedback_chunks = chunks_by_feedback.get(result.feedback_id, [])
 
-        for result in results:
-            chunks_by_feedback = chunking_service.extract_chunks_from_results([result])
-            feedback_chunks = chunks_by_feedback.get(result.feedback_id, [])
+                if feedback_chunks:
+                    all_chunks.extend([(result.feedback_id, chunk) for chunk in feedback_chunks])
+        else:
+            # Stage 2: Only update existing records with headlines and detailed_topics
+            all_chunks = []
+            for result in results:
+                if result.feedback_id in summaries:
+                    summary = summaries[result.feedback_id]
+                    feedback = feedbacks_data.get(result.feedback_id)
+                    if feedback:
+                        feedback.headline = summary.headline
+                        feedback.overall_sentiment = summary.overall_sentiment
+                        feedback.is_coherent = summary.is_detailed
+                        feedback.main_topics = summary.main_topics
+                        feedback.writing_style = summary.writing_style
+                        feedback.detailed_topics_overall = summary.detailed_topics_overall
 
-            if feedback_chunks:
-                all_chunks.extend([(result.feedback_id, chunk) for chunk in feedback_chunks])
+                if result.feedback_id in answers_details:
+                    for question_type, detail in answers_details[result.feedback_id].items():
+                        if detail.headline or detail.detailed_topics:
+                            await feedback_answer_repo.update_by_feedback_and_type(
+                                feedback_id=result.feedback_id,
+                                question_type=question_type,
+                                headline=detail.headline,
+                                detailed_topics=detail.detailed_topics,
+                            )
 
             # chunk_relations_raw = chunking_service.build_chunk_relations(result)
             # for source_id, target_id, confidence in chunk_relations_raw:
@@ -787,7 +826,12 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
             feedbacks_processed=len(valid_feedback_ids),
             chunks_created=len(chunks_created),
             relations_created=relations_created_count,
+            stage=stage,
         )
+
+        # Automatically launch stage2 after stage1 completes
+        if stage == "stage1" and app_settings.stage2_enabled and valid_feedback_ids:
+            process_feedbacks_batch.delay(valid_feedback_ids, stage="stage2")  # type: ignore[attr-defined]
 
         return {
             "feedbacks_processed": len(valid_feedback_ids),
@@ -797,12 +841,13 @@ async def process_feedbacks_batch_async(feedback_ids: list[int]) -> dict:
 
 
 @celery_app.task(bind=True, max_retries=3)
-def process_feedbacks_batch(self, feedback_ids: list[int]):
+def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"):
     """
     Обрабатывает несколько отзывов за один LLM вызов.
 
     Args:
         feedback_ids: Список ID отзывов для обработки.
+        stage: Этап обработки (stage1 или stage2).
 
     Returns:
         dict: Результат с количеством обработанных отзывов и созданных чанков.
@@ -810,10 +855,10 @@ def process_feedbacks_batch(self, feedback_ids: list[int]):
     start_time = time.time()
     task_name = "process_feedbacks_batch"
 
-    logger.info("processing_feedbacks_batch", feedback_ids=feedback_ids)
+    logger.info("processing_feedbacks_batch", feedback_ids=feedback_ids, stage=stage)
 
     try:
-        result = asyncio.run(process_feedbacks_batch_async(feedback_ids))
+        result = asyncio.run(process_feedbacks_batch_async(feedback_ids, stage=stage))
 
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "success")

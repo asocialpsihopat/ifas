@@ -1444,7 +1444,9 @@ class FeedbackRepository:
                 original_error=e,
             ) from e
 
-    async def get_summary_stats(self, year: int | None = None) -> dict | None:
+    async def get_summary_stats(
+        self, year: int | None = None, stage: str | None = None
+    ) -> dict | None:
         """
         Получает агрегированную статистику по всем отзывам.
 
@@ -1457,7 +1459,7 @@ class FeedbackRepository:
         from sqlalchemy import func, select
 
         try:
-            unnested_stats = select(
+            stats_query = select(
                 func.unnest(FeedbackChunkingStats.feedback_ids).label("feedback_id"),
                 FeedbackChunkingStats.total_tokens,
                 FeedbackChunkingStats.prompt_tokens,
@@ -1465,7 +1467,10 @@ class FeedbackRepository:
                 FeedbackChunkingStats.completion_tokens,
                 FeedbackChunkingStats.duration_ms,
                 FeedbackChunkingStats.cost,
-            ).subquery()
+            )
+            if stage is not None:
+                stats_query = stats_query.where(FeedbackChunkingStats.stage == stage)
+            unnested_stats = stats_query.subquery()
 
             chunks_count_stmt = (
                 select(Chunk.feedback_id, func.count(Chunk.id).label("chunks_count"))
@@ -2269,6 +2274,7 @@ class FeedbackChunkingStatsRepository:
         reasoning_tokens: int | None,
         total_tokens: int | None,
         cost: float | None,
+        stage: str | None = None,
     ) -> FeedbackChunkingStats:
         """
         Создаёт запись статистики обработки батча отзывов.
@@ -2284,6 +2290,7 @@ class FeedbackChunkingStatsRepository:
             reasoning_tokens: Количество токенов в reasoning.
             total_tokens: Общее количество токенов.
             cost: Стоимость в USD.
+            stage: Этап обработки (stage1, stage2, batch, или null).
 
         Returns:
             FeedbackChunkingStats: Созданная запись.
@@ -2301,6 +2308,7 @@ class FeedbackChunkingStatsRepository:
                 reasoning_tokens=reasoning_tokens,
                 total_tokens=total_tokens,
                 cost=cost,
+                stage=stage,
             )
             self.session.add(stats)
             await self.session.flush()

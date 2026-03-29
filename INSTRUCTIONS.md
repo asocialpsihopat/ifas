@@ -415,3 +415,88 @@ Format: `<scale> <topic> <bold_sum> (breakdown)`
 - All topics sorted by total count (descending)
 - Uses SQL aggregation (`unnest()`, `GROUP BY`, `FILTER WHERE`) for performance
 - Maximum 15 topics per message with "... ещё N тем" indicator
+
+---
+
+## 17. Многоэтапная обработка отзывов (Multi-Stage Processing)
+
+### Обзор
+
+Система обрабатывает отзывы в два этапа для повышения качества:
+
+- **Stage 1** (базовое чанкирование): Использует `deepseek/deepseek-chat`
+  - Разбиение ответов на чанки
+  - Определение тональности (sentiment)
+  - Определение развёрнутости (is_detailed)
+  - Извлечение тем (до 3 на чанок)
+
+- **Stage 2** (детальный анализ): Использует `deepseek/deepseek-r1-0528`
+  - Заголовки для ответов с is_detailed=true
+  - Подробно раскрытые темы (detailed_topics)
+  - Сводка по всему отзыву (headline, main_topics, writing_style, overall_sentiment)
+
+### Конфигурация
+
+В `config/settings.yaml`:
+```yaml
+processing:
+  stage1_enabled: true    # Включить Stage 1
+  stage2_enabled: true    # Включить Stage 2
+  stage1_model: "deepseek/deepseek-chat"
+  stage2_model: "deepseek/deepseek-r1-0528"
+  stage1_temperature: 0.3
+  stage2_temperature: 0.5
+```
+
+### Промпты
+
+В `config/prompts.yaml`:
+```yaml
+common:
+  preamble: | # Общая преамбула для всех этапов
+
+chunking_stage1:
+  system: | # Инструкции для Stage 1
+  user_template: | # Шаблон пользовательского сообщения
+
+chunking_stage2:
+  system: | # Инструкции для Stage 2
+  user_template: |
+```
+
+### Function Calling схемы
+
+В `app/llm/base.py`:
+- `TOOL_STAGE1_CHUNKING` — возвращает chunks, answers_basics (sentiment, is_detailed)
+- `TOOL_STAGE2_ANALYSIS` — возвращает answers_details (headline, detailed_topics), feedback_summary
+
+### Tracking
+
+Поле `processing_stage` в таблице `feedbacks`:
+- `stage1` — Stage 1 выполнен
+- `stage2` — Stage 2 выполнен
+- `completed` — обработка завершена
+
+### Retry
+
+Эндпоинт для повтора Stage 2:
+```
+POST /admin/feedbacks/{id}/retry-stage2
+```
+
+Требует `processing_stage == "stage1"`.
+
+### Debug файлы
+
+При `LLM_DEBUG=true`:
+```
+debug/
+├── stage1/
+│   ├── prompt_*.json
+│   ├── response_*.json
+│   ├── reasoning_*.json
+│   └── full_*.json
+├── stage2/
+│   └── ...
+└── stats_*.json
+```

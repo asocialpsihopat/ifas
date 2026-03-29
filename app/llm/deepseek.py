@@ -381,7 +381,7 @@ class DeepSeekProvider(LLMProvider):
         """
         try:
             app_settings = get_app_settings()
-            reasoning_effort = app_settings.chunking_reasoning_effort
+            reasoning_effort = app_settings.stage1_reasoning_effort
 
             if system_prompt:
                 messages = [ChatMessage(role="system", content=system_prompt), *messages]
@@ -428,6 +428,7 @@ class DeepSeekProvider(LLMProvider):
         parsed_result: dict | None,
         ids_str: str,
         timestamp: int,
+        stage: str | None = None,
     ) -> None:
         """
         Сохраняет полный ответ LLM и статистику в debug файлы и БД (per batch).
@@ -442,30 +443,36 @@ class DeepSeekProvider(LLMProvider):
             ids_str: Строка с ID для имени файла.
             timestamp: Временная метка.
         """
+        # Always get stats from LLM response (not dependent on debug mode)
+        usage = raw_response.usage
+        reasoning_tokens: int | None = None
+        if (
+            usage
+            and hasattr(usage, "completion_tokens_details")
+            and usage.completion_tokens_details
+        ):
+            reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)
+
+        # Cost from LLM provider (e.g., OpenRouter returns cost in response)
+        cost: float | None = None
+        if usage and hasattr(usage, "cost") and usage.cost:
+            cost = usage.cost
+
         if not settings.llm_debug:
             await self._save_stats_to_db(
                 feedbacks=feedbacks,
                 feedbacks_results=feedbacks_results,
                 raw_response=raw_response,
                 duration=duration,
-                reasoning_tokens=None,
-                cost=None,
+                reasoning_tokens=reasoning_tokens,
+                cost=cost,
+                stage=stage,
             )
             return
 
         debug_dir = Path(settings.llm_debug_dir)
         debug_dir.mkdir(parents=True, exist_ok=True)
 
-        usage = raw_response.usage
-        reasoning_tokens = None
-        if (
-            usage
-            and hasattr(usage, "completion_tokens_details")
-            and usage.completion_tokens_details
-        ):
-            reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", 0) or 0
-
-        cost = None
         provider = None
         if usage:
             if hasattr(usage, "cost") and usage.cost:
@@ -547,6 +554,7 @@ class DeepSeekProvider(LLMProvider):
             duration=duration,
             reasoning_tokens=reasoning_tokens,
             cost=cost,
+            stage=stage,
         )
 
     async def _save_stats_to_db(
@@ -557,6 +565,7 @@ class DeepSeekProvider(LLMProvider):
         duration: float,
         reasoning_tokens: int | None,
         cost: float | None,
+        stage: str | None = None,
     ) -> None:
         """
         Сохраняет статистику в таблицу БД feedback_chunking_stats (per batch).
@@ -601,6 +610,7 @@ class DeepSeekProvider(LLMProvider):
                         reasoning_tokens=reasoning_tokens,
                         total_tokens=usage.total_tokens if usage else None,
                         cost=cost,
+                        stage=stage,
                     )
 
                     await session.commit()
@@ -669,13 +679,14 @@ class DeepSeekProvider(LLMProvider):
             )
             stage_reasoning_effort = reasoning_effort or app_settings.stage2_reasoning_effort
         else:
-            chunking_model = model or app_settings.chunking_model
-            chunking_temperature = temperature or app_settings.chunking_temperature
-            stage_max_tokens = max_tokens or app_settings.chunking_max_tokens
+            # Fallback to stage1 settings for batch processing
+            chunking_model = model or app_settings.stage1_model
+            chunking_temperature = temperature or app_settings.stage1_temperature
+            stage_max_tokens = max_tokens or app_settings.stage1_max_tokens
             stage_max_completion_tokens = (
-                max_completion_tokens or app_settings.chunking_max_completion_tokens
+                max_completion_tokens or app_settings.stage1_max_completion_tokens
             )
-            stage_reasoning_effort = reasoning_effort
+            stage_reasoning_effort = reasoning_effort or app_settings.stage1_reasoning_effort
 
         # Determine tool schema
         effective_tool_schema = tool_schema
@@ -768,6 +779,21 @@ class DeepSeekProvider(LLMProvider):
                             "message": {
                                 "role": c.message.role,
                                 "content": c.message.content,
+                                "tool_calls": (
+                                    [
+                                        {
+                                            "id": tc.id,
+                                            "type": tc.type,
+                                            "function": {
+                                                "name": tc.function.name,
+                                                "arguments": tc.function.arguments,
+                                            },
+                                        }
+                                        for tc in c.message.tool_calls
+                                    ]
+                                    if hasattr(c.message, "tool_calls") and c.message.tool_calls
+                                    else []
+                                ),
                             },
                             "finish_reason": c.finish_reason,
                         }
@@ -811,15 +837,37 @@ class DeepSeekProvider(LLMProvider):
                 tool_call = message.tool_calls[0]
                 try:
                     arguments = tool_call.function.arguments
-                    parsed_result = json.loads(arguments)
+                    if arguments:
+                        parsed_result = json.loads(arguments)
+                    else:
+                        parse_error = "empty tool_call.arguments"
                     logger.info("parsed_json_from_tool_call")
-                except (AttributeError, json.JSONDecodeError) as e:
+                except json.JSONDecodeError as e:
                     parse_error = f"tool_call parse failed: {e}"
+                    # Try to extract valid JSON by finding the last valid closing brace
+                    if arguments:
+                        try:
+                            # Find the last '}' and try to parse up to there
+                            last_brace = arguments.rfind("}")
+                            if last_brace > 0:
+                                truncated = arguments[: last_brace + 1]
+                                parsed_result = json.loads(truncated)
+                                parse_error = None
+                                logger.info("parsed_json_from_truncated", original_error=str(e))
+                        except json.JSONDecodeError:
+                            pass
                     logger.error(
                         "feedback_parsing_failed",
                         source="tool_call",
                         error=str(e),
                         raw_arguments=arguments[:500] if arguments else None,
+                    )
+                except (AttributeError, TypeError) as e:
+                    parse_error = f"tool_call parse failed: {e}"
+                    logger.error(
+                        "feedback_parsing_failed",
+                        source="tool_call",
+                        error=str(e),
                     )
             else:
                 logger.warning(
@@ -975,6 +1023,7 @@ class DeepSeekProvider(LLMProvider):
                 parsed_result=parsed_result,
                 ids_str=ids_str,
                 timestamp=timestamp,
+                stage=stage,
             )
 
             return results

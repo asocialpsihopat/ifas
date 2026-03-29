@@ -155,9 +155,11 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
     </tbody>
 </table>
 
-{% if summary_stats %}
-<h5 class="mt-4">Сводная статистика{% if current_year %} за {{ current_year }} год{% endif %}</h5>
-<p class="text-muted small mb-2">{{ summary_stats.feedbacks_count }} отзывов{% if summary_stats.cost and summary_stats.cost.sum %} • Стоимость: ${{ "%.6f"|format(summary_stats.cost.sum) }}{% endif %}</p>
+{% if summary_stats_stage1 or summary_stats_stage2 or summary_stats_combined %}
+{% macro render_stats_table(stats, title) %}
+{% if stats %}
+<h5 class="mt-4">{{ title }}{% if current_year %} за {{ current_year }} год{% endif %}</h5>
+<p class="text-muted small mb-2">{{ stats.feedbacks_count }} отзывов{% if stats.cost and stats.cost.sum %} • Стоимость: ${{ "%.6f"|format(stats.cost.sum) }}{% endif %}</p>
 <table class="table table-sm table-bordered" style="max-width: 600px;">
     <thead class="table-light">
         <tr>
@@ -172,70 +174,76 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
     <tbody>
         <tr>
             <td>Символов</td>
-            <td class="text-end">{{ summary_stats.response_length.sum|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.response_length.min|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.response_length.max|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.response_length.avg|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.response_length.median|default('—') }}</td>
+            <td class="text-end">{{ stats.response_length.sum|default('—') }}</td>
+            <td class="text-end">{{ stats.response_length.min|default('—') }}</td>
+            <td class="text-end">{{ stats.response_length.max|default('—') }}</td>
+            <td class="text-end">{{ stats.response_length.avg|default('—') }}</td>
+            <td class="text-end">{{ stats.response_length.median|default('—') }}</td>
         </tr>
         <tr>
             <td>Чанков</td>
-            <td class="text-end">{{ summary_stats.chunks_count.sum|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.chunks_count.min|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.chunks_count.max|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.chunks_count.avg|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.chunks_count.median|default('—') }}</td>
+            <td class="text-end">{{ stats.chunks_count.sum|default('—') }}</td>
+            <td class="text-end">{{ stats.chunks_count.min|default('—') }}</td>
+            <td class="text-end">{{ stats.chunks_count.max|default('—') }}</td>
+            <td class="text-end">{{ stats.chunks_count.avg|default('—') }}</td>
+            <td class="text-end">{{ stats.chunks_count.median|default('—') }}</td>
         </tr>
         <tr>
             <td>Токенов (всего)</td>
-            <td class="text-end">{{ summary_stats.total_tokens.sum|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.total_tokens.min|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.total_tokens.max|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.total_tokens.avg|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.total_tokens.median|default('—') }}</td>
+            <td class="text-end">{{ stats.total_tokens.sum|default('—') }}</td>
+            <td class="text-end">{{ stats.total_tokens.min|default('—') }}</td>
+            <td class="text-end">{{ stats.total_tokens.max|default('—') }}</td>
+            <td class="text-end">{{ stats.total_tokens.avg|default('—') }}</td>
+            <td class="text-end">{{ stats.total_tokens.median|default('—') }}</td>
         </tr>
         <tr>
             <td style="padding-left: 1.5rem;">— prompt</td>
-            <td class="text-end">{{ summary_stats.prompt_tokens.sum|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.prompt_tokens.min|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.prompt_tokens.max|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.prompt_tokens.avg|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.prompt_tokens.median|default('—') }}</td>
+            <td class="text-end">{{ stats.prompt_tokens.sum|default('—') }}</td>
+            <td class="text-end">{{ stats.prompt_tokens.min|default('—') }}</td>
+            <td class="text-end">{{ stats.prompt_tokens.max|default('—') }}</td>
+            <td class="text-end">{{ stats.prompt_tokens.avg|default('—') }}</td>
+            <td class="text-end">{{ stats.prompt_tokens.median|default('—') }}</td>
         </tr>
         <tr>
             <td style="padding-left: 1.5rem;">— reasoning</td>
-            <td class="text-end">{{ summary_stats.reasoning_tokens.sum|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.reasoning_tokens.min|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.reasoning_tokens.max|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.reasoning_tokens.avg|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.reasoning_tokens.median|default('—') }}</td>
+            <td class="text-end">{{ stats.reasoning_tokens.sum|default('—') }}</td>
+            <td class="text-end">{{ stats.reasoning_tokens.min|default('—') }}</td>
+            <td class="text-end">{{ stats.reasoning_tokens.max|default('—') }}</td>
+            <td class="text-end">{{ stats.reasoning_tokens.avg|default('—') }}</td>
+            <td class="text-end">{{ stats.reasoning_tokens.median|default('—') }}</td>
         </tr>
         <tr>
             <td style="padding-left: 1.5rem;">— completion</td>
-            <td class="text-end">{{ summary_stats.completion_tokens.sum|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.completion_tokens.min|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.completion_tokens.max|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.completion_tokens.avg|default('—') }}</td>
-            <td class="text-end">{{ summary_stats.completion_tokens.median|default('—') }}</td>
+            <td class="text-end">{{ stats.completion_tokens.sum|default('—') }}</td>
+            <td class="text-end">{{ stats.completion_tokens.min|default('—') }}</td>
+            <td class="text-end">{{ stats.completion_tokens.max|default('—') }}</td>
+            <td class="text-end">{{ stats.completion_tokens.avg|default('—') }}</td>
+            <td class="text-end">{{ stats.completion_tokens.median|default('—') }}</td>
         </tr>
         <tr>
             <td>Время (сек)</td>
-            <td class="text-end">{% if summary_stats.duration_ms.sum %}{{ "%.1f"|format(summary_stats.duration_ms.sum / 1000) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary_stats.duration_ms.min %}{{ "%.1f"|format(summary_stats.duration_ms.min / 1000) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary_stats.duration_ms.max %}{{ "%.1f"|format(summary_stats.duration_ms.max / 1000) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary_stats.duration_ms.avg %}{{ "%.1f"|format(summary_stats.duration_ms.avg / 1000) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary_stats.duration_ms.median %}{{ "%.1f"|format(summary_stats.duration_ms.median / 1000) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.duration_ms.sum %}{{ "%.1f"|format(stats.duration_ms.sum / 1000) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.duration_ms.min %}{{ "%.1f"|format(stats.duration_ms.min / 1000) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.duration_ms.max %}{{ "%.1f"|format(stats.duration_ms.max / 1000) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.duration_ms.avg %}{{ "%.1f"|format(stats.duration_ms.avg / 1000) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.duration_ms.median %}{{ "%.1f"|format(stats.duration_ms.median / 1000) }}{% else %}—{% endif %}</td>
         </tr>
         <tr>
             <td>Стоимость ($)</td>
-            <td class="text-end">{% if summary_stats.cost.sum %}${{ "%.6f"|format(summary_stats.cost.sum) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary_stats.cost.min %}${{ "%.6f"|format(summary_stats.cost.min) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary_stats.cost.max %}${{ "%.6f"|format(summary_stats.cost.max) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary_stats.cost.avg %}${{ "%.6f"|format(summary_stats.cost.avg) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary_stats.cost.median %}${{ "%.6f"|format(summary_stats.cost.median) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.cost.sum %}${{ "%.6f"|format(stats.cost.sum) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.cost.min %}${{ "%.6f"|format(stats.cost.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.cost.max %}${{ "%.6f"|format(stats.cost.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.cost.avg %}${{ "%.6f"|format(stats.cost.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if stats.cost.median %}${{ "%.6f"|format(stats.cost.median) }}{% else %}—{% endif %}</td>
         </tr>
     </tbody>
 </table>
+{% endif %}
+{% endmacro %}
+
+{{ render_stats_table(summary_stats_stage1, 'Статистика этапа 1 (stage1)') }}
+{{ render_stats_table(summary_stats_stage2, 'Статистика этапа 2 (stage2)') }}
+{{ render_stats_table(summary_stats_combined, 'Сводная статистика (все этапы)') }}
 {% endif %}
 
 {% if pages > 1 %}

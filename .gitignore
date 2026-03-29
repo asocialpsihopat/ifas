@@ -40,3 +40,5 @@ dmypy.json
 .opencode
 test_data/
 backups/
+debug/
+docs/source/_build/
