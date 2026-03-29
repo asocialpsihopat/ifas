@@ -53,9 +53,10 @@ def upgrade() -> None:
             uploaded_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
         )
     """)
-    op.create_index("ix_source_feedbacks_year", "source_feedbacks", ["year"])
-    op.create_index(
-        "ix_source_feedbacks_year_uploaded", "source_feedbacks", ["year", "uploaded_at"]
+    op.execute("CREATE INDEX IF NOT EXISTS ix_source_feedbacks_year ON source_feedbacks (year)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_source_feedbacks_year_uploaded "
+        "ON source_feedbacks (year, uploaded_at)"
     )
 
     # 3. feedbacks (расширенная схема)
@@ -82,12 +83,16 @@ def upgrade() -> None:
             created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
         )
     """)
-    op.create_index("ix_feedbacks_year", "feedbacks", ["year"])
-    op.create_index("ix_feedbacks_source_id", "feedbacks", ["source_id"], unique=True)
-    op.create_index("ix_feedbacks_created_at", "feedbacks", ["created_at"])
-    op.create_index("ix_feedbacks_answered_at", "feedbacks", ["answered_at"])
-    op.create_index("ix_feedbacks_overall_sentiment", "feedbacks", ["overall_sentiment"])
-    op.create_index("ix_feedbacks_processing_stage", "feedbacks", ["processing_stage"])
+    op.execute("CREATE INDEX IF NOT EXISTS ix_feedbacks_year ON feedbacks (year)")
+    op.execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_feedbacks_source_id ON feedbacks (source_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_feedbacks_created_at ON feedbacks (created_at)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_feedbacks_answered_at ON feedbacks (answered_at)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_feedbacks_overall_sentiment ON feedbacks (overall_sentiment)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_feedbacks_processing_stage ON feedbacks (processing_stage)"
+    )
 
     # 4. feedback_answers
     op.execute("""
@@ -105,7 +110,9 @@ def upgrade() -> None:
             CONSTRAINT uq_feedback_answer_type UNIQUE (feedback_id, question_type)
         )
     """)
-    op.create_index("ix_feedback_answers_question_type", "feedback_answers", ["question_type"])
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_feedback_answers_question_type ON feedback_answers (question_type)"
+    )
 
     # 5. chunks (с 1024-мерными эмбеддингами)
     op.execute("""
@@ -120,15 +127,15 @@ def upgrade() -> None:
             created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
         )
     """)
-    op.create_index("ix_chunks_feedback_id", "chunks", ["feedback_id"])
-    op.create_index("ix_chunks_sentiment", "chunks", ["sentiment"])
-    op.create_index("ix_chunks_chunk_type", "chunks", ["chunk_type"])
-    op.create_index("ix_chunks_topics", "chunks", ["topics"], postgresql_using="gin")
-    op.create_index("ix_chunks_created_at", "chunks", ["created_at"])
+    op.execute("CREATE INDEX IF NOT EXISTS ix_chunks_feedback_id ON chunks (feedback_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_chunks_sentiment ON chunks (sentiment)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_chunks_chunk_type ON chunks (chunk_type)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_chunks_topics ON chunks USING gin (topics)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_chunks_created_at ON chunks (created_at)")
 
     # HNSW индекс для векторного поиска
     op.execute("""
-        CREATE INDEX ix_chunks_embedding ON chunks
+        CREATE INDEX IF NOT EXISTS ix_chunks_embedding ON chunks
         USING hnsw (embedding vector_cosine_ops)
         WITH (m = 16, ef_construction = 64)
     """)
@@ -143,8 +150,12 @@ def upgrade() -> None:
             created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
         )
     """)
-    op.create_index("ix_chunk_relations_source", "chunk_relations", ["source_chunk_id"])
-    op.create_index("ix_chunk_relations_target", "chunk_relations", ["target_chunk_id"])
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_chunk_relations_source ON chunk_relations (source_chunk_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_chunk_relations_target ON chunk_relations (target_chunk_id)"
+    )
 
     # 7. questions (с 1024-мерными эмбеддингами)
     op.execute("""
@@ -156,12 +167,12 @@ def upgrade() -> None:
             created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
         )
     """)
-    op.create_index("ix_questions_created_at", "questions", ["created_at"])
-    op.create_index("ix_questions_cache_hits", "questions", ["cache_hits"])
+    op.execute("CREATE INDEX IF NOT EXISTS ix_questions_created_at ON questions (created_at)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_questions_cache_hits ON questions (cache_hits)")
 
     # HNSW индекс для вопросов
     op.execute("""
-        CREATE INDEX ix_questions_embedding ON questions
+        CREATE INDEX IF NOT EXISTS ix_questions_embedding ON questions
         USING hnsw (embedding vector_cosine_ops)
         WITH (m = 16, ef_construction = 64)
     """)
@@ -185,12 +196,15 @@ def upgrade() -> None:
             created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
         )
     """)
-    op.create_index(
-        "ix_feedback_chunking_stats_created_at", "feedback_chunking_stats", ["created_at"]
-    )
-    op.create_index("ix_feedback_chunking_stats_stage", "feedback_chunking_stats", ["stage"])
     op.execute(
-        "CREATE INDEX ix_feedback_chunking_stats_feedback_ids "
+        "CREATE INDEX IF NOT EXISTS ix_feedback_chunking_stats_created_at "
+        "ON feedback_chunking_stats (created_at)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_feedback_chunking_stats_stage ON feedback_chunking_stats (stage)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_feedback_chunking_stats_feedback_ids "
         "ON feedback_chunking_stats USING GIN (feedback_ids)"
     )
 
