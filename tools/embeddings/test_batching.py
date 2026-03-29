@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import get_settings
 from app.db.models import Chunk
 from app.services.chunking import ChunkData, EmbeddingService
+from tools.config import get_embedding_batch_size
 
 
 def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
@@ -66,7 +67,7 @@ async def get_embeddings_batched(
             {
                 "text": chunk.text,
                 "chunk_type": chunk.chunk_type,
-                "topics": chunk.topics,
+                "topics": chunk.topics or [],
             }
             for _, chunk in batch
         ]
@@ -82,11 +83,14 @@ async def get_embeddings_batched(
 
 async def test_batching(
     db_host: str | None = None,
-    limit: int = 32,
+    limit: int | None = None,
     batch_sizes: list[int] | None = None,
 ) -> None:
     if batch_sizes is None:
         batch_sizes = [1, 2, 4, 8, 16, 32]
+
+    if limit is None:
+        limit = get_embedding_batch_size()
 
     session_maker = create_session_maker(db_host)
     embedding_service = EmbeddingService()
@@ -122,11 +126,14 @@ async def test_batching(
     print(header)
     print("-" * len(header))
 
-    for i in range(limit):
+    for i in range(min(limit, len(chunks))):
         row = f"chunk_{i + 1:>2} |"
         for bsize in batch_sizes:
-            sim = cosine_similarity(results[1][i], results[bsize][i])
-            row += f" {sim:10.8f} |"
+            if i < len(results[1]) and i < len(results[bsize]):
+                sim = cosine_similarity(results[1][i], results[bsize][i])
+                row += f" {sim:10.8f} |"
+            else:
+                row += f" {'N/A':>10} |"
         print(row)
 
 
@@ -143,8 +150,8 @@ async def main():
     parser.add_argument(
         "--limit",
         type=int,
-        default=32,
-        help="Количество чанков для теста (по умолчанию: 32)",
+        default=None,
+        help="Количество чанков для теста (по умолчанию: из конфига)",
     )
     parser.add_argument(
         "--batch-sizes",

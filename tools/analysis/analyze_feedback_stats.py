@@ -20,9 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.db.models import Chunk, Feedback
+from tools.repositories import ToolFeedbackAnswerRepository
 
 
-def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
+async def analyze_feedback_stats(db_host: str | None = None) -> None:
     settings = get_settings()
     url = settings.database_url
 
@@ -34,68 +35,56 @@ def create_session_maker(db_host: str | None = None) -> async_sessionmaker[Async
             url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
 
     engine = create_async_engine(url, echo=False)
-    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
-
-async def analyze_feedback_stats(db_host: str | None = None) -> None:
-    session_maker = create_session_maker(db_host)
+    session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     async with session_maker() as session:
-        # Получаем все feedbacks с ответами
-        stmt = select(Feedback).where(Feedback.answers.isnot(None))
+        stmt = select(Feedback)
         result = await session.execute(stmt)
-        feedbacks = result.scalars().all()
+        feedbacks = list(result.scalars().all())
 
-        # Получаем количество чанков для каждого feedback
         chunks_stmt = select(Chunk.feedback_id, func.count(Chunk.id)).group_by(Chunk.feedback_id)
         chunks_result = await session.execute(chunks_stmt)
         chunks_count = {row[0]: row[1] for row in chunks_result}
 
-        # Получаем все чанки
         chunks_stmt = select(Chunk)
         chunks_result = await session.execute(chunks_stmt)
         all_chunks = list(chunks_result.scalars().all())
 
-    # Считаем статистику по feedbacks
-    stats = []
+    answers_repo = ToolFeedbackAnswerRepository(session_maker())
+    async with session_maker() as session:
+        answers_repo = ToolFeedbackAnswerRepository(session)
 
-    for fb in feedbacks:
-        # Считаем общее количество символов в ответах
-        answers = fb.answers or {}
-        total_chars = sum(len(str(v)) for v in answers.values() if v)
+        stats = []
 
-        chunk_count = chunks_count.get(fb.id, 0)
+        for fb in feedbacks:
+            answers_data = await answers_repo.get_all_texts_for_feedback(fb.id)
+            total_chars = sum(len(str(v)) for v in answers_data.values() if v)
 
-        stats.append(
-            {
-                "feedback_id": fb.id,
-                "total_chars": total_chars,
-                "chunks_count": chunk_count,
-            }
-        )
+            chunk_count = chunks_count.get(fb.id, 0)
 
-    # Сортируем по символам (убывание)
+            stats.append(
+                {
+                    "feedback_id": fb.id,
+                    "total_chars": total_chars,
+                    "chunks_count": chunk_count,
+                }
+            )
+
     by_chars = sorted(stats, key=lambda x: x["total_chars"], reverse=True)
-
-    # Сортируем по чанкам (убывание)
     by_chunks = sorted(stats, key=lambda x: x["chunks_count"], reverse=True)
 
-    # Вывод топ-50 по символам
     print("=== Топ-50 feedbacks по количеству символов ===")
-    for i, item in enumerate(by_chars[:50], 1):
+    for item in by_chars[:50]:
         print(f"{item['feedback_id']}: {item['total_chars']}")
 
     print()
 
-    # Вывод топ-20 по чанкам
     print("=== Топ-20 feedbacks по количеству чанков ===")
-    for i, item in enumerate(by_chunks[:20], 1):
+    for item in by_chunks[:20]:
         print(f"{item['feedback_id']}: {item['chunks_count']}")
 
     print()
 
-    # Статистика по чанкам
-    # Собираем данные о чанках
     chunk_data = []
     for chunk in all_chunks:
         text = chunk.text or ""
@@ -109,7 +98,6 @@ async def analyze_feedback_stats(db_host: str | None = None) -> None:
             }
         )
 
-    # Сортируем по длине (убывание)
     by_length = sorted(chunk_data, key=lambda x: x["length"], reverse=True)
 
     print("=== Топ-20 самых длинных чанков ===")
@@ -120,7 +108,6 @@ async def analyze_feedback_stats(db_host: str | None = None) -> None:
 
     print()
 
-    # Топ-5 с полным текстом
     print("=== Топ-5 самых длинных чанков (полный текст) ===")
     for i, item in enumerate(by_length[:5], 1):
         print(

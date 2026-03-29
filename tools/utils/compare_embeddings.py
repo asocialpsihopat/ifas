@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.db.models import Chunk, Question
+from tools.config import get_rag_top_k
 
 
 def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
@@ -41,8 +42,11 @@ def cosine_similarity(v1: list[float], v2: list[float]) -> float:
 async def compare_embeddings(
     question_id: int,
     db_host: str | None = None,
-    top_k: int = 3,
+    top_k: int | None = None,
 ) -> None:
+    if top_k is None:
+        top_k = get_rag_top_k()
+
     session_maker = create_session_maker(db_host)
 
     async with session_maker() as session:
@@ -89,7 +93,7 @@ async def compare_embeddings(
         print(header)
         print("-" * len(header))
 
-        for i in range(len(q_emb)):
+        for i in range(min(len(q_emb), 50)):
             row = f"{i:>4} | {q_emb[i]:15.8f}"
             for j in range(top_k):
                 if j < len(chunk_embs):
@@ -117,8 +121,8 @@ async def main():
     parser.add_argument(
         "--top-k",
         type=int,
-        default=3,
-        help="Количество ближайших чанков (по умолчанию: 3)",
+        default=None,
+        help="Количество ближайших чанков (по умолчанию: из конфига)",
     )
     args = parser.parse_args()
     await compare_embeddings(args.question_id, args.db_host, args.top_k)

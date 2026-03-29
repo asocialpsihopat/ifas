@@ -41,32 +41,24 @@ async def analyze_topics(db_host: str | None = None) -> None:
     session_maker = create_session_maker(db_host)
 
     async with session_maker() as session:
-        # Получаем все topics
         stmt = select(Chunk.topics).where(Chunk.topics.isnot(None))
         result = await session.execute(stmt)
         all_topics = []
         for row in result:
             all_topics.extend(row[0] or [])
 
-    # Уникальные topics
     unique_topics = sorted(set(all_topics))
 
     print(f"Всего topics: {len(all_topics)}")
     print(f"Уникальных topics: {len(unique_topics)}")
     print()
 
-    # 1. Topics с буквой "ё"
     topics_with_yo = sorted([t for t in unique_topics if "ё" in t.lower()])
-
-    # 2. Topics с заглавной буквой или дефисом
     topics_with_upper_or_hyphen = sorted(
         [t for t in unique_topics if any(c.isupper() for c in t) or "-" in t]
     )
-
-    # 3. Topics с пробелом
     topics_with_space = sorted([t for t in unique_topics if " " in t])
 
-    # Вывод
     print("=== Topics с буквой 'ё' ===")
     for t in topics_with_yo:
         print(f"  {t}")

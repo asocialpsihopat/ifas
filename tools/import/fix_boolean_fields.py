@@ -1,6 +1,12 @@
 """
 Утилита для исправления булевых полей first_time и willing_to_help.
 
+ИСПОЛЬЗУЕТ SourceFeedback ТОЛЬКО ДЛЯ МИГРАЦИИ.
+
+ВНИМАНИЕ: SourceFeedback - архивная таблица. Этот tool предназначен
+для разовой миграции данных из архива в Feedback.first_time и
+Feedback.willing_to_help. После миграции этот tool не нужен.
+
 Использование:
     python -m tools.import.fix_boolean_fields --dry-run
     python -m tools.import.fix_boolean_fields --apply
@@ -37,6 +43,15 @@ def create_session_maker(db_host: str | None = None) -> async_sessionmaker[Async
 
 
 async def fix_boolean_fields(db_host: str | None = None, dry_run: bool = True) -> None:
+    """
+    Исправляет булевы поля first_time и willing_to_help в feedbacks.
+
+    ВАЖНО: Этот tool читает из SourceFeedback - архивной таблицы.
+    Предназначен только для разовой миграции данных.
+    """
+    print("ВНИМАНИЕ: Этот tool читает из архивной таблицы SourceFeedback.")
+    print("Предназначен только для разовой миграции данных.\n")
+
     session_maker = create_session_maker(db_host)
 
     async with session_maker() as session:
@@ -63,17 +78,6 @@ async def fix_boolean_fields(db_host: str | None = None, dry_run: bool = True) -
                 continue
 
             answers = raw_feedback.answers or {}
-
-            # ОТЛАДКА: показать структуру source_feedback
-            if feedback.id == 1:
-                print(
-                    f"DEBUG source_feedback id={raw_feedback.id}, year={raw_feedback.year}",
-                    file=sys.stderr,
-                )
-                print(
-                    f"DEBUG source_feedback.answers keys={list((raw_feedback.answers or {}).keys())}",
-                    file=sys.stderr,
-                )
 
             first_time_str = answers.get("Вы были первый раз на «Бессоннице»?")
             new_first_time = None
@@ -120,6 +124,9 @@ async def main():
         description="Исправляет булевы поля first_time и willing_to_help в feedbacks",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
+ВНИМАНИЕ: Этот tool читает из архивной таблицы SourceFeedback.
+Предназначен только для разовой миграции данных.
+
 По умолчанию выполняется в режиме dry-run (только показывает изменения).
 Для применения изменений используйте флаг --apply.
 

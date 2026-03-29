@@ -45,13 +45,11 @@ def parse_csv(csv_path: str) -> list[dict]:
     with open(csv_path, encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            # Колонка: "Вы были первый раз на «Бессоннице»?"
             first_time_str = row.get("Вы были первый раз на «Бессоннице»?", "")
             first_time = None
             if first_time_str and first_time_str.strip():
                 first_time = first_time_str.strip().lower() == "да"
 
-            # Колонка: "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?"
             willing_to_help_str = row.get(
                 "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?",
                 "",
@@ -81,7 +79,6 @@ async def import_boolean_from_csv(
     session_maker = create_session_maker(db_host)
 
     async with session_maker() as session:
-        # Получаем все feedbacks, отсортированные по id
         stmt = select(Feedback).order_by(Feedback.id)
         result = await session.execute(stmt)
         feedbacks = result.scalars().all()

@@ -500,3 +500,182 @@ debug/
 │   └── ...
 └── stats_*.json
 ```
+
+---
+
+## 18. Разработка Tools
+
+### Архитектурные требования
+
+#### 18.1 Доступ к БД
+
+- Использовать `tools/common.py` для работы с сессией БД
+- НЕ создавать свой `create_async_engine` или `async_sessionmaker`
+- Исключение: поддержка `--db-host` требует локального создания engine
+
+```python
+# Правильно:
+from tools.common import get_session
+from tools.repositories import ToolChunkRepository
+
+# Неправильно:
+from sqlalchemy.ext.asyncio import create_async_engine
+engine = create_async_engine(...)
+```
+
+#### 18.2 Repository Pattern
+
+- Все операции с данными через Repository классы
+- `app/db/repositories.py` — для стандартных операций (production)
+- `tools/repositories.py` — только для специфичных для tools
+
+```python
+# Правильно:
+from app.db.repositories import ChunkRepository
+from tools.repositories import ToolChunkRepository
+
+# Использовать ToolChunkRepository для специфичных методов
+```
+
+#### 18.3 Services
+
+- Использовать `app/services/chunking.py` (`ChunkingService`, `EmbeddingService`)
+- НЕ дублировать бизнес-логику
+
+```python
+# Правильно:
+from app.services.chunking import EmbeddingService, ChunkData
+
+embedding_service = EmbeddingService()
+chunks_data: list[ChunkData] = [
+    {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
+    for chunk in chunks
+]
+embeddings = await embedding_service.embed_texts(chunks_data)
+```
+
+#### 18.4 Конфигурация
+
+- Все константы читать из `config/settings.yaml`
+- Использовать `tools/config.py` для доступа
+
+```python
+# Правильно:
+from tools.config import get_embedding_batch_size, get_vector_dimension
+
+batch_size = get_embedding_batch_size()  # Из конфига
+dimension = get_vector_dimension()        # Из конфига
+
+# Неправильно:
+batch_size = 100  # Хардкод
+```
+
+#### 18.5 Источник данных
+
+- **НИКОГДА не использовать `SourceFeedback` как источник данных**
+- `SourceFeedback` — только архивная таблица для восстановления исходных данных
+- Основной источник данных: `FeedbackAnswer`, `Chunk`, `Feedback`
+
+```python
+# Правильно:
+from tools.repositories import ToolFeedbackAnswerRepository
+
+answer_repo = ToolFeedbackAnswerRepository(session)
+answers = await answer_repo.get_all_texts_for_feedback(feedback_id)
+
+# Неправильно:
+from app.db.models import SourceFeedback
+source = await session.get(SourceFeedback, source_id)
+answers = source.answers  # НЕПРАВИЛЬНО!
+```
+
+### Структура tools/
+
+```
+tools/
+├── __init__.py
+├── README.md
+├── common.py          # get_session(), async context managers
+├── config.py          # get_*() функции для конфигурации
+├── repositories.py     # Tool*Repository классы
+├── embeddings/
+│   ├── generate_embeddings.py
+│   ├── clear_embeddings.py
+│   ├── check_embeddings_normalized.py
+│   └── test_batching.py
+├── utils/
+│   ├── compare_embeddings.py
+│   └── replace_topics.py
+├── import/
+│   ├── import_chunks.py
+│   ├── import_boolean_from_csv.py
+│   └── fix_boolean_fields.py
+├── analysis/
+│   ├── analyze_feedback_stats.py
+│   ├── analyze_topics.py
+│   └── find_similar_topics.py
+└── prompts/
+    ├── generate_chunk_prompt.py
+    └── chunking_manual.md
+```
+
+### Пример создания нового tool
+
+```python
+"""
+Утилита для ...
+"""
+
+import argparse
+import asyncio
+import re
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app.core.config import get_settings
+from app.db.models import Chunk
+
+from tools.common import get_session
+from tools.config import get_embedding_batch_size
+from tools.repositories import ToolChunkRepository
+
+
+def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
+    settings = get_settings()
+    url = settings.database_url
+
+    if db_host:
+        # Поддержка --db-host
+        if ":" in db_host:
+            host, port = db_host.rsplit(":", 1)
+            url = re.sub(r"@[^:/]+(?::\d+)?/", f"@{host}:{port}/", url)
+        else:
+            url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
+
+    engine = create_async_engine(url, echo=False)
+    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+async def main():
+    parser = argparse.ArgumentParser(description="Описание")
+    parser.add_argument("--db-host", type=str, default=None, help="Хост БД")
+    args = parser.parse_args()
+
+    session_maker = create_session_maker(args.db_host)
+
+    async with session_maker() as session:
+        chunk_repo = ToolChunkRepository(session)
+        # ... логика ...
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+### Удаление мёртвого кода
+
+При рефакторинге tools удалять:
+- Неиспользуемые импорты
+- Дублирующие функции
+- Устаревшие комментарии
+- `build_feedback_prompt()` если не используется
+- `get_function_schema()` если не используется

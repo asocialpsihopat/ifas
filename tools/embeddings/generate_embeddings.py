@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.db.models import Chunk, Question
-from app.services.chunking import EmbeddingService
+from app.services.chunking import ChunkData, EmbeddingService
+from tools.config import get_embedding_batch_size
 
 
 def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
@@ -86,13 +87,20 @@ async def process_chunks(session_maker, batch_size: int, dry_run: bool) -> tuple
         batch_num = i // batch_size + 1
         total_batches = (len(chunks_without_embedding) + batch_size - 1) // batch_size
 
-        texts = [chunk.text for chunk in batch]
+        chunks_data: list[ChunkData] = [
+            {
+                "text": chunk.text,
+                "chunk_type": chunk.chunk_type,
+                "topics": chunk.topics or [],
+            }
+            for chunk in batch
+        ]
 
         try:
-            embeddings = await embedding_service.embed_texts(texts)
+            embeddings = await embedding_service.embed_texts(chunks_data)
 
             if embeddings is None:
-                logger.warning("embed_texts_returned_none", batch_num=batch_num)
+                print(f"Чанки. Батч {batch_num}: embed_texts вернул None")
                 continue
 
             async with session_maker() as session:
@@ -173,7 +181,7 @@ async def process_questions(session_maker, batch_size: int, dry_run: bool) -> tu
             embeddings = await embedding_service.embed_texts(texts)
 
             if embeddings is None:
-                logger.warning("embed_texts_returned_none_questions", batch_num=batch_num)
+                print(f"Вопросы. Батч {batch_num}: embed_texts вернул None")
                 continue
 
             async with session_maker() as session:
@@ -199,9 +207,12 @@ async def process_questions(session_maker, batch_size: int, dry_run: bool) -> tu
 
 async def generate_embeddings(
     db_host: str | None = None,
-    batch_size: int = 100,
+    batch_size: int | None = None,
     dry_run: bool = False,
 ) -> None:
+    if batch_size is None:
+        batch_size = get_embedding_batch_size()
+
     session_maker = create_session_maker(db_host)
 
     print("=== Генерация эмбеддингов ===")
@@ -234,7 +245,7 @@ async def main():
   # Показать сколько записей без эмбеддингов
   python -m tools.embeddings.generate_embeddings --dry-run
 
-  # Сгенерировать эмбеддинги (батч по 100)
+  # Сгенерировать эмбеддинги (батч из конфига)
   python -m tools.embeddings.generate_embeddings
 
   # Сгенерировать с кастомным размером батча
@@ -253,8 +264,8 @@ async def main():
     parser.add_argument(
         "--batch-size",
         type=int,
-        default=100,
-        help="Размер батча (по умолчанию: 100)",
+        default=None,
+        help="Размер батча (по умолчанию: из config/settings.yaml)",
     )
     parser.add_argument(
         "--dry-run",

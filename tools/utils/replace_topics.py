@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.db.models import Chunk
+from tools.repositories import ToolChunkRepository
 
 
 def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
@@ -52,7 +53,6 @@ async def replace_topics(
     topics_modified = set()
 
     async with session_maker() as session:
-        # Получаем все чанки с topics
         stmt = select(Chunk).where(Chunk.topics.isnot(None))
         result = await session.execute(stmt)
         chunks = result.scalars().all()
@@ -73,7 +73,6 @@ async def replace_topics(
                 chunk.topics = new_topics
                 changed_chunks.append(chunk)
 
-    # Вывод и коммит после закрытия сессии
     if dry_run:
         print(f"[DRY RUN] Найдено чанков для изменения: {len(changed_chunks)}")
         print(f"Найдено уникальных замен: {len(topics_modified)}")
@@ -82,19 +81,10 @@ async def replace_topics(
         for old, new in sorted(topics_modified):
             print(f"  '{old}' -> '{new}'")
     else:
-        # Применяем изменения
         async with session_maker() as session:
-            for chunk in changed_chunks:
-                stmt = select(Chunk).where(Chunk.id == chunk.id)
-                result = await session.execute(stmt)
-                db_chunk = result.scalar_one_or_none()
-                if db_chunk:
-                    # Находим топики которые нужно заменить
-                    original = db_chunk.topics or []
-                    new_topics = [t.replace(search, replace) for t in original]
-                    db_chunk.topics = new_topics
-            await session.commit()
-        print(f"[ПРИМЕНЕНО] Изменено чанков: {len(changed_chunks)}")
+            chunk_repo = ToolChunkRepository(session)
+            count = await chunk_repo.replace_topic_in_chunks(search, replace)
+        print(f"[ПРИМЕНЕНО] Изменено чанков: {count}")
         print(f"Уникальных замен: {len(topics_modified)}")
 
 

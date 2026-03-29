@@ -59,20 +59,17 @@ async def find_similar_topics(db_host: str | None = None) -> None:
     session_maker = create_session_maker(db_host)
 
     async with session_maker() as session:
-        # Получаем все topics
         stmt = select(Chunk.topics).where(Chunk.topics.isnot(None))
         result = await session.execute(stmt)
         all_topics = []
         for row in result:
             all_topics.extend(row[0] or [])
 
-    # Уникальные topics (нижний регистр для сравнения)
     unique_topics = list(set(all_topics))
     unique_topics_lower = [t.lower() for t in unique_topics]
 
     print(f"Уникальных topics: {len(unique_topics)}")
 
-    # П_map: lower -> original
     lower_to_original = {}
     for t in unique_topics:
         lower_to_original[t.lower()] = t

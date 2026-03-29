@@ -10,10 +10,11 @@ import argparse
 import asyncio
 import re
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
+from tools.repositories import ToolChunkRepository, ToolQuestionRepository
 
 
 def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
@@ -33,19 +34,15 @@ def create_session_maker(db_host: str | None = None) -> async_sessionmaker[Async
 
 async def clear_embeddings(session_maker, dry_run: bool) -> tuple[int, int]:
     """Очищает эмбеддинги из чанков и вопросов."""
-    chunks_updated = 0
-    questions_updated = 0
-
     async with session_maker() as session:
-        # Подсчитываем чанки с эмбеддингами
-        from app.db.models import Chunk
+        chunk_repo = ToolChunkRepository(session)
+        question_repo = ToolQuestionRepository(session)
+
+        from app.db.models import Chunk, Question
 
         stmt = select(Chunk).where(Chunk.embedding.isnot(None))
         result = await session.execute(stmt)
         chunks_with_emb = len(list(result.scalars().all()))
-
-        # Подсчитываем вопросы с эмбеддингами
-        from app.db.models import Question
 
         stmt = select(Question).where(Question.embedding.isnot(None))
         result = await session.execute(stmt)
@@ -58,17 +55,8 @@ async def clear_embeddings(session_maker, dry_run: bool) -> tuple[int, int]:
             print("[DRY RUN] Изменения не будут применены")
             return chunks_with_emb, questions_with_emb
 
-        # Очищаем чанки
-        stmt = update(Chunk).where(Chunk.embedding.isnot(None)).values(embedding=None)
-        result = await session.execute(stmt)
-        chunks_updated = result.rowcount
-
-        # Очищаем вопросы
-        stmt = update(Question).where(Question.embedding.isnot(None)).values(embedding=None)
-        result = await session.execute(stmt)
-        questions_updated = result.rowcount
-
-        await session.commit()
+        chunks_updated = await chunk_repo.clear_all_embeddings()
+        questions_updated = await question_repo.clear_all_embeddings()
 
     return chunks_updated, questions_updated
 

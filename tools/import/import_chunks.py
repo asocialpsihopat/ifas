@@ -7,10 +7,10 @@
 
 Ожидаемый формат JSONL:
     # Прямой формат:
-    {"feedback_id": 1, "chunk_type": "praises", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
+    {"feedback_id": 1, "chunk_type": "praise", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
 
     # Формат function calling:
-    {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "praises", "chunks": [...]}}
+    {"name": "stage1_chunking", "arguments": {"feedback_id": 1, "chunk_type": "praise", "chunks": [...]}}
 """
 
 import argparse
@@ -49,10 +49,10 @@ def parse_llm_response(response_json: str) -> tuple[list[dict], int | None, str 
 
     Поддерживает два формата:
     1. Прямой формат:
-       {"feedback_id": 1, "chunk_type": "praises", "chunks": [...]}
+       {"feedback_id": 1, "chunk_type": "praise", "chunks": [...]}
 
     2. Формат function calling:
-       {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "praises", "chunks": [...]}}
+       {"name": "stage1_chunking", "arguments": {"feedback_id": 1, "chunk_type": "praise", "chunks": [...]}}
 
     Returns:
         tuple: (chunks, feedback_id, chunk_type)
@@ -60,7 +60,6 @@ def parse_llm_response(response_json: str) -> tuple[list[dict], int | None, str 
     try:
         data = json.loads(response_json)
         if isinstance(data, dict):
-            # Формат function calling: {"name": "...", "arguments": {...}}
             if "arguments" in data and isinstance(data["arguments"], dict):
                 args = data["arguments"]
                 return (
@@ -68,7 +67,6 @@ def parse_llm_response(response_json: str) -> tuple[list[dict], int | None, str 
                     args.get("feedback_id"),
                     args.get("chunk_type"),
                 )
-            # Прямой формат: {"feedback_id": ..., "chunk_type": ..., "chunks": ...}
             return data.get("chunks", []), data.get("feedback_id"), data.get("chunk_type")
         if isinstance(data, list):
             return data, None, None
@@ -171,7 +169,7 @@ async def import_chunks(
                         "text": chunk.get("text", ""),
                         "embedding": None,
                         "sentiment": sentiment,
-                        "topics": chunk.get("topics", [])[:3],
+                        "topics": chunk.get("topics", []),
                         "chunk_type": chunk_type,
                     }
                 )
@@ -204,12 +202,12 @@ async def async_main():
 
 Ожидаемый формат JSONL:
   # Прямой формат:
-  {"feedback_id": 1, "chunk_type": "praises", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
-  {"feedback_id": 1, "chunk_type": "problems", "chunks": [...]}
+  {"feedback_id": 1, "chunk_type": "praise", "chunks": [{"text": "...", "sentiment": 0.8, "topics": [...]}]}
+  {"feedback_id": 1, "chunk_type": "problem", "chunks": [...]}
   {"feedback_id": 2, "chunk_type": "vibe", "chunks": [...]}
 
   # Формат function calling (также поддерживается):
-  {"name": "analyze_chunks", "arguments": {"feedback_id": 1, "chunk_type": "praises", "chunks": [...]}}
+  {"name": "stage1_chunking", "arguments": {"feedback_id": 1, "chunk_type": "praise", "chunks": [...]}}
 
 Сценарии запуска:
   ----- Сценарий 1: Изнутри докер-контейнера -----
