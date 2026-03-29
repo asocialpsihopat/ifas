@@ -33,7 +33,6 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 revision: str = "009"
 down_revision: str | None = "008"
@@ -47,7 +46,7 @@ def upgrade() -> None:
 
     # 2. source_feedbacks (переименован из raw_feedbacks)
     op.execute("""
-        CREATE TABLE source_feedbacks (
+        CREATE TABLE IF NOT EXISTS source_feedbacks (
             id SERIAL PRIMARY KEY,
             year INTEGER NOT NULL,
             answers JSONB NOT NULL,
@@ -61,7 +60,7 @@ def upgrade() -> None:
 
     # 3. feedbacks (расширенная схема)
     op.execute("""
-        CREATE TABLE feedbacks (
+        CREATE TABLE IF NOT EXISTS feedbacks (
             id SERIAL PRIMARY KEY,
             source_id INTEGER NOT NULL REFERENCES source_feedbacks(id) ON DELETE CASCADE,
             year INTEGER NOT NULL,
@@ -91,27 +90,26 @@ def upgrade() -> None:
     op.create_index("ix_feedbacks_processing_stage", "feedbacks", ["processing_stage"])
 
     # 4. feedback_answers
-    op.create_table(
-        "feedback_answers",
-        sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
-        sa.Column("feedback_id", sa.Integer(), nullable=False, index=True),
-        sa.Column("question_type", sa.String(20), nullable=False),
-        sa.Column("answer_text", sa.Text(), nullable=True),
-        sa.Column("headline", sa.String(200), nullable=True),
-        sa.Column("sentiment", sa.Float(), nullable=True),
-        sa.Column("is_coherent", sa.Boolean(), nullable=True),
-        sa.Column("detailed_topics", sa.ARRAY(sa.String()), nullable=True),
-        sa.Column(
-            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
-        ),
-        sa.ForeignKeyConstraint(["feedback_id"], ["feedbacks.id"], ondelete="CASCADE"),
-        sa.UniqueConstraint("feedback_id", "question_type", name="uq_feedback_answer_type"),
-    )
+    op.execute("""
+        CREATE TABLE IF NOT EXISTS feedback_answers (
+            id SERIAL PRIMARY KEY,
+            feedback_id INTEGER NOT NULL,
+            question_type VARCHAR(20) NOT NULL,
+            answer_text TEXT,
+            headline VARCHAR(200),
+            sentiment FLOAT,
+            is_coherent BOOLEAN,
+            detailed_topics TEXT[],
+            created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+            FOREIGN KEY (feedback_id) REFERENCES feedbacks(id) ON DELETE CASCADE,
+            CONSTRAINT uq_feedback_answer_type UNIQUE (feedback_id, question_type)
+        )
+    """)
     op.create_index("ix_feedback_answers_question_type", "feedback_answers", ["question_type"])
 
     # 5. chunks (с 1024-мерными эмбеддингами)
     op.execute("""
-        CREATE TABLE chunks (
+        CREATE TABLE IF NOT EXISTS chunks (
             id SERIAL PRIMARY KEY,
             feedback_id INTEGER NOT NULL REFERENCES feedbacks(id) ON DELETE CASCADE,
             text TEXT NOT NULL,
@@ -137,7 +135,7 @@ def upgrade() -> None:
 
     # 6. chunk_relations
     op.execute("""
-        CREATE TABLE chunk_relations (
+        CREATE TABLE IF NOT EXISTS chunk_relations (
             id SERIAL PRIMARY KEY,
             source_chunk_id INTEGER NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
             target_chunk_id INTEGER NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
@@ -150,7 +148,7 @@ def upgrade() -> None:
 
     # 7. questions (с 1024-мерными эмбеддингами)
     op.execute("""
-        CREATE TABLE questions (
+        CREATE TABLE IF NOT EXISTS questions (
             id SERIAL PRIMARY KEY,
             text TEXT NOT NULL,
             embedding VECTOR(1024),
@@ -169,28 +167,24 @@ def upgrade() -> None:
     """)
 
     # 8. feedback_chunking_stats
-    op.create_table(
-        "feedback_chunking_stats",
-        sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
-        sa.Column("feedback_ids", ARRAY(sa.Integer()), nullable=True),
-        sa.Column("batch_count", sa.Integer(), nullable=True),
-        sa.Column("llm_request_id", sa.String(length=100), nullable=True),
-        sa.Column("model", sa.String(length=100), nullable=True),
-        sa.Column("provider", sa.String(length=100), nullable=True),
-        sa.Column("duration_ms", sa.Float(), nullable=True),
-        sa.Column("prompt_tokens", sa.Integer(), nullable=True),
-        sa.Column("completion_tokens", sa.Integer(), nullable=True),
-        sa.Column("reasoning_tokens", sa.Integer(), nullable=True),
-        sa.Column("total_tokens", sa.Integer(), nullable=True),
-        sa.Column("cost", sa.Float(), nullable=True),
-        sa.Column("stage", sa.String(length=20), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.text("now()"),
-        ),
-    )
+    op.execute("""
+        CREATE TABLE IF NOT EXISTS feedback_chunking_stats (
+            id SERIAL PRIMARY KEY,
+            feedback_ids INTEGER[],
+            batch_count INTEGER,
+            llm_request_id VARCHAR(100),
+            model VARCHAR(100),
+            provider VARCHAR(100),
+            duration_ms FLOAT,
+            prompt_tokens INTEGER,
+            completion_tokens INTEGER,
+            reasoning_tokens INTEGER,
+            total_tokens INTEGER,
+            cost FLOAT,
+            stage VARCHAR(20),
+            created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+        )
+    """)
     op.create_index(
         "ix_feedback_chunking_stats_created_at", "feedback_chunking_stats", ["created_at"]
     )
