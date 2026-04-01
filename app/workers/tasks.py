@@ -147,7 +147,6 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
         # Process Stage 1 results (chunks, sentiment, is_detailed)
         if app_settings.stage1_enabled and multistage_result.stage1_results:
             stage1_results = multistage_result.stage1_results
-            result = stage1_results[0]
 
             answers_details = chunking_service.extract_answers_details_from_results(stage1_results)
 
@@ -333,30 +332,34 @@ def parse_csv_row(
 
 
 async def _process_csv_rows(
-    rows: list[dict], year: int, app_settings, pending_batch: list[int]
-) -> list[int]:
+    rows: list[dict],
+    year: int,
+    app_settings,
+) -> tuple[list[int], dict[int, int]]:
     """
     Обрабатывает строки CSV и создаёт записи в БД.
+
+    Использует FFD-алгоритм для группировки отзывов в батчи
+    на основе количества токенов.
 
     Args:
         rows: Список строк CSV.
         year: Год фестиваля.
         app_settings: Настройки приложения.
-        pending_batch: Список для накопления ID отзывов в батч.
 
     Returns:
-        Список ID созданных отзывов.
+        tuple[list[int], dict[int, int]]: Список ID созданных отзывов
+            и словарь {feedback_id: tokens}.
     """
+    from app.llm.token_counter import count_feedback_tokens
+    from app.services.batch_batcher import create_token_batches
+
     session_maker = create_session_maker_for_worker()
     async with session_maker() as session:
         source_feedback_repo = SourceFeedbackRepository(session)
         questions_mapping = get_csv_questions_mapping()
         feedback_ids: list[int] = []
-
-        def flush_batch(stage: str = "stage1"):
-            if pending_batch:
-                process_feedbacks_batch.delay(pending_batch.copy(), stage=stage)  # type: ignore[attr-defined]
-                pending_batch.clear()
+        feedback_tokens: dict[int, int] = {}
 
         for row in rows:
             answers, metadata, answered_at, first_time, willing_to_help = parse_csv_row(
@@ -385,15 +388,27 @@ async def _process_csv_rows(
             )
 
             feedback_ids.append(feedback.id)
-            pending_batch.append(feedback.id)
 
-            chunk_batch_size = app_settings.chunk_batch_size
-            if len(pending_batch) >= chunk_batch_size:
-                flush_batch()
+            tokens = count_feedback_tokens(answers)
+            feedback_tokens[feedback.id] = tokens
 
-        flush_batch()
         await session.commit()
-        return feedback_ids
+
+    batches = create_token_batches(
+        [(fb_id, feedback_tokens[fb_id]) for fb_id in feedback_ids],
+        stage="stage1",
+    )
+
+    logger.info(
+        "csv_batches_created",
+        total_feedbacks=len(feedback_ids),
+        total_batches=len(batches),
+    )
+
+    for batch in batches:
+        process_feedbacks_batch.delay(batch, stage="stage1")  # type: ignore[attr-defined]
+
+    return feedback_ids, feedback_tokens
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -401,8 +416,9 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
     """
     Обрабатывает загруженный CSV файл.
 
-    Читает CSV, создает записи в БД и ставит задачи
-    на обработку батчей отзывов в очередь.
+    Читает CSV, создает записи в БД, оценивает токены и ставит
+    задачи на обработку батчей отзывов в очередь с использованием
+    FFD-алгоритма для оптимального заполнения батчей.
 
     Args:
         file_content: Содержимое CSV файла в виде строки.
@@ -419,20 +435,23 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 
     reader = csv.DictReader(io.StringIO(file_content), delimiter=delimiter)
     rows = list(reader)
-    pending_batch: list[int] = []
 
     try:
-        feedback_ids = asyncio.run(_process_csv_rows(rows, year, app_settings, pending_batch))
+        feedback_ids, feedback_tokens = asyncio.run(_process_csv_rows(rows, year, app_settings))
 
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "success")
         app_metrics.observe_celery_task_duration(task_name, "success", duration)
 
+        logger.info(
+            "csv_upload_completed",
+            feedback_count=len(feedback_ids),
+            total_tokens=sum(feedback_tokens.values()),
+        )
+
         return {"feedback_count": len(feedback_ids), "feedback_ids": feedback_ids}
 
     except Exception:
-        if pending_batch:
-            process_feedbacks_batch.delay(pending_batch.copy(), stage="stage1")  # type: ignore[attr-defined]
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
@@ -494,7 +513,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         SourceFeedbackRepository,
     )
 
-    app_settings = get_app_settings()
     session_maker = create_session_maker_for_worker()
     async with session_maker() as session:
         feedback_repo = FeedbackRepository(session)
@@ -535,7 +553,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     "age": feedback.age,
                     "occupation": feedback.occupation,
                     "answers": source_feedback.answers or {},
-                    "question_texts": type_to_question,
                 }
             )
             valid_feedback_ids.append(feedback_id)
@@ -910,4 +927,97 @@ def generate_question_embeddings_batch(self, question_ids: list[int]):
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
+        raise
+
+
+def add_feedback_to_buffer(
+    feedback_id: int,
+    answers: dict[str, str],
+) -> tuple[bool, list[int] | None]:
+    """
+    Добавляет отзыв в Redis-буфер для потоковой обработки.
+
+    Используется при добавлении новых отзывов (не через CSV).
+    Буфер автоматически отправляется при достижении лимита токенов
+    или по таймауту (через flush_batch_buffers).
+
+    Args:
+        feedback_id: ID отзыва.
+        answers: Словарь ответов {question_type: text}.
+
+    Returns:
+        tuple[bool, list[int] | None]:
+            - (True, feedback_ids) если буфер был отправлен
+            - (False, None) если отзыв добавлен в буфер
+    """
+    from app.llm.token_counter import count_feedback_tokens
+    from app.services.batch_accumulator import BatchAccumulator
+
+    tokens = count_feedback_tokens(answers)
+    accumulator = BatchAccumulator()
+
+    should_flush, flushed_ids = accumulator.add_feedback(feedback_id, tokens)
+
+    if should_flush and flushed_ids:
+        process_feedbacks_batch.delay(flushed_ids, stage="stage1")  # type: ignore[attr-defined]
+        logger.info(
+            "buffer_flushed_on_add",
+            flushed_count=len(flushed_ids),
+            new_feedback_id=feedback_id,
+        )
+
+    return should_flush, flushed_ids
+
+
+@celery_app.task(bind=True)
+def flush_batch_buffers(self):
+    """
+    Периодическая задача для отправки буферов по таймауту.
+
+    Запускается через Celery Beat каждые N секунд
+    (batch_timeout_seconds / 2). Сканирует все буферы и
+    отправляет те, которые превысили таймаут.
+
+    Returns:
+        dict: Статистика выполнения.
+    """
+    from app.services.batch_accumulator import BatchAccumulator
+
+    start_time = time.time()
+    task_name = "flush_batch_buffers"
+
+    try:
+        accumulator = BatchAccumulator()
+        flushed_batches = accumulator.flush_timed_out_buffers()
+
+        flushed_count = 0
+        total_feedbacks = 0
+
+        for feedback_ids in flushed_batches:
+            if feedback_ids:
+                process_feedbacks_batch.delay(feedback_ids, stage="stage1")  # type: ignore[attr-defined]
+                flushed_count += 1
+                total_feedbacks += len(feedback_ids)
+
+        duration = time.time() - start_time
+        app_metrics.increment_celery_task(task_name, "success")
+        app_metrics.observe_celery_task_duration(task_name, "success", duration)
+
+        logger.info(
+            "batch_buffers_flushed",
+            flushed_batches=flushed_count,
+            total_feedbacks=total_feedbacks,
+            duration_ms=int(duration * 1000),
+        )
+
+        return {
+            "flushed_batches": flushed_count,
+            "total_feedbacks": total_feedbacks,
+        }
+
+    except Exception:
+        duration = time.time() - start_time
+        app_metrics.increment_celery_task(task_name, "fail")
+        app_metrics.observe_celery_task_duration(task_name, "fail", duration)
+        logger.error("flush_batch_buffers_failed", error=str(Exception))
         raise

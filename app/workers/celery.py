@@ -35,4 +35,10 @@ celery_app.conf.update(
     task_soft_time_limit=3000,  # Мягкий лимит (50 минут)
     worker_prefetch_multiplier=4,  # Количество задач для предварительной загрузки
     worker_concurrency=4,  # Количество параллельных воркеров
+    beat_schedule={
+        "flush-stage1-buffers": {
+            "task": "app.workers.tasks.flush_batch_buffers",
+            "schedule": 15.0,  # Каждые 15 секунд
+        },
+    },
 )

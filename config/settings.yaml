@@ -66,6 +66,17 @@ processing:
   chunk_batch_size: 1
   embedding_batch_size: 32
 
+batch_processing:
+  # Максимальное количество токенов в одном батче для Stage1 чанкинга
+  # Включает: overhead (system + template + schema) + тексты ответов + reserve
+  max_batch_tokens: 12000
+  # Резерв токенов для ответа LLM (completion tokens)
+  reserve_tokens_for_response: 4000
+  # Таймаут в секундах для flush буфера при потоковой обработке
+  batch_timeout_seconds: 30
+  # Метод оценки токенов: "tiktoken" (точный) или "chars" (для отладки)
+  token_estimation_method: "tiktoken"
+
 metrics:
   enabled: true
   endpoint: "/metrics"

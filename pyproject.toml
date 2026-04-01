@@ -38,6 +38,7 @@ dev = [
     "aioresponses>=0.7.6",
     "httpx>=0.28.0",
     "fakeredis>=2.24.0",
+    "tiktoken>=0.8.0",
     "ruff>=0.8.0",
     "mypy>=1.14.0",
 ]

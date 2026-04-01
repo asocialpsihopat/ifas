@@ -268,6 +268,41 @@ class AppSettings:
         """Возвращает настройки эмбеддингов."""
         return self._data.get("embedding", {})
 
+    @property
+    def batch_processing(self) -> dict:
+        """Возвращает настройки динамического батчинга."""
+        return self._data.get("batch_processing", {})
+
+    @property
+    def max_batch_tokens(self) -> int:
+        """
+        Возвращает максимальное количество токенов в одном батче.
+
+        Включает: overhead (system + template + schema) + тексты ответов + reserve.
+        """
+        return int(self.batch_processing.get("max_batch_tokens", 12000))
+
+    @property
+    def reserve_tokens_for_response(self) -> int:
+        """Возвращает резерв токенов для ответа LLM (completion tokens)."""
+        return int(self.batch_processing.get("reserve_tokens_for_response", 4000))
+
+    @property
+    def batch_timeout_seconds(self) -> int:
+        """Возвращает таймаут в секундах для flush буфера."""
+        return int(self.batch_processing.get("batch_timeout_seconds", 30))
+
+    @property
+    def token_estimation_method(self) -> str:
+        """
+        Возвращает метод оценки токенов.
+
+        Возможные значения:
+        - "tiktoken": точный подсчёт с помощью tiktoken (рекомендуется)
+        - "chars": приблизительный подсчёт по количеству символов (для отладки)
+        """
+        return self.batch_processing.get("token_estimation_method", "tiktoken")
+
 
 @lru_cache
 def get_settings() -> Settings:
