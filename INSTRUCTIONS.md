@@ -503,6 +503,69 @@ debug/
 
 ---
 
+## 19. Динамический батчинг для Stage1
+
+### Обзор
+
+Система использует динамический батчинг для оптимизации обработки отзывов через LLM:
+
+- **CSV загрузка**: FFD (First-Fit Decreasing) алгоритм для группировки отзывов по токенам
+- **Потоковая обработка**: Redis-буфер с flush по лимиту или таймауту
+
+### Конфигурация
+
+В `config/settings.yaml`:
+
+```yaml
+batch_processing:
+  max_batch_tokens: 12000        # макс. токенов в батче
+  reserve_tokens_for_response: 4000  # резерв для ответа LLM
+  batch_timeout_seconds: 30       # таймаут flush буфера
+  token_estimation_method: "tiktoken"  # tiktoken или chars
+```
+
+### Алгоритмы
+
+#### FFD (CSV загрузка)
+
+FFD (First-Fit Decreasing) группирует отзывы в батчи:
+
+1. Сортируем отзывы по убыванию токенов
+2. Жадно размещаем каждый в первый подходящий батч
+3. "Кит" (отзыв > max_tokens) отправляется отдельным батчем
+
+#### Redis буфер (потоковая обработка)
+
+Для новых отзывов (не через CSV):
+
+1. Оцениваем токены нового отзыва
+2. Проверяем: total_tokens + new_tokens > limit?
+   - Да: flush текущего буфера, создаём новый
+   - Нет: добавляем в буфер
+3. Celery Beat задача `flush_batch_buffers` каждые 15 сек
+   - Проверяет `first_added` vs таймаут
+   - Flush при превышении `batch_timeout_seconds`
+
+### Модули
+
+- `app/llm/token_counter.py`: подсчёт токенов (tiktoken)
+- `app/services/batch_batcher.py`: FFD-алгоритм
+- `app/services/batch_accumulator.py`: Redis-буфер
+- `app/workers/tasks.py`: интеграция с Celery
+
+### Пример использования
+
+```python
+# CSV загрузка - автоматически использует FFD
+process_csv_upload.delay(csv_content, year=2025)
+
+# Потоковая обработка
+from app.workers.tasks import add_feedback_to_buffer
+add_feedback_to_buffer(feedback_id, answers)
+```
+
+---
+
 ## 18. Разработка Tools
 
 ### Архитектурные требования

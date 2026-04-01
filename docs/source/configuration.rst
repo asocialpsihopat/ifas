@@ -204,6 +204,13 @@ config/settings.yaml
       chunk_batch_size: 1
       embedding_batch_size: 32
 
+    # Динамический батчинг для Stage1
+    batch_processing:
+      max_batch_tokens: 12000         # макс. токенов в батче
+      reserve_tokens_for_response: 4000  # резерв для ответа LLM
+      batch_timeout_seconds: 30        # таймаут flush буфера
+      token_estimation_method: "tiktoken"  # tiktoken или chars
+
     metrics:
       enabled: true
       endpoint: "/metrics"
@@ -295,6 +302,29 @@ config/prompts.yaml
 
 - ``stage1_enabled: false`` — пропустить этап 1, использовать старую логику
 - ``stage2_enabled: false`` — пропустить этап 2, сохранять только базовые данные
+
+Динамический батчинг
+-------------------
+
+Система использует динамический батчинг для оптимизации обработки отзывов:
+
+- **FFD алгоритм**: для CSV загрузки группирует отзывы по токенам
+- **Redis буфер**: для потоковой обработки накапливает отзывы
+
+.. code-block:: yaml
+
+    batch_processing:
+      max_batch_tokens: 12000         # общий лимит батча
+      reserve_tokens_for_response: 4000  # для ответа LLM
+      batch_timeout_seconds: 30        # flush по таймауту
+      token_estimation_method: "tiktoken"  # tiktoken или chars
+
+Параметры:
+
+- ``max_batch_tokens``: максимальное количество токенов в одном батче (включая overhead)
+- ``reserve_tokens_for_response``: резерв для ответа LLM
+- ``batch_timeout_seconds``: через сколько секунд отправлять буфер
+- ``token_estimation_method``: ``tiktoken`` (точный) или ``chars`` (отладка)
 
 Отладка:
 - Логи этапов сохраняются в ``debug/stage1/`` и ``debug/stage2/``
