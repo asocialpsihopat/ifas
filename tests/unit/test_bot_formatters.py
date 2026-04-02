@@ -82,6 +82,10 @@ def mock_settings():
         "first_time_yes": "🌟",
         "first_time_no": "🔄",
     }
+    mock.telegram = {
+        "max_topics_per_message": 50,
+        "scale_positions": 6,
+    }
     return mock
 
 

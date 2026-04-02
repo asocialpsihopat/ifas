@@ -250,57 +250,46 @@ class TestChunkRepository:
         assert result == 3
 
 
-class TestChunkRepositoryTopics:
+class TestTopicRepository:
     @pytest.mark.asyncio
     async def test_get_topics_summary(self):
         mock_session = AsyncMock()
 
-        mock_count_result = MagicMock()
-        mock_count_result.scalar.return_value = 10
+        mock_total_result = MagicMock()
+        mock_total_result.scalar.return_value = 2
 
         mock_result = MagicMock()
-        mock_result.fetchall.return_value = [
+        mock_result.all.return_value = [
             MagicMock(
                 topic="атмосфера",
                 total=5,
-                praise_count=3,
-                problem_count=1,
-                proposal_count=1,
-                solution_count=0,
-                vibe_count=0,
+                praise=3,
+                problem=1,
+                proposal=1,
+                solution=0,
+                vibe=0,
+                sentiments=[0.8, 0.6, 0.9, -0.3, 0.5],
             ),
             MagicMock(
                 topic="очереди",
                 total=3,
-                praise_count=0,
-                problem_count=3,
-                proposal_count=0,
-                solution_count=0,
-                vibe_count=0,
+                praise=0,
+                problem=3,
+                proposal=0,
+                solution=0,
+                vibe=0,
+                sentiments=[-0.8, -0.6, -0.9],
             ),
         ]
 
-        mock_sentiment_result = MagicMock()
-        mock_sentiment_result.fetchall.return_value = [
-            MagicMock(topic="атмосфера", chunk_type="praise", sentiment=0.8),
-            MagicMock(topic="атмосфера", chunk_type="praise", sentiment=0.6),
-            MagicMock(topic="атмосфера", chunk_type="praise", sentiment=0.9),
-            MagicMock(topic="атмосфера", chunk_type="problem", sentiment=-0.3),
-            MagicMock(topic="очереди", chunk_type="problem", sentiment=-0.8),
-            MagicMock(topic="очереди", chunk_type="problem", sentiment=-0.6),
-            MagicMock(topic="очереди", chunk_type="problem", sentiment=-0.9),
-        ]
+        mock_session.execute = AsyncMock(side_effect=[mock_total_result, mock_result])
 
-        mock_session.execute = AsyncMock(
-            side_effect=[mock_sentiment_result, mock_count_result, mock_result]
-        )
+        from app.db.repositories.topic_repository import TopicRepository
 
-        from app.db.repositories import ChunkRepository
-
-        repo = ChunkRepository(mock_session)
+        repo = TopicRepository(mock_session)
         results, total = await repo.get_topics_summary()
 
-        assert total == 10
+        assert total == 2
         assert len(results) == 2
         assert results[0]["topic"] == "атмосфера"
         assert results[0]["total"] == 5
@@ -309,27 +298,23 @@ class TestChunkRepositoryTopics:
         assert results[0]["proposal"] == 1
         assert results[0]["solution"] == 0
         assert results[0]["vibe"] == 0
+        assert results[0]["total_median_sentiment"] is not None
 
     @pytest.mark.asyncio
     async def test_get_topics_summary_empty(self):
         mock_session = AsyncMock()
 
-        mock_count_result = MagicMock()
-        mock_count_result.scalar.return_value = 0
+        mock_total_result = MagicMock()
+        mock_total_result.scalar.return_value = 0
 
         mock_result = MagicMock()
-        mock_result.fetchall.return_value = []
+        mock_result.all.return_value = []
 
-        mock_sentiment_result = MagicMock()
-        mock_sentiment_result.fetchall.return_value = []
+        mock_session.execute = AsyncMock(side_effect=[mock_total_result, mock_result])
 
-        mock_session.execute = AsyncMock(
-            side_effect=[mock_sentiment_result, mock_count_result, mock_result]
-        )
+        from app.db.repositories.topic_repository import TopicRepository
 
-        from app.db.repositories import ChunkRepository
-
-        repo = ChunkRepository(mock_session)
+        repo = TopicRepository(mock_session)
         results, total = await repo.get_topics_summary()
 
         assert results == []
@@ -339,33 +324,23 @@ class TestChunkRepositoryTopics:
     async def test_get_topics_by_chunk_type(self):
         mock_session = AsyncMock()
 
-        mock_count_result = MagicMock()
-        mock_count_result.scalar.return_value = 10
+        mock_total_result = MagicMock()
+        mock_total_result.scalar.return_value = 2
 
         mock_result = MagicMock()
-        mock_result.fetchall.return_value = [
-            MagicMock(topic="атмосфера", count=5),
-            MagicMock(topic="музыка", count=3),
+        mock_result.all.return_value = [
+            MagicMock(topic="атмосфера", count=5, sentiments=[0.8, 0.6], feedback_ids=[1, 2]),
+            MagicMock(topic="музыка", count=3, sentiments=[0.9, 0.7], feedback_ids=[3, 4]),
         ]
 
-        mock_sentiment_result = MagicMock()
-        mock_sentiment_result.fetchall.return_value = [
-            MagicMock(topic="атмосфера", sentiment=0.8),
-            MagicMock(topic="атмосфера", sentiment=0.6),
-            MagicMock(topic="музыка", sentiment=0.9),
-            MagicMock(topic="музыка", sentiment=0.7),
-        ]
+        mock_session.execute = AsyncMock(side_effect=[mock_total_result, mock_result])
 
-        mock_session.execute = AsyncMock(
-            side_effect=[mock_sentiment_result, mock_count_result, mock_result]
-        )
+        from app.db.repositories.topic_repository import TopicRepository
 
-        from app.db.repositories import ChunkRepository
-
-        repo = ChunkRepository(mock_session)
+        repo = TopicRepository(mock_session)
         results, total = await repo.get_topics_by_chunk_type("praise")
 
-        assert total == 10
+        assert total == 2
         assert len(results) == 2
         assert results[0]["topic"] == "атмосфера"
         assert results[0]["count"] == 5
@@ -375,22 +350,17 @@ class TestChunkRepositoryTopics:
     async def test_get_topics_by_chunk_type_empty(self):
         mock_session = AsyncMock()
 
-        mock_count_result = MagicMock()
-        mock_count_result.scalar.return_value = 0
+        mock_total_result = MagicMock()
+        mock_total_result.scalar.return_value = 0
 
         mock_result = MagicMock()
-        mock_result.fetchall.return_value = []
+        mock_result.all.return_value = []
 
-        mock_sentiment_result = MagicMock()
-        mock_sentiment_result.fetchall.return_value = []
+        mock_session.execute = AsyncMock(side_effect=[mock_total_result, mock_result])
 
-        mock_session.execute = AsyncMock(
-            side_effect=[mock_sentiment_result, mock_count_result, mock_result]
-        )
+        from app.db.repositories.topic_repository import TopicRepository
 
-        from app.db.repositories import ChunkRepository
-
-        repo = ChunkRepository(mock_session)
+        repo = TopicRepository(mock_session)
         results, total = await repo.get_topics_by_chunk_type("praise")
 
         assert results == []

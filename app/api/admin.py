@@ -13,6 +13,7 @@ from app.db.repositories import (
     FeedbackRepository,
     QuestionRepository,
 )
+from app.db.repositories.topic_repository import TopicRepository
 from app.services.chunking import EmbeddingService
 from app.utils.colors import get_chunk_color, get_sentiment_color
 from app.workers.tasks import get_current_year, process_csv_upload
@@ -318,10 +319,10 @@ async def list_topics(
     offset = (page - 1) * limit
 
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
+        topic_repo = TopicRepository(session)
 
         # Все темы (для основной таблицы)
-        all_topics, all_total = await chunk_repo.get_topics_summary(
+        all_topics, all_total = await topic_repo.get_topics_summary(
             limit=limit, offset=offset, sort_by=sort, sort_order=order
         )
 
@@ -329,23 +330,23 @@ async def list_topics(
         filtered_topics = None
         filtered_total = 0
         if type == "praise":
-            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
                 "praise", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
         elif type == "problem":
-            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
                 "problem", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
         elif type == "proposal":
-            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
                 "proposal", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
         elif type == "solution":
-            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
                 "solution", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
         elif type == "vibe":
-            filtered_topics, filtered_total = await chunk_repo.get_topics_by_chunk_type(
+            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
                 "vibe", limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
 
@@ -393,8 +394,8 @@ async def get_topic_detail(
     offset = (page - 1) * limit
 
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        topic_data = await chunk_repo.get_topic_details(
+        topic_repo = TopicRepository(session)
+        topic_data = await topic_repo.get_topic_details(
             topic_name, chunk_type=type, limit=limit, offset=offset
         )
 

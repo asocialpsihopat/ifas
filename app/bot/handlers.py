@@ -25,6 +25,7 @@ from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import ChunkRepository
+from app.db.repositories.topic_repository import TopicRepository
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMBalanceError,
@@ -206,7 +207,8 @@ def render_scale(sentiment: float) -> str:
     Returns:
         Строка из 7 символов: emoji + 6 dashes, позиция emoji зависит от сентимента.
     """
-    scale_positions = 6
+    settings = get_app_settings()
+    scale_positions = settings.telegram.get("scale_positions", 6)
 
     position = round((sentiment + 1) * 3)
     position = max(0, min(scale_positions, position))
@@ -231,7 +233,8 @@ async def send_long_message(message: Message, text: str) -> None:
         message: Объект сообщения для ответа.
         text: Текст для отправки.
     """
-    max_length = 4000
+    settings = get_app_settings()
+    max_length = settings.telegram.get("max_message_length", 4000)
 
     has_html = "<" in text and ">" in text
 
@@ -254,29 +257,28 @@ async def send_long_message(message: Message, text: str) -> None:
         await message.answer(part, parse_mode=ParseMode.HTML if has_html else None)
 
 
-TOPIC_WIDTH = 25
-MAX_TOPICS_PER_MESSAGE = 50
-
-
 async def format_topics_message(
     topics: list[dict],
     include_sentiment: bool = False,
     show_scale: bool = True,
     show_breakdown: bool = True,
-    limit: int = MAX_TOPICS_PER_MESSAGE,
+    limit: int | None = None,
 ) -> str:
     """Форматирует список тем для вывода в боте.
 
     Args:
-        topics: Список тем с данными.
-        include_sentiment: Включать ли медианный сентимент (для похвалы/проблем).
-        show_scale: Показывать ли шкалу сентимента.
-        show_breakdown: Показывать ли разбивку по типам.
-        limit: Максимальное количество тем для отображения.
+        topics: Список словарей с данными тем.
+        include_sentiment: Включать ли сентимент.
+        show_scale: Показывать ли шкалу.
+        show_breakdown: Показывать ли breakdown по типам чанков.
+        limit: Максимальное количество тем для отображения (по умолчанию из конфига).
 
     Returns:
-        Отформатированная строка для вывода.
+        Отформатированная строка со списком тем.
     """
+    settings = get_app_settings()
+    if limit is None:
+        limit = settings.telegram.get("max_topics_per_message", 50)
     if not topics:
         return "Нет данных"
 
@@ -341,8 +343,8 @@ async def cmd_topics(message: Message) -> None:
     Показывает список всех тем с разбивкой по типам.
     """
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        topics, _ = await chunk_repo.get_topics_summary()
+        topic_repo = TopicRepository(session)
+        topics, _ = await topic_repo.get_topics_summary()
 
     result = await format_topics_message(topics, show_scale=True, show_breakdown=True)
     await message.answer(f"Все темы:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -355,8 +357,8 @@ async def cmd_topic_praises(message: Message) -> None:
     Показывает темы только из похвалы.
     """
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        topics, _ = await chunk_repo.get_topics_by_chunk_type("praise")
+        topic_repo = TopicRepository(session)
+        topics, _ = await topic_repo.get_topics_by_chunk_type("praise")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в похвале:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -369,8 +371,8 @@ async def cmd_topic_problems(message: Message) -> None:
     Показывает темы только из проблем.
     """
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        topics, _ = await chunk_repo.get_topics_by_chunk_type("problem")
+        topic_repo = TopicRepository(session)
+        topics, _ = await topic_repo.get_topics_by_chunk_type("problem")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в проблемах:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -383,8 +385,8 @@ async def cmd_topic_proposals(message: Message) -> None:
     Показывает темы только из предложений.
     """
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        topics, _ = await chunk_repo.get_topics_by_chunk_type("proposal")
+        topic_repo = TopicRepository(session)
+        topics, _ = await topic_repo.get_topics_by_chunk_type("proposal")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в предложениях:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -397,8 +399,8 @@ async def cmd_topic_solutions(message: Message) -> None:
     Показывает темы только из решений.
     """
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        topics, _ = await chunk_repo.get_topics_by_chunk_type("solution")
+        topic_repo = TopicRepository(session)
+        topics, _ = await topic_repo.get_topics_by_chunk_type("solution")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -411,8 +413,8 @@ async def cmd_topic_vibes(message: Message) -> None:
     Показывает темы только из вайбов.
     """
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        topics, _ = await chunk_repo.get_topics_by_chunk_type("vibe")
+        topic_repo = TopicRepository(session)
+        topics, _ = await topic_repo.get_topics_by_chunk_type("vibe")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в вайбах:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -538,8 +540,8 @@ async def cmd_topic(message: Message) -> None:
         chunk_type = chunk_type_map[chunk_type]
 
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        topic_data = await chunk_repo.get_topic_details(
+        topic_repo = TopicRepository(session)
+        topic_data = await topic_repo.get_topic_details(
             topic_name=topic_name,
             chunk_type=chunk_type,
             limit=10000,
@@ -603,8 +605,8 @@ async def cmd_topic_underscore(message: Message) -> None:
         chunk_type = chunk_type_map[chunk_type]
 
     async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        topic_data = await chunk_repo.get_topic_details(
+        topic_repo = TopicRepository(session)
+        topic_data = await topic_repo.get_topic_details(
             topic_name=topic_name,
             chunk_type=chunk_type,
             limit=10000,
