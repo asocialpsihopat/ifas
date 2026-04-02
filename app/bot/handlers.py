@@ -194,8 +194,6 @@ async def cmd_feedback(message: Message) -> None:
             response += f"<i><b>{questions_map[answer_type]}</b></i>\n"
             response += f"{answer}\n\n"
 
-    MAX_MESSAGE_LENGTH = 4000
-
     await send_long_message(message, response)
 
 
@@ -233,18 +231,18 @@ async def send_long_message(message: Message, text: str) -> None:
         message: Объект сообщения для ответа.
         text: Текст для отправки.
     """
-    MAX_LENGTH = 4000
+    max_length = 4000
 
     has_html = "<" in text and ">" in text
 
-    if len(text) <= MAX_LENGTH:
+    if len(text) <= max_length:
         await message.answer(text, parse_mode=ParseMode.HTML if has_html else None)
         return
 
     parts = []
     current = ""
     for line in text.split("\n"):
-        if len(current) + len(line) + 1 > MAX_LENGTH:
+        if len(current) + len(line) + 1 > max_length:
             if current:
                 parts.append(current)
                 current = ""

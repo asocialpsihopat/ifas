@@ -181,7 +181,6 @@ RUSSIAN_TABLE = TransliterationTable(
         "Yi": "Ы",
         "Xx": "Ь",
         "Kh": "Х",
-        "__": "-",
         "Je": "Э",
         "Yu": "Ю",
         "Ya": "Я",

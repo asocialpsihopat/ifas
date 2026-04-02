@@ -494,6 +494,145 @@ class TestChunkRepositoryVectorSearchWithScores:
 
         assert results == []
 
+    @pytest.mark.asyncio
+    async def test_search_by_embedding_with_sentiment_filter_positive(self):
+        """Тест векторного поиска с фильтром по положительному сентименту."""
+        mock_session = AsyncMock()
+
+        mock_chunk = MagicMock()
+        mock_chunk.id = 1
+        mock_chunk.text = "Положительный отзыв"
+        mock_chunk.sentiment = 0.8
+        mock_chunk.topics = ["атмосфера"]
+        mock_chunk.chunk_type = "praise"
+
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [mock_chunk]
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        embedding = [0.1] * 4096
+
+        results = await repo.search_by_embedding(embedding, top_k=10, sentiment_filter=0.8)
+
+        assert len(results) == 1
+        assert results[0].id == 1
+        mock_session.execute.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_search_by_embedding_with_sentiment_filter_negative(self):
+        """Тест векторного поиска с фильтром по отрицательному сентименту."""
+        mock_session = AsyncMock()
+
+        mock_chunk = MagicMock()
+        mock_chunk.id = 2
+        mock_chunk.text = "Негативный отзыв"
+        mock_chunk.sentiment = -0.7
+        mock_chunk.topics = ["очереди"]
+        mock_chunk.chunk_type = "problem"
+
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [mock_chunk]
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        embedding = [0.1] * 4096
+
+        results = await repo.search_by_embedding(embedding, top_k=10, sentiment_filter=-0.7)
+
+        assert len(results) == 1
+        assert results[0].id == 2
+        mock_session.execute.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_search_by_embedding_with_chunk_type_filter(self):
+        """Тест векторного поиска с фильтром по типу чанка."""
+        mock_session = AsyncMock()
+
+        mock_chunk = MagicMock()
+        mock_chunk.id = 3
+        mock_chunk.text = "Похвала"
+        mock_chunk.sentiment = 0.9
+        mock_chunk.topics = ["еда"]
+        mock_chunk.chunk_type = "praise"
+
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [mock_chunk]
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        embedding = [0.1] * 4096
+
+        results = await repo.search_by_embedding(embedding, top_k=10, chunk_type_filter="praise")
+
+        assert len(results) == 1
+        assert results[0].id == 3
+        assert results[0].chunk_type == "praise"
+        mock_session.execute.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_search_by_embedding_with_combined_filters(self):
+        """Тест векторного поиска с комбинированными фильтрами."""
+        mock_session = AsyncMock()
+
+        mock_chunk = MagicMock()
+        mock_chunk.id = 4
+        mock_chunk.text = "Положительная похвала"
+        mock_chunk.sentiment = 0.6
+        mock_chunk.topics = ["музыка"]
+        mock_chunk.chunk_type = "praise"
+
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [mock_chunk]
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        embedding = [0.1] * 4096
+
+        results = await repo.search_by_embedding(
+            embedding, top_k=10, sentiment_filter=0.6, chunk_type_filter="praise"
+        )
+
+        assert len(results) == 1
+        assert results[0].id == 4
+        mock_session.execute.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_search_by_embedding_with_scores_returns_correct_format(self):
+        """Тест формата возврата векторного поиска с оценками."""
+        mock_session = AsyncMock()
+
+        mock_chunk = MagicMock()
+        mock_chunk.id = 5
+        mock_chunk.text = "Проблема"
+        mock_chunk.sentiment = -0.5
+        mock_chunk.topics = ["звук"]
+        mock_chunk.chunk_type = "problem"
+
+        mock_result = MagicMock()
+        mock_result.all.return_value = [(mock_chunk, 0.88)]
+        mock_session.execute = AsyncMock(return_value=mock_result)
+
+        from app.db.repositories import ChunkRepository
+
+        repo = ChunkRepository(mock_session)
+        embedding = [0.1] * 4096
+
+        results = await repo.search_by_embedding_with_scores(embedding, top_k=10)
+
+        assert len(results) == 1
+        assert results[0][0].id == 5
+        assert results[0][1] == 0.88
+        mock_session.execute.assert_called_once()
+
 
 class TestQuestionRepository:
     """Тесты для QuestionRepository."""

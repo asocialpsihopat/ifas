@@ -15,7 +15,7 @@ Classes:
 """
 
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +35,41 @@ from app.db.models import (
 from app.events import ChunkCreated, QuestionCreated, emit
 
 logger = get_logger(__name__)
+
+# Valid sort columns and orders for query building
+VALID_SORT_COLUMNS = frozenset(
+    {
+        "topic",
+        "total",
+        "praise",
+        "problem",
+        "proposal",
+        "solution",
+        "vibe",
+        "median",
+    }
+)
+VALID_SORT_ORDERS = frozenset({"asc", "desc"})
+
+
+def _validate_sort_param(value: str, allowed: frozenset, default: str) -> str:
+    """
+    Валидирует и нормализует параметры сортировки.
+
+    Предотвращает SQL-инъекции через параметры сортировки.
+
+    Args:
+        value: Значение для валидации.
+        allowed: Набор допустимых значений.
+        default: Значение по умолчанию.
+
+    Returns:
+        Валидное значение или default.
+    """
+    normalized = value.lower().strip()
+    if normalized in allowed:
+        return normalized
+    return default
 
 
 class SourceFeedbackRepository:
@@ -79,7 +114,7 @@ class SourceFeedbackRepository:
             feedback = SourceFeedback(
                 year=year,
                 answers=answers,
-                uploaded_at=datetime.utcnow(),
+                uploaded_at=datetime.now(UTC),
             )
             self.session.add(feedback)
             await self.session.flush()
@@ -176,7 +211,7 @@ class QuestionRepository:
                 QuestionCreated(
                     question_id=question.id,
                     text=question.text,
-                    timestamp=datetime.utcnow(),
+                    timestamp=datetime.now(UTC),
                 )
             )
 
@@ -363,7 +398,7 @@ class ChunkRepository:
                 sentiment=sentiment,
                 topics=topics or [],
                 chunk_type=chunk_type,
-                created_at=datetime.utcnow(),
+                created_at=datetime.now(UTC),
             )
             self.session.add(chunk)
             await self.session.flush()
@@ -417,7 +452,7 @@ class ChunkRepository:
                     sentiment=data.get("sentiment", 0.0),
                     topics=data.get("topics", []),
                     chunk_type=data.get("chunk_type", "общее"),
-                    created_at=datetime.utcnow(),
+                    created_at=datetime.now(UTC),
                 )
                 chunks.append(chunk)
             self.session.add_all(chunks)
@@ -671,183 +706,18 @@ class ChunkRepository:
         Returns:
             tuple[list[dict], int]: Список тем с статистикой и общее количество.
         """
-        from sqlalchemy import text
-
-        valid_sort_fields = {
-            "topic": "topic",
-            "total": "total",
-            "praise": "praise_count",
-            "problem": "problem_count",
-            "proposal": "proposal_count",
-            "solution": "solution_count",
-            "vibe": "vibe_count",
-            "median": "total_median_sentiment",
-        }
-        sort_column = valid_sort_fields.get(sort_by, "total")
-        sort_direction = "DESC" if sort_order.lower() == "desc" else "ASC"
+        sort_by = _validate_sort_param(sort_by, VALID_SORT_COLUMNS, "total")
+        sort_order = _validate_sort_param(sort_order, VALID_SORT_ORDERS, "desc")
 
         try:
-            start_time = time.time()
-
-            # Получаем все сентименты для расчёта медиан
-            sentiment_query = text("""
-                SELECT
-                    topic,
-                    chunk_type,
-                    sentiment
-                FROM chunks,
-                     unnest(topics) as topic
-                WHERE chunk_type IN ('praise', 'problem')
-            """)
-            result = await self.session.execute(sentiment_query)
-            sentiment_rows = result.fetchall()
-            duration = time.time() - start_time
-            app_metrics.observe_database_query_duration("get_topics_summary_sentiments", duration)
-
-            from app.utils.colors import calculate_median
-
-            praise_sentiments: dict[str, list[float]] = {}
-            problem_sentiments: dict[str, list[float]] = {}
-
-            for row in sentiment_rows:
-                if row.chunk_type == "praise":
-                    if row.topic not in praise_sentiments:
-                        praise_sentiments[row.topic] = []
-                    praise_sentiments[row.topic].append(row.sentiment)
-                elif row.chunk_type == "problem":
-                    if row.topic not in problem_sentiments:
-                        problem_sentiments[row.topic] = []
-                    problem_sentiments[row.topic].append(row.sentiment)
-
-            topic_medians: dict[str, dict] = {}
-            all_topics = set(praise_sentiments.keys()) | set(problem_sentiments.keys())
-            for topic in all_topics:
-                praise_median = calculate_median(praise_sentiments.get(topic, []))
-                problem_median = calculate_median(problem_sentiments.get(topic, []))
-                all_sents = praise_sentiments.get(topic, []) + problem_sentiments.get(topic, [])
-                total_median = calculate_median(all_sents)
-                topic_medians[topic] = {
-                    "praise_median_sentiment": praise_median,
-                    "problem_median_sentiment": problem_median,
-                    "total_median_sentiment": total_median,
-                }
-
-            # Если сортировка по медиане - нужна специальная обработка
+            topic_medians = await self._fetch_topic_medians_for_summary()
             if sort_by == "median":
-                sorted_topics = sorted(
-                    topic_medians.items(),
-                    key=lambda x: x[1]["total_median_sentiment"],
-                    reverse=(sort_order.lower() == "desc"),
+                return await self._build_summary_with_median_sort(
+                    topic_medians, limit, offset, sort_order
                 )
-                paginated = sorted_topics[offset : offset + limit]
-
-                count_query = text("""
-                    SELECT COUNT(DISTINCT topic) as cnt
-                    FROM chunks,
-                         unnest(topics) as topic
-                """)
-                result = await self.session.execute(count_query)
-                total = result.scalar() or 0
-
-                if not paginated:
-                    return [], 0
-
-                topics_for_query = [t[0] for t in paginated]
-
-                query = text("""
-                    SELECT
-                        topic,
-                        COUNT(*) as total,
-                        COUNT(*) FILTER (WHERE chunk_type = 'praise') as praise_count,
-                        COUNT(*) FILTER (WHERE chunk_type = 'problem') as problem_count,
-                        COUNT(*) FILTER (WHERE chunk_type = 'proposal') as proposal_count,
-                        COUNT(*) FILTER (WHERE chunk_type = 'solution') as solution_count,
-                        COUNT(*) FILTER (WHERE chunk_type = 'vibe') as vibe_count
-                    FROM chunks,
-                         unnest(topics) as topic
-                    WHERE topic = ANY(:topics)
-                    GROUP BY topic
-                """)
-                result = await self.session.execute(query, {"topics": topics_for_query})
-                topic_counts = {row.topic: row for row in result.fetchall()}
-
-                summary = []
-                for topic_name, medians in paginated:
-                    counts = topic_counts.get(topic_name)
-                    summary.append(
-                        {
-                            "topic": topic_name,
-                            "total": counts.total if counts else 0,
-                            "praise": counts.praise_count or 0 if counts else 0,
-                            "problem": counts.problem_count or 0 if counts else 0,
-                            "proposal": counts.proposal_count or 0 if counts else 0,
-                            "solution": counts.solution_count or 0 if counts else 0,
-                            "vibe": counts.vibe_count or 0 if counts else 0,
-                            **medians,
-                        }
-                    )
-
-                return summary, total
-
-            # Стандартная сортировка
-            count_query = text("""
-                SELECT COUNT(DISTINCT topic) as cnt
-                FROM chunks,
-                     unnest(topics) as topic
-            """)
-            result = await self.session.execute(count_query)
-            total = result.scalar() or 0
-
-            # Для сортировки по topic используем COLLATE для правильного порядка русских букв
-            order_clause = f"ORDER BY {sort_column} {sort_direction}"
-            if sort_by == "topic":
-                order_clause = f'ORDER BY topic COLLATE "C" {sort_direction}'
-
-            query = text(f"""
-                SELECT
-                    topic,
-                    COUNT(*) as total,
-                    COUNT(*) FILTER (WHERE chunk_type = 'praise') as praise_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'problem') as problem_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'proposal') as proposal_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'solution') as solution_count,
-                    COUNT(*) FILTER (WHERE chunk_type = 'vibe') as vibe_count
-                FROM chunks,
-                     unnest(topics) as topic
-                GROUP BY topic
-                {order_clause}
-                LIMIT :limit OFFSET :offset
-            """)
-            result = await self.session.execute(query, {"limit": limit, "offset": offset})
-            rows = result.fetchall()
-
-            duration = time.time() - start_time
-            app_metrics.observe_database_query_duration("get_topics_summary_counts", duration)
-
-            summary = []
-            for row in rows:
-                medians = topic_medians.get(
-                    row.topic,
-                    {
-                        "praise_median_sentiment": 0.0,
-                        "problem_median_sentiment": 0.0,
-                        "total_median_sentiment": 0.0,
-                    },
-                )
-                summary.append(
-                    {
-                        "topic": row.topic,
-                        "total": row.total,
-                        "praise": row.praise_count or 0,
-                        "problem": row.problem_count or 0,
-                        "proposal": row.proposal_count or 0,
-                        "solution": row.solution_count or 0,
-                        "vibe": row.vibe_count or 0,
-                        **medians,
-                    }
-                )
-
-            return summary, total
+            return await self._build_summary_with_standard_sort(
+                topic_medians, limit, offset, sort_by, sort_order
+            )
 
         except Exception as e:
             logger.error(
@@ -860,6 +730,178 @@ class ChunkRepository:
                 operation="get_topics_summary",
                 original_error=e,
             ) from e
+
+    async def _fetch_topic_medians_for_summary(self) -> dict[str, dict]:
+        """Получает медианы сентиментов для всех тем."""
+        from sqlalchemy import text
+
+        start_time = time.time()
+        sentiment_query = text("""
+            SELECT topic, chunk_type, sentiment
+            FROM chunks, unnest(topics) as topic
+            WHERE chunk_type IN ('praise', 'problem')
+        """)
+        result = await self.session.execute(sentiment_query)
+        sentiment_rows = result.fetchall()
+        duration = time.time() - start_time
+        app_metrics.observe_database_query_duration("get_topics_summary_sentiments", duration)
+
+        from app.utils.colors import calculate_median
+
+        praise_sentiments: dict[str, list[float]] = {}
+        problem_sentiments: dict[str, list[float]] = {}
+
+        for row in sentiment_rows:
+            if row.chunk_type == "praise":
+                if row.topic not in praise_sentiments:
+                    praise_sentiments[row.topic] = []
+                praise_sentiments[row.topic].append(row.sentiment)
+            elif row.chunk_type == "problem":
+                if row.topic not in problem_sentiments:
+                    problem_sentiments[row.topic] = []
+                problem_sentiments[row.topic].append(row.sentiment)
+
+        topic_medians: dict[str, dict] = {}
+        all_topics = set(praise_sentiments.keys()) | set(problem_sentiments.keys())
+        for topic in all_topics:
+            praise_median = calculate_median(praise_sentiments.get(topic, []))
+            problem_median = calculate_median(problem_sentiments.get(topic, []))
+            all_sents = praise_sentiments.get(topic, []) + problem_sentiments.get(topic, [])
+            total_median = calculate_median(all_sents)
+            topic_medians[topic] = {
+                "praise_median_sentiment": praise_median,
+                "problem_median_sentiment": problem_median,
+                "total_median_sentiment": total_median,
+            }
+        return topic_medians
+
+    async def _build_summary_with_median_sort(
+        self, topic_medians: dict[str, dict], limit: int, offset: int, sort_order: str
+    ) -> tuple[list[dict], int]:
+        """Строит summary с сортировкой по медиане (Python sort + SQL)."""
+        from sqlalchemy import column, func, text
+
+        sorted_topics = sorted(
+            topic_medians.items(),
+            key=lambda x: x[1]["total_median_sentiment"],
+            reverse=(sort_order == "desc"),
+        )
+        paginated = sorted_topics[offset : offset + limit]
+
+        count_query = text("""
+            SELECT COUNT(DISTINCT topic) as cnt
+            FROM chunks, unnest(topics) as topic
+        """)
+        result = await self.session.execute(count_query)
+        total = result.scalar() or 0
+
+        if not paginated:
+            return [], 0
+
+        topics_for_query = [t[0] for t in paginated]
+
+        query = (
+            select(
+                column("topic"),
+                func.count().label("total"),
+                func.count().filter(column("chunk_type") == "praise").label("praise_count"),
+                func.count().filter(column("chunk_type") == "problem").label("problem_count"),
+                func.count().filter(column("chunk_type") == "proposal").label("proposal_count"),
+                func.count().filter(column("chunk_type") == "solution").label("solution_count"),
+                func.count().filter(column("chunk_type") == "vibe").label("vibe_count"),
+            )
+            .select_from(text("chunks, unnest(topics) as topic"))
+            .where(column("topic").in_(topics_for_query))
+            .group_by(column("topic"))
+        )
+        result = await self.session.execute(query)
+        topic_counts = {row.topic: row for row in result.fetchall()}
+
+        summary = []
+        for topic_name, medians in paginated:
+            counts = topic_counts.get(topic_name)
+            summary.append(
+                {
+                    "topic": topic_name,
+                    "total": counts.total if counts else 0,
+                    "praise": counts.praise_count or 0 if counts else 0,
+                    "problem": counts.problem_count or 0 if counts else 0,
+                    "proposal": counts.proposal_count or 0 if counts else 0,
+                    "solution": counts.solution_count or 0 if counts else 0,
+                    "vibe": counts.vibe_count or 0 if counts else 0,
+                    **medians,
+                }
+            )
+        return summary, total
+
+    async def _build_summary_with_standard_sort(
+        self,
+        topic_medians: dict[str, dict],
+        limit: int,
+        offset: int,
+        sort_by: str,
+        sort_order: str,
+    ) -> tuple[list[dict], int]:
+        """Строит summary со стандартной SQL сортировкой."""
+        from sqlalchemy import asc, column, desc, func, literal_column, text
+
+        count_query = text("""
+            SELECT COUNT(DISTINCT topic) as cnt
+            FROM chunks, unnest(topics) as topic
+        """)
+        result = await self.session.execute(count_query)
+        total = result.scalar() or 0
+
+        direction = desc if sort_order == "desc" else asc
+        order_col = (
+            literal_column('topic COLLATE "C"') if sort_by == "topic" else literal_column(sort_by)
+        )
+
+        query = (
+            select(
+                column("topic"),
+                func.count().label("total"),
+                func.count().filter(column("chunk_type") == "praise").label("praise_count"),
+                func.count().filter(column("chunk_type") == "problem").label("problem_count"),
+                func.count().filter(column("chunk_type") == "proposal").label("proposal_count"),
+                func.count().filter(column("chunk_type") == "solution").label("solution_count"),
+                func.count().filter(column("chunk_type") == "vibe").label("vibe_count"),
+            )
+            .select_from(text("chunks, unnest(topics) as topic"))
+            .group_by(column("topic"))
+            .order_by(direction(order_col))
+            .limit(limit)
+            .offset(offset)
+        )
+        start_time = time.time()
+        result = await self.session.execute(query)
+        rows = result.fetchall()
+        duration = time.time() - start_time
+        app_metrics.observe_database_query_duration("get_topics_summary_counts", duration)
+
+        summary = []
+        for row in rows:
+            medians = topic_medians.get(
+                row.topic,
+                {
+                    "praise_median_sentiment": 0.0,
+                    "problem_median_sentiment": 0.0,
+                    "total_median_sentiment": 0.0,
+                },
+            )
+            summary.append(
+                {
+                    "topic": row.topic,
+                    "total": row.total,
+                    "praise": row.praise_count or 0,
+                    "problem": row.problem_count or 0,
+                    "proposal": row.proposal_count or 0,
+                    "solution": row.solution_count or 0,
+                    "vibe": row.vibe_count or 0,
+                    **medians,
+                }
+            )
+        return summary, total
 
     async def get_topics_by_chunk_type(
         self,
@@ -884,137 +926,23 @@ class ChunkRepository:
         Returns:
             tuple[list[dict], int]: Список тем с количеством и медианным сентиментом, общее количество.
         """
-        from sqlalchemy import text
-
         valid_sort_fields = {
             "topic": "topic",
             "count": "count",
             "median": "median_sentiment",
         }
         sort_column = valid_sort_fields.get(sort_by, "count")
-        sort_direction = "DESC" if sort_order.lower() == "desc" else "ASC"
+        sort_order = _validate_sort_param(sort_order, VALID_SORT_ORDERS, "desc")
 
         try:
-            # Получаем все сентименты для расчёта медиан
-            sentiment_query = text("""
-                SELECT
-                    topic,
-                    sentiment
-                FROM chunks,
-                     unnest(topics) as topic
-                WHERE chunk_type = :chunk_type
-            """)
-            start_time = time.time()
-            result = await self.session.execute(sentiment_query, {"chunk_type": chunk_type})
-            sentiment_rows = result.fetchall()
-            duration = time.time() - start_time
-            app_metrics.observe_database_query_duration(
-                f"get_topics_by_{chunk_type}_sentiments", duration
-            )
-
-            from app.utils.colors import calculate_median
-
-            topic_sentiments: dict[str, list[float]] = {}
-            for row in sentiment_rows:
-                if row.topic not in topic_sentiments:
-                    topic_sentiments[row.topic] = []
-                topic_sentiments[row.topic].append(row.sentiment)
-
-            topic_medians: dict[str, float] = {
-                topic: calculate_median(sentiments)
-                for topic, sentiments in topic_sentiments.items()
-            }
-
-            # Если сортировка по медиане - нужна другая логика
+            topic_medians = await self._fetch_topic_medians_for_chunk_type(chunk_type)
             if sort_by == "median":
-                sorted_topics = sorted(
-                    topic_medians.items(),
-                    key=lambda x: x[1],
-                    reverse=(sort_order.lower() == "desc"),
+                return await self._build_chunk_type_summary_median_sort(
+                    chunk_type, topic_medians, limit, offset, sort_order
                 )
-                # Применяем пагинацию
-                paginated = sorted_topics[offset : offset + limit]
-                topics_for_query = [t[0] for t in paginated]
-                total = len(sorted_topics)
-
-                if not topics_for_query:
-                    return [], 0
-
-                # Получаем count для отсортированных тем
-                count_query = text("""
-                    SELECT
-                        topic,
-                        COUNT(*) as count
-                    FROM chunks,
-                         unnest(topics) as topic
-                    WHERE chunk_type = :chunk_type AND topic = ANY(:topics)
-                    GROUP BY topic
-                """)
-                result = await self.session.execute(
-                    count_query, {"chunk_type": chunk_type, "topics": topics_for_query}
-                )
-                topic_counts = {row.topic: row.count for row in result.fetchall()}
-
-                summary = []
-                for topic_name, median in paginated:
-                    summary.append(
-                        {
-                            "topic": topic_name,
-                            "count": topic_counts.get(topic_name, 0),
-                            "median_sentiment": median,
-                        }
-                    )
-
-                return summary, total
-
-            # Стандартная сортировка по count или topic
-            count_query = text("""
-                SELECT COUNT(DISTINCT topic) as cnt
-                FROM chunks,
-                     unnest(topics) as topic
-                WHERE chunk_type = :chunk_type
-            """)
-            result = await self.session.execute(count_query, {"chunk_type": chunk_type})
-            total = result.scalar() or 0
-
-            # Для сортировки по topic используем COLLATE для правильного порядка русских букв
-            order_clause = f"ORDER BY {sort_column} {sort_direction}"
-            if sort_by == "topic":
-                order_clause = f'ORDER BY topic COLLATE "C" {sort_direction}'
-
-            query = text(f"""
-                SELECT
-                    topic,
-                    COUNT(*) as count
-                FROM chunks,
-                     unnest(topics) as topic
-                WHERE chunk_type = :chunk_type
-                GROUP BY topic
-                {order_clause}
-                LIMIT :limit OFFSET :offset
-            """)
-            start_time = time.time()
-            result = await self.session.execute(
-                query, {"chunk_type": chunk_type, "limit": limit, "offset": offset}
+            return await self._build_chunk_type_summary_standard_sort(
+                chunk_type, topic_medians, limit, offset, sort_column, sort_order
             )
-            rows = result.fetchall()
-            duration = time.time() - start_time
-            app_metrics.observe_database_query_duration(
-                f"get_topics_by_{chunk_type}_counts", duration
-            )
-
-            summary = []
-            for row in rows:
-                median = topic_medians.get(row.topic, 0.0)
-                summary.append(
-                    {
-                        "topic": row.topic,
-                        "count": row.count,
-                        "median_sentiment": median,
-                    }
-                )
-
-            return summary, total
 
         except Exception as e:
             logger.error(
@@ -1027,6 +955,133 @@ class ChunkRepository:
                 operation="get_topics_by_chunk_type",
                 original_error=e,
             ) from e
+
+    async def _fetch_topic_medians_for_chunk_type(self, chunk_type: str) -> dict[str, float]:
+        """Получает медианы сентиментов для тем конкретного типа чанка."""
+        from sqlalchemy import text
+
+        sentiment_query = text("""
+            SELECT topic, sentiment
+            FROM chunks, unnest(topics) as topic
+            WHERE chunk_type = :chunk_type
+        """)
+        start_time = time.time()
+        result = await self.session.execute(sentiment_query, {"chunk_type": chunk_type})
+        sentiment_rows = result.fetchall()
+        duration = time.time() - start_time
+        app_metrics.observe_database_query_duration(
+            f"get_topics_by_{chunk_type}_sentiments", duration
+        )
+
+        from app.utils.colors import calculate_median
+
+        topic_sentiments: dict[str, list[float]] = {}
+        for row in sentiment_rows:
+            if row.topic not in topic_sentiments:
+                topic_sentiments[row.topic] = []
+            topic_sentiments[row.topic].append(row.sentiment)
+
+        return {
+            topic: calculate_median(sentiments) for topic, sentiments in topic_sentiments.items()
+        }
+
+    async def _build_chunk_type_summary_median_sort(
+        self,
+        chunk_type: str,
+        topic_medians: dict[str, float],
+        limit: int,
+        offset: int,
+        sort_order: str,
+    ) -> tuple[list[dict], int]:
+        """Строит summary с сортировкой по медиане для конкретного типа чанка."""
+        from sqlalchemy import text
+
+        sorted_topics = sorted(
+            topic_medians.items(),
+            key=lambda x: x[1],
+            reverse=(sort_order == "desc"),
+        )
+        paginated = sorted_topics[offset : offset + limit]
+        topics_for_query = [t[0] for t in paginated]
+        total = len(sorted_topics)
+
+        if not topics_for_query:
+            return [], 0
+
+        count_query = text("""
+            SELECT topic, COUNT(*) as count
+            FROM chunks, unnest(topics) as topic
+            WHERE chunk_type = :chunk_type AND topic = ANY(:topics)
+            GROUP BY topic
+        """)
+        result = await self.session.execute(
+            count_query, {"chunk_type": chunk_type, "topics": topics_for_query}
+        )
+        topic_counts = {row.topic: row.count for row in result.fetchall()}
+
+        summary = []
+        for topic_name, median in paginated:
+            summary.append(
+                {
+                    "topic": topic_name,
+                    "count": topic_counts.get(topic_name, 0),
+                    "median_sentiment": median,
+                }
+            )
+        return summary, total
+
+    async def _build_chunk_type_summary_standard_sort(
+        self,
+        chunk_type: str,
+        topic_medians: dict[str, float],
+        limit: int,
+        offset: int,
+        sort_column: str,
+        sort_order: str,
+    ) -> tuple[list[dict], int]:
+        """Строит summary со стандартной сортировкой для конкретного типа чанка."""
+        from sqlalchemy import asc, column, desc, func, literal_column, text
+
+        count_query = text("""
+            SELECT COUNT(DISTINCT topic) as cnt
+            FROM chunks, unnest(topics) as topic
+            WHERE chunk_type = :chunk_type
+        """)
+        result = await self.session.execute(count_query, {"chunk_type": chunk_type})
+        total = result.scalar() or 0
+
+        direction = desc if sort_order == "desc" else asc
+        order_col = (
+            literal_column('topic COLLATE "C"')
+            if sort_column == "topic"
+            else literal_column(sort_column)
+        )
+
+        query = (
+            select(column("topic"), func.count().label("count"))
+            .select_from(text("chunks, unnest(topics) as topic"))
+            .where(column("chunk_type") == chunk_type)
+            .group_by(column("topic"))
+            .order_by(direction(order_col))
+            .limit(limit)
+            .offset(offset)
+        )
+        start_time = time.time()
+        result = await self.session.execute(query)
+        rows = result.fetchall()
+        duration = time.time() - start_time
+        app_metrics.observe_database_query_duration(f"get_topics_by_{chunk_type}_counts", duration)
+
+        summary = []
+        for row in rows:
+            summary.append(
+                {
+                    "topic": row.topic,
+                    "count": row.count,
+                    "median_sentiment": topic_medians.get(row.topic, 0.0),
+                }
+            )
+        return summary, total
 
     async def get_topic_details(
         self, topic_name: str, chunk_type: str | None = None, limit: int = 50, offset: int = 0
@@ -1043,76 +1098,69 @@ class ChunkRepository:
         Returns:
             dict: Словарь с total_chunks, unique_feedbacks, chunks.
         """
-        from sqlalchemy import text
+        from sqlalchemy import and_, column, func, text
 
         try:
-            # Базовый запрос для чанков
-            base_condition = "WHERE topic = :topic_name"
-            params = {"topic_name": topic_name, "limit": limit, "offset": offset}
-
+            # Строим фильтры для WHERE clause
+            filters = [column("topic") == topic_name]
             if chunk_type:
-                base_condition += " AND chunk_type = :chunk_type"
-                params["chunk_type"] = chunk_type
+                filters.append(column("chunk_type") == chunk_type)
 
             # Запрос на получение чанков с пагинацией
-            chunks_query = text(f"""
-                SELECT
-                    c.id as chunk_id,
-                    c.text,
-                    c.chunk_type,
-                    c.sentiment,
-                    c.feedback_id,
-                    c.created_at,
-                    f.age,
-                    f.occupation,
-                    f.position,
-                    f.first_time
-                FROM chunks c
-                JOIN feedbacks f ON c.feedback_id = f.id,
-                     unnest(c.topics) as topic
-                {base_condition}
-                ORDER BY ABS(c.sentiment) DESC
-                LIMIT :limit OFFSET :offset
-            """)
-            result = await self.session.execute(chunks_query, params)
+            chunks_query = (
+                select(
+                    Chunk.id.label("chunk_id"),
+                    Chunk.text,
+                    Chunk.chunk_type,
+                    Chunk.sentiment,
+                    Chunk.feedback_id,
+                    Chunk.created_at,
+                    Feedback.age,
+                    Feedback.occupation,
+                    Feedback.position,
+                    Feedback.first_time,
+                )
+                .select_from(text("chunks, unnest(chunks.topics) as topic"))
+                .join(Feedback, Chunk.feedback_id == Feedback.id)
+                .where(and_(*filters))
+                .order_by(func.abs(Chunk.sentiment).desc())
+                .limit(limit)
+                .offset(offset)
+            )
+            result = await self.session.execute(chunks_query)
             chunks_rows = result.fetchall()
 
             # Подсчёт общего количества чанков
-            count_query = text(f"""
-                SELECT COUNT(*) as total
-                FROM chunks,
-                     unnest(topics) as topic
-                {base_condition.replace("WHERE", "WHERE").replace("topic = :topic_name", "topic = :topic_name")}
-            """)
-            count_params = {"topic_name": topic_name}
-            if chunk_type:
-                count_params["chunk_type"] = chunk_type
-            result = await self.session.execute(count_query, count_params)
+            count_query = (
+                select(func.count().label("total"))
+                .select_from(text("chunks, unnest(topics) as topic"))
+                .where(and_(*filters))
+            )
+            result = await self.session.execute(count_query)
             row = result.fetchone()
             total_chunks = row.total if row else 0
 
             # Подсчёт уникальных feedback
-            unique_feedbacks_query = text(f"""
-                SELECT COUNT(DISTINCT feedback_id) as unique_feedbacks
-                FROM chunks,
-                     unnest(topics) as topic
-                {base_condition}
-            """)
-            result = await self.session.execute(unique_feedbacks_query, params)
+            unique_feedbacks_query = (
+                select(func.count(func.distinct(Chunk.feedback_id)).label("unique_feedbacks"))
+                .select_from(text("chunks, unnest(topics) as topic"))
+                .where(and_(*filters))
+            )
+            result = await self.session.execute(unique_feedbacks_query)
             row = result.fetchone()
             unique_feedbacks = row.unique_feedbacks if row else 0
 
             # Подсчёт по каждому типу чанка
-            counts_by_type_query = text("""
-                SELECT
-                    chunk_type,
-                    COUNT(*) as count
-                FROM chunks,
-                     unnest(topics) as topic
-                WHERE topic = :topic_name
-                GROUP BY chunk_type
-            """)
-            result = await self.session.execute(counts_by_type_query, {"topic_name": topic_name})
+            counts_by_type_query = (
+                select(
+                    column("chunk_type"),
+                    func.count().label("count"),
+                )
+                .select_from(text("chunks, unnest(topics) as topic"))
+                .where(column("topic") == topic_name)
+                .group_by(column("chunk_type"))
+            )
+            result = await self.session.execute(counts_by_type_query)
             rows = result.fetchall()
             counts_by_type = {row.chunk_type: row.count for row in rows}
 
@@ -1239,7 +1287,7 @@ class FeedbackRepository:
                 writing_style=writing_style,
                 detailed_topics_overall=detailed_topics_overall,
                 response_length=response_length,
-                created_at=datetime.utcnow(),
+                created_at=datetime.now(UTC),
             )
             self.session.add(feedback)
             await self.session.flush()
@@ -1478,10 +1526,6 @@ class FeedbackRepository:
                 .subquery()
             )
 
-            response_length_stmt = select(
-                Feedback.id.label("feedback_id"), Feedback.response_length
-            ).subquery()
-
             combined = (
                 select(
                     Feedback.id,
@@ -1693,7 +1737,7 @@ class FeedbackAnswerRepository:
                 sentiment=sentiment,
                 is_coherent=is_coherent,
                 detailed_topics=detailed_topics,
-                created_at=datetime.utcnow(),
+                created_at=datetime.now(UTC),
             )
             self.session.add(answer)
             await self.session.flush()
@@ -1744,7 +1788,7 @@ class FeedbackAnswerRepository:
                     sentiment=data.get("sentiment"),
                     is_coherent=data.get("is_coherent"),
                     detailed_topics=data.get("detailed_topics"),
-                    created_at=datetime.utcnow(),
+                    created_at=datetime.now(UTC),
                 )
                 answers.append(answer)
             self.session.add_all(answers)
@@ -2001,7 +2045,7 @@ class ChunkRelationRepository:
                 source_chunk_id=source_chunk_id,
                 target_chunk_id=target_chunk_id,
                 confidence=confidence,
-                created_at=datetime.utcnow(),
+                created_at=datetime.now(UTC),
             )
             self.session.add(relation)
             await self.session.flush()
@@ -2047,7 +2091,7 @@ class ChunkRelationRepository:
                     source_chunk_id=data["source_chunk_id"],
                     target_chunk_id=data["target_chunk_id"],
                     confidence=data.get("confidence"),
-                    created_at=datetime.utcnow(),
+                    created_at=datetime.now(UTC),
                 )
                 relations.append(relation)
             self.session.add_all(relations)

@@ -6,8 +6,8 @@
 
 Утилита состоит из двух скриптов:
 
-1. **generate_chunk_prompt.py** — экспортирует отзывы из таблицы `feedbacks` в формате, удобном для отправки в DeepSeek
-2. **import_chunks.py** — импортирует результаты анализа из DeepSeek обратно в БД с логикой upsert (пересоздание чанков)
+1. **generate_chunk_prompt.py** — генерирует промпты для LLM на основе данных из БД
+2. **import_chunks.py** — импортирует результаты анализа из LLM обратно в БД
 
 ## Workflow
 
@@ -39,14 +39,14 @@ docker-compose cp app:/app/test_data/prompts.jsonl ./test_data/
 #    Приложить файл prompts.jsonl к окну ввода
 
 # 6. После получения ответа от DeepSeek:
-#    - Сохранить ответ как response.jsonl в ./test_data/
+#    - Сохранить ответ как response.json в ./test_data/
 
 # 7. Скопировать файл в контейнер (из другого терминала)
-docker-compose cp ./test_data/response.jsonl app:/app/test_data/
+docker-compose cp ./test_data/response.json app:/app/test_data/
 
 # 8. Импортировать (сначала проверить в dry-run)
-docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.jsonl --dry-run
-docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.jsonl
+docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.json --dry-run
+docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.json
 ```
 
 ### Сценарий 2: С хост-машины (только БД в контейнере)
@@ -64,8 +64,8 @@ python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --db-hos
 # 4. Обработать в DeepSeek (через браузер)
 
 # 5. Импортировать (с --db-host localhost)
-python -m tools.import.import_chunks response.jsonl --dry-run --db-host localhost
-python -m tools.import.import_chunks response.jsonl --db-host localhost
+python -m tools.import.import_chunks response.json --dry-run --db-host localhost
+python -m tools.import.import_chunks response.json --db-host localhost
 
 # 6. Остановить БД
 docker-compose down
@@ -82,7 +82,7 @@ python -m tools.prompts.generate_chunk_prompt --first-id 1 [опции]
   --first-id ID       Первый ID feedback для экспорта (диапазон)
   --last-id ID        Последний ID feedback (по умолчанию: first-id + 9)
   --ids IDS           Список ID через запятую (например: 1,5,10,15)
-  -o, --output FILE   Путь для сохранения JSONL файла
+  -o, --output FILE   Путь для сохранения JSON файла
   --raw               Режим для ручного копирования (без JSON)
   --db-host HOST      Хост БД (по умолчанию: из DATABASE_URL)
   --stage STAGE       Этап: stage1 или stage2
@@ -104,45 +104,86 @@ python -m tools.prompts.generate_chunk_prompt --first-id 1 [опции]
 python -m tools.import.import_chunks FILE [опции]
 
 Позиционные аргументы:
-  FILE              Путь к JSONL файлу с ответами LLM
+  FILE              Путь к JSON файлу с ответом LLM
 
 Опции:
-  --dry-run         Показать чанки без записи в БД
-  --db-host HOST    Хост БД (по умолчанию: из DATABASE_URL)
+  --dry-run                Показать данные без записи в БД
+  --db-host HOST           Хост БД (по умолчанию: из DATABASE_URL)
+  --generate-embeddings    Генерировать эмбеддинги после импорта
 
 Примеры:
   # Проверить результат без записи
-  python -m tools.import.import_chunks response.jsonl --dry-run
+  python -m tools.import.import_chunks response.json --dry-run
 
   # Импортировать в базу данных
-  python -m tools.import.import_chunks response.jsonl
+  python -m tools.import.import_chunks response.json
+
+  # Импортировать с генерацией эмбеддингов
+  python -m tools.import.import_chunks response.json --generate-embeddings
 
   # С хост-машины
-  python -m tools.import.import_chunks response.jsonl --dry-run --db-host localhost
-  python -m tools.import.import_chunks response.jsonl --db-host localhost
+  python -m tools.import.import_chunks response.json --dry-run --db-host localhost
+  python -m tools.import.import_chunks response.json --db-host localhost
 ```
 
 ## Источник данных
 
 - **Таблица:** `feedbacks` и `feedback_answers`
-- **ID:** `feedback_id` в JSONL соответствует `Feedback.id`
+- **ID:** `feedback_id` в JSON соответствует `Feedback.id`
 - **Ответы:** загружаются из `FeedbackAnswer` (НЕ из `SourceFeedback`)
 - **Вопросы:** загружаются из `config/settings.yaml` (секция `csv.questions`)
 
-## Ожидаемый ответ от DeepSeek (JSONL)
+## Ожидаемый ответ от DeepSeek (JSON)
 
-Поддерживается два формата:
+Формат с вложенным массивом feedbacks:
 
-**Прямой формат:**
 ```json
-{"feedback_id": 1, "chunk_type": "praise", "chunks": [{"text": "...", "sentiment": 0.8, "topics": ["атмосфера"]}]}
-{"feedback_id": 1, "chunk_type": "problem", "chunks": [{"text": "...", "sentiment": -0.5, "topics": ["очереди"]}]}
+{
+  "feedbacks": [
+    {
+      "feedback_id": 1,
+      "chunks": [
+        {
+          "chunk_type": "praise",
+          "text": "Отличная атмосфера на фестивале",
+          "sentiment": 0.8,
+          "topics": ["атмосфера"]
+        },
+        {
+          "chunk_type": "problem",
+          "text": "Длинные очереди в кафе",
+          "sentiment": -0.6,
+          "topics": ["очереди"]
+        }
+      ],
+      "answers_basics": {
+        "praise": {
+          "sentiment": 0.8,
+          "is_detailed": true
+        },
+        "problem": {
+          "sentiment": -0.6,
+          "is_detailed": false
+        }
+      }
+    }
+  ]
+}
 ```
 
-**Формат function calling:**
-```json
-{"name": "stage1_chunking", "arguments": {"feedback_id": 1, "chunk_type": "praise", "chunks": [...]}}
-```
+### Поля ответа:
+
+| Поле | Тип | Описание |
+|------|-----|---------|
+| `feedback_id` | int | ID отзыва в БД |
+| `chunks` | array | Массив чанков |
+| `chunks[].chunk_type` | string | praise, problem, proposal, solution, vibe |
+| `chunks[].text` | string | Текст чанка |
+| `chunks[].sentiment` | float | Сентимент от -1 до 1 |
+| `chunks[].topics` | array | Список тем (до 3) |
+| `answers_basics` | object | Опционально, обновляет FeedbackAnswer |
+| `answers_basics[].sentiment` | float | Сентимент ответа |
+| `answers_basics[].is_detailed` | boolean | Развёрнутый ответ (→ is_coherent) |
 
 ## Типы чанков
 
@@ -162,14 +203,17 @@ python -m tools.import.import_chunks FILE [опции]
 - Python 3.13+ (для запуска с хост-машины)
 - Доступ к БД через переменные окружения или через параметр `--db-host`
 
-## Логика импорта (upsert)
+## Логика импорта
 
 При импорте чанков выполняется следующая логика:
 
-1. Для каждой записи из JSONL (`feedback_id`, `chunk_type`):
-   - Находятся существующие чанки в БД с такой же парой `(feedback_id, chunk_type)`
-   - Все найденные чанки удаляются
+1. Для каждого feedback из JSON:
+   - Удаляются все существующие чанки этого feedback из БД
    - Создаются новые чанки из импорта
+   - Обновляются поля `FeedbackAnswer` из `answers_basics` (если указано)
+   - Feedback получает `processing_stage = "completed"` и `is_processed = True`
+
+2. Опционально генерируются эмбеддинги для новых чанков (с флагом `--generate-embeddings`)
 
 Это позволяет повторно запускать импорт и перезаписывать данные.
 
@@ -179,12 +223,16 @@ python -m tools.import.import_chunks FILE [опции]
 
 Убедитесь, что в таблице `feedbacks` есть записи с указанным `id`.
 
+### Ошибка парсинга JSON
+
+Проверьте, что JSON соответствует ожидаемому формату с массивом `feedbacks`.
+
 ### Ошибка подключения к БД (сценарий 2)
 
 При запуске с хост-машины используйте параметр `--db-host localhost`:
 ```bash
 python -m tools.prompts.generate_chunk_prompt --first-id 1 --db-host localhost -o prompts.jsonl
-python -m tools.import.import_chunks response.jsonl --db-host localhost
+python -m tools.import.import_chunks response.json --db-host localhost
 ```
 
 Убедитесь, что порт 5432 доступен и БД запущена.

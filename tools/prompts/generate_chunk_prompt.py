@@ -1,15 +1,17 @@
 """
 Утилита для генерации промптов для LLM из базы данных.
 
-Использует новый подход: обработка целого отзыва (все 5 ответов) за один LLM вызов.
-Это позволяет LLM понимать связи между ответами на разные вопросы.
+Использует централизованную логику из ChunkingService:
+- Строит промпты через build_batch_prompt()
+- Проверяет существующие чанки перед генерацией
+- Обновляет processing_stage
 
 Использование:
-    python -m tools.prompts.generate_chunk_prompt --first-id 1
-    python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10
-    python -m tools.prompts.generate_chunk_prompt --ids 1,5,10,15
+    python -m tools.prompts.generate_chunk_prompt --ids 1,2,3
+    python -m tools.prompts.generate_chunk_prompt --ids 1,2,3 --stage stage2
+    python -m tools.prompts.generate_chunk_prompt --ids 1,2,3 --force
 
-Вывод в JSONL формате (stdout), каждый отзыв - отдельная строка.
+Вывод в JSONL формате (stdout).
 """
 
 import argparse
@@ -17,105 +19,43 @@ import asyncio
 import json
 import re
 import sys
-from pathlib import Path
 
-import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
-from app.db.models import Feedback
-from app.llm.base import TOOL_STAGE1_CHUNKING, TOOL_STAGE2_ANALYSIS
+from app.db.models import Chunk, Feedback
+from app.services.chunking import ChunkingService
 from tools.config import get_question_mapping
 from tools.repositories import ToolFeedbackAnswerRepository
 
 
-def get_function_schema(stage: str = "stage1") -> str:
-    """
-    Возвращает JSON-схему функции для указанного этапа обработки.
+async def create_session_maker(db_host: str | None = None):
+    """Создаёт session maker для работы с БД."""
+    settings = get_settings()
+    url = settings.database_url
 
-    Args:
-        stage: Этап обработки ("stage1" или "stage2")
+    if db_host:
+        if ":" in db_host:
+            host, port = db_host.rsplit(":", 1)
+            url = re.sub(r"@[^:/]+(?::\d+)?/", f"@{host}:{port}/", url)
+        else:
+            url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
+
+    engine = create_async_engine(url, echo=False)
+    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+async def fetch_feedbacks_by_ids(
+    feedback_ids: list[int],
+    session_maker: async_sessionmaker,
+) -> list[dict]:
+    """
+    Получает feedbacks по ID вместе с ответами.
 
     Returns:
-        JSON-строка со схемой функции
+        Список словарей с данными отзывов для ChunkingService.
     """
-    schema = TOOL_STAGE2_ANALYSIS if stage == "stage2" else TOOL_STAGE1_CHUNKING
-    return json.dumps(schema, ensure_ascii=False, indent=2)
-
-
-def load_prompts() -> dict:
-    """Загружает промпты из config/prompts.yaml."""
-    prompts_path = Path("config/prompts.yaml")
-    if prompts_path.exists():
-        with open(prompts_path, encoding="utf-8") as f:
-            return yaml.safe_load(f) or {}
-    return {}
-
-
-async def fetch_feedbacks_with_source(
-    first_id: int,
-    last_id: int | None,
-    db_host: str | None = None,
-) -> list[tuple[Feedback, dict]]:
-    """Получает feedbacks вместе с ответами через FeedbackAnswer."""
-    settings = get_settings()
-    url = settings.database_url
-
-    if db_host:
-        if ":" in db_host:
-            host, port = db_host.rsplit(":", 1)
-            url = re.sub(r"@[^:/]+(?::\d+)?/", f"@{host}:{port}/", url)
-        else:
-            url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
-
-    engine = create_async_engine(url, echo=False)
-    session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
-    if last_id is None:
-        last_id = first_id + 9
-
-    async with session_maker() as session:
-        stmt = (
-            select(Feedback)
-            .where(Feedback.id >= first_id, Feedback.id <= last_id)
-            .order_by(Feedback.id)
-        )
-        result = await session.execute(stmt)
-        feedbacks = list(result.scalars().all())
-
-        if not feedbacks:
-            return []
-
-        feedback_ids = [fb.id for fb in feedbacks]
-        answers_repo = ToolFeedbackAnswerRepository(session)
-
-        results = []
-        for fb in feedbacks:
-            answers_data = await answers_repo.get_all_texts_for_feedback(fb.id)
-            results.append((fb, answers_data))
-
-        return results
-
-
-async def fetch_feedbacks_by_ids_with_source(
-    feedback_ids: list[int],
-    db_host: str | None = None,
-) -> list[tuple[Feedback, dict]]:
-    """Получает feedbacks по ID вместе с ответами через FeedbackAnswer."""
-    settings = get_settings()
-    url = settings.database_url
-
-    if db_host:
-        if ":" in db_host:
-            host, port = db_host.rsplit(":", 1)
-            url = re.sub(r"@[^:/]+(?::\d+)?/", f"@{host}:{port}/", url)
-        else:
-            url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
-
-    engine = create_async_engine(url, echo=False)
-    session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
     async with session_maker() as session:
         stmt = select(Feedback).where(Feedback.id.in_(feedback_ids)).order_by(Feedback.id)
         result = await session.execute(stmt)
@@ -129,79 +69,223 @@ async def fetch_feedbacks_by_ids_with_source(
         results = []
         for fb in feedbacks:
             answers_data = await answers_repo.get_all_texts_for_feedback(fb.id)
-            results.append((fb, answers_data))
+            results.append(
+                {
+                    "feedback": fb,
+                    "feedback_id": fb.id,
+                    "source_feedback_id": fb.source_id,
+                    "year": fb.year,
+                    "age": fb.age,
+                    "occupation": fb.occupation,
+                    "answers": answers_data,
+                }
+            )
 
         return results
 
 
-def generate_jsonl_for_feedback(
-    feedback: Feedback,
-    answers: dict,
-    questions_map: dict,
-    chunking_config: dict,
-) -> dict:
-    """Генерирует данные для JSONL вывода."""
-    answers_text = []
-    for qtype, question_text in questions_map.items():
-        answer = answers.get(qtype, "")
-        if answer:
-            answers_text.append(f"ВОПРОС: {question_text}\nОТВЕТ: {answer}")
+async def check_existing_chunks(
+    feedback_ids: list[int],
+    session_maker: async_sessionmaker,
+) -> dict[int, int]:
+    """
+    Проверяет наличие существующих чанков для указанных отзывов.
 
-    full_answers_text = "\n\n".join(answers_text)
-    user_template = chunking_config.get("user_template", "")
-    user_prompt = user_template.format(feedbacks=full_answers_text)
+    Returns:
+        Словарь {feedback_id: chunk_count}.
+    """
+    async with session_maker() as session:
+        stmt = select(Chunk.feedback_id).where(Chunk.feedback_id.in_(feedback_ids))
+        result = await session.execute(stmt)
+        existing_ids = [row[0] for row in result.fetchall()]
+
+        counts = {}
+        for fb_id in feedback_ids:
+            counts[fb_id] = 1 if fb_id in existing_ids else 0
+
+        return counts
+
+
+async def update_processing_stage(
+    feedback_ids: list[int],
+    stage: str,
+    session_maker: async_sessionmaker,
+) -> None:
+    """
+    Обновляет processing_stage для указанных отзывов.
+    """
+    async with session_maker() as session:
+        stmt = select(Feedback).where(Feedback.id.in_(feedback_ids))
+        result = await session.execute(stmt)
+        feedbacks = list(result.scalars().all())
+
+        for fb in feedbacks:
+            fb.processing_stage = stage
+
+        await session.commit()
+
+
+def format_prompt_output(llm_prompt, questions_map: dict) -> dict:
+    """
+    Форматирует LlmPrompt в данные для вывода.
+
+    Args:
+        llm_prompt: Объект LlmPrompt от ChunkingService.
+        questions_map: Маппинг типов вопросов.
+
+    Returns:
+        Словарь с данными для JSONL вывода.
+    """
+    if not llm_prompt.messages:
+        return {}
+
+    user_content = llm_prompt.messages[0]["content"]
 
     return {
-        "feedback_id": feedback.id,
-        "source_feedback_id": feedback.source_id,
-        "year": feedback.year,
-        "age": feedback.age or "не указан",
-        "occupation": feedback.occupation or "не указана",
-        "question_texts": questions_map,
-        "answers": answers,
-        "user_prompt": user_prompt,
-        "system_prompt": chunking_config.get("system", ""),
-        "function_schema": get_function_schema(stage="stage1"),
+        "system_prompt": "",
+        "user_prompt": user_content,
+        "function_schema": (
+            json.dumps(llm_prompt.tool_schema, ensure_ascii=False, indent=2)
+            if llm_prompt.tool_schema
+            else ""
+        ),
     }
+
+
+async def generate_prompts(
+    feedback_ids: list[int],
+    stage: str,
+    force: bool,
+    db_host: str | None,
+) -> tuple[list[dict], list[dict], list[int]]:
+    """
+    Генерирует промпты для указанных отзывов.
+
+    Returns:
+        Кортеж (feedbacks_data, prompts_data, processed_ids).
+        - feedbacks_data: Данные отзывов для вывода
+        - prompts_data: Промпты для JSONL
+        - processed_ids: ID успешно обработанных отзывов
+    """
+    session_maker = await create_session_maker(db_host)
+
+    existing_counts = await check_existing_chunks(feedback_ids, session_maker)
+
+    has_existing = [fb_id for fb_id, count in existing_counts.items() if count > 0]
+
+    if has_existing and not force:
+        print(
+            f"Ошибка: следующие отзывы уже имеют чанки: {has_existing}",
+            file=sys.stderr,
+        )
+        print("Используйте --force для принудительной генерации.", file=sys.stderr)
+        return [], [], []
+
+    feedbacks_data = await fetch_feedbacks_by_ids(feedback_ids, session_maker)
+
+    if not feedbacks_data:
+        return [], [], []
+
+    chunking_service = ChunkingService()
+
+    feedback_dicts = []
+    for fb_data in feedbacks_data:
+        feedback_dict = {
+            "feedback_id": fb_data["feedback_id"],
+            "year": fb_data["year"],
+            "answers": fb_data["answers"],
+        }
+        if stage == "stage2":
+            existing_chunks = await get_answers_basics(fb_data["feedback_id"], session_maker)
+            if existing_chunks:
+                feedback_dict["answers_basics"] = existing_chunks
+        feedback_dicts.append(feedback_dict)
+
+    llm_prompt = chunking_service.build_batch_prompt(feedback_dicts, stage)
+
+    prompt_output = format_prompt_output(llm_prompt, get_question_mapping())
+
+    questions_map = get_question_mapping()
+    prompts_data = []
+    processed_ids = []
+
+    for fb_data in feedbacks_data:
+        prompts_data.append(
+            {
+                "feedback_id": fb_data["feedback_id"],
+                "source_feedback_id": fb_data["source_feedback_id"],
+                "year": fb_data["year"],
+                "age": fb_data["age"] or "не указан",
+                "occupation": fb_data["occupation"] or "не указана",
+                "answers": fb_data["answers"],
+                "question_texts": questions_map,
+                **prompt_output,
+            }
+        )
+        processed_ids.append(fb_data["feedback_id"])
+
+    if processed_ids:
+        await update_processing_stage(processed_ids, stage, session_maker)
+
+    return feedbacks_data, prompts_data, processed_ids
+
+
+async def get_answers_basics(feedback_id: int, session_maker: async_sessionmaker) -> dict:
+    """
+    Получает answers_basics из существующих чанков для stage2.
+    """
+    async with session_maker() as session:
+        from app.db.models import FeedbackAnswer
+
+        stmt = select(FeedbackAnswer).where(FeedbackAnswer.feedback_id == feedback_id)
+        result = await session.execute(stmt)
+        answers = list(result.scalars().all())
+
+        if not answers:
+            return {}
+
+        answers_basics = {}
+        for answer in answers:
+            answers_basics[answer.question_type] = {
+                "sentiment": answer.sentiment,
+                "is_detailed": answer.is_coherent,
+            }
+
+        return answers_basics
 
 
 async def main():
     parser = argparse.ArgumentParser(
-        description="Генерирует промпты для LLM - обработка целых отзывов",
+        description="Генерирует промпты для LLM из базы данных",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Примеры использования:
-  # Экспорт 10 отзывов в JSONL (stage1 по умолчанию)
-  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10
+  # Генерация промптов для stage1
+  python -m tools.prompts.generate_chunk_prompt --ids 1,2,3
 
-  # Экспорт для stage2 (детальный анализ)
-  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --stage stage2
+  # Генерация для stage2 (детальный анализ)
+  python -m tools.prompts.generate_chunk_prompt --ids 1,2,3 --stage stage2
 
-  # Экспорт конкретных ID
-  python -m tools.prompts.generate_chunk_prompt --ids 1,5,10
+  # Принудительная генерация (перезапись существующих)
+  python -m tools.prompts.generate_chunk_prompt --ids 1,2,3 --force
 
   # Сохранение в файл
-  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --ids 1,2,3 -o prompts.jsonl
 
-  # Режим для ручного копирования (--raw)
-  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 3 --raw --stage stage1 > prompts.txt
+  # Режим для ручного копирования
+  python -m tools.prompts.generate_chunk_prompt --ids 1,2,3 --raw
 
-Важно: Система использует двухэтапную обработку:
+Важно:
+  - Система использует двухэтапную обработку
   - stage1: базовый чанкинг (chunk_type, text, sentiment, topics)
   - stage2: детальный анализ (headline, detailed_topics, feedback_summary)
+  - processing_stage обновляется после генерации промпта
         """,
-    )
-    parser.add_argument("--first-id", type=int, help="Первый ID feedback для экспорта")
-    parser.add_argument(
-        "--last-id",
-        type=int,
-        default=None,
-        help="Последний ID (по умолчанию: first-id + 9)",
     )
     parser.add_argument(
         "--ids",
         type=str,
-        default=None,
+        required=True,
         help="Список ID через запятую (например: 1,5,10)",
     )
     parser.add_argument(
@@ -229,83 +313,73 @@ async def main():
         choices=["stage1", "stage2"],
         help="Этап обработки: stage1 (базовый чанкинг) или stage2 (детальный анализ)",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Игнорировать ошибку о существующих чанках",
+    )
 
     args = parser.parse_args()
 
-    prompts = load_prompts()
-    questions_map = get_question_mapping()
-
-    stage = args.stage
-    if stage == "stage2":
-        chunking_config = prompts.get("chunking_stage2", prompts.get("chunking_feedback", {}))
-    else:
-        chunking_config = prompts.get(
-            "chunking_stage1", prompts.get("chunking_feedback", prompts.get("chunking", {}))
-        )
-    system_prompt = chunking_config.get("system", "")
-
-    if args.ids:
-        try:
-            feedback_ids = [int(x.strip()) for x in args.ids.split(",") if x.strip()]
-        except ValueError:
-            print("Ошибка: некорректный формат --ids. Используйте: 1,5,10", file=sys.stderr)
-            sys.exit(1)
-        feedbacks_with_source = await fetch_feedbacks_by_ids_with_source(feedback_ids, args.db_host)
-    elif args.first_id is not None:
-        feedbacks_with_source = await fetch_feedbacks_with_source(
-            args.first_id, args.last_id, args.db_host
-        )
-    else:
-        print("Ошибка: укажите --first-id или --ids", file=sys.stderr)
+    try:
+        feedback_ids = [int(x.strip()) for x in args.ids.split(",") if x.strip()]
+    except ValueError:
+        print("Ошибка: некорректный формат --ids. Используйте: 1,5,10", file=sys.stderr)
         sys.exit(1)
 
-    if not feedbacks_with_source:
-        print("Отзывы не найдены", file=sys.stderr)
-        return
+    if not feedback_ids:
+        print("Ошибка: укажите хотя бы один ID", file=sys.stderr)
+        sys.exit(1)
 
-    print(f"Найдено отзывов: {len(feedbacks_with_source)}")
+    _, prompts_data, processed_ids = await generate_prompts(
+        feedback_ids,
+        args.stage,
+        args.force,
+        args.db_host,
+    )
 
-    jsonl_data = []
-    for feedback, answers in feedbacks_with_source:
-        prompt_data = generate_jsonl_for_feedback(feedback, answers, questions_map, chunking_config)
-        jsonl_data.append(prompt_data)
+    if not prompts_data:
+        sys.exit(1)
 
-    print(f"Сгенерировано записей: {len(jsonl_data)}")
+    print(f"Найдено отзывов: {len(prompts_data)}")
+    print(f"Сгенерировано промптов: {len(prompts_data)}")
 
     if args.raw:
         output_parts = []
         output_parts.append("=" * 60)
-        output_parts.append(f"STAGE: {stage.upper()}")
-        output_parts.append("=" * 60)
-        output_parts.append("")
-        output_parts.append("SYSTEM PROMPT:")
-        output_parts.append("=" * 60)
-        output_parts.append(system_prompt)
-        output_parts.append("")
-        output_parts.append("=" * 60)
-        output_parts.append("FUNCTION SCHEMA:")
-        output_parts.append("=" * 60)
-        output_parts.append(get_function_schema(stage=stage))
-        output_parts.append("")
-        output_parts.append("=" * 60)
-        output_parts.append("ДАННЫЕ ДЛЯ АНАЛИЗА:")
+        output_parts.append(f"STAGE: {args.stage.upper()}")
         output_parts.append("=" * 60)
 
-        for data in jsonl_data:
+        if prompts_data:
+            data = prompts_data[0]
             output_parts.append("")
-            output_parts.append("-" * 40)
-            output_parts.append(f"FEEDBACK ID: {data['feedback_id']}")
-            output_parts.append(
-                f"Год: {data['year']}, Возраст: {data['age']}, Сфера: {data['occupation']}"
-            )
-            output_parts.append("-" * 40)
+            output_parts.append("SYSTEM PROMPT:")
+            output_parts.append("=" * 60)
+            output_parts.append(data.get("system_prompt", ""))
             output_parts.append("")
-            output_parts.append(data["user_prompt"])
+            output_parts.append("FUNCTION SCHEMA:")
+            output_parts.append("=" * 60)
+            output_parts.append(data.get("function_schema", ""))
             output_parts.append("")
+            output_parts.append("=" * 60)
+            output_parts.append("ДАННЫЕ ДЛЯ АНАЛИЗА:")
+            output_parts.append("=" * 60)
+
+            for item in prompts_data:
+                output_parts.append("")
+                output_parts.append("-" * 40)
+                output_parts.append(f"FEEDBACK ID: {item['feedback_id']}")
+                output_parts.append(
+                    f"Год: {item['year']}, Возраст: {item['age']}, Сфера: {item['occupation']}"
+                )
+                output_parts.append("-" * 40)
+                output_parts.append("")
+                output_parts.append(item["user_prompt"])
+                output_parts.append("")
 
         result = "\n".join(output_parts)
     else:
-        result = "\n".join(json.dumps(d, ensure_ascii=False) for d in jsonl_data)
+        result = "\n".join(json.dumps(d, ensure_ascii=False) for d in prompts_data)
 
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
@@ -313,6 +387,9 @@ async def main():
         print(f"Сохранено в файл: {args.output}")
     else:
         print(result)
+
+    print(f"\nОбработаны IDs: {processed_ids}")
+    print(f"processing_stage обновлён на: {args.stage}")
 
 
 if __name__ == "__main__":

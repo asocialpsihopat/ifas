@@ -16,12 +16,11 @@ Classes:
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypedDict
+from typing import ClassVar, TypedDict
 
 import yaml
 
 from app.llm.base import (
-    TOOL_STAGE1_CHUNKING,
     AnswerDetail,
     ChunkResult,
     FeedbackResult,
@@ -30,6 +29,7 @@ from app.llm.base import (
 )
 from app.llm.deepseek import get_llm_provider
 from app.services.embeddings import format_chunk_for_embedding
+from app.services.prompt_builder import LlmPrompt, PromptBuilder
 from app.utils.llm import skip_llm_call
 
 
@@ -87,7 +87,7 @@ class ChunkingService:
         _prompts: Загруженные промпты из конфигурации.
     """
 
-    STAGES = ["stage1", "stage2"]
+    STAGES: ClassVar[tuple[str, ...]] = ("stage1", "stage2")
 
     def __init__(self, provider: LLMProvider | None = None) -> None:
         """
@@ -99,6 +99,7 @@ class ChunkingService:
         self._provider = provider or get_llm_provider()
         self._prompts = self._load_prompts()
         self._app_settings = None
+        self._prompt_builder = PromptBuilder()
 
     def _load_prompts(self) -> dict:
         """
@@ -237,43 +238,91 @@ class ChunkingService:
         Returns:
             list[FeedbackResult]: Список результатов анализа отзывов.
         """
-        # Select prompt config based on stage
-        chunking_config = {}
-        if stage == "stage2":
-            chunking_config = self._prompts.get("chunking_stage2", {})
-
-        if not chunking_config:
-            chunking_config = self._prompts.get("chunking_stage1", {})
-
-        if not chunking_config:
-            chunking_config = self._prompts.get("chunking_feedback", {})
-
-        if not chunking_config:
-            chunking_config = self._prompts.get("chunking", {})
-
-        system = self._inject_common_preamble(chunking_config.get("system", ""))
-        user_template = chunking_config.get("user_template", "")
-
         if not feedbacks:
             return []
 
-        # Select tool schema based on stage
-        if stage == "stage2":
-            from app.llm.base import TOOL_STAGE2_ANALYSIS
+        prompt = self.build_batch_prompt(feedbacks, stage)
+        return await self.execute_prompt(prompt)
 
-            tool_schema = TOOL_STAGE2_ANALYSIS
-        else:
-            from app.llm.base import TOOL_STAGE1_CHUNKING
+    def build_batch_prompt(
+        self,
+        feedbacks: list[dict],
+        stage: str = "stage1",
+    ) -> LlmPrompt:
+        """
+        Строит промпт для batch обработки без выполнения LLM.
 
-            tool_schema = TOOL_STAGE1_CHUNKING
+        Позволяет получить готовый промпт для:
+        - Динамического батчинга
+        - Ручных LLM workflows
 
-        return await self._provider.analyze_feedbacks(
+        Args:
+            feedbacks: Список словарей с данными отзывов.
+            stage: Этап обработки (stage1 или stage2).
+
+        Returns:
+            LlmPrompt: Готовый промпт для выполнения.
+        """
+        chunking_config = self._get_stage_config(stage)
+        system = self._inject_common_preamble(chunking_config.get("system", ""))
+        user_template = chunking_config.get("user_template", "")
+
+        return self._prompt_builder.build_batch_prompt(
             feedbacks=feedbacks,
+            stage=stage,
             system_prompt=system,
             user_template=user_template,
-            tool_schema=tool_schema,
-            stage=stage,
         )
+
+    async def execute_prompt(
+        self,
+        prompt: LlmPrompt,
+        model: str | None = None,
+        temperature: float | None = None,
+    ) -> list[FeedbackResult]:
+        """
+        Выполняет предварительно построенный промпт с LLM.
+
+        Args:
+            prompt: Предварительно построенный промпт.
+            model: Модель для использования (опционально).
+            temperature: Температура генерации (опционально).
+
+        Returns:
+            list[FeedbackResult]: Результаты анализа отзывов.
+        """
+        stage = prompt.metadata.get("stage", "stage1")
+        return await self._provider.execute_prompt(
+            prompt=prompt,
+            stage=stage,
+            model=model,
+            temperature=temperature,
+        )
+
+    def _get_stage_config(self, stage: str) -> dict:
+        """
+        Получает конфигурацию промптов для этапа.
+
+        Args:
+            stage: Этап обработки.
+
+        Returns:
+            dict: Конфигурация промптов.
+        """
+        if stage == "stage2":
+            config = self._prompts.get("chunking_stage2", {})
+            if config:
+                return config
+
+        config = self._prompts.get("chunking_stage1", {})
+        if config:
+            return config
+
+        config = self._prompts.get("chunking_feedback", {})
+        if config:
+            return config
+
+        return self._prompts.get("chunking", {})
 
     def extract_chunks_from_results(
         self,

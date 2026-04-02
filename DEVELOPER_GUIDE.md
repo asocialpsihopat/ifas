@@ -132,9 +132,19 @@ ifas/
 #### chunking.py
 - **ChunkingService**:
   - `process_feedbacks_multistage()` — многоэтапная обработка
-  - `analyze_feedbacks_batch()` —Legacy метод (для совместимости)
+  - `build_batch_prompt()` — построение промпта без выполнения LLM
+  - `execute_prompt()` — выполнение предварительно построенного промпта
   - `extract_chunks_from_results()` — извлечение чанков
   - `extract_answers_details_from_results()` — метаданные ответов
+  - `extract_summaries_from_results()` — извлечение сводок
+
+#### prompt_builder.py
+- **LlmPrompt** (dataclass): готовый промпт для LLM
+  - `messages`: список сообщений
+  - `tool_schema`: JSON схема для function calling
+  - `metadata`: feedback_ids, stage, feedback_count
+- **PromptBuilder**:
+  - `build_batch_prompt()` — построение промпта для batch обработки
 
 #### embeddings.py
 - `format_chunk_for_embedding()` — форматирование с instruction prefix
@@ -182,34 +192,54 @@ ifas/
                                │
                                ▼
                     ┌─────────────────────┐
-                    │ Сохранение чанков    │
-                    │ в БД + embeddings    │
-                    │ processing_stage=   │
-                    │ "stage1"             │
-                    └──────────┬────────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │  Stage 2 (если       │
-                    │  stage2_enabled)     │
-                    └──────────┬────────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │ LLM (deepseek-r1)    │
-                    │ - headlines          │
-                    │ - detailed_topics     │
-                    │ - feedback_summary   │
-                    └──────────┬────────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │ Обновление ответов  │
-                    │ и summary           │
-                    │ processing_stage=   │
-                    │ "completed"          │
-                    └─────────────────────┘
+                     │ Сохранение чанков    │
+                     │ в БД + embeddings    │
+                     │ processing_stage=   │
+                     │ "stage1"             │
+                     └──────────┬────────────┘
+                                │
+                                ▼
+                     ┌─────────────────────┐
+                     │  Stage 2 (если       │
+                     │  stage2_enabled)     │
+                     └──────────┬────────────┘
+                                │
+                                ▼
+                     ┌─────────────────────┐
+                     │ LLM (deepseek-r1)    │
+                     │ - headlines          │
+                     │ - detailed_topics     │
+                     │ - feedback_summary   │
+                     └──────────┬────────────┘
+                                │
+                                ▼
+                     ┌─────────────────────┐
+                     │ Обновление ответов  │
+                     │ и summary           │
+                     │ processing_stage=   │
+                     │ "completed"          │
+                     └─────────────────────┘
 ```
+
+### PromptBuilder - разделение логики
+
+```
+┌─────────────────────┐     ┌─────────────────────┐     ┌─────────────────────┐
+│ ChunkingService     │     │ PromptBuilder       │     │ DeepSeekProvider    │
+│ .build_batch_prompt│────▶│ LlmPrompt           │────▶│ .execute_prompt()   │
+│ .execute_prompt()  │     │                     │     │                     │
+└─────────────────────┘     └─────────────────────┘     └─────────────────────┘
+         │                                                          │
+         │  1. Строит промпт                                      │
+         │  2. Передаёт на выполнение                              │
+         │  3. Парсит результаты                                   │
+         └──────────────────────────────────────────────────────────┘
+```
+
+**Преимущества:**
+- Построение промптов можно тестировать без мока LLM
+- Ручные workflows получают промпт и обрабатывают его внешне
+- Централизованная логика для утилит
 
 ### Конфигурация этапов
 
@@ -468,6 +498,112 @@ REDIS_URL=redis://localhost:6379/0
 - `stage1_enabled` / `stage2_enabled` — флаги
 - `stage1_model` / `stage2_model` — модели
 - `stage1_temperature` / `stage2_temperature` — температуры
+
+---
+
+## Утилиты разработки (`tools/`)
+
+Утилиты предназначены для ручной обработки отзывов через LLM (для разработки и отладки).
+
+### Структура
+
+```
+tools/
+├── prompts/              # Генерация промптов
+│   └── generate_chunk_prompt.py   # Генерация промптов для LLM
+├── import/               # Импорт результатов
+│   └── import_chunks.py           # Импорт чанков из ответа LLM
+├── embeddings/           # Управление эмбеддингами
+├── analysis/             # Анализ данных
+└── common.py, repositories.py  # Общие модули
+```
+
+### generate_chunk_prompt.py
+
+Генерирует промпты для ручной обработки отзывов через LLM.
+
+**Параметры:**
+- `--first-id` / `--last-id` — диапазон ID отзывов
+- `--ids` — конкретные ID через запятую
+- `--stage` — этап обработки (`stage1` или `stage2`)
+- `--force` — игнорировать ошибку о существующих чанках
+- `-o` — путь для сохранения в файл
+- `--raw` — режим для ручного копирования
+
+**Поведение:**
+1. Проверяет существующие чанки в БД
+2. Выдаёт ошибку если чанки уже есть (без `--force`)
+3. Строит промпт через `ChunkingService.build_batch_prompt()`
+4. Обновляет `processing_stage` → stage1/stage2
+5. Выводит JSONL или raw текст
+
+**Примеры:**
+```bash
+# Генерация промптов для stage1
+python -m tools.prompts.generate_chunk_prompt --ids 1,2,3 --stage stage1 -o prompts.jsonl
+
+# Принудительная генерация (перезапись)
+python -m tools.prompts.generate_chunk_prompt --ids 1 --stage stage1 --force
+```
+
+### import_chunks.py
+
+Импортирует результаты LLM обработки обратно в БД.
+
+**Параметры:**
+- `json_file` — путь к JSON файлу с ответом LLM
+- `--stage` — формат импорта (`stage1` или `stage2`)
+- `--feedback-ids` — конкретные ID для импорта
+- `--dry-run` — показать данные без записи
+- `--generate-embeddings` — генерировать эмбеддинги после импорта
+
+**Поведение:**
+1. Парсит JSON в зависимости от `--stage`
+2. Валидирует feedback_ids если указаны
+3. Импортирует данные в БД
+4. Обновляет `processing_stage` → completed
+
+**Формат JSON (stage1):**
+```json
+{
+  "feedbacks": [
+    {
+      "feedback_id": 1,
+      "chunks": [...],
+      "answers_basics": {...}
+    }
+  ]
+}
+```
+
+**Формат JSON (stage2):**
+```json
+{
+  "feedbacks": [
+    {
+      "feedback_id": 1,
+      "answers_details": {...},
+      "feedback_summary": {...}
+    }
+  ]
+}
+```
+
+**Примеры:**
+```bash
+# Импорт результатов stage1
+python -m tools.import.import_chunks response.json --stage stage1
+
+# Dry-run для stage2
+python -m tools.import.import_chunks response.json --stage stage2 --dry-run
+```
+
+### Важные замечания
+
+- Утилиты используют `ChunkingService` из основной кодовой базы
+- Не дублируют бизнес-логику
+- Могут быть удалены при деплое (production workflow использует Celery)
+- `processing_stage` обновляется для синхронизации с production workflow
 
 ---
 

@@ -10,6 +10,8 @@ Classes:
     get_llm_provider: Фабричная функция для получения провайдера.
 """
 
+from __future__ import annotations
+
 import json
 import re
 import time
@@ -41,6 +43,7 @@ from app.llm.exceptions import (
     LLMRateLimitError,
     LLMServerError,
 )
+from app.services.prompt_builder import LlmPrompt
 
 logger = get_logger(__name__)
 
@@ -727,9 +730,13 @@ class DeepSeekProvider(LLMProvider):
 
         messages = [ChatMessage(role="user", content=user_content)]
 
-        messages_for_debug = [{"role": "user", "content": user_content}]
         if system_prompt:
-            messages_for_debug = [{"role": "system", "content": system_prompt}] + messages_for_debug
+            messages_for_debug = [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_content},
+            ]
+        else:
+            messages_for_debug = [{"role": "user", "content": user_content}]
 
         try:
             start_time = time.time()
@@ -837,7 +844,6 @@ class DeepSeekProvider(LLMProvider):
                 logger.info("llm_debug_reasoning_saved", path=str(reasoning_file), stage=stage)
 
             parsed_result = None
-            parse_error = None
 
             if message.tool_calls:
                 tool_call = message.tool_calls[0]
@@ -845,11 +851,8 @@ class DeepSeekProvider(LLMProvider):
                     arguments = tool_call.function.arguments
                     if arguments:
                         parsed_result = json.loads(arguments)
-                    else:
-                        parse_error = "empty tool_call.arguments"
                     logger.info("parsed_json_from_tool_call")
                 except json.JSONDecodeError as e:
-                    parse_error = f"tool_call parse failed: {e}"
                     # Try to extract valid JSON by finding the last valid closing brace
                     if arguments:
                         try:
@@ -858,7 +861,6 @@ class DeepSeekProvider(LLMProvider):
                             if last_brace > 0:
                                 truncated = arguments[: last_brace + 1]
                                 parsed_result = json.loads(truncated)
-                                parse_error = None
                                 logger.info("parsed_json_from_truncated", original_error=str(e))
                         except json.JSONDecodeError:
                             pass
@@ -869,7 +871,6 @@ class DeepSeekProvider(LLMProvider):
                         raw_arguments=arguments[:500] if arguments else None,
                     )
                 except (AttributeError, TypeError) as e:
-                    parse_error = f"tool_call parse failed: {e}"
                     logger.error(
                         "feedback_parsing_failed",
                         source="tool_call",
@@ -917,7 +918,6 @@ class DeepSeekProvider(LLMProvider):
                             text_preview=fallback_text[:200],
                         )
                     except json.JSONDecodeError as e:
-                        parse_error = f"fallback parse failed: {e}"
                         logger.error(
                             "feedback_parsing_fallback_failed",
                             source=fallback_source,
@@ -1030,6 +1030,382 @@ class DeepSeekProvider(LLMProvider):
                 timestamp=timestamp,
                 stage=stage,
             )
+
+            return results
+
+        except (APIStatusError, APIConnectionError, RateLimitError) as e:
+            self._handle_api_error(e)
+        except (KeyError, TypeError, ValueError) as e:
+            logger.error("feedback_processing_failed", error=str(e))
+            return []
+
+    async def execute_prompt(
+        self,
+        prompt: LlmPrompt,
+        stage: str = "stage1",
+        model: str | None = None,
+        temperature: float | None = None,
+    ) -> list[FeedbackResult]:
+        """
+        Выполняет предварительно построенный промпт с LLM.
+
+        Разделяет выполнение от построения промптов для поддержки:
+        - Динамического батчинга
+        - Ручных LLM workflows
+
+        Args:
+            prompt: Предварительно построенный промпт (LlmPrompt).
+            stage: Этап обработки (stage1, stage2).
+            model: Модель для использования (по умолчанию из конфига).
+            temperature: Температура генерации.
+
+        Returns:
+            list[FeedbackResult]: Результаты анализа отзывов.
+        """
+        if not isinstance(prompt, LlmPrompt):
+            raise TypeError("prompt must be an LlmPrompt instance")
+
+        messages = [ChatMessage(role=m["role"], content=m["content"]) for m in prompt.messages]
+        tool_schema = prompt.tool_schema
+        feedback_ids = prompt.metadata.get("feedback_ids", [])
+        metadata = prompt.metadata
+
+        return await self._execute_llm_call(
+            messages=messages,
+            tool_schema=tool_schema,
+            feedback_ids=feedback_ids,
+            stage=stage,
+            model=model,
+            temperature=temperature,
+            metadata=metadata,
+        )
+
+    async def _execute_llm_call(
+        self,
+        messages: list[ChatMessage],
+        tool_schema: dict | None,
+        feedback_ids: list,
+        stage: str | None = None,
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        max_completion_tokens: int | None = None,
+        reasoning_effort: str = "high",
+        reasoning_exclude: bool = False,
+        metadata: dict | None = None,
+    ) -> list[FeedbackResult]:
+        """
+        Внутренний метод для выполнения LLM вызова.
+
+        Args:
+            messages: Список сообщений.
+            tool_schema: Схема tool для function calling.
+            feedback_ids: IDs отзывов для отладки.
+            stage: Этап обработки.
+            model: Модель.
+            temperature: Температура.
+            max_tokens: Максимальное количество токенов.
+            max_completion_tokens: Лимит на completion токены.
+            reasoning_effort: Уровень reasoning.
+            reasoning_exclude: Исключить reasoning из ответа.
+            metadata: Дополнительные метаданные.
+
+        Returns:
+            list[FeedbackResult]: Результаты анализа.
+        """
+        settings = get_settings()
+        app_settings = get_app_settings()
+
+        if stage == "stage1":
+            chunking_model = model or app_settings.stage1_model
+            chunking_temperature = temperature or app_settings.stage1_temperature
+            stage_max_tokens = max_tokens or app_settings.stage1_max_tokens
+            stage_max_completion_tokens = (
+                max_completion_tokens or app_settings.stage1_max_completion_tokens
+            )
+            stage_reasoning_effort = reasoning_effort or app_settings.stage1_reasoning_effort
+        elif stage == "stage2":
+            chunking_model = model or app_settings.stage2_model
+            chunking_temperature = temperature or app_settings.stage2_temperature
+            stage_max_tokens = max_tokens or app_settings.stage2_max_tokens
+            stage_max_completion_tokens = (
+                max_completion_tokens or app_settings.stage2_max_completion_tokens
+            )
+            stage_reasoning_effort = reasoning_effort or app_settings.stage2_reasoning_effort
+        else:
+            chunking_model = model or app_settings.stage1_model
+            chunking_temperature = temperature or app_settings.stage1_temperature
+            stage_max_tokens = max_tokens or app_settings.stage1_max_tokens
+            stage_max_completion_tokens = (
+                max_completion_tokens or app_settings.stage1_max_completion_tokens
+            )
+            stage_reasoning_effort = reasoning_effort or app_settings.stage1_reasoning_effort
+
+        effective_tool_schema = tool_schema or TOOL_ANALYZE_FEEDBACKS
+
+        ids_str = "_".join(f"{int(fid):04d}" for fid in feedback_ids) if feedback_ids else "unknown"
+        timestamp = int(time.time() * 1000)
+
+        try:
+            start_time = time.time()
+            extra_body = {
+                "reasoning": {
+                    "effort": stage_reasoning_effort,
+                    "exclude": reasoning_exclude,
+                }
+            }
+            if stage_max_completion_tokens:
+                extra_body["max_completion_tokens"] = stage_max_completion_tokens
+
+            if settings.llm_debug:
+                debug_dir = Path(settings.llm_debug_dir)
+                if stage:
+                    debug_dir = debug_dir / stage
+                debug_dir.mkdir(parents=True, exist_ok=True)
+                request_body = {
+                    "model": chunking_model,
+                    "messages": [{"role": m.role, "content": m.content} for m in messages],
+                    "tools": [effective_tool_schema],
+                    "temperature": chunking_temperature,
+                    "max_tokens": stage_max_tokens,
+                    "extra_body": extra_body,
+                }
+                prompt_file = debug_dir / f"prompt_{ids_str}_{timestamp}.json"
+                prompt_file.write_text(json.dumps(request_body, ensure_ascii=False, indent=2))
+                logger.info("llm_debug_request_saved", path=str(prompt_file), stage=stage)
+
+            raw_response = await self._client.chat.completions.create(
+                model=chunking_model,
+                messages=[{"role": m.role, "content": m.content} for m in messages],
+                tools=[effective_tool_schema],
+                temperature=chunking_temperature,
+                max_tokens=stage_max_tokens,
+                extra_body=extra_body,
+            )
+            duration = time.time() - start_time
+
+            if settings.llm_debug:
+                debug_dir = Path(settings.llm_debug_dir)
+                if stage:
+                    debug_dir = debug_dir / stage
+                debug_dir.mkdir(parents=True, exist_ok=True)
+                response_file = debug_dir / f"response_{ids_str}_{timestamp}.json"
+                response_dict = {
+                    "id": raw_response.id,
+                    "model": raw_response.model,
+                    "choices": [
+                        {
+                            "index": c.index,
+                            "message": {
+                                "role": c.message.role,
+                                "content": c.message.content,
+                                "tool_calls": (
+                                    [
+                                        {
+                                            "id": tc.id,
+                                            "type": tc.type,
+                                            "function": {
+                                                "name": tc.function.name,
+                                                "arguments": tc.function.arguments,
+                                            },
+                                        }
+                                        for tc in c.message.tool_calls
+                                    ]
+                                    if hasattr(c.message, "tool_calls") and c.message.tool_calls
+                                    else []
+                                ),
+                            },
+                            "finish_reason": c.finish_reason,
+                        }
+                        for c in raw_response.choices
+                    ],
+                }
+                if raw_response.usage:
+                    response_dict["usage"] = {
+                        "completion_tokens": raw_response.usage.completion_tokens,
+                        "prompt_tokens": raw_response.usage.prompt_tokens,
+                        "total_tokens": raw_response.usage.total_tokens,
+                    }
+                response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
+                logger.info("llm_debug_response_saved", path=str(response_file), stage=stage)
+
+            message = raw_response.choices[0].message
+
+            if settings.llm_debug:
+                debug_dir = Path(settings.llm_debug_dir)
+                if stage:
+                    debug_dir = debug_dir / stage
+                debug_dir.mkdir(parents=True, exist_ok=True)
+                reasoning_file = debug_dir / f"reasoning_{ids_str}_{timestamp}.json"
+                reasoning_file.write_text(
+                    json.dumps(
+                        {
+                            "feedback_ids": feedback_ids,
+                            "reasoning": getattr(message, "reasoning", "") or "",
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+                logger.info("llm_debug_reasoning_saved", path=str(reasoning_file), stage=stage)
+
+            parsed_result = None
+
+            if message.tool_calls:
+                tool_call = message.tool_calls[0]
+                try:
+                    args_str = tool_call.function.arguments
+                    parsed_result = json.loads(args_str)
+                except json.JSONDecodeError as e:
+                    parse_error = f"tool_call args parse failed: {e}"
+                    logger.error(
+                        "feedback_parsing_failed",
+                        error=str(e),
+                        arguments_preview=tool_call.function.arguments[:500],
+                    )
+
+            if parsed_result is None and message.content:
+                content = message.content
+                json_match = re.search(r"\[.*\]|\{.*\}", content, re.DOTALL)
+                if json_match:
+                    try:
+                        parsed_result = json.loads(json_match.group())
+                    except json.JSONDecodeError:
+                        pass
+
+            if parsed_result is None and hasattr(message, "reasoning") and message.reasoning:
+                reasoning_text = message.reasoning
+                json_match = re.search(
+                    r"analyze_feedbacks\s*\(\s*(\{[\s\S]*?\})\s*\)"
+                    r"|"
+                    r'"feedbacks"\s*:\s*\[([\s\S]*?)\]',
+                    reasoning_text,
+                )
+                if not json_match:
+                    json_match = re.search(
+                        r"\{[^{}]*(?:\"feedbacks\"[\s\S]*?)\}",
+                        reasoning_text,
+                    )
+                if json_match:
+                    try:
+                        parsed_result = json.loads(json_match.group())
+                    except json.JSONDecodeError:
+                        pass
+
+            if parsed_result is None:
+                logger.error(
+                    "feedback_parsing_no_json_found",
+                    content_preview=(message.content or "")[:500],
+                    reasoning_preview=(getattr(message, "reasoning", "") or "")[:500],
+                )
+
+            usage = raw_response.usage
+            if usage:
+                app_metrics.increment_llm_tokens_prompt("chunking", usage.prompt_tokens)
+                app_metrics.increment_llm_tokens_completion("chunking", usage.completion_tokens)
+                if hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
+                    reasoning_tokens = (
+                        getattr(usage.completion_tokens_details, "reasoning_tokens", 0) or 0
+                    )
+                    app_metrics.increment_llm_tokens_reasoning("chunking", reasoning_tokens)
+                if hasattr(usage, "cost") and usage.cost:
+                    app_metrics.increment_llm_cost("chunking", usage.cost)
+
+            app_metrics.increment_llm_requests("chunking")
+            app_metrics.observe_llm_duration("chunking", duration)
+
+            feedbacks_results = []
+            results = []
+
+            if parsed_result:
+                feedbacks_results = parsed_result.get("feedbacks", [])
+                if not isinstance(feedbacks_results, list):
+                    feedbacks_results = []
+
+            for fb_result in feedbacks_results:
+                feedback_id = fb_result.get("feedback_id")
+                if feedback_id is None:
+                    continue
+
+                chunks_data = fb_result.get("chunks", [])
+                chunks = [
+                    ChunkResult(
+                        chunk_id=chunk.get("chunk_id", ""),
+                        text=chunk.get("text", ""),
+                        sentiment=float(chunk.get("sentiment", 0)),
+                        topics=chunk.get("topics", [])[:3],
+                        chunk_type=chunk.get("chunk_type", "общее"),
+                        related_chunk_ids=chunk.get("related_chunk_ids", []),
+                        confidence=float(chunk.get("confidence", 1.0)),
+                    )
+                    for chunk in chunks_data
+                ]
+
+                answers_details_raw = fb_result.get("answers_details", {})
+                answers_details = {}
+                for qt, detail in answers_details_raw.items():
+                    headline = detail.get("headline")
+                    if headline is None:
+                        headline = ""
+                    answers_details[qt] = AnswerDetail(
+                        headline=headline,
+                        sentiment=float(detail.get("sentiment", 0)),
+                        is_detailed=bool(detail.get("is_detailed", False)),
+                    )
+
+                answers_basics_raw = fb_result.get("answers_basics", {})
+                answers_basics = {}
+                for qt, basic in answers_basics_raw.items():
+                    answers_basics[qt] = AnswerDetail(
+                        headline="",
+                        sentiment=float(basic.get("sentiment", 0)),
+                        is_detailed=bool(basic.get("is_detailed", False)),
+                    )
+
+                feedback_summary_raw = fb_result.get("feedback_summary", {})
+                feedback_summary = FeedbackSummary(
+                    headline=feedback_summary_raw.get("headline", ""),
+                    summary=feedback_summary_raw.get("summary", ""),
+                    sentiment=float(feedback_summary_raw.get("sentiment", 0)),
+                    topics=feedback_summary_raw.get("topics", [])[:5],
+                )
+
+                result = FeedbackResult(
+                    feedback_id=feedback_id,
+                    chunks=chunks,
+                    answers_details=answers_details,
+                    answers_basics=answers_basics,
+                    feedback_summary=feedback_summary,
+                )
+                results.append(result)
+
+            if settings.llm_debug and parsed_result is not None:
+                debug_dir = Path(settings.llm_debug_dir)
+                if stage:
+                    debug_dir = debug_dir / stage
+                debug_dir.mkdir(parents=True, exist_ok=True)
+                parsed_file = debug_dir / f"parsed_{ids_str}_{timestamp}.json"
+                parsed_file.write_text(
+                    json.dumps(
+                        {
+                            "feedback_ids": feedback_ids,
+                            "parsed_result": parsed_result,
+                            "results_count": len(results),
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+
+            if metadata and metadata.get("feedback_count"):
+                self._maybe_save_chunking_stats(
+                    feedback_ids=feedback_ids,
+                    stage=stage,
+                    feedback_count=metadata.get("feedback_count", len(feedback_ids)),
+                    duration=duration,
+                    raw_response=raw_response,
+                    parse_error=parse_error,
+                )
 
             return results
 

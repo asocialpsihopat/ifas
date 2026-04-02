@@ -20,7 +20,7 @@ Classes:
     Question: Модель для кэширования вопросов.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -66,7 +66,7 @@ class SourceFeedback(Base):
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=lambda: datetime.now(UTC),
         doc="Дата и время загрузки в систему",
     )
 
@@ -168,7 +168,7 @@ class Feedback(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=lambda: datetime.now(UTC),
         doc="Дата и время создания записи",
     )
 
@@ -251,7 +251,7 @@ class FeedbackAnswer(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=lambda: datetime.now(UTC),
         doc="Дата и время создания",
     )
 
@@ -330,7 +330,7 @@ class Chunk(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=lambda: datetime.now(UTC),
         doc="Дата и время создания",
     )
 
@@ -384,7 +384,7 @@ class ChunkRelation(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=lambda: datetime.now(UTC),
         doc="Дата создания записи",
     )
 
@@ -426,7 +426,7 @@ class Question(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=lambda: datetime.now(UTC),
         doc="Дата и время создания вопроса",
     )
 
@@ -502,7 +502,7 @@ class FeedbackChunkingStats(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=lambda: datetime.now(UTC),
         doc="Дата и время создания записи",
     )
 

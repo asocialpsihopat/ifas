@@ -983,3 +983,77 @@ New decisions should be added with date, context, decision, and consequences.
   - ⚠️ Зависимость от Redis для потоковой обработки
   - ⚠️ Требуется мониторинг размера буферов
 
+---
+
+### AD-043: Разделение построения промптов от выполнения (PromptBuilder)
+
+- **Дата**: 2026-04-02
+- **Контекст**:
+  - Нужен separate concerns между построением промптов и выполнением LLM запросов
+  - Требуется поддержка динамического батчинга
+  - Требуется поддержка ручных LLM workflows (tools для разработки)
+  - Инструменты `generate_chunk_prompt.py` и `import_chunks.py` дублировали логику
+- **Решение**:
+  - Создан `PromptBuilder` класс в `app/services/prompt_builder.py`
+  - Создан `LlmPrompt` dataclass для представления готового промпта
+  - `ChunkingService` использует `PromptBuilder` для построения промптов
+  - `ChunkingService.execute_prompt()` выполняет предварительно построенный промпт
+  - `DeepSeekProvider.execute_prompt()` - новый метод для выполнения через LLM провайдер
+  - `DeepSeekProvider._execute_llm_call()` - внутренний метод (перенесён из analyze_feedbacks)
+- **Структура данных `LlmPrompt`**:
+  ```python
+  @dataclass
+  class LlmPrompt:
+      messages: list[dict[str, str]]  # [{"role": "system/user", "content": "..."}]
+      tool_schema: dict[str, Any] | None  # JSON схема для function calling
+      metadata: dict[str, Any]  # feedback_ids, stage, feedback_count
+  ```
+- **Изменения**:
+  - `app/services/prompt_builder.py`: новый модуль с `LlmPrompt` и `PromptBuilder`
+  - `app/services/chunking.py`: добавлены `build_batch_prompt()`, `execute_prompt()`, `_get_stage_config()`
+  - `app/llm/deepseek.py`: добавлены `execute_prompt()`, `_execute_llm_call()`
+  - `app/llm/base.py`: экспорт `TOOL_STAGE1_CHUNKING`, `TOOL_STAGE2_ANALYSIS`
+- **Причины решений**:
+  - Разделение логики: построение промпта не требует LLM
+  - Тестируемость: можно тестировать построение промптов без мока LLM
+  - Гибкость: ручные workflows могут получить промпт и обработать его внешне
+  - Утилиты: tools используют сервисы вместо дублирования логики
+- **Последствия**:
+  - ✅ Clean architecture с разделением concerns
+  - ✅ Упрощение тестирования
+  - ✅ Поддержка динамического батчинга
+  - ✅ Утилиты используют централизованную логику
+  - ⚠️ Требуется обновление утилит для использования нового API
+
+---
+
+### AD-044: Рефакторинг утилит для поддержки многоэтапной обработки
+
+- **Дата**: 2026-04-02
+- **Контекст**:
+  - Утилиты `generate_chunk_prompt.py` и `import_chunks.py` не поддерживали stage2
+  - Не было проверки на существующие чанки перед генерацией промптов
+  - Утилиты дублировали логику из основной кодовой базы
+  - Не обновлялся `processing_stage` при ручной обработке
+- **Решение**:
+  - `generate_chunk_prompt.py`:
+    - Добавлен параметр `--force` для игнорирования существующих чанков
+    - Добавлена проверка существующих чанков перед генерацией
+    - Добавлено обновление `processing_stage` → stage1/stage2
+    - Использует `ChunkingService.build_batch_prompt()` вместо дублирования логики
+  - `import_chunks.py`:
+    - Добавлен параметр `--stage` для указания формата импорта
+    - Добавлен параметр `--feedback-ids` для фильтрации по ID
+    - Парсинг в зависимости от `--stage` (stage1: chunks+answers_basics, stage2: answers_details+feedback_summary)
+    - Обновление `processing_stage` → completed после импорта
+- **Причины решений**:
+  - Проверка чанков предотвращает дублирование при ручной обработке
+  - `--force` позволяет перегенерировать при необходимости
+  - Использование сервисов устраняет дублирование кода
+  - Обновление `processing_stage` синхронизирует состояние с production workflow
+- **Последствия**:
+  - ✅ Утилиты поддерживают оба этапа обработки
+  - ✅ Защита от случайного дублирования чанков
+  - ✅ Консистентность с production workflow
+  - ⚠️ Требуется обновление workflow документации
+

@@ -199,8 +199,45 @@ C4 модель - это иерархическая система для виз
             datetime created_at
         }
 
-Многоэтапная обработка отзывов
-==============================
+ PromptBuilder - разделение логики
+ ================================
+
+ Для обеспечения чистой архитектуры и возможности ручных workflows,
+ построение промптов отделено от выполнения LLM запросов:
+
+ .. mermaid::
+
+     graph LR
+         A[ChunkingService] -->|build_batch_prompt| B[LlmPrompt]
+         B -->|execute_prompt| C[DeepSeekProvider]
+         C --> D[Результаты]
+
+         style A fill:#9f9,stroke:#333
+         style B fill:#ff9,stroke:#333
+         style C fill:#9f9,stroke:#333
+
+ **Компоненты:**
+
+ - **LlmPrompt** — dataclass с готовым промптом:
+   - ``messages``: список сообщений для LLM
+   - ``tool_schema``: JSON схема для function calling
+   - ``metadata``: feedback_ids, stage, feedback_count
+
+ - **PromptBuilder** — строит промпты без выполнения:
+   - Используется в ``ChunkingService.build_batch_prompt()``
+   - Тестируется без мока LLM
+
+ - **DeepSeekProvider.execute_prompt()** — выполняет готовый промпт:
+   - Принимает ``LlmPrompt``
+   - Возвращает ``list[FeedbackResult]``
+
+ **Преимущества:**
+ - Построение промптов можно тестировать изолированно
+ - Ручные workflows получают промпт и обрабатывают внешне
+ - Централизованная логика для утилит разработки
+
+ Многоэтапная обработка отзывов
+ ==============================
 
 Система использует двухэтапную архитектуру обработки отзывов для повышения качества анализа:
 
@@ -337,3 +374,25 @@ Debug файлы содержат:
 
     templates/            # Jinja2 шаблоны для админки
     alembic_migrations/   # Миграции базы данных
+    tools/                # Утилиты разработки (ручные workflows)
+
+ Утилиты разработки
+ ==================
+
+ Утилиты в ``tools/`` предназначены для ручной обработки отзывов через LLM
+ (разработка, отладка, тестирование промптов). Production workflow использует
+ Celery tasks.
+
+ **Основные утилиты:**
+
+ - ``tools/prompts/generate_chunk_prompt.py`` — генерация промптов для LLM
+ - ``tools/import/import_chunks.py`` — импорт результатов из LLM в БД
+
+ **Принципы:**
+
+ - Используют ``ChunkingService`` из основной кодовой базы
+ - Не дублируют бизнес-логику
+ - Обновляют ``processing_stage`` для синхронизации с production
+ - Могут быть удалены при деплое
+
+ Подробнее см. в ``DEVELOPER_GUIDE.md``.

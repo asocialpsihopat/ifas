@@ -57,8 +57,9 @@ python -m tools.embeddings.test_batching
 
 ```bash
 # Импорт чанков из LLM ответа
-python -m tools.import.import_chunks response.jsonl --dry-run
-python -m tools.import.import_chunks response.jsonl
+python -m tools.import.import_chunks response.json --dry-run
+python -m tools.import.import_chunks response.json
+python -m tools.import.import_chunks response.json --generate-embeddings
 
 # Исправление булевых полей из CSV
 python -m tools.import.import_boolean_from_csv sample.csv --dry-run
@@ -119,7 +120,8 @@ python -m tools.embeddings.generate_embeddings --db-host localhost --dry-run
 python -m tools.embeddings.generate_embeddings --batch-size 100
 
 # Импорт чанков
-python -m tools.import.import_chunks response.jsonl --db-host localhost
+python -m tools.import.import_chunks response.json --db-host localhost
+python -m tools.import.import_chunks response.json --db-host localhost --generate-embeddings
 ```
 
 ## Тестовая база данных

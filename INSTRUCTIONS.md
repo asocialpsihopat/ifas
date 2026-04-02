@@ -307,55 +307,60 @@ For manual testing without real LLM API (e.g., OpenRouter balance exhausted):
 
 #### Generate LLM Prompts from CSV
 ```bash
-# Output all prompts (JSONL format, includes function schema)
-python -m tools.prompts.generate_chunk_prompt sample.csv > prompts.jsonl
+# Output prompts (JSON format, includes function schema)
+python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
 
 # Output only user prompts (for manual copy-paste)
-python -m tools.prompts.generate_chunk_prompt sample.csv --raw > prompts.txt
+python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --raw > prompts.txt
 ```
 
 Workflow:
-1. Generate prompts: `python -m tools.prompts.generate_chunk_prompt sample.csv --raw > prompts.txt`
+1. Generate prompts: `python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --raw > prompts.txt`
 2. Copy prompts from `prompts.txt` and paste into LLM chat (via OpenRouter)
-3. Save LLM response to file (e.g., `response.jsonl`)
-4. Import chunks: `python -m tools.import.import_chunks response.jsonl --feedback-id 1 --question-type philosophy`
+3. Save LLM response to file (e.g., `response.json`)
+4. Import chunks: `python -m tools.import.import_chunks response.json`
 
 #### Import Chunks from LLM Response
 ```bash
 # Dry run (show what would be imported)
-python -m tools.import.import_chunks response.jsonl --feedback-id 1 --question-type philosophy --dry-run
+python -m tools.import.import_chunks response.json --dry-run
 
 # Actually import to database
-python -m tools.import.import_chunks response.jsonl --feedback-id 1 --question-type philosophy
+python -m tools.import.import_chunks response.json
+
+# Import with embedding generation
+python -m tools.import.import_chunks response.json --generate-embeddings
 ```
 
-Expected LLM response format (function calling - supports two variants):
+Expected LLM response format (nested feedbacks array):
 ```json
-// Variant 1: Direct format
 {
-  "chunks": [
-    {"text": "...", "sentiment": 0.8, "topics": ["атмосфера"]},
-    {"text": "...", "sentiment": -0.6, "topics": ["очереди"]}
+  "feedbacks": [
+    {
+      "feedback_id": 1,
+      "chunks": [
+        {"chunk_type": "praise", "text": "...", "sentiment": 0.8, "topics": ["атмосфера"]},
+        {"chunk_type": "problem", "text": "...", "sentiment": -0.6, "topics": ["очереди"]}
+      ],
+      "answers_basics": {
+        "praise": {"sentiment": 0.8, "is_detailed": true},
+        "problem": {"sentiment": -0.6, "is_detailed": false}
+      }
+    }
   ]
-}
-
-// Variant 2: Function calling format (via OpenRouter)
-{
-  "name": "analyze_chunks",
-  "arguments": {
-    "chunks": [
-      {"text": "...", "sentiment": 0.8, "topics": ["атмосфера"]}
-    ]
-  }
 }
 ```
 
 Where:
-- **sentiment**: float from -1 (very negative) to 1 (very positive)
-- **topics**: array of strings in Russian (max 3)
-- **chunk_type**: NOT required - determined by code based on question_type (vibe/praise/problem/solution/proposal)
-
-Note: The separate "vibe" prompt was removed - all question types now use the same chunking prompt.
+- **feedback_id**: ID of the feedback record in database
+- **chunks**: array of chunk objects
+  - **chunk_type**: praise, problem, proposal, solution, vibe
+  - **text**: chunk text
+  - **sentiment**: float from -1 (negative) to 1 (positive)
+  - **topics**: array of strings in Russian (max 3)
+- **answers_basics**: optional, updates FeedbackAnswer records
+  - **sentiment**: sentiment value for the answer
+  - **is_detailed**: boolean, maps to is_coherent field
 
 ## Output Format
 Generate all project files in a structured manner. I will review and test locally, then we can iterate if needed.

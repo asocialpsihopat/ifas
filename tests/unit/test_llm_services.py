@@ -37,6 +37,12 @@ class MockLLMProvider(LLMProvider):
         user_template: str,
         **kwargs,
     ) -> list[FeedbackResult]:
+        return self._get_mock_results()
+
+    async def execute_prompt(self, prompt, stage=None, **kwargs) -> list[FeedbackResult]:
+        return self._get_mock_results()
+
+    def _get_mock_results(self) -> list[FeedbackResult]:
         return [
             FeedbackResult(
                 feedback_id=1,
