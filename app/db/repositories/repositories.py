@@ -845,23 +845,28 @@ class FeedbackRepository:
             )
 
             unnested_stats = select(
-                func.unnest(FeedbackChunkingStats.feedback_ids).label("feedback_id"),
+                func.unnest(FeedbackChunkingStats.feedback_ids).label("fb_id"),
                 FeedbackChunkingStats.id.label("stats_id"),
+                FeedbackChunkingStats.created_at.label("created_at"),
             ).subquery()
 
             stats_id_subquery = (
                 select(unnested_stats.c.stats_id)
-                .where(unnested_stats.c.feedback_id == Feedback.id)
-                .order_by(FeedbackChunkingStats.created_at.desc())
+                .where(unnested_stats.c.fb_id == Feedback.id)
+                .order_by(unnested_stats.c.created_at.desc())
                 .limit(1)
                 .scalar_subquery()
             )
 
-            stmt = select(
-                Feedback,
-                func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
-                stats_id_subquery.label("stats_id"),
-            ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
+            stmt = (
+                select(
+                    Feedback,
+                    func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
+                    stats_id_subquery.label("stats_id"),
+                )
+                .outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
+                .outerjoin(unnested_stats, Feedback.id == unnested_stats.c.fb_id)
+            )
 
             sort_order_lower = sort_order.lower()
             sort_func = desc if sort_order_lower == "desc" else asc
