@@ -167,6 +167,259 @@ class TestChunkingService:
         assert len(relations) == 1
         assert relations[0] == ("p1", "s1", 0.8)
 
+    def test_get_stage_config_stage2(self):
+        """Тест получения конфигурации для stage2."""
+        from app.services.chunking import ChunkingService
+
+        prompts = {
+            "chunking_stage1": {"system": "stage1", "user_template": "stage1"},
+            "chunking_stage2": {"system": "stage2", "user_template": "stage2"},
+        }
+
+        with patch("app.services.chunking.ChunkingService._load_prompts", return_value=prompts):
+            service = ChunkingService()
+            config = service._get_stage_config("stage2")
+
+        assert config == {"system": "stage2", "user_template": "stage2"}
+
+    def test_get_stage_config_stage1_fallback(self):
+        """Тест fallback на stage1 конфигурацию."""
+        from app.services.chunking import ChunkingService
+
+        prompts = {
+            "chunking_stage1": {"system": "stage1", "user_template": "stage1"},
+        }
+
+        with patch("app.services.chunking.ChunkingService._load_prompts", return_value=prompts):
+            service = ChunkingService()
+            config = service._get_stage_config("stage1")
+
+        assert config == {"system": "stage1", "user_template": "stage1"}
+
+    def test_get_stage_config_chunking_feedback_fallback(self):
+        """Тест fallback на chunking_feedback."""
+        from app.services.chunking import ChunkingService
+
+        prompts = {
+            "chunking_feedback": {"system": "feedback", "user_template": "feedback"},
+        }
+
+        with patch("app.services.chunking.ChunkingService._load_prompts", return_value=prompts):
+            service = ChunkingService()
+            config = service._get_stage_config("stage1")
+
+        assert config == {"system": "feedback", "user_template": "feedback"}
+
+    def test_get_stage_config_chunking_fallback(self):
+        """Тест fallback на chunking."""
+        from app.services.chunking import ChunkingService
+
+        prompts = {
+            "chunking": {"system": "default", "user_template": "default"},
+        }
+
+        with patch("app.services.chunking.ChunkingService._load_prompts", return_value=prompts):
+            service = ChunkingService()
+            config = service._get_stage_config("unknown")
+
+        assert config == {"system": "default", "user_template": "default"}
+
+    def test_get_stage_config_empty_prompts(self):
+        """Тест с пустыми промптами."""
+        from app.services.chunking import ChunkingService
+
+        with patch("app.services.chunking.ChunkingService._load_prompts", return_value={}):
+            service = ChunkingService()
+            config = service._get_stage_config("stage1")
+
+        assert config == {}
+
+    def test_build_batch_prompt_stage1(self):
+        """Тест построения промпта для stage1."""
+        from app.services.chunking import ChunkingService
+
+        feedbacks = [
+            {
+                "feedback_id": 1,
+                "year": 2025,
+                "answers": {
+                    "vibe": "Test",
+                    "praise": "",
+                    "problem": "",
+                    "solution": "",
+                    "proposal": "",
+                },
+            }
+        ]
+
+        prompts = {
+            "common": {"preamble": "Test preamble"},
+            "chunking_stage1": {
+                "system": "Analyze {common_preamble}",
+                "user_template": "Process {feedbacks}",
+            },
+        }
+
+        with patch("app.services.chunking.ChunkingService._load_prompts", return_value=prompts):
+            service = ChunkingService()
+            llm_prompt = service.build_batch_prompt(feedbacks, "stage1")
+
+        assert llm_prompt.messages is not None
+        assert llm_prompt.metadata["stage"] == "stage1"
+        assert llm_prompt.metadata["feedback_count"] == 1
+
+    def test_build_batch_prompt_stage2(self):
+        """Тест построения промпта для stage2."""
+        from app.services.chunking import ChunkingService
+
+        feedbacks = [
+            {
+                "feedback_id": 1,
+                "year": 2025,
+                "answers": {
+                    "vibe": "Test",
+                    "praise": "",
+                    "problem": "",
+                    "solution": "",
+                    "proposal": "",
+                },
+                "answers_basics": {"vibe": {"sentiment": 0.8, "is_detailed": True}},
+            }
+        ]
+
+        prompts = {
+            "common": {"preamble": "Common"},
+            "chunking_stage1": {"system": "s1", "user_template": "t1"},
+            "chunking_stage2": {
+                "system": "Analyze detailed",
+                "user_template": "Process {feedbacks}",
+            },
+        }
+
+        with patch("app.services.chunking.ChunkingService._load_prompts", return_value=prompts):
+            service = ChunkingService()
+            llm_prompt = service.build_batch_prompt(feedbacks, "stage2")
+
+        assert llm_prompt.metadata["stage"] == "stage2"
+
+    @pytest.mark.asyncio
+    async def test_execute_prompt_success(self):
+        """Тест выполнения промпта."""
+        from app.services.chunking import ChunkingService
+        from app.services.prompt_builder import LlmPrompt
+
+        mock_provider = AsyncMock()
+        mock_results = [MagicMock(feedback_id=1)]
+        mock_provider.execute_prompt = AsyncMock(return_value=mock_results)
+
+        service = ChunkingService(provider=mock_provider)
+
+        prompt = LlmPrompt(
+            messages=[{"role": "user", "content": "test"}],
+            tool_schema={"type": "function"},
+            metadata={"stage": "stage1", "feedback_ids": [1]},
+        )
+
+        result = await service.execute_prompt(prompt)
+
+        assert result == mock_results
+        mock_provider.execute_prompt.assert_called_once_with(
+            prompt=prompt,
+            stage="stage1",
+            model=None,
+            temperature=None,
+        )
+
+    @pytest.mark.asyncio
+    async def test_execute_prompt_with_custom_model(self):
+        """Тест выполнения с кастомной моделью."""
+        from app.services.chunking import ChunkingService
+        from app.services.prompt_builder import LlmPrompt
+
+        mock_provider = AsyncMock()
+        mock_provider.execute_prompt = AsyncMock(return_value=[])
+
+        service = ChunkingService(provider=mock_provider)
+
+        prompt = LlmPrompt(
+            messages=[],
+            tool_schema=None,
+            metadata={"stage": "stage2"},
+        )
+
+        await service.execute_prompt(prompt, model="custom/model", temperature=0.5)
+
+        mock_provider.execute_prompt.assert_called_once_with(
+            prompt=prompt,
+            stage="stage2",
+            model="custom/model",
+            temperature=0.5,
+        )
+
+    def test_extract_answers_basics_from_results(self):
+        """Тест извлечения answers_basics из результатов."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService()
+
+        mock_result1 = MagicMock()
+        mock_result1.feedback_id = 1
+        mock_result1.answers_basics = {
+            "vibe": {"sentiment": 0.8, "is_detailed": True},
+            "praise": {"sentiment": 0.9, "is_detailed": False},
+        }
+
+        mock_result2 = MagicMock()
+        mock_result2.feedback_id = 2
+        mock_result2.answers_basics = {
+            "problem": {"sentiment": -0.5, "is_detailed": True},
+        }
+
+        results = [mock_result1, mock_result2]
+        basics = service.extract_answers_basics_from_results(results)
+
+        assert 1 in basics
+        assert basics[1]["vibe"]["sentiment"] == 0.8
+        assert 2 in basics
+        assert basics[2]["problem"]["sentiment"] == -0.5
+
+    def test_extract_answers_basics_from_results_empty(self):
+        """Тест с пустым списком результатов."""
+        from app.services.chunking import ChunkingService
+
+        service = ChunkingService()
+        basics = service.extract_answers_basics_from_results([])
+
+        assert basics == {}
+
+    def test_inject_common_preamble(self):
+        """Тест вставки общей преамбулы."""
+        from app.services.chunking import ChunkingService
+
+        prompts = {
+            "common": {"preamble": "This is common preamble"},
+            "chunking_stage1": {"system": "Start {common_preamble} continue"},
+        }
+
+        with patch("app.services.chunking.ChunkingService._load_prompts", return_value=prompts):
+            service = ChunkingService()
+            result = service._inject_common_preamble(prompts["chunking_stage1"]["system"])
+
+        assert "This is common preamble" in result
+        assert "{common_preamble}" not in result
+
+    def test_inject_common_preamble_no_placeholder(self):
+        """Тест без плейсхолдера."""
+        from app.services.chunking import ChunkingService
+
+        prompts = {"common": {"preamble": "Common"}}
+
+        with patch("app.services.chunking.ChunkingService._load_prompts", return_value=prompts):
+            service = ChunkingService()
+            result = service._inject_common_preamble("No placeholder here")
+
+        assert result == "No placeholder here"
+
 
 class TestEmbeddingService:
     """Tests for EmbeddingService."""
