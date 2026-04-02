@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import Integer, func, select
+from sqlalchemy import Integer, asc, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.exceptions import DatabaseOperationError
@@ -83,7 +83,7 @@ class TopicRepository:
         try:
             sort_by = _validate_sort_by(sort_by)
             sort_order = sort_order.lower()
-            sort_func = func.desc if sort_order == "desc" else func.asc
+            sort_direction = desc if sort_order == "desc" else asc
 
             unnested_topics = select(
                 func.unnest(Chunk.topics).label("topic"),
@@ -113,11 +113,15 @@ class TopicRepository:
             ).group_by(unnested_topics.c.topic)
 
             if sort_by == "topic":
-                count_stmt = count_stmt.order_by(sort_func(func.lower(unnested_topics.c.topic)))
+                count_stmt = count_stmt.order_by(
+                    sort_direction(func.lower(unnested_topics.c.topic))
+                )
             elif sort_by == "count":
-                count_stmt = count_stmt.order_by(sort_func(func.count(unnested_topics.c.id)))
+                count_stmt = count_stmt.order_by(sort_direction(func.count(unnested_topics.c.id)))
             elif sort_by == "median_sentiment":
-                count_stmt = count_stmt.order_by(sort_func(func.avg(unnested_topics.c.sentiment)))
+                count_stmt = count_stmt.order_by(
+                    sort_direction(func.avg(unnested_topics.c.sentiment))
+                )
 
             total_stmt = select(func.count()).select_from(
                 select(unnested_topics.c.topic).distinct().subquery()
@@ -182,7 +186,7 @@ class TopicRepository:
         try:
             sort_by = _validate_sort_by(sort_by)
             sort_order = sort_order.lower()
-            sort_func = func.desc if sort_order == "desc" else func.asc
+            sort_direction = desc if sort_order == "desc" else asc
 
             unnested_topics = (
                 select(
@@ -203,11 +207,15 @@ class TopicRepository:
             ).group_by(unnested_topics.c.topic)
 
             if sort_by == "topic":
-                count_stmt = count_stmt.order_by(sort_func(func.lower(unnested_topics.c.topic)))
+                count_stmt = count_stmt.order_by(
+                    sort_direction(func.lower(unnested_topics.c.topic))
+                )
             elif sort_by == "count":
-                count_stmt = count_stmt.order_by(sort_func(func.count(unnested_topics.c.id)))
+                count_stmt = count_stmt.order_by(sort_direction(func.count(unnested_topics.c.id)))
             elif sort_by == "median_sentiment":
-                count_stmt = count_stmt.order_by(sort_func(func.avg(unnested_topics.c.sentiment)))
+                count_stmt = count_stmt.order_by(
+                    sort_direction(func.avg(unnested_topics.c.sentiment))
+                )
 
             total_stmt = select(func.count()).select_from(
                 select(unnested_topics.c.topic).distinct().subquery()
