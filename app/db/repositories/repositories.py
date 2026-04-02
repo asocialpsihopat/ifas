@@ -844,9 +844,14 @@ class FeedbackRepository:
                 .subquery()
             )
 
+            unnested_stats = select(
+                func.unnest(FeedbackChunkingStats.feedback_ids).label("feedback_id"),
+                FeedbackChunkingStats.id.label("stats_id"),
+            ).subquery()
+
             stats_id_subquery = (
-                select(FeedbackChunkingStats.id.label("stats_id"))
-                .where(FeedbackChunkingStats.feedback_ids.contains([Feedback.id]))
+                select(unnested_stats.c.stats_id)
+                .where(unnested_stats.c.feedback_id == Feedback.id)
                 .order_by(FeedbackChunkingStats.created_at.desc())
                 .limit(1)
                 .scalar_subquery()
