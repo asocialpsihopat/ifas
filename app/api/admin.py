@@ -7,6 +7,7 @@ from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import (
+    BatchStatsRepository,
     ChunkRelationRepository,
     ChunkRepository,
     FeedbackAnswerRepository,
@@ -61,14 +62,14 @@ async def list_feedbacks(
 
     async with get_session_maker()() as session:
         feedback_repo = FeedbackRepository(session)
+        batches_repo = BatchStatsRepository(session)
 
         feedbacks, total = await feedback_repo.list_(
             year=year, limit=limit, offset=offset, sort_by=sort, sort_order=order
         )
 
-        summary_stats_combined = await feedback_repo.get_summary_stats(year=year, stage=None)
-        summary_stats_stage1 = await feedback_repo.get_summary_stats(year=year, stage="stage1")
-        summary_stats_stage2 = await feedback_repo.get_summary_stats(year=year, stage="stage2")
+        batches, batches_total = await batches_repo.get_batches(year=year)
+        batches_summary = await batches_repo.get_batches_summary(year=year)
 
     pages = (total + limit - 1) // limit
 
@@ -88,9 +89,9 @@ async def list_feedbacks(
             "sort_order": order,
             "title": "Список отзывов",
             "message": message,
-            "summary_stats_combined": summary_stats_combined,
-            "summary_stats_stage1": summary_stats_stage1,
-            "summary_stats_stage2": summary_stats_stage2,
+            "batches": batches,
+            "batches_total": batches_total,
+            "batches_summary": batches_summary,
         },
     )
 

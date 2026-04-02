@@ -791,3 +791,116 @@ class TestSkipLlmCall:
             from app.utils.llm import is_llm_enabled
 
             assert is_llm_enabled() is False
+
+
+class TestBatchStatsRepository:
+    """Тесты для BatchStatsRepository."""
+
+    @pytest.mark.asyncio
+    async def test_get_batches_returns_list(self):
+        """Тест получения списка батчей."""
+        mock_session = AsyncMock()
+
+        mock_count_result = MagicMock()
+        mock_count_result.scalar.return_value = 2
+
+        mock_result = MagicMock()
+        mock_result.all.return_value = [
+            MagicMock(
+                id=1,
+                batch_count=3,
+                total_chunks=15,
+                total_tokens=5000,
+                prompt_tokens=3000,
+                reasoning_tokens=1000,
+                completion_tokens=1000,
+                duration_ms=2000.0,
+                cost=0.015,
+                created_at=datetime(2025, 1, 15, 10, 30),
+                stage="stage1",
+            ),
+            MagicMock(
+                id=2,
+                batch_count=5,
+                total_chunks=25,
+                total_tokens=8000,
+                prompt_tokens=5000,
+                reasoning_tokens=1500,
+                completion_tokens=1500,
+                duration_ms=3500.0,
+                cost=0.025,
+                created_at=datetime(2025, 1, 15, 11, 0),
+                stage="stage2",
+            ),
+        ]
+
+        mock_session.execute = AsyncMock(side_effect=[mock_count_result, mock_result])
+
+        from app.db.repositories import BatchStatsRepository
+
+        repo = BatchStatsRepository(mock_session)
+        batches, total = await repo.get_batches()
+
+        assert total == 2
+        assert len(batches) == 2
+        assert batches[0].id == 1
+        assert batches[0].batch_count == 3
+        assert batches[0].total_chunks == 15
+        assert batches[0].total_tokens == 5000
+        assert batches[0].stage == "stage1"
+
+    @pytest.mark.asyncio
+    async def test_get_batches_empty(self):
+        """Тест получения пустого списка батчей."""
+        mock_session = AsyncMock()
+
+        mock_count_result = MagicMock()
+        mock_count_result.scalar.return_value = 0
+
+        mock_result = MagicMock()
+        mock_result.all.return_value = []
+
+        mock_session.execute = AsyncMock(side_effect=[mock_count_result, mock_result])
+
+        from app.db.repositories import BatchStatsRepository
+
+        repo = BatchStatsRepository(mock_session)
+        batches, total = await repo.get_batches()
+
+        assert total == 0
+        assert batches == []
+
+    @pytest.mark.asyncio
+    async def test_get_batches_with_year_filter(self):
+        """Тест фильтрации батчей по году."""
+        mock_session = AsyncMock()
+
+        mock_count_result = MagicMock()
+        mock_count_result.scalar.return_value = 1
+
+        mock_result = MagicMock()
+        mock_result.all.return_value = [
+            MagicMock(
+                id=1,
+                batch_count=3,
+                total_chunks=15,
+                total_tokens=5000,
+                prompt_tokens=3000,
+                reasoning_tokens=1000,
+                completion_tokens=1000,
+                duration_ms=2000.0,
+                cost=0.015,
+                created_at=datetime(2025, 1, 15, 10, 30),
+                stage="stage1",
+            ),
+        ]
+
+        mock_session.execute = AsyncMock(side_effect=[mock_count_result, mock_result])
+
+        from app.db.repositories import BatchStatsRepository
+
+        repo = BatchStatsRepository(mock_session)
+        batches, total = await repo.get_batches(year=2025)
+
+        assert total == 1
+        assert len(batches) == 1

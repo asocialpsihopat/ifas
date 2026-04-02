@@ -5,6 +5,11 @@
 SourceFeedback, Feedback, FeedbackAnswer, Chunk, ChunkRelation и Question.
 Использует асинхронный SQLAlchemy.
 
+Структура пакета:
+- repositories.py: Основные репозитории (SourceFeedback, Feedback, FeedbackAnswer, Chunk, ChunkRelation, Question)
+- topic_repository.py: Репозиторий для работы с темами чанков
+- batch_stats_repository.py: Репозиторий для работы со статистикой батчей
+
 Classes:
     SourceFeedbackRepository: Репозиторий для работы с сырыми отзывами (архив).
     FeedbackRepository: Репозиторий для работы с нормализованными отзывами.
@@ -839,30 +844,19 @@ class FeedbackRepository:
                 .subquery()
             )
 
-            unnested_stats = select(
-                func.unnest(FeedbackChunkingStats.feedback_ids).label("feedback_id"),
-                FeedbackChunkingStats.total_tokens,
-                FeedbackChunkingStats.prompt_tokens,
-                FeedbackChunkingStats.reasoning_tokens,
-                FeedbackChunkingStats.completion_tokens,
-                FeedbackChunkingStats.duration_ms,
-                FeedbackChunkingStats.cost,
-            ).subquery()
-
-            stmt = (
-                select(
-                    Feedback,
-                    func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
-                    unnested_stats.c.total_tokens,
-                    unnested_stats.c.prompt_tokens,
-                    unnested_stats.c.reasoning_tokens,
-                    unnested_stats.c.completion_tokens,
-                    unnested_stats.c.duration_ms,
-                    unnested_stats.c.cost,
-                )
-                .outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
-                .outerjoin(unnested_stats, Feedback.id == unnested_stats.c.feedback_id)
+            stats_id_subquery = (
+                select(FeedbackChunkingStats.id.label("stats_id"))
+                .where(FeedbackChunkingStats.feedback_ids.contains([Feedback.id]))
+                .order_by(FeedbackChunkingStats.created_at.desc())
+                .limit(1)
+                .scalar_subquery()
             )
+
+            stmt = select(
+                Feedback,
+                func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
+                stats_id_subquery.label("stats_id"),
+            ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
 
             sort_order_lower = sort_order.lower()
             sort_func = desc if sort_order_lower == "desc" else asc
@@ -902,6 +896,7 @@ class FeedbackRepository:
             for row in rows:
                 feedback = row[0]
                 chunks_count = row[1]
+                stats_id = row[2]
                 feedbacks.append(
                     {
                         "id": feedback.id,
@@ -915,12 +910,7 @@ class FeedbackRepository:
                         "detailed_topics_overall": feedback.detailed_topics_overall or [],
                         "response_length": feedback.response_length,
                         "chunks_count": chunks_count,
-                        "total_tokens": row[2],
-                        "prompt_tokens": row[3],
-                        "reasoning_tokens": row[4],
-                        "completion_tokens": row[5],
-                        "duration_ms": row[6],
-                        "cost": row[7],
+                        "stats_id": stats_id,
                     }
                 )
 

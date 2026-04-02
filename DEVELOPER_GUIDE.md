@@ -106,13 +106,19 @@ ifas/
 - `feedback_chunking_stats` — статистика LLM запросов (с полем `stage`)
 - `questions` — вопросы пользователей
 
-#### Репозитории
-- `FeedbackRepository` — CRUD отзывов
+#### DTO (dto.py)
+- `BatchStatsDTO` — статистика одного батча (id, batch_count, total_chunks, tokens, duration, cost, created_at, stage)
+- `BatchSummaryDTO` — агрегированная статистика по всем батчам
+
+#### Репозитории (app/db/repositories/)
+- `FeedbackRepository` — CRUD отзывов, список отзывов с пагинацией
 - `FeedbackAnswerRepository` — ответы на вопросы
 - `ChunkRepository` — чанки + векторный поиск
 - `ChunkRelationRepository` — связи чанков
-- `FeedbackChunkingStatsRepository` — статистика
+- `FeedbackChunkingStatsRepository` — создание записей статистики
 - `QuestionRepository` — вопросы + семантический поиск
+- `TopicRepository` — работа с темами (get_topics_summary, get_topics_by_chunk_type, get_topic_details)
+- `BatchStatsRepository` — получение списка батчей и агрегированной статистики
 
 ### 4. LLM провайдеры (`app/llm/`)
 
