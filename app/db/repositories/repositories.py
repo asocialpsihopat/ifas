@@ -850,22 +850,28 @@ class FeedbackRepository:
                 FeedbackChunkingStats.created_at.label("created_at"),
             ).subquery()
 
-            stats_id_subquery = (
-                select(unnested_stats.c.stats_id)
-                .where(unnested_stats.c.fb_id == Feedback.id)
-                .order_by(unnested_stats.c.created_at.desc())
-                .limit(1)
-                .scalar_subquery()
-            )
+            latest_stats_per_feedback = select(
+                unnested_stats.c.fb_id,
+                unnested_stats.c.stats_id,
+                func.row_number()
+                .over(
+                    partition_by=unnested_stats.c.fb_id, order_by=unnested_stats.c.created_at.desc()
+                )
+                .label("rn"),
+            ).subquery()
 
             stmt = (
                 select(
                     Feedback,
                     func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
-                    stats_id_subquery.label("stats_id"),
+                    latest_stats_per_feedback.c.stats_id,
                 )
                 .outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
-                .outerjoin(unnested_stats, Feedback.id == unnested_stats.c.fb_id)
+                .outerjoin(
+                    latest_stats_per_feedback,
+                    (Feedback.id == latest_stats_per_feedback.c.fb_id)
+                    & (latest_stats_per_feedback.c.rn == 1),
+                )
             )
 
             sort_order_lower = sort_order.lower()
