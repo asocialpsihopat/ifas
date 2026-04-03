@@ -55,7 +55,7 @@ processing:
   stage2_enabled: true
   
   # Stage-specific models
-  stage1_model: "deepseek/deepseek-chat"
+  stage1_model: "deepseek/deepseek-chat-v3.1"
   stage2_model: "deepseek/deepseek-r1"
   
   # Stage-specific settings

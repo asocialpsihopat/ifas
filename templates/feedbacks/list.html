@@ -201,6 +201,88 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
 </table>
 {% endif %}
 
+{% macro render_stats_table(summary, title) %}
+{% if summary and summary.batches_count > 0 %}
+<h5 class="mt-4">{{ title }}</h5>
+<p class="text-muted small mb-2">
+    {{ summary.batches_count }} батчей • {{ summary.total_feedbacks }} отзывов • {{ summary.total_chunks }} чанков
+    {% if summary.cost_stats and summary.cost_stats.sum %}<span class="ms-3">💰 ${{ "%.4f"|format(summary.cost_stats.sum) }}</span>{% endif %}
+</p>
+<table class="table table-sm table-bordered">
+    <thead class="table-light">
+        <tr>
+            <th>Метрика</th>
+            <th class="text-end">Сумма</th>
+            <th class="text-end">Мин</th>
+            <th class="text-end">Макс</th>
+            <th class="text-end">Среднее</th>
+            <th class="text-end">Медиана</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Батчей</td>
+            <td class="text-end">{{ summary.batches_count }}</td>
+            <td>—</td><td>—</td><td>—</td><td>—</td>
+        </tr>
+        <tr>
+            <td>Отзывов</td>
+            <td class="text-end">{{ summary.total_feedbacks }}</td>
+            <td>—</td><td>—</td><td>—</td><td>—</td>
+        </tr>
+        <tr>
+            <td>Чанков</td>
+            <td class="text-end">{{ summary.total_chunks }}</td>
+            <td>—</td><td>—</td><td>—</td><td>—</td>
+        </tr>
+        <tr>
+            <td>Токенов (всего)</td>
+            <td class="text-end">{% if summary.tokens_stats and summary.tokens_stats.sum %}{{ "%.0f"|format(summary.tokens_stats.sum) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.tokens_stats and summary.tokens_stats.min %}{{ "%.0f"|format(summary.tokens_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.tokens_stats and summary.tokens_stats.max %}{{ "%.0f"|format(summary.tokens_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.tokens_stats and summary.tokens_stats.avg %}{{ "%.0f"|format(summary.tokens_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.tokens_stats and summary.tokens_stats.median %}{{ "%.0f"|format(summary.tokens_stats.median) }}{% else %}—{% endif %}</td>
+        </tr>
+        <tr>
+            <td>&nbsp;&nbsp;— prompt</td>
+            <td class="text-end">{% if summary.prompt_tokens_stats and summary.prompt_tokens_stats.sum %}{{ "%.0f"|format(summary.prompt_tokens_stats.sum) }}{% else %}—{% endif %}</td>
+            <td colspan="4">—</td>
+        </tr>
+        <tr>
+            <td>&nbsp;&nbsp;— reasoning</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.sum %}{{ "%.0f"|format(summary.reasoning_tokens_stats.sum) }}{% else %}—{% endif %}</td>
+            <td colspan="4">—</td>
+        </tr>
+        <tr>
+            <td>&nbsp;&nbsp;— completion</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.sum %}{{ "%.0f"|format(summary.completion_tokens_stats.sum) }}{% else %}—{% endif %}</td>
+            <td colspan="4">—</td>
+        </tr>
+        <tr>
+            <td>Время (сек)</td>
+            <td class="text-end">{% if summary.duration_stats and summary.duration_stats.sum %}{{ "%.2f"|format(summary.duration_stats.sum / 1000) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.duration_stats and summary.duration_stats.min %}{{ "%.3f"|format(summary.duration_stats.min / 1000) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.duration_stats and summary.duration_stats.max %}{{ "%.2f"|format(summary.duration_stats.max / 1000) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.duration_stats and summary.duration_stats.avg %}{{ "%.3f"|format(summary.duration_stats.avg / 1000) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.duration_stats and summary.duration_stats.median %}{{ "%.3f"|format(summary.duration_stats.median / 1000) }}{% else %}—{% endif %}</td>
+        </tr>
+        <tr>
+            <td>Стоимость ($)</td>
+            <td class="text-end">{% if summary.cost_stats and summary.cost_stats.sum %}${{ "%.6f"|format(summary.cost_stats.sum) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.cost_stats and summary.cost_stats.min %}${{ "%.6f"|format(summary.cost_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.cost_stats and summary.cost_stats.max %}${{ "%.6f"|format(summary.cost_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.cost_stats and summary.cost_stats.avg %}${{ "%.6f"|format(summary.cost_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.cost_stats and summary.cost_stats.median %}${{ "%.6f"|format(summary.cost_stats.median) }}{% else %}—{% endif %}</td>
+        </tr>
+    </tbody>
+</table>
+{% endif %}
+{% endmacro %}
+
+{{ render_stats_table(summary_stage1, "Статистика этапа 1 (stage1)") }}
+{{ render_stats_table(summary_stage2, "Статистика этапа 2 (stage2)") }}
+{{ render_stats_table(summary_all, "Сводная статистика (все этапы)") }}
+
 {% if pages > 1 %}
 <nav aria-label="Навигация по страницам">
     <ul class="pagination justify-content-center flex-wrap">

@@ -814,6 +814,35 @@ class FeedbackRepository:
                 original_error=e,
             ) from e
 
+    async def get_by_ids(self, feedback_ids: list[int]) -> list[Feedback]:
+        """
+        Получает отзывы по списку ID.
+
+        Args:
+            feedback_ids: Список ID отзывов.
+
+        Returns:
+            list[Feedback]: Список найденных отзывов.
+        """
+        try:
+            if not feedback_ids:
+                return []
+            stmt = select(Feedback).where(Feedback.id.in_(feedback_ids))
+            result = await self.session.execute(stmt)
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "feedback_get_by_ids_failed",
+                operation="get_by_ids",
+                feedback_ids=feedback_ids,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить отзывы",
+                operation="get_by_ids",
+                original_error=e,
+            ) from e
+
     async def list_(
         self,
         year: int | None = None,

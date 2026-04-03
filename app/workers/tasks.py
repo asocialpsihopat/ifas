@@ -36,7 +36,7 @@ from app.api import metrics as app_metrics
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import create_session_maker_for_worker
-from app.db.repositories import ChunkRepository, SourceFeedbackRepository
+from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, SourceFeedbackRepository
 from app.llm.base import ChunkResult
 from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
 from app.workers.celery import celery_app
@@ -172,22 +172,26 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                 ]
                 embeddings = await embedding_service.embed_texts(chunks_for_embedding)
 
-                if embeddings:
-                    chunks_to_create = []
-                    for chunk, embedding in zip(all_chunks, embeddings, strict=True):
-                        chunks_to_create.append(
-                            {
-                                "feedback_id": feedback.id,
-                                "text": chunk.text,
-                                "embedding": embedding,
-                                "sentiment": chunk.sentiment,
-                                "topics": chunk.topics,
-                                "chunk_type": chunk.chunk_type,
-                            }
-                        )
-                    await chunk_repo.create_batch(chunks_to_create)
-                    logger.info(
-                        "chunks_created", count=len(chunks_to_create), feedback_id=feedback_id
+                chunks_to_create = []
+                for idx, chunk in enumerate(all_chunks):
+                    embedding = embeddings[idx] if embeddings else None
+                    chunks_to_create.append(
+                        {
+                            "feedback_id": feedback.id,
+                            "text": chunk.text,
+                            "embedding": embedding,
+                            "sentiment": chunk.sentiment,
+                            "topics": chunk.topics,
+                            "chunk_type": chunk.chunk_type,
+                        }
+                    )
+                await chunk_repo.create_batch(chunks_to_create)
+                logger.info("chunks_created", count=len(chunks_to_create), feedback_id=feedback_id)
+                if not embeddings:
+                    logger.warning(
+                        "chunks_saved_without_embeddings",
+                        count=len(chunks_to_create),
+                        feedback_id=feedback_id,
                     )
 
         # Process Stage 2 results (headlines, detailed_topics, summary)
@@ -387,6 +391,15 @@ async def _process_csv_rows(
                 response_length=response_length,
             )
 
+            feedback_answer_repo = FeedbackAnswerRepository(session)
+            for qtype, answer_text in answers.items():
+                if qtype in ["vibe", "praise", "problem", "solution", "proposal"]:
+                    await feedback_answer_repo.create(
+                        feedback_id=feedback.id,
+                        question_type=qtype,
+                        answer_text=answer_text,
+                    )
+
             feedback_ids.append(feedback.id)
 
             tokens = count_feedback_tokens(answers)
@@ -573,7 +586,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     existing_chunks = await chunk_repo.get_by_feedback_id(fb_id)
                     if existing_chunks:
                         fb["answers_basics"] = {
-                            chunk.question_type: {
+                            chunk.chunk_type: {
                                 "sentiment": chunk.sentiment,
                                 "is_detailed": getattr(chunk, "is_coherent", None),
                             }

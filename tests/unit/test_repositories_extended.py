@@ -804,37 +804,46 @@ class TestBatchStatsRepository:
         mock_count_result = MagicMock()
         mock_count_result.scalar.return_value = 2
 
-        mock_result = MagicMock()
-        mock_result.all.return_value = [
-            MagicMock(
-                id=1,
-                batch_count=3,
-                total_chunks=15,
-                total_tokens=5000,
-                prompt_tokens=3000,
-                reasoning_tokens=1000,
-                completion_tokens=1000,
-                duration_ms=2000.0,
-                cost=0.015,
-                created_at=datetime(2025, 1, 15, 10, 30),
-                stage="stage1",
-            ),
-            MagicMock(
-                id=2,
-                batch_count=5,
-                total_chunks=25,
-                total_tokens=8000,
-                prompt_tokens=5000,
-                reasoning_tokens=1500,
-                completion_tokens=1500,
-                duration_ms=3500.0,
-                cost=0.025,
-                created_at=datetime(2025, 1, 15, 11, 0),
-                stage="stage2",
-            ),
-        ]
+        mock_stats = MagicMock(
+            id=1,
+            batch_count=3,
+            total_tokens=5000,
+            prompt_tokens=3000,
+            reasoning_tokens=1000,
+            completion_tokens=1000,
+            duration_ms=2000.0,
+            cost=0.015,
+            created_at=datetime(2025, 1, 15, 10, 30),
+            stage="stage1",
+            feedback_ids=[1, 2, 3],
+        )
+        mock_stats_2 = MagicMock(
+            id=2,
+            batch_count=5,
+            total_tokens=8000,
+            prompt_tokens=5000,
+            reasoning_tokens=1500,
+            completion_tokens=1500,
+            duration_ms=3500.0,
+            cost=0.025,
+            created_at=datetime(2025, 1, 15, 11, 0),
+            stage="stage2",
+            feedback_ids=[4, 5, 6, 7, 8],
+        )
 
-        mock_session.execute = AsyncMock(side_effect=[mock_count_result, mock_result])
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [mock_stats, mock_stats_2]
+
+        mock_chunks_result = MagicMock()
+        mock_chunks_result.fetchall.return_value = []
+
+        mock_session.execute = AsyncMock(
+            side_effect=[
+                mock_count_result,
+                mock_result,
+                mock_chunks_result,
+            ]
+        )
 
         from app.db.repositories import BatchStatsRepository
 
@@ -845,7 +854,6 @@ class TestBatchStatsRepository:
         assert len(batches) == 2
         assert batches[0].id == 1
         assert batches[0].batch_count == 3
-        assert batches[0].total_chunks == 15
         assert batches[0].total_tokens == 5000
         assert batches[0].stage == "stage1"
 
@@ -858,7 +866,7 @@ class TestBatchStatsRepository:
         mock_count_result.scalar.return_value = 0
 
         mock_result = MagicMock()
-        mock_result.all.return_value = []
+        mock_result.scalars.return_value.all.return_value = []
 
         mock_session.execute = AsyncMock(side_effect=[mock_count_result, mock_result])
 
@@ -875,27 +883,39 @@ class TestBatchStatsRepository:
         """Тест фильтрации батчей по году."""
         mock_session = AsyncMock()
 
+        mock_feedback_ids_result = MagicMock()
+        mock_feedback_ids_result.fetchall.return_value = [(1,), (2,), (3,)]
+
         mock_count_result = MagicMock()
         mock_count_result.scalar.return_value = 1
 
+        mock_stats = MagicMock(
+            id=1,
+            batch_count=3,
+            total_tokens=5000,
+            prompt_tokens=3000,
+            reasoning_tokens=1000,
+            completion_tokens=1000,
+            duration_ms=2000.0,
+            cost=0.015,
+            created_at=datetime(2025, 1, 15, 10, 30),
+            stage="stage1",
+            feedback_ids=[1, 2, 3],
+        )
         mock_result = MagicMock()
-        mock_result.all.return_value = [
-            MagicMock(
-                id=1,
-                batch_count=3,
-                total_chunks=15,
-                total_tokens=5000,
-                prompt_tokens=3000,
-                reasoning_tokens=1000,
-                completion_tokens=1000,
-                duration_ms=2000.0,
-                cost=0.015,
-                created_at=datetime(2025, 1, 15, 10, 30),
-                stage="stage1",
-            ),
-        ]
+        mock_result.scalars.return_value.all.return_value = [mock_stats]
 
-        mock_session.execute = AsyncMock(side_effect=[mock_count_result, mock_result])
+        mock_chunks_result = MagicMock()
+        mock_chunks_result.fetchall.return_value = []
+
+        mock_session.execute = AsyncMock(
+            side_effect=[
+                mock_feedback_ids_result,
+                mock_count_result,
+                mock_result,
+                mock_chunks_result,
+            ]
+        )
 
         from app.db.repositories import BatchStatsRepository
 

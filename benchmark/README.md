@@ -1,0 +1,97 @@
+# DeepSeek Chunking Benchmark
+
+Тестовый стенд для сравнения качества чанкинга различных моделей и провайдеров DeepSeek на OpenRouter.
+
+## Использование
+
+```bash
+cd benchmark
+
+# Установить API ключ
+export OPENROUTER_API_KEY=sk-or-v1-your_key_here
+
+# Запустить benchmark
+python run_benchmark.py
+```
+
+## Структура
+
+```
+benchmark/
+├── test_deepseek.py   # Основной скрипт тестирования
+├── run_benchmark.py   # Точка входа
+├── test_data.json    # Тестовые данные (3 отзыва)
+├── requirements.txt  # Зависимости (нет внешних)
+└── output/
+    └── report.html   # Результат
+```
+
+## Тестируемые модели
+
+### Non-reasoning (Chat)
+- deepseek/deepseek-chat
+- deepseek/deepseek-chat-v3.1
+- deepseek/deepseek-chat-v3-0324
+- deepseek/deepseek-v3.2
+- deepseek/deepseek-v3.2-exp
+- deepseek/deepseek-v3.1-terminus
+
+### Reasoning
+- deepseek/deepseek-r1
+- deepseek/deepseek-r1-0528
+
+## Тестируемые провайдеры
+
+- auto (default routing)
+- deepinfra
+- together
+- hyperbolic
+- fireworks
+- anyscale
+- nators-ai
+- instinct
+- lepton
+- mistral
+- novita
+- openrouter
+- sambaNova
+- tensorzero
+- neon
+- cerebras
+
+## Метрики
+
+Для каждой комбинации (модель + провайдер + отзыв) собираются:
+
+- Количество chunks
+- Типы chunks (vibe, praise, problem, solution, proposal)
+- Тексты chunks
+- Token usage (prompt, completion, total)
+- Cost (raw из API + пересчитанный на 1K токенов)
+- Duration (время выполнения запроса)
+- Количество retries
+
+## Retry логика
+
+При возникновении ошибок или 0 chunks запрос автоматически повторяется:
+- До 3 попыток
+- Пауза 5 секунд между попытками
+- В случае 0 chunks - признак ошибки, требует retry
+
+## Логирование
+
+Полное логирование всех запросов и ответов:
+- `output/benchmark.log` - консольный лог
+- `/tmp/benchmark_req_*.json` - полные запросы
+- `/tmp/benchmark_resp_*.json` - полные ответы
+- `output/report_failed.json` - список неудачных запросов
+
+## Формат отчёта
+
+HTML-отчёт содержит:
+1. Сводная статистика (всего тестов, время, retries, ошибки, стоимость)
+2. Сводная таблица со всеми комбинациями
+3. Детальный просмотр для каждой модели:
+   - Chunks для каждого отзыва
+   - Статистика по типам chunks
+   - Стоимость, потребление токенов, время выполнения

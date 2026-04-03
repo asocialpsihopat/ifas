@@ -74,8 +74,10 @@ class TestPromptBuilder:
         )
 
         assert isinstance(result, LlmPrompt)
-        assert len(result.messages) == 1
-        assert result.messages[0]["role"] == "user"
+        assert len(result.messages) == 2
+        assert result.messages[0]["role"] == "system"
+        assert result.messages[0]["content"] == system_prompt
+        assert result.messages[1]["role"] == "user"
         assert result.tool_schema == TOOL_STAGE1_CHUNKING
         assert result.metadata["stage"] == "stage1"
         assert result.metadata["feedback_count"] == 1
@@ -181,7 +183,7 @@ class TestPromptBuilder:
             user_template="{feedbacks}",
         )
 
-        content = result.messages[0]["content"]
+        content = result.messages[1]["content"]
         parsed = json.loads(content)
         assert "answers_basics" in parsed[0]
         assert parsed[0]["answers_basics"]["vibe"]["sentiment"] == 0.8
@@ -197,7 +199,7 @@ class TestPromptBuilder:
 
         assert result.metadata["feedback_count"] == 0
         assert result.metadata["feedback_ids"] == []
-        content = result.messages[0]["content"]
+        content = result.messages[1]["content"]
         assert "[]" in content
 
     def test_build_batch_prompt_missing_feedback_id_returns_none(self):
@@ -248,7 +250,7 @@ class TestPromptBuilder:
             user_template="{feedbacks}",
         )
 
-        content = result.messages[0]["content"]
+        content = result.messages[1]["content"]
         parsed = json.loads(content)
 
         assert parsed[0]["answers"]["vibe"] == "Vibe answer"
@@ -274,7 +276,7 @@ class TestPromptBuilder:
             user_template="{feedbacks}",
         )
 
-        content = result.messages[0]["content"]
+        content = result.messages[1]["content"]
         parsed = json.loads(content)
 
         assert parsed[0]["answers"]["praise"] == ""
@@ -299,7 +301,7 @@ class TestPromptBuilder:
             user_template="Feedbacks: {feedbacks}",
         )
 
-        assert "Feedbacks:" in result.messages[0]["content"]
+        assert "Feedbacks:" in result.messages[1]["content"]
 
     def test_build_batch_prompt_includes_year(self):
         """Тест что год включается в данные."""
@@ -324,7 +326,7 @@ class TestPromptBuilder:
             user_template="{feedbacks}",
         )
 
-        content = result.messages[0]["content"]
+        content = result.messages[1]["content"]
         parsed = json.loads(content)
 
         assert parsed[0]["year"] == 2024

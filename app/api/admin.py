@@ -69,7 +69,9 @@ async def list_feedbacks(
         )
 
         batches, batches_total = await batches_repo.get_batches(year=year)
-        batches_summary = await batches_repo.get_batches_summary(year=year)
+        summary_all = await batches_repo.get_batches_summary(year=year)
+        summary_stage1 = await batches_repo.get_batches_summary(year=year, stage="stage1")
+        summary_stage2 = await batches_repo.get_batches_summary(year=year, stage="stage2")
 
     pages = (total + limit - 1) // limit
 
@@ -91,7 +93,36 @@ async def list_feedbacks(
             "message": message,
             "batches": batches,
             "batches_total": batches_total,
-            "batches_summary": batches_summary,
+            "summary_all": summary_all,
+            "summary_stage1": summary_stage1,
+            "summary_stage2": summary_stage2,
+        },
+    )
+
+
+@router.get("/batch/{stats_id}", response_class=HTMLResponse)
+async def view_batch(
+    request: Request,
+    stats_id: int,
+    authenticated: bool = Depends(verify_credentials),
+):
+    async with get_session_maker()() as session:
+        batches_repo = BatchStatsRepository(session)
+        feedback_repo = FeedbackRepository(session)
+
+        batch = await batches_repo.get_batch_by_id(stats_id)
+        if not batch:
+            raise HTTPException(status_code=404, detail="Батч не найден")
+
+        feedbacks = await feedback_repo.get_by_ids(batch.feedback_ids) if batch.feedback_ids else []
+
+    return templates.TemplateResponse(
+        "feedbacks/batch_detail.html",
+        {
+            "request": request,
+            "batch": batch,
+            "feedbacks": feedbacks,
+            "title": f"Батч #{stats_id}",
         },
     )
 

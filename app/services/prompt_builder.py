@@ -63,7 +63,11 @@ class PromptBuilder:
         Returns:
             LlmPrompt: Готовый промпт для выполнения.
         """
-        messages = [{"role": "user", "content": self._build_user_content(feedbacks, user_template)}]
+        user_content = self._build_user_content(feedbacks, user_template)
+        messages = [{"role": "user", "content": user_content}]
+
+        if system_prompt:
+            messages.insert(0, {"role": "system", "content": system_prompt})
 
         tool_schema = TOOL_STAGE2_ANALYSIS if stage == "stage2" else TOOL_STAGE1_CHUNKING
 

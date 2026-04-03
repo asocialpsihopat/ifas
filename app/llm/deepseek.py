@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import fcntl
 from pathlib import Path
 
 import httpx
@@ -48,6 +49,33 @@ from app.services.prompt_builder import LlmPrompt
 logger = get_logger(__name__)
 
 TARGET_EMBEDDING_DIM = 1024
+
+DEBUG_COUNTER_FILE = Path("debug/.prompt_counter")
+
+
+def _get_next_prompt_number() -> int:
+    """
+    Получает следующий номер для именования debug файлов.
+
+    Использует файловую блокировку для безопасной работы в многопроцессном окружении.
+
+    Returns:
+        int: Следующий порядковый номер.
+    """
+    DEBUG_COUNTER_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(DEBUG_COUNTER_FILE, "a+") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        try:
+            f.seek(0)
+            content = f.read().strip()
+            counter = int(content) + 1 if content else 1
+            f.seek(0)
+            f.truncate()
+            f.write(str(counter))
+            return counter
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
 class DeepSeekProvider(LLMProvider):
@@ -435,7 +463,7 @@ class DeepSeekProvider(LLMProvider):
         feedbacks_results: list[dict],
         duration: float,
         parsed_result: dict | None,
-        ids_str: str,
+        prompt_num: int,
         timestamp: int,
         stage: str | None = None,
     ) -> None:
@@ -449,7 +477,7 @@ class DeepSeekProvider(LLMProvider):
             feedbacks_results: Результаты парсинга от LLM.
             duration: Время выполнения запроса в секундах.
             parsed_result: Распарсенный JSON из tool_call.
-            ids_str: Строка с ID для имени файла.
+            prompt_num: Номер промпта для имени файла.
             timestamp: Временная метка.
         """
         # Always get stats from LLM response (not dependent on debug mode)
@@ -489,7 +517,7 @@ class DeepSeekProvider(LLMProvider):
             if hasattr(usage, "provider") and usage.provider:
                 provider = str(usage.provider)
 
-        full_file = debug_dir / f"full_{ids_str}_{timestamp}.json"
+        full_file = debug_dir / f"full_{prompt_num}_{timestamp}.json"
         full_data = {
             "id": raw_response.id,
             "model": raw_response.model,
@@ -533,7 +561,7 @@ class DeepSeekProvider(LLMProvider):
         logger.info("llm_debug_full_saved", path=str(full_file))
 
         if feedbacks_results:
-            stats_file = debug_dir / f"stats_{ids_str}_{timestamp}.json"
+            stats_file = debug_dir / f"stats_{prompt_num}_{timestamp}.json"
             stats_data = {
                 "timestamp": timestamp,
                 "feedback_ids": [
@@ -632,6 +660,67 @@ class DeepSeekProvider(LLMProvider):
                 error=str(e),
             )
 
+    async def _maybe_save_chunking_stats(
+        self,
+        feedback_ids: list,
+        stage: str | None,
+        feedback_count: int,
+        duration: float,
+        raw_response,
+        parse_error: bool | None,
+    ) -> None:
+        """
+        Сохраняет статистику чанкинга в БД (упрощенная версия).
+
+        Используется когда нет доступа к полным данным feedbacks_results.
+
+        Args:
+            feedback_ids: IDs обработанных отзывов.
+            stage: Этап обработки.
+            feedback_count: Количество отзывов.
+            duration: Время выполнения в секундах.
+            raw_response: Ответ от LLM API.
+            parse_error: Была ли ошибка парсинга.
+        """
+        try:
+            from app.db.database import create_session_maker_for_worker
+            from app.db.repositories import FeedbackChunkingStatsRepository
+
+            session_maker = create_session_maker_for_worker()
+
+            async def _save():
+                async with session_maker() as session:
+                    stats_repo = FeedbackChunkingStatsRepository(session)
+                    usage = raw_response.usage if raw_response else None
+
+                    provider = None
+                    if usage and hasattr(usage, "provider") and usage.provider:
+                        provider = str(usage.provider)
+
+                    await stats_repo.create(
+                        feedback_ids=[int(fid) for fid in feedback_ids if fid],
+                        llm_request_id=raw_response.id if raw_response else None,
+                        model=raw_response.model if raw_response else None,
+                        provider=provider,
+                        duration_ms=duration * 1000,
+                        prompt_tokens=usage.prompt_tokens if usage else None,
+                        completion_tokens=usage.completion_tokens if usage else None,
+                        reasoning_tokens=None,
+                        total_tokens=usage.total_tokens if usage else None,
+                        cost=getattr(usage, "cost", None) if usage else None,
+                        stage=stage,
+                    )
+
+                    await session.commit()
+
+            await _save()
+
+        except Exception as e:
+            logger.error(
+                "failed_to_save_chunking_stats_maybe",
+                error=str(e),
+            )
+
     async def analyze_feedbacks(
         self,
         feedbacks: list[dict],
@@ -704,7 +793,7 @@ class DeepSeekProvider(LLMProvider):
             effective_tool_schema = TOOL_ANALYZE_FEEDBACKS
 
         feedback_ids = [str(fb.get("feedback_id", fb.get("id"))) for fb in feedbacks]
-        ids_str = "_".join(f"{int(fid):04d}" for fid in feedback_ids)
+        prompt_num = _get_next_prompt_number()
         timestamp = int(time.time() * 1000)
 
         feedbacks_json = []
@@ -728,15 +817,9 @@ class DeepSeekProvider(LLMProvider):
         feedbacks_block = json.dumps(feedbacks_json, ensure_ascii=False, indent=2)
         user_content = user_template.format(feedbacks=feedbacks_block)
 
-        messages = [ChatMessage(role="user", content=user_content)]
-
+        messages = [{"role": "user", "content": user_content}]
         if system_prompt:
-            messages_for_debug = [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_content},
-            ]
-        else:
-            messages_for_debug = [{"role": "user", "content": user_content}]
+            messages.insert(0, {"role": "system", "content": system_prompt})
 
         try:
             start_time = time.time()
@@ -751,25 +834,35 @@ class DeepSeekProvider(LLMProvider):
 
             if settings.llm_debug:
                 debug_dir = Path(settings.llm_debug_dir)
-                # Use stage subdirectory if specified
                 if stage:
                     debug_dir = debug_dir / stage
                 debug_dir.mkdir(parents=True, exist_ok=True)
                 request_body = {
                     "model": chunking_model,
-                    "messages": messages_for_debug,
+                    "messages": messages,
                     "tools": [effective_tool_schema],
                     "temperature": chunking_temperature,
                     "max_tokens": stage_max_tokens,
                     "extra_body": extra_body,
                 }
-                prompt_file = debug_dir / f"prompt_{ids_str}_{timestamp}.json"
+                prompt_file = debug_dir / f"prompt_{prompt_num}_{timestamp}.json"
                 prompt_file.write_text(json.dumps(request_body, ensure_ascii=False, indent=2))
+
+                summary_file = debug_dir / f"summary_{prompt_num}_{timestamp}.txt"
+                summary_lines = [
+                    f"Prompt #{prompt_num}",
+                    f"Stage: {stage or 'unknown'}",
+                    f"Model: {chunking_model}",
+                    f"Timestamp: {timestamp}",
+                    f"Feedbacks count: {len(feedback_ids)}",
+                    f"Feedback IDs: {', '.join(feedback_ids)}",
+                ]
+                summary_file.write_text("\n".join(summary_lines))
                 logger.info("llm_debug_request_saved", path=str(prompt_file), stage=stage)
 
             raw_response = await self._client.chat.completions.create(
                 model=chunking_model,
-                messages=[{"role": m.role, "content": m.content} for m in messages],
+                messages=messages,
                 tools=[effective_tool_schema],
                 temperature=chunking_temperature,
                 max_tokens=stage_max_tokens,
@@ -782,7 +875,7 @@ class DeepSeekProvider(LLMProvider):
                 if stage:
                     debug_dir = debug_dir / stage
                 debug_dir.mkdir(parents=True, exist_ok=True)
-                response_file = debug_dir / f"response_{ids_str}_{timestamp}.json"
+                response_file = debug_dir / f"response_{prompt_num}_{timestamp}.json"
                 response_dict = {
                     "id": raw_response.id,
                     "model": raw_response.model,
@@ -830,7 +923,7 @@ class DeepSeekProvider(LLMProvider):
                 if stage:
                     debug_dir = debug_dir / stage
                 debug_dir.mkdir(parents=True, exist_ok=True)
-                reasoning_file = debug_dir / f"reasoning_{ids_str}_{timestamp}.json"
+                reasoning_file = debug_dir / f"reasoning_{prompt_num}_{timestamp}.json"
                 reasoning_file.write_text(
                     json.dumps(
                         {
@@ -1026,7 +1119,7 @@ class DeepSeekProvider(LLMProvider):
                 feedbacks_results=feedbacks_results,
                 duration=duration,
                 parsed_result=parsed_result,
-                ids_str=ids_str,
+                prompt_num=prompt_num,
                 timestamp=timestamp,
                 stage=stage,
             )
@@ -1143,7 +1236,7 @@ class DeepSeekProvider(LLMProvider):
 
         effective_tool_schema = tool_schema or TOOL_ANALYZE_FEEDBACKS
 
-        ids_str = "_".join(f"{int(fid):04d}" for fid in feedback_ids) if feedback_ids else "unknown"
+        prompt_num = _get_next_prompt_number()
         timestamp = int(time.time() * 1000)
 
         try:
@@ -1170,8 +1263,19 @@ class DeepSeekProvider(LLMProvider):
                     "max_tokens": stage_max_tokens,
                     "extra_body": extra_body,
                 }
-                prompt_file = debug_dir / f"prompt_{ids_str}_{timestamp}.json"
+                prompt_file = debug_dir / f"prompt_{prompt_num}_{timestamp}.json"
                 prompt_file.write_text(json.dumps(request_body, ensure_ascii=False, indent=2))
+
+                summary_file = debug_dir / f"summary_{prompt_num}_{timestamp}.txt"
+                summary_lines = [
+                    f"Prompt #{prompt_num}",
+                    f"Stage: {stage or 'unknown'}",
+                    f"Model: {chunking_model}",
+                    f"Timestamp: {timestamp}",
+                    f"Feedbacks count: {len(feedback_ids) if feedback_ids else metadata.get('feedback_count', 0)}",
+                    f"Feedback IDs: {', '.join(str(fid) for fid in feedback_ids) if feedback_ids else 'N/A'}",
+                ]
+                summary_file.write_text("\n".join(summary_lines))
                 logger.info("llm_debug_request_saved", path=str(prompt_file), stage=stage)
 
             raw_response = await self._client.chat.completions.create(
@@ -1189,7 +1293,7 @@ class DeepSeekProvider(LLMProvider):
                 if stage:
                     debug_dir = debug_dir / stage
                 debug_dir.mkdir(parents=True, exist_ok=True)
-                response_file = debug_dir / f"response_{ids_str}_{timestamp}.json"
+                response_file = debug_dir / f"response_{prompt_num}_{timestamp}.json"
                 response_dict = {
                     "id": raw_response.id,
                     "model": raw_response.model,
@@ -1236,7 +1340,7 @@ class DeepSeekProvider(LLMProvider):
                 if stage:
                     debug_dir = debug_dir / stage
                 debug_dir.mkdir(parents=True, exist_ok=True)
-                reasoning_file = debug_dir / f"reasoning_{ids_str}_{timestamp}.json"
+                reasoning_file = debug_dir / f"reasoning_{prompt_num}_{timestamp}.json"
                 reasoning_file.write_text(
                     json.dumps(
                         {
@@ -1250,6 +1354,7 @@ class DeepSeekProvider(LLMProvider):
                 logger.info("llm_debug_reasoning_saved", path=str(reasoning_file), stage=stage)
 
             parsed_result = None
+            parse_error = None
 
             if message.tool_calls:
                 tool_call = message.tool_calls[0]
@@ -1348,6 +1453,7 @@ class DeepSeekProvider(LLMProvider):
                     if headline is None:
                         headline = ""
                     answers_details[qt] = AnswerDetail(
+                        chunk_type=qt,
                         headline=headline,
                         sentiment=float(detail.get("sentiment", 0)),
                         is_detailed=bool(detail.get("is_detailed", False)),
@@ -1357,6 +1463,7 @@ class DeepSeekProvider(LLMProvider):
                 answers_basics = {}
                 for qt, basic in answers_basics_raw.items():
                     answers_basics[qt] = AnswerDetail(
+                        chunk_type=qt,
                         headline="",
                         sentiment=float(basic.get("sentiment", 0)),
                         is_detailed=bool(basic.get("is_detailed", False)),
@@ -1364,10 +1471,14 @@ class DeepSeekProvider(LLMProvider):
 
                 feedback_summary_raw = fb_result.get("feedback_summary", {})
                 feedback_summary = FeedbackSummary(
+                    overall_sentiment=float(feedback_summary_raw.get("overall_sentiment", 0)),
                     headline=feedback_summary_raw.get("headline", ""),
-                    summary=feedback_summary_raw.get("summary", ""),
-                    sentiment=float(feedback_summary_raw.get("sentiment", 0)),
-                    topics=feedback_summary_raw.get("topics", [])[:5],
+                    is_detailed=bool(feedback_summary_raw.get("is_detailed", False)),
+                    main_topics=feedback_summary_raw.get("main_topics", [])[:2],
+                    writing_style=feedback_summary_raw.get("writing_style"),
+                    detailed_topics_overall=feedback_summary_raw.get("detailed_topics_overall", [])[
+                        :5
+                    ],
                 )
 
                 result = FeedbackResult(
@@ -1384,7 +1495,7 @@ class DeepSeekProvider(LLMProvider):
                 if stage:
                     debug_dir = debug_dir / stage
                 debug_dir.mkdir(parents=True, exist_ok=True)
-                parsed_file = debug_dir / f"parsed_{ids_str}_{timestamp}.json"
+                parsed_file = debug_dir / f"parsed_{prompt_num}_{timestamp}.json"
                 parsed_file.write_text(
                     json.dumps(
                         {
@@ -1398,7 +1509,7 @@ class DeepSeekProvider(LLMProvider):
                 )
 
             if metadata and metadata.get("feedback_count"):
-                self._maybe_save_chunking_stats(
+                await self._maybe_save_chunking_stats(
                     feedback_ids=feedback_ids,
                     stage=stage,
                     feedback_count=metadata.get("feedback_count", len(feedback_ids)),
