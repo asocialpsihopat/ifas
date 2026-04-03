@@ -93,10 +93,12 @@ benchmark/
 
 Полное логирование всех запросов и ответов:
 - `output/benchmark.log` - консольный лог (append mode)
-- `/tmp/benchmark_req_*.json` - полные запросы
-- `/tmp/benchmark_resp_*.json` - полные ответы
+- `output/logs/req_*.json` - полные запросы
+- `output/logs/resp_*.json` - полные ответы
 - `output/results_cache.json` - кэш результатов
 - `output/report_failed.json` - список неудачных запросов
+
+**Примечание:** Timeout и проблемы с сетью могут быть вызваны нестабильным локальным соединением, а не проблемами сервера.
 
 ## Формат отчёта
 

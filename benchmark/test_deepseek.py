@@ -20,6 +20,7 @@ LOG_FILE: TextIO | None = None
 RETRY_ATTEMPTS = 3
 RETRY_DELAY = 5  # секунд между попытками
 DEFAULT_TIMEOUT = 180  # секунд на запрос (увеличено с 120)
+LOGS_DIR = "output/logs"  # Директория для логов запросов
 
 
 def set_log_file(log_path: str):
@@ -298,6 +299,7 @@ def make_api_request(
     temperature: float = 0.3,
     timeout: int = DEFAULT_TIMEOUT,
     request_id: str = "",
+    logs_dir: str = LOGS_DIR,
 ) -> tuple[dict, float]:
     """
     Выполняет API запрос к OpenRouter.
@@ -305,6 +307,8 @@ def make_api_request(
     Returns:
         tuple[dict, float]: (ответ от API, длительность в секундах)
     """
+    os.makedirs(logs_dir, exist_ok=True)
+
     request = {
         "model": model,
         "messages": messages,
@@ -316,8 +320,7 @@ def make_api_request(
     if provider:
         request["provider"] = {"order": [provider]}
 
-    # Сохраняем полный запрос
-    request_path = f"/tmp/benchmark_req_{request_id}.json"
+    request_path = f"{logs_dir}/req_{request_id}.json"
     with open(request_path, "w") as f:
         json.dump(request, f, ensure_ascii=False, indent=2)
 
@@ -344,30 +347,28 @@ def make_api_request(
         )
     except subprocess.TimeoutExpired:
         duration = time.time() - start_time
-        error_response = {"error": f"Timeout after {timeout}s"}
-        response_path = f"/tmp/benchmark_resp_{request_id}_timeout.txt"
+        error_response = {"error": f"Timeout after {timeout}s (possible network issue)"}
+        response_path = f"{logs_dir}/resp_{request_id}_timeout.txt"
         with open(response_path, "w") as f:
             f.write(f"Timeout after {timeout} seconds\n")
-        log(f"  [TIMEOUT] Request timed out after {timeout}s")
+        log(f"  [TIMEOUT] Request timed out after {timeout}s (network issue?)")
         return error_response, duration
 
     duration = time.time() - start_time
 
     try:
         response = json.loads(result.stdout)
-        # Сохраняем полный ответ
-        response_path = f"/tmp/benchmark_resp_{request_id}.json"
+        response_path = f"{logs_dir}/resp_{request_id}.json"
         with open(response_path, "w") as f:
             json.dump(response, f, ensure_ascii=False, indent=2)
 
-        # Логируем
         log(
-            f"  [LOG] Request: {request_path}, Response: {response_path}, Duration: {duration:.2f}s"
+            f"  [LOG] Duration: {duration:.2f}s, Request: {request_path}, Response: {response_path}"
         )
         return response, duration
     except:
         error_response = {"error": f"Failed to parse response: {result.stdout[:200]}"}
-        response_path = f"/tmp/benchmark_resp_{request_id}_error.txt"
+        response_path = f"{logs_dir}/resp_{request_id}_error.txt"
         with open(response_path, "w") as f:
             f.write(result.stdout)
         log(f"  [LOG] Request: {request_path}, Response: PARSE ERROR - {response_path}")
@@ -382,6 +383,7 @@ def run_single_test(
     request_id: str = "",
     retry_attempts: int = RETRY_ATTEMPTS,
     retry_delay: int = RETRY_DELAY,
+    logs_dir: str = LOGS_DIR,
 ) -> TestResult:
     """Запускает один тест с retry логикой."""
     feedback_id = feedback.get("id", feedback.get("feedback_id", 0))
@@ -415,6 +417,7 @@ def run_single_test(
             provider,
             timeout=timeout,
             request_id=f"{request_id}_attempt{attempt + 1}",
+            logs_dir=logs_dir,
         )
         total_duration += duration
 
@@ -546,6 +549,11 @@ def run_benchmark(
         cached_count = sum(1 for r in cache["results"] if r.get("status") == "success")
         log(f"  [CACHE] {cached_count} successful results will be reused")
 
+    # Создаём директорию для логов запросов
+    logs_dir = os.path.join(os.path.dirname(output_path) or "output", "logs")
+    os.makedirs(logs_dir, exist_ok=True)
+    log(f"  [LOGS] Request/response logs will be saved to: {logs_dir}")
+
     results: list[TestResult] = []
     total_tests = len(models) * len(providers) * len(test_feedbacks)
     current_test = 0
@@ -607,6 +615,7 @@ def run_benchmark(
                         request_id=request_id,
                         retry_attempts=retry_attempts,
                         retry_delay=retry_delay,
+                        logs_dir=logs_dir,
                     )
 
                     total_retries += result.retries
