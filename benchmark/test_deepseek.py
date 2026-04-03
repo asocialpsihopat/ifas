@@ -700,6 +700,164 @@ def run_benchmark(
     return results
 
 
+def regenerate_report(
+    cached_results: list,
+    test_feedbacks: list,
+    models: list[ModelInfo],
+    providers: list,
+    output_path: str,
+) -> list:
+    """Перегенерирует HTML-отчёт из кэша без API вызовов."""
+
+    # Конвертируем кэш в TestResult
+    results = []
+    for r in cached_results:
+        result = TestResult(
+            model=r["model"],
+            provider=r.get("provider"),
+            feedback_id=r["feedback_id"],
+            chunks=r.get("chunks", []),
+            chunk_count=r.get("chunk_count", 0),
+            prompt_tokens=r.get("prompt_tokens", 0),
+            completion_tokens=r.get("completion_tokens", 0),
+            total_tokens=r.get("total_tokens", 0),
+            raw_cost=r.get("raw_cost", 0.0),
+            cost_per_1k=r.get("cost_per_1k", 0.0),
+            duration_ms=r.get("duration_ms", 0.0),
+            retries=r.get("retries", 0),
+            error=r.get("error"),
+            status=r.get("status", "cached"),
+        )
+        results.append(result)
+
+    log(f"Loaded {len(results)} results from cache")
+
+    # Генерируем отчёт
+    total_duration = sum(r.duration_ms for r in results) / 1000 if results else 0
+    generate_html_report(results, test_feedbacks, models, providers, output_path, total_duration)
+
+    return results
+
+
+def retry_failed_requests(
+    cache: dict,
+    test_feedbacks: list,
+    models: list[ModelInfo],
+    providers: list,
+    output_path: str,
+    log_path: str | None = None,
+    retry_attempts: int = RETRY_ATTEMPTS,
+    retry_delay: int = RETRY_DELAY,
+) -> list:
+    """Перезапускает только зафейленные запросы из кэша."""
+
+    # Инициализируем логирование
+    if log_path:
+        set_log_file(log_path)
+        log(f"Retrying failed requests from cache")
+
+    logs_dir = os.path.join(os.path.dirname(output_path) or "output", "logs")
+    os.makedirs(logs_dir, exist_ok=True)
+
+    # Находим failed requests
+    failed_requests = [r for r in cache.get("results", []) if r.get("status") == "error"]
+
+    if not failed_requests:
+        log("No failed requests to retry")
+        return []
+
+    log(f"Found {len(failed_requests)} failed requests to retry")
+
+    results = []
+    total_retries = 0
+
+    # Создаём lookup для feedbacks
+    feedbacks_by_id = {fb.get("id"): fb for fb in test_feedbacks}
+
+    # Создаём lookup для моделей
+    models_by_id = {m.id: m for m in models}
+
+    for failed in failed_requests:
+        model_id = failed["model"]
+        provider = failed.get("provider")
+        feedback_id = failed["feedback_id"]
+
+        # Находим модель и feedback
+        model = models_by_id.get(model_id)
+        feedback = feedbacks_by_id.get(feedback_id)
+
+        if not model or not feedback:
+            log(f"  [SKIP] Model or feedback not found: {model_id}, {feedback_id}")
+            continue
+
+        provider_name = provider or "auto"
+        log(f"Retrying: {model_id} + {provider_name} + FB-{feedback_id}...", end=" ", flush=True)
+
+        request_id = f"retry_{model.id.replace('/', '_')}_{provider_name}_{feedback_id}"
+
+        result = run_single_test(
+            model,
+            provider,
+            feedback,
+            request_id=request_id,
+            retry_attempts=retry_attempts,
+            retry_delay=retry_delay,
+            logs_dir=logs_dir,
+        )
+
+        total_retries += result.retries
+        result.status = "error" if result.error else "success"
+        results.append(result)
+
+        # Обновляем кэш
+        add_to_cache(cache, result, get_cache_path(os.path.dirname(output_path) or "output"))
+
+        if result.error:
+            log(f"ERROR: {result.error[:50]}...")
+        else:
+            duration_str = f"{result.duration_ms / 1000:.2f}s"
+            retry_str = f" (retries: {result.retries})" if result.retries > 0 else ""
+            log(
+                f"OK: {result.chunk_count} chunks, ${result.raw_cost:.6f}, {duration_str}{retry_str}"
+            )
+
+        time.sleep(1)
+
+    log(f"\nRetry complete. Retried: {len(results)}, Total retries: {total_retries}")
+
+    # Перегенерируем отчёт
+    all_results = []
+    for r in cache.get("results", []):
+        all_results.append(
+            TestResult(
+                model=r["model"],
+                provider=r.get("provider"),
+                feedback_id=r["feedback_id"],
+                chunks=r.get("chunks", []),
+                chunk_count=r.get("chunk_count", 0),
+                prompt_tokens=r.get("prompt_tokens", 0),
+                completion_tokens=r.get("completion_tokens", 0),
+                total_tokens=r.get("total_tokens", 0),
+                raw_cost=r.get("raw_cost", 0.0),
+                cost_per_1k=r.get("cost_per_1k", 0.0),
+                duration_ms=r.get("duration_ms", 0.0),
+                retries=r.get("retries", 0),
+                error=r.get("error"),
+                status=r.get("status", "cached"),
+            )
+        )
+
+    total_duration = sum(r.duration_ms for r in all_results) / 1000 if all_results else 0
+    generate_html_report(
+        all_results, test_feedbacks, models, providers, output_path, total_duration
+    )
+
+    if log_path:
+        close_log_file()
+
+    return results
+
+
 def generate_html_report(
     results: list[TestResult],
     test_feedbacks: list,
@@ -750,6 +908,9 @@ def generate_html_report(
         .summary-table th, .summary-table td {{ border: 1px solid #ddd; padding: 8px; text-align: center; }}
         .summary-table th {{ background: #f0f0f0; position: sticky; top: 0; }}
         .summary-table tr:hover {{ background: #fafafa; }}
+        .summary-table tr {{ cursor: pointer; }}
+        .summary-table tr.clickable-row {{ cursor: pointer; }}
+        .summary-table tr.clickable-row:hover {{ background: #e3f2fd; }}
         
         .chunks-cell {{ font-weight: bold; }}
         .chunks-good {{ background: #d4edda; color: #155724; }}
@@ -923,7 +1084,10 @@ def generate_html_report(
             type_icon = "🔢" if model.is_reasoning else "💬"
             type_text = "Reasoning" if model.is_reasoning else "Chat"
 
-            html += f"""            <tr>
+            # Anchor ID для навигации
+            anchor_id = f"{model.id.replace('/', '-')}-{provider_name}".lower()
+
+            html += f"""            <tr class="clickable-row" onclick="window.location='#{anchor_id}'" title="Click to view details">
                 <td>{model.id.replace("deepseek/", "")}</td>
                 <td>{provider_name}</td>
                 <td>{type_icon} {type_text}</td>
@@ -988,9 +1152,10 @@ def generate_html_report(
                 continue
 
             provider_name = provider or "auto"
+            anchor_id = f"{model.id.replace('/', '-')}-{provider_name}".lower()
 
             html += f"""
-        <h3>Provider: {provider_name}</h3>
+        <h3 id="{anchor_id}">Provider: {provider_name}</h3>
 """
 
             for fb in test_feedbacks:
@@ -1014,10 +1179,12 @@ def generate_html_report(
                 else:
                     # Статистика
                     retry_info = f" | Retries: {r.retries}" if r.retries > 0 else ""
+                    model_short = r.model.replace("deepseek/", "")
                     html += f"""            <div class="feedback-stats">
+                <strong>{model_short}</strong> + <strong>{provider_name}</strong> |
                 Chunks: <strong>{r.chunk_count}</strong> | 
                 Tokens: {r.prompt_tokens}/{r.completion_tokens}/{r.total_tokens} |
-                Cost: ${r.raw_cost:.6f} (${r.cost_per_1k:.6f}/1K) |
+                Cost: ${r.raw_cost:.6f} |
                 Duration: {r.duration_ms / 1000:.2f}s{retry_info}
             </div>
             

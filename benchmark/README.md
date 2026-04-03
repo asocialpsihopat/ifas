@@ -15,6 +15,12 @@ python run_benchmark.py
 
 # Принудительно перезапустить все тесты (игнорировать кэш)
 python run_benchmark.py --force
+
+# Перегенерировать HTML-отчёт из существующего кэша (без API вызовов)
+python run_benchmark.py --regenerate-report
+
+# Повторить только зафейленные запросы
+python run_benchmark.py --retry-failed
 ```
 
 ## Структура
