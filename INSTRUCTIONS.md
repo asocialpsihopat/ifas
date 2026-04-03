@@ -84,6 +84,37 @@ Review these files carefully — they contain all requirements:
   - Use a consistent docstring format (e.g., reStructuredText or Google style) that is compatible with Sphinx.
   - Provide inline comments for non‑obvious logic.
 
+### 1.1 Architectural Decisions & Programming Patterns
+
+**Always follow established patterns:**
+
+- **Separation of Concerns**: Keep data access (repositories), business logic (services), and presentation (API/handlers) separate
+- **Single Responsibility**: Each class/function does one thing well
+- **Repository Pattern**: Use repositories for all database access, not raw queries in handlers
+- **DTO Pattern**: Use typed DTOs instead of raw dicts for data transfer between layers
+- **Dependency Injection**: Inject dependencies via constructor, not global state
+
+**Database Queries (SQL):**
+- Test SQL queries **before** using in production code
+- Use SQLAlchemy ORM patterns that match the codebase style
+- Avoid raw SQL unless absolutely necessary
+- For complex queries, consider:
+  - Using subqueries properly (test them)
+  - Using window functions (ROW_NUMBER, etc.)
+  - Using CTEs (Common Table Expressions)
+- If query fails in production → Fix immediately, don't leave broken code
+
+**When choosing between approaches:**
+1. Prefer the approach that matches existing codebase patterns
+2. If I don't know the best pattern → Ask user
+3. Don't invent new patterns without justification
+
+**Signs I should ask before implementing:**
+- Unfamiliar library or pattern
+- Complex SQL joins or subqueries
+- Architectural changes (new files, new modules)
+- Changes affecting multiple components
+
 ### 2. Technology Stack (with versions)
 
 **System packages (from Debian 13/trixie repositories):**
