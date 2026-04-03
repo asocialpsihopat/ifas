@@ -39,7 +39,32 @@ Review these files carefully — they contain all requirements:
 
 **CRITICAL REMINDER:** User's files on their laptop belong to them, not to me. I do not know what files are important. Always ask before deleting anything.
 
+#### Pre-Destructive Action Checklist
+
+**MANDATORY** - Before ANY file deletion, bash rm command, or destructive database operation:
+
+1. **Is this file in `.gitignore`?**
+   - If yes → STOP. Ask user.
+   - Check with: `cat .gitignore | grep <filename>`
+
+2. **Is this file/directory outside `/home/samson/work/ifas`?**
+   - If yes → STOP. Ask user.
+
+3. **Is this a system directory (`/tmp`, `/var`, `/home` without `work/ifas`)?**
+   - If yes → STOP. Ask user.
+
+4. **Am I doing this to "free up disk space"?**
+   - If yes → STOP. Ask user. Say: "Disk space is low. I need your permission to delete X."
+
+5. **Did user explicitly ask me to delete this specific thing?**
+   - If no → STOP. Ask user.
+
+**If ANY answer triggers STOP → Ask user before proceeding.**
+
 ### 1. Code Quality & Style
+
+**BASIC PRINCIPLE:** Write code as if it will be maintained by someone who is tired, distracted, and mildly annoyed.
+
 - All code comments and docstrings must be in **Russian**.
 - All user-facing documentation (README, ARCHITECTURE, etc.) must be in **Russian**.
 - Follow **best practices as of Spring 2026**:
@@ -48,6 +73,11 @@ Review these files carefully — they contain all requirements:
   - Use async/await for I/O-bound operations (database, HTTP calls).
   - Apply dependency injection for testability.
   - Handle errors gracefully with appropriate logging.
+
+**If I'm about to write code that:**
+- Has known bugs (e.g., untested SQL queries) → Fix before moving on
+- Contradicts project conventions → Follow project conventions
+- Is a quick hack instead of proper solution → Write proper solution
   - Structure code into logical modules with clear responsibilities.
 - **Documentation**:
   - Every module, class, and function must have a docstring explaining its purpose, parameters, return values, and any side effects.
