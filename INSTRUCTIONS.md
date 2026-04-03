@@ -21,13 +21,23 @@ Review these files carefully — they contain all requirements:
 
 - Delete database volumes or drop tables
 - Delete any files outside the codebase (e.g., docker volumes, local files)
+- Delete files in `.gitignore` directories: `debug/`, `backups/`, `test_data/`, and any others
+- Delete any user files that are not part of the git repository
 - Modify or delete user data
 - Run destructive commands (DROP, DELETE, TRUNCATE) on databases
+- Delete Docker images, volumes, or containers without permission
+
+**If disk space is needed:**
+- Tell the user
+- Wait for explicit permission
+- Do NOT delete anything yourself
 
 **If the user says "data can be deleted" or similar:**
 - Clarify exactly what data: specific columns? specific tables? all data?
 - Never assume this permission extends to other operations
 - When in doubt — ask for confirmation
+
+**CRITICAL REMINDER:** User's files on their laptop belong to them, not to me. I do not know what files are important. Always ask before deleting anything.
 
 ### 1. Code Quality & Style
 - All code comments and docstrings must be in **Russian**.
