@@ -9,22 +9,24 @@ import json
 import subprocess
 import time
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from typing import Optional, TextIO
 from datetime import datetime
+from pathlib import Path
 
 
 # Глобальные настройки
 LOG_FILE: TextIO | None = None
 RETRY_ATTEMPTS = 3
 RETRY_DELAY = 5  # секунд между попытками
+DEFAULT_TIMEOUT = 180  # секунд на запрос (увеличено с 120)
 
 
 def set_log_file(log_path: str):
     """Устанавливает файл для логирования."""
     global LOG_FILE
-    LOG_FILE = open(log_path, "w", encoding="utf-8")
-    LOG_FILE.write(f"Benchmark started: {datetime.now().isoformat()}\n")
+    LOG_FILE = open(log_path, "a", encoding="utf-8")  # Append mode
+    LOG_FILE.write(f"\n\nBenchmark session started: {datetime.now().isoformat()}\n")
     LOG_FILE.flush()
 
 
@@ -47,6 +49,9 @@ def log(message: str, end: str = "\n", flush: bool = True):
         LOG_FILE.flush()
 
 
+# ============ Data classes (must be defined before caching functions) ============
+
+
 @dataclass
 class TestResult:
     """Результат тестирования одной комбинации."""
@@ -66,6 +71,7 @@ class TestResult:
     error: Optional[str] = None
     request_log_path: Optional[str] = None
     response_log_path: Optional[str] = None
+    status: str = "new"  # new, cached, success, error
 
 
 @dataclass
@@ -77,7 +83,113 @@ class ModelInfo:
     description: str
 
 
-# Конфигурация моделей
+# ============ Кэширование результатов ============
+
+CACHE_VERSION = 1
+
+
+def get_cache_path(output_dir: str) -> Path:
+    """Путь к файлу кэша."""
+    return Path(output_dir) / "results_cache.json"
+
+
+def load_cache(cache_path: Path) -> dict:
+    """Загружает кэш из файла."""
+    if not cache_path.exists():
+        return {"version": CACHE_VERSION, "results": []}
+
+    try:
+        with open(cache_path, "r", encoding="utf-8") as f:
+            cache = json.load(f)
+
+        if cache.get("version") != CACHE_VERSION:
+            log(f"  [CACHE] Version mismatch, starting fresh cache")
+            return {"version": CACHE_VERSION, "results": []}
+
+        log(f"  [CACHE] Loaded {len(cache.get('results', []))} cached results")
+        return cache
+    except (json.JSONDecodeError, IOError) as e:
+        log(f"  [CACHE] Error loading cache: {e}, starting fresh")
+        return {"version": CACHE_VERSION, "results": []}
+
+
+def save_cache(cache_path: Path, cache: dict):
+    """Сохраняет кэш в файл."""
+    try:
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, indent=2)
+    except IOError as e:
+        log(f"  [CACHE] Error saving cache: {e}")
+
+
+def get_cached_result(
+    cache: dict, model: str, provider: Optional[str], feedback_id: int
+) -> Optional[TestResult]:
+    """Находит результат в кэше."""
+    provider_name = provider or "auto"
+    for r in cache.get("results", []):
+        if (
+            r.get("model") == model
+            and r.get("provider") == provider_name
+            and r.get("feedback_id") == feedback_id
+        ):
+            if r.get("status") == "success":
+                return TestResult(
+                    model=r["model"],
+                    provider=r.get("provider"),
+                    feedback_id=r["feedback_id"],
+                    chunks=r.get("chunks", []),
+                    chunk_count=r.get("chunk_count", 0),
+                    prompt_tokens=r.get("prompt_tokens", 0),
+                    completion_tokens=r.get("completion_tokens", 0),
+                    total_tokens=r.get("total_tokens", 0),
+                    raw_cost=r.get("raw_cost", 0.0),
+                    cost_per_1k=r.get("cost_per_1k", 0.0),
+                    duration_ms=r.get("duration_ms", 0.0),
+                    retries=r.get("retries", 0),
+                    status="cached",
+                )
+    return None
+
+
+def add_to_cache(cache: dict, result: TestResult, cache_path: Path):
+    """Добавляет результат в кэш."""
+    provider_name = result.provider or "auto"
+    cache["results"] = [
+        r
+        for r in cache.get("results", [])
+        if not (
+            r.get("model") == result.model
+            and r.get("provider") == provider_name
+            and r.get("feedback_id") == result.feedback_id
+        )
+    ]
+
+    cache["results"].append(
+        {
+            "model": result.model,
+            "provider": result.provider,
+            "feedback_id": result.feedback_id,
+            "chunk_count": result.chunk_count,
+            "chunks": result.chunks,
+            "prompt_tokens": result.prompt_tokens,
+            "completion_tokens": result.completion_tokens,
+            "total_tokens": result.total_tokens,
+            "raw_cost": result.raw_cost,
+            "cost_per_1k": result.cost_per_1k,
+            "duration_ms": result.duration_ms,
+            "retries": result.retries,
+            "status": "error" if result.error else "success",
+            "error": result.error,
+            "timestamp": datetime.now().isoformat(),
+        }
+    )
+
+    save_cache(cache_path, cache)
+
+
+# ============ Конфигурация моделей ============
+
 MODELS = [
     ModelInfo("deepseek/deepseek-chat", False, "DeepSeek V3 (basic)"),
     ModelInfo("deepseek/deepseek-chat-v3.1", False, "DeepSeek V3.1"),
@@ -184,7 +296,7 @@ def make_api_request(
     messages: list,
     provider: Optional[str] = None,
     temperature: float = 0.3,
-    timeout: int = 120,
+    timeout: int = DEFAULT_TIMEOUT,
     request_id: str = "",
 ) -> tuple[dict, float]:
     """
@@ -210,24 +322,35 @@ def make_api_request(
         json.dump(request, f, ensure_ascii=False, indent=2)
 
     start_time = time.time()
-    result = subprocess.run(
-        [
-            "curl",
-            "-s",
-            "-X",
-            "POST",
-            "https://openrouter.ai/api/v1/chat/completions",
-            "-H",
-            f"Authorization: Bearer {os.environ.get('OPENROUTER_API_KEY', '')}",
-            "-H",
-            "Content-Type: application/json",
-            "-d",
-            f"@{request_path}",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+
+    try:
+        result = subprocess.run(
+            [
+                "curl",
+                "-s",
+                "-X",
+                "POST",
+                "https://openrouter.ai/api/v1/chat/completions",
+                "-H",
+                f"Authorization: Bearer {os.environ.get('OPENROUTER_API_KEY', '')}",
+                "-H",
+                "Content-Type: application/json",
+                "-d",
+                f"@{request_path}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        duration = time.time() - start_time
+        error_response = {"error": f"Timeout after {timeout}s"}
+        response_path = f"/tmp/benchmark_resp_{request_id}_timeout.txt"
+        with open(response_path, "w") as f:
+            f.write(f"Timeout after {timeout} seconds\n")
+        log(f"  [TIMEOUT] Request timed out after {timeout}s")
+        return error_response, duration
+
     duration = time.time() - start_time
 
     try:
@@ -255,7 +378,7 @@ def run_single_test(
     model: ModelInfo,
     provider: Optional[str],
     feedback: dict,
-    timeout: int = 120,
+    timeout: int = DEFAULT_TIMEOUT,
     request_id: str = "",
     retry_attempts: int = RETRY_ATTEMPTS,
     retry_delay: int = RETRY_DELAY,
@@ -295,11 +418,22 @@ def run_single_test(
         )
         total_duration += duration
 
-        # Проверяем на ошибки
+        # Проверяем на ошибки (включая timeout)
         if "error" in response:
             last_error = response["error"]
             log(f"  [ERROR] {response['error'][:100]}")
-            continue
+
+            # Timeout требует retry
+            if "timeout" in last_error.lower() and attempt < retry_attempts - 1:
+                log(f"  [TIMEOUT] Will retry...")
+                continue
+
+            # Другие ошибки тоже retry если есть попытки
+            if attempt < retry_attempts - 1:
+                continue
+
+            # Последняя попытка - сохраняем как ошибку
+            break
 
         # Парсинг ответа
         try:
@@ -387,8 +521,13 @@ def run_benchmark(
     log_path: str | None = None,
     retry_attempts: int = RETRY_ATTEMPTS,
     retry_delay: int = RETRY_DELAY,
+    force: bool = False,
 ):
-    """Запускает полное тестирование и генерирует HTML отчёт."""
+    """Запускает полное тестирование и генерирует HTML отчёт.
+
+    Args:
+        force: Если True - игнорирует кэш и запускает все тесты заново.
+    """
 
     # Инициализируем логирование
     if log_path:
@@ -397,12 +536,23 @@ def run_benchmark(
             f"Starting benchmark: {len(models)} models x {len(providers)} providers x {len(test_feedbacks)} feedbacks"
         )
 
+    # Загружаем кэш
+    output_dir = os.path.dirname(output_path) or "output"
+    cache_path = get_cache_path(output_dir)
+    cache = load_cache(cache_path) if not force else {"version": CACHE_VERSION, "results": []}
+
+    if not force and cache.get("results"):
+        log(f"  [CACHE] Found {len(cache['results'])} cached results")
+        cached_count = sum(1 for r in cache["results"] if r.get("status") == "success")
+        log(f"  [CACHE] {cached_count} successful results will be reused")
+
     results: list[TestResult] = []
     total_tests = len(models) * len(providers) * len(test_feedbacks)
     current_test = 0
     total_start_time = time.time()
     total_retries = 0
     failed_requests = []
+    skipped_from_cache = 0
 
     print(f"Starting benchmark: {total_tests} tests")
     print(f"Models: {len(models)}, Providers: {len(providers)}, Feedbacks: {len(test_feedbacks)}")
@@ -410,6 +560,9 @@ def run_benchmark(
         print(f"Retry: {retry_attempts} attempts with {retry_delay}s delay")
     if log_path:
         print(f"Logging to: {log_path}")
+    if not force and cache.get("results"):
+        print(f"Cache: {cache_path}")
+        print(f"  -> {skipped_from_cache} tests will be skipped from cache")
     print()
 
     try:
@@ -419,6 +572,25 @@ def run_benchmark(
                     current_test += 1
                     feedback_id = feedback.get("id", 0)
                     provider_name = provider or "auto"
+
+                    # Проверяем кэш
+                    cached_result = None
+                    if not force:
+                        cached_result = get_cached_result(cache, model.id, provider, feedback_id)
+
+                    if cached_result:
+                        # Используем закэшированный результат
+                        cached_result.status = "cached"
+                        results.append(cached_result)
+                        skipped_from_cache += 1
+
+                        log(
+                            f"[{current_test}/{total_tests}] {model.id} + {provider_name} + FB-{feedback_id}...",
+                            end=" ",
+                            flush=True,
+                        )
+                        log(f"CACHED: {cached_result.chunk_count} chunks")
+                        continue
 
                     log(
                         f"[{current_test}/{total_tests}] {model.id} + {provider_name} + FB-{feedback_id}...",
@@ -438,6 +610,7 @@ def run_benchmark(
                     )
 
                     total_retries += result.retries
+                    result.status = "error" if result.error else "success"
 
                     if result.error:
                         log(f"ERROR: {result.error[:50]}...")
@@ -461,6 +634,9 @@ def run_benchmark(
 
                     results.append(result)
 
+                    # Сохраняем в кэш
+                    add_to_cache(cache, result, cache_path)
+
                     # Rate limiting - пауза между запросами
                     time.sleep(1)
 
@@ -471,6 +647,7 @@ def run_benchmark(
         log(f"\n{'=' * 60}")
         log(f"Benchmark complete!")
         log(f"Total tests: {total_tests}")
+        log(f"Skipped from cache: {skipped_from_cache}")
         log(f"Total time: {total_duration:.2f}s ({total_duration / 60:.1f} min)")
         log(f"Total retries: {total_retries}")
         log(f"Failed requests: {total_errors}")
