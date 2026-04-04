@@ -1,0 +1,240 @@
+"""Тесты для обработчиков доменных событий."""
+
+from datetime import datetime
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from app.events import ChunkCreated, EventEmitter, QuestionCreated, get_event_emitter
+
+
+class TestSetupEventHandlers:
+    """Тесты настройки обработчиков событий."""
+
+    def test_setup_event_handlers_subscribes(self):
+        """Тест: setup_event_handlers подписывает обработчики на события."""
+        from app.events.handlers import setup_event_handlers
+
+        emitter = get_event_emitter()
+        initial_handlers = dict(emitter._handlers)
+
+        setup_event_handlers()
+
+        after_handlers = emitter._handlers
+
+        assert ChunkCreated in after_handlers
+        assert QuestionCreated in after_handlers
+
+        assert (
+            len(after_handlers.get(ChunkCreated, []))
+            >= len(initial_handlers.get(ChunkCreated, [])) + 1
+        )
+        assert (
+            len(after_handlers.get(QuestionCreated, []))
+            >= len(initial_handlers.get(QuestionCreated, [])) + 1
+        )
+
+
+class TestHandleChunkCreated:
+    """Тесты обработчика события создания чанка."""
+
+    def test_handle_chunk_created_dispatches_task(self):
+        """Тест: handle_chunk_created запускает Celery task для генерации эмбеддинга."""
+        from app.events.handlers import handle_chunk_created
+
+        event = ChunkCreated(
+            chunk_id=42,
+            text="Test chunk text",
+            feedback_id=1,
+            chunk_type="praise",
+            timestamp=datetime.now(),
+        )
+
+        with patch("app.workers.tasks.generate_embeddings_batch") as mock_task:
+            handle_chunk_created(event)
+
+            mock_task.delay.assert_called_once_with([42])
+
+    def test_handle_chunk_created_handles_exception(self):
+        """Тест: handle_chunk_created обрабатывает исключения без падения."""
+        from app.events.handlers import handle_chunk_created
+
+        event = ChunkCreated(
+            chunk_id=99,
+            text="Test",
+            feedback_id=1,
+            chunk_type="problem",
+            timestamp=datetime.now(),
+        )
+
+        with (
+            patch("app.workers.tasks.generate_embeddings_batch") as mock_task,
+            patch("logging.Logger.warning") as mock_warning,
+        ):
+            mock_task.delay.side_effect = ConnectionError("Redis unavailable")
+
+            handle_chunk_created(event)
+
+            mock_task.delay.assert_called_once_with([99])
+            mock_warning.assert_called_once()
+
+    def test_handle_question_created_handles_exception(self):
+        """Тест: handle_question_created обрабатывает исключения без падения."""
+        from app.events.handlers import handle_question_created
+
+        event = QuestionCreated(
+            question_id=10,
+            text="Test question",
+            timestamp=datetime.now(),
+        )
+
+        with (
+            patch("app.workers.tasks.generate_question_embeddings_batch") as mock_task,
+            patch("logging.Logger.warning") as mock_warning,
+        ):
+            mock_task.delay.side_effect = RuntimeError("Task queue full")
+
+            handle_question_created(event)
+
+            mock_task.delay.assert_called_once_with([10])
+            mock_warning.assert_called_once()
+
+
+class TestHandleQuestionCreated:
+    """Тесты обработчика события создания вопроса."""
+
+    def test_handle_question_created_dispatches_task(self):
+        """Тест: handle_question_created запускает Celery task для генерации эмбеддинга вопроса."""
+        from app.events.handlers import handle_question_created
+
+        event = QuestionCreated(
+            question_id=7,
+            text="Какой ваш любимый вопрос?",
+            timestamp=datetime.now(),
+        )
+
+        with patch("app.workers.tasks.generate_question_embeddings_batch") as mock_task:
+            handle_question_created(event)
+
+            mock_task.delay.assert_called_once_with([7])
+
+    def test_handle_question_created_handles_exception(self):
+        """Тест: handle_question_created обрабатывает исключения без падения."""
+        from app.events.handlers import handle_question_created
+
+        event = QuestionCreated(
+            question_id=10,
+            text="Test question",
+            timestamp=datetime.now(),
+        )
+
+        with (
+            patch("app.workers.tasks.generate_question_embeddings_batch") as mock_task,
+            patch("app.events.handlers.logger") as mock_logger,
+        ):
+            mock_task.delay.side_effect = RuntimeError("Task queue full")
+
+            handle_question_created(event)
+
+            mock_task.delay.assert_called_once_with([10])
+            mock_logger.warning.assert_called_once()
+            mock_logger.warning.assert_called_once()
+
+
+class TestEventEmitter:
+    """Тесты эмиттера событий."""
+
+    def test_emit_calls_handlers(self):
+        """Тест: emit вызывает всех подписанных обработчиков."""
+        emitter = EventEmitter()
+
+        call_log = []
+
+        def handler1(event):
+            call_log.append(("handler1", event.chunk_id))
+
+        def handler2(event):
+            call_log.append(("handler2", event.chunk_id))
+
+        emitter.subscribe(ChunkCreated, handler1)
+        emitter.subscribe(ChunkCreated, handler2)
+
+        event = ChunkCreated(
+            chunk_id=5,
+            text="Test",
+            feedback_id=1,
+            chunk_type="vibe",
+            timestamp=datetime.now(),
+        )
+
+        emitter.emit(event)
+
+        assert call_log == [("handler1", 5), ("handler2", 5)]
+
+    def test_emit_handles_handler_exception(self):
+        """Тест: emit продолжает работу при ошибке одного из обработчиков."""
+        emitter = EventEmitter()
+
+        call_log = []
+
+        def good_handler(event):
+            call_log.append("good")
+
+        def bad_handler(event):
+            raise ValueError("Handler error")
+
+        emitter.subscribe(ChunkCreated, good_handler)
+        emitter.subscribe(ChunkCreated, bad_handler)
+
+        event = ChunkCreated(
+            chunk_id=1,
+            text="Test",
+            feedback_id=1,
+            chunk_type="praise",
+            timestamp=datetime.now(),
+        )
+
+        emitter.emit(event)
+
+        assert "good" in call_log
+
+    def test_emit_no_handlers(self):
+        """Тест: emit без подписчиков не вызывает ошибок."""
+        emitter = EventEmitter()
+
+        event = QuestionCreated(
+            question_id=1,
+            text="Test",
+            timestamp=datetime.now(),
+        )
+
+        emitter.emit(event)
+
+    def test_subscribe_multiple_event_types(self):
+        """Тест: подписка на разные типы событий."""
+        emitter = EventEmitter()
+
+        chunk_handler_called = []
+        question_handler_called = []
+
+        emitter.subscribe(ChunkCreated, lambda e: chunk_handler_called.append(e.chunk_id))
+        emitter.subscribe(QuestionCreated, lambda e: question_handler_called.append(e.question_id))
+
+        chunk_event = ChunkCreated(
+            chunk_id=1,
+            text="Test",
+            feedback_id=1,
+            chunk_type="vibe",
+            timestamp=datetime.now(),
+        )
+        question_event = QuestionCreated(
+            question_id=2,
+            text="Test?",
+            timestamp=datetime.now(),
+        )
+
+        emitter.emit(chunk_event)
+        emitter.emit(question_event)
+
+        assert chunk_handler_called == [1]
+        assert question_handler_called == [2]
