@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import ARRAY, Integer, String, asc, cast, desc, func, select, text
+from sqlalchemy import ARRAY, Integer, String, Text, asc, cast, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.exceptions import DatabaseOperationError
@@ -197,6 +197,66 @@ class TopicRepository:
                 original_error=e,
             ) from e
 
+    async def get_topics_totals(self) -> dict[str, int]:
+        """
+        Возвращает агрегированные суммы по всем типам чанков.
+
+        Выполняет один SQL-запрос с SUM() вместо загрузки всех данных.
+
+        Returns:
+            dict[str, int]: {praise: N, problem: N, solution: N, proposal: N, vibe: N, total: N}
+        """
+        try:
+            unnested = (
+                select(
+                    func.unnest(Chunk.topics).label("topic"),
+                    func.sum(func.cast(Chunk.chunk_type == "praise", Integer)).label("praise"),
+                    func.sum(func.cast(Chunk.chunk_type == "problem", Integer)).label("problem"),
+                    func.sum(func.cast(Chunk.chunk_type == "solution", Integer)).label("solution"),
+                    func.sum(func.cast(Chunk.chunk_type == "proposal", Integer)).label("proposal"),
+                    func.sum(func.cast(Chunk.chunk_type == "vibe", Integer)).label("vibe"),
+                )
+                .group_by(func.unnest(Chunk.topics))
+                .subquery()
+            )
+
+            result = await self.session.execute(
+                select(
+                    func.sum(unnested.c.praise).label("praise"),
+                    func.sum(unnested.c.problem).label("problem"),
+                    func.sum(unnested.c.solution).label("solution"),
+                    func.sum(unnested.c.proposal).label("proposal"),
+                    func.sum(unnested.c.vibe).label("vibe"),
+                    func.sum(
+                        unnested.c.praise
+                        + unnested.c.problem
+                        + unnested.c.solution
+                        + unnested.c.proposal
+                        + unnested.c.vibe
+                    ).label("total"),
+                )
+            )
+            row = result.one()
+            return {
+                "praise": int(row.praise or 0),
+                "problem": int(row.problem or 0),
+                "solution": int(row.solution or 0),
+                "proposal": int(row.proposal or 0),
+                "vibe": int(row.vibe or 0),
+                "total": int(row.total or 0),
+            }
+        except Exception as e:
+            logger.error(
+                "topics_totals_failed",
+                operation="get_topics_totals",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить суммы по темам",
+                operation="get_topics_totals",
+                original_error=e,
+            ) from e
+
     async def get_topics_by_chunk_type(
         self,
         chunk_type: str,
@@ -314,15 +374,14 @@ class TopicRepository:
             dict: Информация о теме включая список чанков.
         """
         try:
-            topics_col = Chunk.topics
-            topic_filter = cast([topic_name], ARRAY(String))
+            topic_filter = cast([topic_name], Chunk.topics.type)
 
-            stmt = select(Chunk).where(topics_col.op("@>")(topic_filter))
+            stmt = select(Chunk).where(Chunk.topics.contains(topic_filter))
 
             if chunk_type:
                 stmt = stmt.where(Chunk.chunk_type == chunk_type)
 
-            count_stmt = select(func.count(Chunk.id)).where(topics_col.op("@>")(topic_filter))
+            count_stmt = select(func.count(Chunk.id)).where(Chunk.topics.contains(topic_filter))
             if chunk_type:
                 count_stmt = count_stmt.where(Chunk.chunk_type == chunk_type)
 
@@ -330,7 +389,7 @@ class TopicRepository:
             total = total_result.scalar() or 0
 
             unique_feedbacks_stmt = select(func.count(func.distinct(Chunk.feedback_id))).where(
-                topics_col.op("@>")(topic_filter)
+                Chunk.topics.contains(topic_filter)
             )
             if chunk_type:
                 unique_feedbacks_stmt = unique_feedbacks_stmt.where(Chunk.chunk_type == chunk_type)
@@ -341,7 +400,7 @@ class TopicRepository:
                 func.avg(Chunk.sentiment).label("avg"),
                 func.min(Chunk.sentiment).label("min"),
                 func.max(Chunk.sentiment).label("max"),
-            ).where(topics_col.op("@>")(topic_filter))
+            ).where(Chunk.topics.contains(topic_filter))
             if chunk_type:
                 sentiment_stmt = sentiment_stmt.where(Chunk.chunk_type == chunk_type)
             sentiment_result = await self.session.execute(sentiment_stmt)

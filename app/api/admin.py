@@ -1,12 +1,5 @@
 import secrets
-
-import secrets
-
-import secrets
-from datetime import UTC, timedelta, tzinfo
-
-import secrets
-from datetime import UTC, timedelta, tzinfo
+from datetime import UTC, tzinfo
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
@@ -388,69 +381,27 @@ async def list_topics(
     async with get_session_maker()() as session:
         topic_repo = TopicRepository(session)
 
-        # Все темы (для основной таблицы) — без лимита для подсчёта общей суммы
+        # Все темы (для основной таблицы)
         all_topics, all_total = await topic_repo.get_topics_summary(
             limit=limit, offset=offset, sort_by=sort, sort_order=order
         )
-        all_total_mentions, _ = await topic_repo.get_topics_summary(
-            limit=999999, offset=0, sort_by="topic", sort_order="asc"
-        )
+
+        # Агрегированные суммы по всем типам (один запрос в БД)
+        totals = await topic_repo.get_topics_totals()
 
         # Фильтрованные темы
         filtered_topics = None
         filtered_total = 0
-        filtered_total_mentions = 0
-        if type == "praise":
+        if type in ("praise", "problem", "proposal", "solution", "vibe"):
             filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
-                "praise", limit=limit, offset=offset, sort_by=sort, sort_order=order
-            )
-            filtered_total_mentions, _ = await topic_repo.get_topics_by_chunk_type(
-                "praise", limit=999999, offset=0, sort_by="topic", sort_order="asc"
-            )
-        elif type == "problem":
-            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
-                "problem", limit=limit, offset=offset, sort_by=sort, sort_order=order
-            )
-            filtered_total_mentions, _ = await topic_repo.get_topics_by_chunk_type(
-                "problem", limit=999999, offset=0, sort_by="topic", sort_order="asc"
-            )
-        elif type == "proposal":
-            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
-                "proposal", limit=limit, offset=offset, sort_by=sort, sort_order=order
-            )
-            filtered_total_mentions, _ = await topic_repo.get_topics_by_chunk_type(
-                "proposal", limit=999999, offset=0, sort_by="topic", sort_order="asc"
-            )
-        elif type == "solution":
-            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
-                "solution", limit=limit, offset=offset, sort_by=sort, sort_order=order
-            )
-            filtered_total_mentions, _ = await topic_repo.get_topics_by_chunk_type(
-                "solution", limit=999999, offset=0, sort_by="topic", sort_order="asc"
-            )
-        elif type == "vibe":
-            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
-                "vibe", limit=limit, offset=offset, sort_by=sort, sort_order=order
-            )
-            filtered_total_mentions, _ = await topic_repo.get_topics_by_chunk_type(
-                "vibe", limit=999999, offset=0, sort_by="topic", sort_order="asc"
+                type, limit=limit, offset=offset, sort_by=sort, sort_order=order
             )
 
     all_pages = (all_total + limit - 1) // limit if all_total > 0 else 1
     filtered_pages = (filtered_total + limit - 1) // limit if filtered_total > 0 else 1
 
-    # Суммируем упоминания по всем данным (не только по текущей странице)
-    total_all_mentions = sum(t["total"] for t in all_total_mentions)
-    total_filtered_mentions = (
-        sum(t["count"] for t in filtered_total_mentions) if filtered_total_mentions else 0
-    )
-
-    # Суммы по каждому типу для вкладок (по всем данным, не по странице)
-    praise_total = sum(t["praise"] for t in all_total_mentions)
-    problem_total = sum(t["problem"] for t in all_total_mentions)
-    solution_total = sum(t["solution"] for t in all_total_mentions)
-    proposal_total = sum(t["proposal"] for t in all_total_mentions)
-    vibe_total = sum(t["vibe"] for t in all_total_mentions)
+    # Сумма упоминаний для текущей вкладки (если выбрана)
+    total_filtered_mentions = totals.get(type, 0) if type else 0
 
     return templates.TemplateResponse(
         "topics/index.html",
@@ -465,47 +416,13 @@ async def list_topics(
             "filtered_pages": filtered_pages,
             "total_topics": all_total,
             "total_filtered": filtered_total,
-            "total_all_mentions": total_all_mentions,
+            "total_all_mentions": totals["total"],
             "total_filtered_mentions": total_filtered_mentions,
-            "praise_total_count": praise_total,
-            "problem_total_count": problem_total,
-            "solution_total_count": solution_total,
-            "proposal_total_count": proposal_total,
-            "vibe_total_count": vibe_total,
-            "sort_by": sort,
-            "sort_order": order,
-            "emojis": get_app_settings().emojis,
-            "chunk_type_names": get_app_settings().chunk_type_names,
-        },
-    )
-
-    # Суммы по каждому типу для вкладок (по всем данным, не по странице)
-    praise_total = sum(t["praise"] for t in all_total_mentions)
-    problem_total = sum(t["problem"] for t in all_total_mentions)
-    solution_total = sum(t["solution"] for t in all_total_mentions)
-    proposal_total = sum(t["proposal"] for t in all_total_mentions)
-    vibe_total = sum(t["vibe"] for t in all_total_mentions)
-
-    return templates.TemplateResponse(
-        "topics/index.html",
-        {
-            "request": request,
-            "title": "Темы",
-            "topics": all_topics,
-            "filtered_topics": filtered_topics,
-            "current_type": type,
-            "current_page": page,
-            "all_pages": all_pages,
-            "filtered_pages": filtered_pages,
-            "total_topics": all_total,
-            "total_filtered": filtered_total,
-            "total_all_mentions": total_all_mentions,
-            "total_filtered_mentions": total_filtered_mentions,
-            "praise_total_count": praise_total,
-            "problem_total_count": problem_total,
-            "solution_total_count": solution_total,
-            "proposal_total_count": proposal_total,
-            "vibe_total_count": vibe_total,
+            "praise_total_count": totals["praise"],
+            "problem_total_count": totals["problem"],
+            "solution_total_count": totals["solution"],
+            "proposal_total_count": totals["proposal"],
+            "vibe_total_count": totals["vibe"],
             "sort_by": sort,
             "sort_order": order,
             "emojis": get_app_settings().emojis,
