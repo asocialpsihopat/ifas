@@ -8,9 +8,6 @@ Classes:
 """
 
 import asyncio
-import asyncio
-import asyncio
-import asyncio
 import time
 from collections.abc import Callable
 from functools import wraps
@@ -22,11 +19,11 @@ from app.core.config import get_app_settings
 
 router = APIRouter()
 
-# Инициализируем настройки
-app_settings = get_app_settings()
 
-# Проверяем включены ли метрики
-METRICS_ENABLED = app_settings.metrics.get("enabled", True)
+def _is_metrics_enabled() -> bool:
+    """Проверяет, включены ли метрики (читает конфиг при каждом вызове)."""
+    return get_app_settings().metrics.get("enabled", True)
+
 
 # Счетчики
 PROCESSED_FEEDBACKS = Counter(
@@ -125,6 +122,31 @@ LLM_COST = Counter(
     ["type"],
 )
 
+# Info-метрика (версия приложения)
+from prometheus_client import Gauge, Info
+
+APP_INFO = Info(
+    "ifas_app",
+    "Application information",
+)
+
+# Gauge для мониторинга очередей и пулов
+CELERY_QUEUE_LENGTH = Gauge(
+    "ifas_celery_queue_length",
+    "Current Celery queue length",
+    ["queue"],
+)
+
+DB_POOL_ACTIVE = Gauge(
+    "ifas_db_pool_active_connections",
+    "Active database pool connections",
+)
+
+BATCH_BUFFER_SIZE = Gauge(
+    "ifas_batch_buffer_size",
+    "Current batch buffer size (feedback count)",
+)
+
 
 @router.get("/metrics")
 async def metrics():
@@ -139,12 +161,12 @@ async def metrics():
 
 def is_metrics_enabled() -> bool:
     """Проверяет, включены ли метрики."""
-    return METRICS_ENABLED
+    return _is_metrics_enabled()
 
 
 def increment_processed_feedbacks() -> None:
     """Увеличивает счетчик обработанных отзывов."""
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         PROCESSED_FEEDBACKS.inc()
 
 
@@ -155,7 +177,7 @@ def increment_created_chunks(count: int = 1) -> None:
     Args:
         count: Количество созданных чанков.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         CREATED_CHUNKS.inc(count)
 
 
@@ -166,7 +188,7 @@ def increment_llm_requests(request_type: str) -> None:
     Args:
         request_type: Тип запроса (chat/embedding/chunking).
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         LLM_REQUESTS.labels(type=request_type).inc()
 
 
@@ -178,7 +200,7 @@ def increment_llm_tokens_prompt(request_type: str, tokens: int) -> None:
         request_type: Тип запроса (chunking/chat).
         tokens: Количество токенов.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         LLM_TOKENS_PROMPT.labels(type=request_type).inc(tokens)
 
 
@@ -190,7 +212,7 @@ def increment_llm_tokens_completion(request_type: str, tokens: int) -> None:
         request_type: Тип запроса (chunking/chat).
         tokens: Количество токенов.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         LLM_TOKENS_COMPLETION.labels(type=request_type).inc(tokens)
 
 
@@ -202,7 +224,7 @@ def increment_llm_tokens_reasoning(request_type: str, tokens: int) -> None:
         request_type: Тип запроса (chunking).
         tokens: Количество токенов.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         LLM_TOKENS_REASONING.labels(type=request_type).inc(tokens)
 
 
@@ -214,13 +236,13 @@ def increment_llm_cost(request_type: str, cost: float) -> None:
         request_type: Тип запроса (chunking/chat).
         cost: Стоимость в USD.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         LLM_COST.labels(type=request_type).inc(cost)
 
 
 def increment_rag_requests() -> None:
     """Увеличивает счетчик RAG запросов."""
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         RAG_REQUESTS.inc()
 
 
@@ -231,7 +253,7 @@ def increment_errors(error_type: str) -> None:
     Args:
         error_type: Тип ошибки.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         ERRORS.labels(type=error_type).inc()
 
 
@@ -243,7 +265,7 @@ def observe_llm_duration(request_type: str, duration: float) -> None:
         request_type: Тип запроса.
         duration: Длительность в секундах.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         LLM_REQUEST_DURATION.labels(type=request_type).observe(duration)
 
 
@@ -254,7 +276,7 @@ def observe_rag_duration(duration: float) -> None:
     Args:
         duration: Длительность в секундах.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         RAG_REQUEST_DURATION.observe(duration)
 
 
@@ -265,7 +287,7 @@ def increment_database_error(operation: str) -> None:
     Args:
         operation: Операция, вызвавшая ошибку.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         DATABASE_ERRORS.labels(operation=operation).inc()
 
 
@@ -277,7 +299,7 @@ def observe_database_query_duration(operation: str, duration: float) -> None:
         operation: Тип операции.
         duration: Длительность в секундах.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         DATABASE_QUERY_DURATION.labels(operation=operation).observe(duration)
 
 
@@ -288,7 +310,7 @@ def increment_llm_error(error_type: str) -> None:
     Args:
         error_type: Тип ошибки (balance, rate_limit, auth, connection, server, other).
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         LLM_ERRORS.labels(type=error_type).inc()
 
 
@@ -300,7 +322,7 @@ def increment_celery_task(task_name: str, status: str) -> None:
         task_name: Название задачи.
         status: Статус выполнения (success/fail).
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         CELERY_TASK_TOTAL.labels(task_name=task_name, status=status).inc()
 
 
@@ -313,7 +335,7 @@ def observe_celery_task_duration(task_name: str, status: str, duration: float) -
         status: Статус выполнения (success/fail).
         duration: Длительность в секундах.
     """
-    if METRICS_ENABLED:
+    if _is_metrics_enabled():
         CELERY_TASK_DURATION.labels(task_name=task_name, status=status).observe(duration)
 
 

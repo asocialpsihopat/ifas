@@ -1031,18 +1031,18 @@ class DeepSeekProvider(LLMProvider):
 
             usage = raw_response.usage
             if usage:
-                app_metrics.increment_llm_tokens_prompt("chunking", usage.prompt_tokens)
-                app_metrics.increment_llm_tokens_completion("chunking", usage.completion_tokens)
+                app_metrics.increment_llm_tokens_prompt(stage or "chunking", usage.prompt_tokens)
+                app_metrics.increment_llm_tokens_completion(stage or "chunking", usage.completion_tokens)
                 if hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
                     reasoning_tokens = (
                         getattr(usage.completion_tokens_details, "reasoning_tokens", 0) or 0
                     )
-                    app_metrics.increment_llm_tokens_reasoning("chunking", reasoning_tokens)
+                    app_metrics.increment_llm_tokens_reasoning(stage or "chunking", reasoning_tokens)
                 if hasattr(usage, "cost") and usage.cost:
-                    app_metrics.increment_llm_cost("chunking", usage.cost)
+                    app_metrics.increment_llm_cost(stage or "chunking", usage.cost)
 
-            app_metrics.increment_llm_requests("chunking")
-            app_metrics.observe_llm_duration("chunking", duration)
+            app_metrics.increment_llm_requests(stage or "chunking")
+            app_metrics.observe_llm_duration(stage or "chunking", duration)
 
             feedbacks_results = []
             results = []
@@ -1410,18 +1410,18 @@ class DeepSeekProvider(LLMProvider):
 
             usage = raw_response.usage
             if usage:
-                app_metrics.increment_llm_tokens_prompt("chunking", usage.prompt_tokens)
-                app_metrics.increment_llm_tokens_completion("chunking", usage.completion_tokens)
+                app_metrics.increment_llm_tokens_prompt(stage or "chunking", usage.prompt_tokens)
+                app_metrics.increment_llm_tokens_completion(stage or "chunking", usage.completion_tokens)
                 if hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
                     reasoning_tokens = (
                         getattr(usage.completion_tokens_details, "reasoning_tokens", 0) or 0
                     )
-                    app_metrics.increment_llm_tokens_reasoning("chunking", reasoning_tokens)
+                    app_metrics.increment_llm_tokens_reasoning(stage or "chunking", reasoning_tokens)
                 if hasattr(usage, "cost") and usage.cost:
-                    app_metrics.increment_llm_cost("chunking", usage.cost)
+                    app_metrics.increment_llm_cost(stage or "chunking", usage.cost)
 
-            app_metrics.increment_llm_requests("chunking")
-            app_metrics.observe_llm_duration("chunking", duration)
+            app_metrics.increment_llm_requests(stage or "chunking")
+            app_metrics.observe_llm_duration(stage or "chunking", duration)
 
             feedbacks_results = []
             results = []
