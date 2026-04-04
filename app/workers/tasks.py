@@ -235,6 +235,10 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             # Stage 1 only - mark as completed
             feedback.processing_stage = "completed"
             feedback.is_processed = True
+        elif not app_settings.stage1_enabled and not app_settings.stage2_enabled:
+            # Оба этапа отключены - помечаем как completed без обработки
+            feedback.processing_stage = "completed"
+            feedback.is_processed = True
 
         await session.commit()
 

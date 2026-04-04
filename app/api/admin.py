@@ -241,23 +241,16 @@ async def retry_stage2(feedback_id: int, authenticated: bool = Depends(verify_cr
         if not feedback:
             raise HTTPException(status_code=404, detail="Отзыв не найден")
 
-        if feedback.processing_stage not in ("stage1", "completed"):
+        if feedback.processing_stage != "stage1":
             raise HTTPException(
                 status_code=400,
-                detail=f"Невозможно выполнить Stage 2: текущий этап = {feedback.processing_stage}",
+                detail=f"Невозможно выполнить Stage 2: текущий этап = {feedback.processing_stage}. Требуется stage1.",
             )
 
-        if feedback.processing_stage == "completed":
-            raise HTTPException(
-                status_code=400,
-                detail="Второй этап уже выполнен. Используйте /rechunk для полной пере обработки.",
-            )
+        # Запускаем stage2 напрямую, без сброса на stage1
+        from app.workers.tasks import process_feedbacks_batch
 
-        # Reset to stage1 and trigger reprocessing
-        feedback.processing_stage = "stage1"
-        await session.commit()
-
-    process_feedback_chunking.delay(feedback_id)
+        process_feedbacks_batch.delay([feedback_id], stage="stage2")
 
     logger.info("feedback_stage2_retry", feedback_id=feedback_id)
 

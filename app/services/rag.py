@@ -150,11 +150,21 @@ class RagService:
         # Генерируем эмбеддинг вопроса
         query_embedding = await self._provider.embed(question)
 
-        # Ищем похожие чанки в базе (с retry логикой)
-        chunks = await self._search_chunks_with_retry(
-            embedding=query_embedding.embedding,
-            top_k=top_k,
-        )
+        # Если переданы конкретные chunk_ids - используем их, иначе ищем по вектору
+        if chunk_ids:
+            async with get_session_maker()() as session:
+                chunk_repo = ChunkRepository(session)
+                chunks = []
+                for cid in chunk_ids:
+                    chunk = await chunk_repo.get_by_id(cid)
+                    if chunk:
+                        chunks.append(chunk)
+        else:
+            # Ищем похожие чанки в базе (с retry логикой)
+            chunks = await self._search_chunks_with_retry(
+                embedding=query_embedding.embedding,
+                top_k=top_k,
+            )
 
         # Если чанки не найдены - возвращаем сообщение о недостаточности данных
         if not chunks:

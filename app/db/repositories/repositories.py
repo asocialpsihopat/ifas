@@ -510,7 +510,7 @@ class ChunkRepository:
         self,
         embedding: list[float],
         top_k: int = 10,
-        sentiment_filter: str | None = None,
+        sentiment_filter: float | None = None,
         chunk_type_filter: str | None = None,
     ) -> list[Chunk]:
         """
@@ -1264,6 +1264,7 @@ class FeedbackAnswerRepository:
                 answer = FeedbackAnswer(
                     feedback_id=feedback_id,
                     question_type=data["question_type"],
+                    answer_text=data.get("answer_text"),
                     headline=data.get("headline"),
                     sentiment=data.get("sentiment"),
                     is_coherent=data.get("is_coherent"),

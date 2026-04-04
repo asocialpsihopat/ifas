@@ -149,6 +149,7 @@ class ChunkingService:
         """
         app_settings = self._get_app_settings()
         result = MultistageResult()
+        stage2_feedbacks = feedbacks  # по умолчанию используем оригинальные данные
 
         # Stage 1
         if app_settings.stage1_enabled and feedbacks:
@@ -170,14 +171,19 @@ class ChunkingService:
             # Extract answers_basics from stage1 results to pass to stage2
             if stage1_results:
                 stage1_answers_basics = self.extract_answers_basics_from_results(stage1_results)
-                # Add answers_basics to each feedback for stage2
+                # Создаём копии feedbacks для stage2, чтобы не мутировать входные данные
+                stage2_feedbacks = []
                 for fb in feedbacks:
-                    fb_id = fb.get("feedback_id")
+                    fb_copy = dict(fb)
+                    fb_id = fb_copy.get("feedback_id")
                     if fb_id and fb_id in stage1_answers_basics:
-                        fb["answers_basics"] = stage1_answers_basics[fb_id]
+                        fb_copy["answers_basics"] = stage1_answers_basics[fb_id]
+                    stage2_feedbacks.append(fb_copy)
+            else:
+                stage2_feedbacks = feedbacks
 
         # Stage 2
-        if app_settings.stage2_enabled and feedbacks:
+        if app_settings.stage2_enabled and stage2_feedbacks:
             stage2_config = self._prompts.get("chunking_stage2", {})
             system = self._inject_common_preamble(stage2_config.get("system", ""))
             user_template = stage2_config.get("user_template", "")
@@ -185,7 +191,7 @@ class ChunkingService:
             from app.llm.base import TOOL_STAGE2_ANALYSIS
 
             stage2_results = await self._provider.analyze_feedbacks(
-                feedbacks=feedbacks,
+                feedbacks=stage2_feedbacks,
                 system_prompt=system,
                 user_template=user_template,
                 stage="stage2",
