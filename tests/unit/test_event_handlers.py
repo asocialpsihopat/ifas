@@ -208,7 +208,14 @@ class TestEventEmitter:
             timestamp=datetime.now(),
         )
 
+        # Должно выполниться без исключений
         emitter.emit(event)
+
+        # Убеждаемся что handlers действительно пуст
+        assert len(emitter._handlers) == 0
+
+        # Убеждаемся что handlers действительно пуст
+        assert len(emitter._handlers) == 0
 
     def test_subscribe_multiple_event_types(self):
         """Тест: подписка на разные типы событий."""

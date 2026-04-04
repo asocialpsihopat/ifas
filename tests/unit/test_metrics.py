@@ -130,25 +130,72 @@ class TestMetrics:
     def test_increment_processed_feedbacks_metrics_disabled(self):
         """Тест: метрики выключены - инкремент не вызывается."""
         import app.api.metrics as metrics_module
-        from app.api.metrics import increment_processed_feedbacks
+        from app.api.metrics import PROCESSED_FEEDBACKS, increment_processed_feedbacks
 
         original_func = metrics_module._is_metrics_enabled
         metrics_module._is_metrics_enabled = lambda: False
 
+        original_inc = PROCESSED_FEEDBACKS.inc
+        call_count = [0]
+
+        def track_inc():
+            call_count[0] += 1
+            return original_inc()
+
+        PROCESSED_FEEDBACKS.inc = track_inc
+
         try:
             increment_processed_feedbacks()
+            assert call_count[0] == 0, "Counter should NOT be incremented when metrics disabled"
         finally:
             metrics_module._is_metrics_enabled = original_func
+            PROCESSED_FEEDBACKS.inc = original_inc
 
     def test_increment_created_chunks_metrics_disabled(self):
         """Тест: метрики выключены - инкремент не вызывается."""
         import app.api.metrics as metrics_module
-        from app.api.metrics import increment_created_chunks
+        from app.api.metrics import CREATED_CHUNKS, increment_created_chunks
 
         original_func = metrics_module._is_metrics_enabled
         metrics_module._is_metrics_enabled = lambda: False
 
+        original_inc = CREATED_CHUNKS.inc
+        call_count = [0]
+
+        def track_inc(n=1):
+            call_count[0] += 1
+            return original_inc(n)
+
+        CREATED_CHUNKS.inc = track_inc
+
         try:
             increment_created_chunks(5)
+            assert call_count[0] == 0, "Counter should NOT be incremented when metrics disabled"
         finally:
             metrics_module._is_metrics_enabled = original_func
+            CREATED_CHUNKS.inc = original_inc
+            PROCESSED_FEEDBACKS.inc = original_inc
+
+    def test_increment_created_chunks_metrics_disabled(self):
+        """Тест: метрики выключены - инкремент не вызывается."""
+        import app.api.metrics as metrics_module
+        from app.api.metrics import CREATED_CHUNKS, increment_created_chunks
+
+        original_func = metrics_module._is_metrics_enabled
+        metrics_module._is_metrics_enabled = lambda: False
+
+        original_inc = CREATED_CHUNKS.inc
+        call_count = [0]
+
+        def track_inc(n=1):
+            call_count[0] += 1
+            return original_inc(n)
+
+        CREATED_CHUNKS.inc = track_inc
+
+        try:
+            increment_created_chunks(5)
+            assert call_count[0] == 0, "Counter should NOT be incremented when metrics disabled"
+        finally:
+            metrics_module._is_metrics_enabled = original_func
+            CREATED_CHUNKS.inc = original_inc

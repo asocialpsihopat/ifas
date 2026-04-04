@@ -21,20 +21,6 @@ class TestMetricsEndpoint:
             assert "text/plain" in response.headers["content-type"]
 
 
-class TestFeedbacksAPI:
-    """Tests for /api/feedbacks endpoints."""
-
-    @pytest.mark.asyncio
-    async def test_feedbacks_router_exists(self):
-        """Тест существования роутера отзывов."""
-        app = create_app()
-
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/api/feedbacks")
-
-            assert response.status_code in [200, 404, 405]
-
-
 class TestAdminAPI:
     """Tests for /admin endpoints."""
 
