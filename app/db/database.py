@@ -18,6 +18,7 @@ Functions:
 """
 
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import (
@@ -195,16 +196,16 @@ async def close_db() -> None:
 async_session_maker = get_session_maker
 
 
-def create_session_maker_for_worker() -> async_sessionmaker[AsyncSession]:
+def _create_worker_engine_and_session() -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
     """
-    Создает новую фабрику сессий для Celery worker процессов.
+    Создаёт изолированный engine и session_maker для Celery worker.
 
     Важно: Celery использует fork(), после чего соединения с БД
     из родительского процесса становятся невалидными.
     Эта функция создает изолированный движок для каждого worker процесса.
 
     Returns:
-        async_sessionmaker: Новая фабрика сессий для worker.
+        tuple[AsyncEngine, async_sessionmaker]: Движок и фабрика сессий.
     """
     settings = get_settings()
     app_settings = get_app_settings()
@@ -225,4 +226,34 @@ def create_session_maker_for_worker() -> async_sessionmaker[AsyncSession]:
         expire_on_commit=False,
     )
 
-    return session_maker
+    return engine, session_maker
+
+
+@asynccontextmanager
+async def worker_session() -> AsyncGenerator[AsyncSession, None]:
+    """
+    Контекстный менеджер для Celery worker процессов.
+
+    Создаёт изолированный engine + session_maker, гарантирует
+    engine.dispose() при выходе (даже при исключении).
+
+    Важно: Celery использует fork(), соединения из родительского
+    процесса невалидны — нужен изолированный engine.
+
+    Yields:
+        AsyncSession: Асинхронная сессия для работы с БД.
+
+    Example:
+        async def my_celery_task():
+            async with worker_session() as session:
+                repo = FeedbackRepository(session)
+                feedback = await repo.get_by_id(123)
+                await session.commit()
+    """
+    engine, session_maker = _create_worker_engine_and_session()
+    try:
+        async with session_maker() as session:
+            yield session
+    finally:
+        await engine.dispose()
+        logger.debug("worker_session_disposed")

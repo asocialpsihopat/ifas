@@ -140,11 +140,91 @@ class TestEnsurePgvector:
             assert result is None
 
 
-class TestCreateSessionMakerForWorker:
-    """Тесты функции create_session_maker_for_worker."""
+class TestWorkerSession:
+    """Тесты контекстного менеджера worker_session."""
 
-    def test_create_session_maker_for_worker_returns_tuple(self):
-        """Тест: create_session_maker_for_worker возвращает async_sessionmaker."""
+    @pytest.mark.asyncio
+    async def test_worker_session_yields_session(self):
+        """Тест: worker_session возвращает AsyncSession."""
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        mock_engine = MagicMock()
+        mock_engine.dispose = AsyncMock()
+        mock_session = AsyncMock(spec=AsyncSession)
+        mock_session_maker = MagicMock()
+        mock_session_maker.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session_maker.return_value.__aexit__ = AsyncMock(return_value=None)
+
+        with (
+            patch(
+                "app.db.database._create_worker_engine_and_session",
+                return_value=(mock_engine, mock_session_maker),
+            ),
+        ):
+            from app.db.database import worker_session
+
+            async with worker_session() as session:
+                assert session is mock_session
+
+            mock_engine.dispose.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_worker_session_disposes_on_error(self):
+        """Тест: worker_session гарантирует engine.dispose() даже при исключении."""
+        mock_engine = MagicMock()
+        mock_engine.dispose = AsyncMock()
+        mock_session = AsyncMock()
+        mock_session_maker = MagicMock()
+        mock_session_maker.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session_maker.return_value.__aexit__ = AsyncMock(return_value=None)
+
+        with (
+            patch(
+                "app.db.database._create_worker_engine_and_session",
+                return_value=(mock_engine, mock_session_maker),
+            ),
+        ):
+            from app.db.database import worker_session
+
+            with pytest.raises(ValueError):
+                async with worker_session() as session:
+                    raise ValueError("test error")
+
+            mock_engine.dispose.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_worker_session_closes_session_on_error(self):
+        """Тест: session.__aexit__ вызывается даже при исключении."""
+        mock_engine = MagicMock()
+        mock_engine.dispose = AsyncMock()
+        mock_session = AsyncMock()
+        mock_aexit = AsyncMock(return_value=None)
+        mock_session_maker = MagicMock()
+        mock_session_maker.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session_maker.return_value.__aexit__ = mock_aexit
+
+        with (
+            patch(
+                "app.db.database._create_worker_engine_and_session",
+                return_value=(mock_engine, mock_session_maker),
+            ),
+        ):
+            from app.db.database import worker_session
+
+            with pytest.raises(RuntimeError):
+                async with worker_session() as session:
+                    raise RuntimeError("db error")
+
+            # session.__aexit__ вызван (это закрывает сессию)
+            mock_aexit.assert_awaited_once()
+            mock_engine.dispose.assert_awaited_once()
+
+
+class TestCreateWorkerEngineAndSession:
+    """Тесты функции _create_worker_engine_and_session."""
+
+    def test_returns_tuple(self):
+        """Тест: _create_worker_engine_and_session возвращает (engine, session_maker)."""
         from sqlalchemy.ext.asyncio import async_sessionmaker
 
         mock_settings = MagicMock()
@@ -163,8 +243,9 @@ class TestCreateSessionMakerForWorker:
             patch("app.db.database.get_settings", return_value=mock_settings),
             patch("app.db.database.get_app_settings", return_value=mock_app_settings),
         ):
-            from app.db.database import create_session_maker_for_worker
+            from app.db.database import _create_worker_engine_and_session
 
-            result = create_session_maker_for_worker()
+            engine, session_maker = _create_worker_engine_and_session()
 
-            assert isinstance(result, async_sessionmaker)
+            assert hasattr(engine, "dispose")
+            assert isinstance(session_maker, async_sessionmaker)

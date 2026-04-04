@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo
 from app.api import metrics as app_metrics
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
-from app.db.database import create_session_maker_for_worker
+from app.db.database import worker_session
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, SourceFeedbackRepository
 from app.llm.base import ChunkResult
 from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
@@ -97,8 +97,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
     from app.services.chunking import ChunkingService
 
     app_settings = get_app_settings()
-    session_maker = create_session_maker_for_worker()
-    async with session_maker() as session:
+    async with worker_session() as session:
         feedback_repo = FeedbackRepository(session)
         source_feedback_repo = SourceFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
@@ -256,8 +255,7 @@ async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
     Returns:
         dict: Количество обновленных чанков.
     """
-    session_maker = create_session_maker_for_worker()
-    async with session_maker() as session:
+    async with worker_session() as session:
         chunk_repo = ChunkRepository(session)
         embedding_service = EmbeddingService()
 
@@ -362,8 +360,7 @@ async def _process_csv_rows(
     from app.llm.token_counter import count_feedback_tokens
     from app.services.batch_batcher import create_token_batches
 
-    session_maker = create_session_maker_for_worker()
-    async with session_maker() as session:
+    async with worker_session() as session:
         source_feedback_repo = SourceFeedbackRepository(session)
         questions_mapping = get_csv_questions_mapping()
         feedback_ids: list[int] = []
@@ -472,7 +469,7 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
+        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -507,7 +504,7 @@ def process_feedback_chunking(self, feedback_id: int):
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
+        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
 
 
 async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "stage1") -> dict:
@@ -530,8 +527,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         SourceFeedbackRepository,
     )
 
-    session_maker = create_session_maker_for_worker()
-    async with session_maker() as session:
+    async with worker_session() as session:
         feedback_repo = FeedbackRepository(session)
         source_feedback_repo = SourceFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
@@ -645,7 +641,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     all_chunks.extend([(result.feedback_id, chunk) for chunk in feedback_chunks])
         else:
             # Stage 2: Only update existing records with headlines and detailed_topics
-            all_chunks = []
             for result in results:
                 if result.feedback_id in summaries:
                     summary = summaries[result.feedback_id]
@@ -668,6 +663,22 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                                 detailed_topics=detail.detailed_topics,
                             )
 
+            # Stage 2 не создаёт чанки — коммитим изменения и выходим
+            await session.commit()
+
+            logger.info(
+                "stage2_batch_processed",
+                feedback_ids=feedback_ids,
+                feedbacks_processed=len(valid_feedback_ids),
+            )
+
+            return {
+                "feedbacks_processed": len(valid_feedback_ids),
+                "chunks_created": 0,
+                "relations_created": 0,
+            }
+
+        # Stage 1 only: create chunks and embeddings
         if not all_chunks:
             logger.warning("no_chunks_generated_in_batch")
             return {
@@ -783,7 +794,7 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
+        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
 
 
 @celery_app.task(bind=True)
@@ -841,7 +852,7 @@ def generate_embeddings_batch(self, chunk_ids: list[int]):
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
+        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
 
 
 async def generate_question_embeddings_async(question_ids: list[int]) -> dict:
@@ -857,10 +868,9 @@ async def generate_question_embeddings_async(question_ids: list[int]) -> dict:
     from app.db.repositories import QuestionRepository
     from app.services.chunking import EmbeddingService
 
-    session_maker = create_session_maker_for_worker()
     embedding_service = EmbeddingService()
 
-    async with session_maker() as session:
+    async with worker_session() as session:
         question_repo = QuestionRepository(session)
 
         updated_count = 0
@@ -914,7 +924,7 @@ def generate_question_embeddings_batch(self, question_ids: list[int]):
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
+        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
 
 
 def add_feedback_to_buffer(
