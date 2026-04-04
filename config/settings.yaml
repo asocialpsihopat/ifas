@@ -133,6 +133,6 @@ embedding:
 
 celery:
   # Количество параллельных процессов-воркеров
-  worker_concurrency: 4
+  worker_concurrency: 1
   # Количество задач для предварительной загрузки каждым воркером
-  worker_prefetch_multiplier: 4
+  worker_prefetch_multiplier: 1
