@@ -111,6 +111,12 @@ class TopicRepository:
                 count_stmt = count_stmt.order_by(
                     sort_direction(func.avg(unnested_topics.c.sentiment))
                 )
+            elif sort_by in ("praise", "problem", "proposal", "solution", "vibe"):
+                count_stmt = count_stmt.order_by(
+                    sort_direction(
+                        func.sum(func.cast(unnested_topics.c.chunk_type == sort_by, Integer))
+                    )
+                )
 
             total_stmt = select(func.count()).select_from(
                 select(unnested_topics.c.topic).distinct().subquery()
@@ -218,7 +224,7 @@ class TopicRepository:
                 unnested_topics.c.topic,
                 func.count(unnested_topics.c.id).label("count"),
                 func.array_agg(unnested_topics.c.sentiment).label("sentiments"),
-                func.array_agg(func.distinct(unnested_topics.c.feedback_id)).label("feedback_ids"),
+                func.array_agg(unnested_topics.c.chunk_type).label("chunk_types"),
             ).group_by(unnested_topics.c.topic)
 
             if sort_by == "topic":
@@ -230,6 +236,12 @@ class TopicRepository:
             elif sort_by == "median_sentiment":
                 count_stmt = count_stmt.order_by(
                     sort_direction(func.avg(unnested_topics.c.sentiment))
+                )
+            elif sort_by in ("praise", "problem", "proposal", "solution", "vibe"):
+                count_stmt = count_stmt.order_by(
+                    sort_direction(
+                        func.sum(func.cast(unnested_topics.c.chunk_type == sort_by, Integer))
+                    )
                 )
 
             total_stmt = select(func.count()).select_from(
