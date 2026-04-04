@@ -464,11 +464,11 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 
         return {"feedback_count": len(feedback_ids), "feedback_ids": feedback_ids}
 
-    except Exception:
+    except Exception as exc:
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        raise
+        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -499,11 +499,11 @@ def process_feedback_chunking(self, feedback_id: int):
 
         return result
 
-    except Exception:
+    except Exception as exc:
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        raise
+        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
 
 
 async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "stage1") -> dict:
@@ -805,11 +805,11 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
 
         return result
 
-    except Exception:
+    except Exception as exc:
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        raise
+        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
 
 
 @celery_app.task(bind=True)
@@ -863,11 +863,11 @@ def generate_embeddings_batch(self, chunk_ids: list[int]):
 
         return result
 
-    except Exception:
+    except Exception as exc:
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        raise
+        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
 
 
 async def generate_question_embeddings_async(question_ids: list[int]) -> dict:
@@ -936,11 +936,11 @@ def generate_question_embeddings_batch(self, question_ids: list[int]):
 
         return result
 
-    except Exception:
+    except Exception as exc:
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        raise
+        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
 
 
 def add_feedback_to_buffer(
@@ -1001,16 +1001,21 @@ def flush_batch_buffers(self):
 
     try:
         accumulator = BatchAccumulator()
-        flushed_batches = accumulator.flush_timed_out_buffers()
+        timed_out_buffers = accumulator.get_timed_out_buffers()
 
         flushed_count = 0
         total_feedbacks = 0
+        dispatched_keys: list[str] = []
 
-        for feedback_ids in flushed_batches:
+        for key, feedback_ids in timed_out_buffers:
             if feedback_ids:
                 process_feedbacks_batch.delay(feedback_ids, stage="stage1")  # type: ignore[attr-defined]
+                dispatched_keys.append(key)
                 flushed_count += 1
                 total_feedbacks += len(feedback_ids)
+
+        for key in dispatched_keys:
+            accumulator._redis.delete(key)
 
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "success")
@@ -1028,9 +1033,9 @@ def flush_batch_buffers(self):
             "total_feedbacks": total_feedbacks,
         }
 
-    except Exception:
+    except Exception as exc:
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        logger.error("flush_batch_buffers_failed", error=str(Exception))
+        logger.error("flush_batch_buffers_failed", error=str(exc))
         raise

@@ -7,6 +7,10 @@ Classes:
     Инкрементные функции для счетчиков и гистограмм.
 """
 
+import asyncio
+import asyncio
+import asyncio
+import asyncio
 import time
 from collections.abc import Callable
 from functools import wraps
@@ -334,24 +338,22 @@ def time_metric(metric_func: Callable, metric_name: str, *args, **kwargs):
             start = time.time()
             try:
                 result = await func(*args, **kwargs)
-                duration = time.time() - start
-                metric_func(metric_name, duration)
                 return result
             finally:
-                pass
+                duration = time.time() - start
+                metric_func(metric_name, duration)
 
         @wraps(func)
         def sync_wrapper(*args, **kwargs):
             start = time.time()
             try:
                 result = func(*args, **kwargs)
-                duration = time.time() - start
-                metric_func(metric_name, duration)
                 return result
             finally:
-                pass
+                duration = time.time() - start
+                metric_func(metric_name, duration)
 
-        if hasattr(func, "__await__"):
+        if asyncio.iscoroutinefunction(func):
             return async_wrapper
         return sync_wrapper
 

@@ -55,8 +55,8 @@ processing:
   stage2_enabled: true
   
   # Stage-specific models
-  stage1_model: "deepseek/deepseek-chat-v3.1"
-  stage2_model: "deepseek/deepseek-r1"
+  stage1_model: "qwen/qwen3.6-plus:free"
+  stage2_model: "qwen/qwen3.6-plus:free"
   
   # Stage-specific settings
   stage1_temperature: 0.3

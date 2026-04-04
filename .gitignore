@@ -42,3 +42,4 @@ test_data/
 backups/
 debug/
 docs/source/_build/
+benchmark/output/

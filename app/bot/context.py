@@ -8,6 +8,14 @@ Classes:
     ConversationContext: Управление контекстом разговора.
 """
 
+import json
+
+import json
+
+import json
+
+import json
+
 import redis.asyncio as redis
 
 
@@ -59,8 +67,8 @@ class ConversationContext:
         r = await self._get_redis()
         key = f"conversation:{user_id}"
 
-        # Формат: "question|answer"
-        message = f"{question}|{answer}"
+        # Формат: JSON {"q": "...", "a": "..."}
+        message = json.dumps({"q": question, "a": answer}, ensure_ascii=False)
 
         # Добавляем в начало списка
         await r.lpush(key, message)
@@ -86,9 +94,14 @@ class ConversationContext:
 
         history = []
         for msg in messages:
-            parts = msg.split("|", 1)
-            if len(parts) == 2:
-                history.append((parts[0], parts[1]))
+            try:
+                data = json.loads(msg)
+                history.append((data["q"], data["a"]))
+            except (json.JSONDecodeError, KeyError):
+                # Обратная совместимость со старым форматом "question|answer"
+                parts = msg.split("|", 1)
+                if len(parts) == 2:
+                    history.append((parts[0], parts[1]))
 
         return history
 

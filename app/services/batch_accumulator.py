@@ -203,19 +203,21 @@ class BatchAccumulator:
             "first_added": int(data[2]) if data[2] else 0,
         }
 
-    def flush_timed_out_buffers(self) -> list[list[int]]:
+    def get_timed_out_buffers(self) -> list[tuple[str, list[int]]]:
         """
-        Отправляет все буферы, превысившие таймаут.
+        Возвращает все буферы, превысившие таймаут, БЕЗ удаления.
 
-        Сканирует все буферы и отправляет те, у которых
+        Сканирует все буферы и возвращает те, у которых
         с момента first_added прошло больше batch_timeout_seconds.
+        Ключи НЕ удаляются — вызывающий код должен удалить их
+        самостоятельно после успешной отправки задач.
 
         Returns:
-            list[list[int]]: Список списков feedback_ids отправленных буферов.
+            list[tuple[str, list[int]]]: Список кортежей (ключ, feedback_ids).
         """
         timeout = self._settings.batch_timeout_seconds
         current_time = int(time.time())
-        flushed: list[list[int]] = []
+        result: list[tuple[str, list[int]]] = []
 
         cursor = 0
         pattern = self._get_scan_pattern()
@@ -232,12 +234,66 @@ class BatchAccumulator:
                 first_added = int(data[0])
                 if current_time - first_added >= timeout:
                     feedback_ids = json.loads(data[1])
-                    self._redis.delete(key)
-                    flushed.append(feedback_ids)
+                    result.append((key, feedback_ids))
 
             if cursor == 0:
                 break
 
+        return result
+
+    def get_timed_out_buffers(self) -> list[tuple[str, list[int]]]:
+        """
+        Возвращает все буферы, превысившие таймаут, БЕЗ удаления.
+
+        Сканирует все буферы и возвращает те, у которых
+        с момента first_added прошло больше batch_timeout_seconds.
+        Ключи НЕ удаляются — вызывающий код должен удалить их
+        самостоятельно после успешной отправки задач.
+
+        Returns:
+            list[tuple[str, list[int]]]: Список кортежей (ключ, feedback_ids).
+        """
+        timeout = self._settings.batch_timeout_seconds
+        current_time = int(time.time())
+        result: list[tuple[str, list[int]]] = []
+
+        cursor = 0
+        pattern = self._get_scan_pattern()
+
+        while True:
+            cursor, keys = self._redis.scan(cursor, match=pattern, count=100)
+
+            for key in keys:
+                data = self._redis.hmget(key, "first_added", "feedback_ids")
+
+                if not data[0] or not data[1]:
+                    continue
+
+                first_added = int(data[0])
+                if current_time - first_added >= timeout:
+                    feedback_ids = json.loads(data[1])
+                    result.append((key, feedback_ids))
+
+            if cursor == 0:
+                break
+
+        return result
+
+    def flush_timed_out_buffers(self) -> list[list[int]]:
+        """
+        Отправляет все буферы, превысившие таймаут.
+
+        Сканирует все буферы и отправляет те, у которых
+        с момента first_added прошло больше batch_timeout_seconds.
+
+        Returns:
+            list[list[int]]: Список списков feedback_ids отправленных буферов.
+        """
+        timed_out = self.get_timed_out_buffers()
+        flushed: list[list[int]] = []
+        for key, feedback_ids in timed_out:
+            self._redis.delete(key)
+            flushed.append(feedback_ids)
         return flushed
 
     def get_all_buffer_keys(self) -> list[str]:
