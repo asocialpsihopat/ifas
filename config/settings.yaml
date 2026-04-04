@@ -68,7 +68,7 @@ processing:
   stage1_max_tokens: 5000
   stage2_max_tokens: 5000
   stage1_max_completion_tokens: 32000
-  stage2_max_completion_tokens: 32000
+  stage2_max_completion_tokens: 128000
 
   chunk_batch_size: 1
   embedding_batch_size: 32

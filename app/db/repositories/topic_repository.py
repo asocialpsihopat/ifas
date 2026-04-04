@@ -23,7 +23,21 @@ def _calculate_median(values: list[float]) -> float | None:
 
 def _validate_sort_by(sort_by: str) -> str:
     """Validate and normalize sort_by parameter."""
-    allowed = {"topic", "count", "median_sentiment"}
+    aliases = {
+        "median": "median_sentiment",
+        "total": "count",
+    }
+    sort_by = aliases.get(sort_by, sort_by)
+    allowed = {
+        "topic",
+        "count",
+        "median_sentiment",
+        "praise",
+        "problem",
+        "proposal",
+        "solution",
+        "vibe",
+    }
     if sort_by not in allowed:
         return "count"
     return sort_by
@@ -224,7 +238,6 @@ class TopicRepository:
                 unnested_topics.c.topic,
                 func.count(unnested_topics.c.id).label("count"),
                 func.array_agg(unnested_topics.c.sentiment).label("sentiments"),
-                func.array_agg(unnested_topics.c.chunk_type).label("chunk_types"),
             ).group_by(unnested_topics.c.topic)
 
             if sort_by == "topic":
