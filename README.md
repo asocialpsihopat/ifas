@@ -116,7 +116,7 @@ python -m app.bot.main
 Система использует два этапа обработки отзывов:
 
 ### Этап 1: Базовое чанкирование
-- **Модель**: `deepseek/deepseek-chat`
+- **Модель**: `qwen/qwen3.6-plus:free` (или другая через OpenRouter)
 - **Задачи**:
   - Разбиение ответов на смысловые чанки
   - Определение тональности каждого чанка
@@ -124,7 +124,7 @@ python -m app.bot.main
   - Определение `is_detailed` для каждого ответа
 
 ### Этап 2: Детальный анализ
-- **Модель**: `deepseek/deepseek-r1-0528`
+- **Модель**: `qwen/qwen3.6-plus:free` (или другая через OpenRouter)
 - **Задачи** (только для ответов с `is_detailed=true`):
   - Создание заголовков для развёрнутых ответов
   - Извлечение подробно раскрытых тем
@@ -139,8 +139,8 @@ python -m app.bot.main
 processing:
   stage1_enabled: true
   stage2_enabled: true
-  stage1_model: "deepseek/deepseek-chat"
-  stage2_model: "deepseek/deepseek-r1-0528"
+  stage1_model: "qwen/qwen3.6-plus:free"
+  stage2_model: "qwen/qwen3.6-plus:free"
   stage1_temperature: 0.3
   stage2_temperature: 0.5
 ```
@@ -160,6 +160,8 @@ processing:
 ```bash
 curl -X POST http://localhost:8000/admin/feedbacks/123/retry-stage2
 ```
+Это запустит Stage 2 напрямую (без сброса на Stage 1).
+Это запустит Stage 2 напрямую (без сброса на Stage 1).
 
 ## Debug режим
 
@@ -196,7 +198,7 @@ ifas/
 │   ├── prompts.yaml
 │   └── error_messages.yaml
 ├── templates/        # Jinja2 шаблоны
-├── tests/            # Тесты (300+ unit тестов)
+├── tests/            # Тесты (430+ unit тестов)
 ├── alembic_migrations/  # Миграции БД
 ├── docker-compose.yml
 └── pyproject.toml
@@ -239,10 +241,17 @@ pre-commit run --all-files
 ### Prometheus метрики
 
 - `/metrics` — эндпоинт для Prometheus
-- `ifas_llm_requests_total` — счётчик LLM запросов
-- `ifas_llm_request_duration_seconds` — длительность LLM запросов
-- `ifas_celery_task_total` — счётчик задач Celery
-- `ifas_database_query_duration_seconds` — длительность запросов к БД
+- `ifas_llm_requests_total` — счётчик LLM запросов (с лейблом `type`: stage1/stage2/chat/embedding)
+- `ifas_llm_request_duration_seconds` — гистограмма длительности LLM запросов
+- `ifas_llm_tokens_prompt_total` / `ifas_llm_tokens_completion_total` — счётчики токенов
+- `ifas_llm_tokens_reasoning_total` — reasoning токены (R1 модели)
+- `ifas_llm_cost_total` — стоимость LLM запросов в USD
+- `ifas_celery_task_total` — счётчик задач Celery (с лейблами `task_name`, `status`)
+- `ifas_database_query_duration_seconds` — гистограмма запросов к БД
+- `ifas_app_info` — информация о приложении (версия)
+- `ifas_celery_queue_length` — длина очереди Celery (gauge)
+- `ifas_db_pool_active_connections` — активные соединения БД (gauge)
+- `ifas_batch_buffer_size` — размер буфера батчей (gauge)
 
 ### Health check
 

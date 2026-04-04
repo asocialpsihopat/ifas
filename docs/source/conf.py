@@ -14,7 +14,7 @@ sys.path.insert(0, str(project_root))
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = "Insomnia Feedback Analysis System"
-copyright = "2025, Insomnia Festival"
+copyright = "2025-2026, Insomnia Festival"
 author = "Insomnia Festival"
 release = "0.1.0"
 
