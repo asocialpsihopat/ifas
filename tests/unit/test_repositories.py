@@ -336,13 +336,6 @@ class TestTopicRepository:
                 self.sentiments = sentiments
                 self.feedback_ids = feedback_ids
 
-        class Row:
-            def __init__(self, topic, count, sentiments, feedback_ids):
-                self.topic = topic
-                self.count = count
-                self.sentiments = sentiments
-                self.feedback_ids = feedback_ids
-
         mock_result = MagicMock()
         mock_result.all.return_value = [
             Row("атмосфера", 5, [0.8, 0.6], [1, 2]),
