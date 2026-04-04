@@ -7,6 +7,7 @@ from datetime import UTC, timedelta, tzinfo
 
 import secrets
 from datetime import UTC, timedelta, tzinfo
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -44,29 +45,10 @@ def _get_display_timezone() -> tzinfo:
     from app.core.config import get_app_settings
 
     tz_name = get_app_settings().app.get("display_timezone", "UTC")
-    return timedelta(hours=3) if tz_name == "Europe/Moscow" else timedelta()
-
-
-def _format_datetime_msk(dt) -> str:
-    """Форматирует datetime в локальном timezone."""
-    if dt is None:
-        return "—"
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
-    tz = _get_display_timezone()
-    local_dt = dt.astimezone(tz)
-    return local_dt.strftime("%d.%m.%Y %H:%M")
-
-
-templates.env.filters["msk"] = _format_datetime_msk
-
-
-def _get_display_timezone() -> tzinfo:
-    """Возвращает timezone для отображения из конфига."""
-    from app.core.config import get_app_settings
-
-    tz_name = get_app_settings().app.get("display_timezone", "UTC")
-    return timedelta(hours=3) if tz_name == "Europe/Moscow" else timedelta()
+    try:
+        return ZoneInfo(tz_name)
+    except Exception:
+        return ZoneInfo("UTC")
 
 
 def _format_datetime_msk(dt) -> str:
@@ -121,8 +103,7 @@ async def list_feedbacks(
             year=year, limit=limit, offset=offset, sort_by=sort, sort_order=order
         )
 
-        batches = await batches_repo.get_batches(year=year)
-        batches_total = len(batches)
+        batches, batches_total = await batches_repo.get_batches(year=year)
         summary_all = await batches_repo.get_batches_summary(year=year)
         summary_stage1 = await batches_repo.get_batches_summary(year=year, stage="stage1")
         summary_stage2 = await batches_repo.get_batches_summary(year=year, stage="stage2")
