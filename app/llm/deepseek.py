@@ -12,6 +12,8 @@ Classes:
 
 from __future__ import annotations
 
+import asyncio
+import asyncio
 import json
 import re
 import time
@@ -245,11 +247,28 @@ class DeepSeekProvider(LLMProvider):
         try:
             start_time = time.time()
 
-            response = await self._client.embeddings.create(
-                model=self._embedding_model,
-                input=text,
-                dimensions=TARGET_EMBEDDING_DIM,
-            )
+            raw_response = None
+            for attempt in range(3):
+                try:
+                    raw_response = await self._client.embeddings.create(
+                        model=self._embedding_model,
+                        input=text,
+                        dimensions=TARGET_EMBEDDING_DIM,
+                    )
+                    break
+                except RateLimitError as e:
+                    if attempt == 2:
+                        raise
+                    delay = 5 * (2**attempt)
+                    logger.warning(
+                        "rate_limit_retry_embed", attempt=attempt, delay=delay, error=str(e)
+                    )
+                    await asyncio.sleep(delay)
+
+            if raw_response is None:
+                raise RuntimeError("Embedding response is None after retries")
+
+            response = raw_response
 
             if isinstance(response, str):
                 data = json.loads(response)
@@ -325,11 +344,28 @@ class DeepSeekProvider(LLMProvider):
         try:
             start_time = time.time()
 
-            response = await self._client.embeddings.create(
-                model=self._embedding_model,
-                input=texts,
-                dimensions=TARGET_EMBEDDING_DIM,
-            )
+            raw_response = None
+            for attempt in range(3):
+                try:
+                    raw_response = await self._client.embeddings.create(
+                        model=self._embedding_model,
+                        input=texts,
+                        dimensions=TARGET_EMBEDDING_DIM,
+                    )
+                    break
+                except RateLimitError as e:
+                    if attempt == 2:
+                        raise
+                    delay = 5 * (2**attempt)
+                    logger.warning(
+                        "rate_limit_retry_embed_batch", attempt=attempt, delay=delay, error=str(e)
+                    )
+                    await asyncio.sleep(delay)
+
+            if raw_response is None:
+                raise RuntimeError("Embedding batch response is None after retries")
+
+            response = raw_response
 
             if isinstance(response, str):
                 data = json.loads(response)
@@ -864,14 +900,42 @@ class DeepSeekProvider(LLMProvider):
                 summary_file.write_text("\n".join(summary_lines))
                 logger.info("llm_debug_request_saved", path=str(prompt_file), stage=stage)
 
-            raw_response = await self._client.chat.completions.create(
-                model=chunking_model,
-                messages=messages,
-                tools=[effective_tool_schema],
-                temperature=chunking_temperature,
-                max_tokens=stage_max_tokens,
-                extra_body=extra_body,
-            )
+            raw_response = None
+            max_retries_429 = 3
+            base_delay = 5
+
+            for attempt in range(max_retries_429):
+                try:
+                    raw_response = await self._client.chat.completions.create(
+                        model=chunking_model,
+                        messages=messages,
+                        tools=[effective_tool_schema],
+                        temperature=chunking_temperature,
+                        max_tokens=stage_max_tokens,
+                        extra_body=extra_body,
+                    )
+                    break
+                except RateLimitError as e:
+                    if attempt == max_retries_429 - 1:
+                        logger.error(
+                            "rate_limit_exceeded",
+                            attempt=attempt,
+                            max_retries=max_retries_429,
+                            error=str(e),
+                        )
+                        raise
+                    delay = base_delay * (2**attempt)
+                    logger.warning(
+                        "rate_limit_retry",
+                        attempt=attempt,
+                        delay=delay,
+                        error=str(e),
+                    )
+                    await asyncio.sleep(delay)
+
+            if raw_response is None:
+                raise RuntimeError("LLM response is None after retries")
+
             duration = time.time() - start_time
 
             if settings.llm_debug:
@@ -1032,12 +1096,16 @@ class DeepSeekProvider(LLMProvider):
             usage = raw_response.usage
             if usage:
                 app_metrics.increment_llm_tokens_prompt(stage or "chunking", usage.prompt_tokens)
-                app_metrics.increment_llm_tokens_completion(stage or "chunking", usage.completion_tokens)
+                app_metrics.increment_llm_tokens_completion(
+                    stage or "chunking", usage.completion_tokens
+                )
                 if hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
                     reasoning_tokens = (
                         getattr(usage.completion_tokens_details, "reasoning_tokens", 0) or 0
                     )
-                    app_metrics.increment_llm_tokens_reasoning(stage or "chunking", reasoning_tokens)
+                    app_metrics.increment_llm_tokens_reasoning(
+                        stage or "chunking", reasoning_tokens
+                    )
                 if hasattr(usage, "cost") and usage.cost:
                     app_metrics.increment_llm_cost(stage or "chunking", usage.cost)
 
@@ -1411,12 +1479,16 @@ class DeepSeekProvider(LLMProvider):
             usage = raw_response.usage
             if usage:
                 app_metrics.increment_llm_tokens_prompt(stage or "chunking", usage.prompt_tokens)
-                app_metrics.increment_llm_tokens_completion(stage or "chunking", usage.completion_tokens)
+                app_metrics.increment_llm_tokens_completion(
+                    stage or "chunking", usage.completion_tokens
+                )
                 if hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
                     reasoning_tokens = (
                         getattr(usage.completion_tokens_details, "reasoning_tokens", 0) or 0
                     )
-                    app_metrics.increment_llm_tokens_reasoning(stage or "chunking", reasoning_tokens)
+                    app_metrics.increment_llm_tokens_reasoning(
+                        stage or "chunking", reasoning_tokens
+                    )
                 if hasattr(usage, "cost") and usage.cost:
                     app_metrics.increment_llm_cost(stage or "chunking", usage.cost)
 

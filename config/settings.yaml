@@ -65,8 +65,8 @@ processing:
   stage2_reasoning_effort: "high"
   stage1_max_tokens: 30000
   stage2_max_tokens: 30000
-  stage1_max_completion_tokens: 16000
-  stage2_max_completion_tokens: 16000
+  stage1_max_completion_tokens: 64000
+  stage2_max_completion_tokens: 64000
 
   chunk_batch_size: 1
   embedding_batch_size: 32
@@ -74,9 +74,11 @@ processing:
 batch_processing:
   # Максимальное количество токенов в одном батче для Stage1 чанкинга
   # Включает: overhead (system + template + schema) + тексты ответов + reserve
-  max_batch_tokens: 12000
+  # Модель qwen3.6-plus имеет контекст 1M токенов, 100K — разумный лимит
+  max_batch_tokens: 100000
   # Резерв токенов для ответа LLM (completion tokens)
-  reserve_tokens_for_response: 4000
+  # 64K достаточно для детального анализа 10+ отзывов
+  reserve_tokens_for_response: 64000
   # Таймаут в секундах для flush буфера при потоковой обработке
   batch_timeout_seconds: 30
   # Метод оценки токенов: "tiktoken" (точный) или "chars" (для отладки)

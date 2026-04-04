@@ -472,7 +472,7 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
+        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -507,7 +507,7 @@ def process_feedback_chunking(self, feedback_id: int):
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
+        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
 
 
 async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "stage1") -> dict:
@@ -783,7 +783,7 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
+        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
 
 
 @celery_app.task(bind=True)
@@ -841,7 +841,7 @@ def generate_embeddings_batch(self, chunk_ids: list[int]):
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
+        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
 
 
 async def generate_question_embeddings_async(question_ids: list[int]) -> dict:
@@ -914,7 +914,7 @@ def generate_question_embeddings_batch(self, question_ids: list[int]):
         duration = time.time() - start_time
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
+        self.retry(exc=exc, countdown=120 * (2 ** self.request.retries))
 
 
 def add_feedback_to_buffer(
