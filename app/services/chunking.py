@@ -396,35 +396,6 @@ class ChunkingService:
         """
         return sum(len(text) for text in answers.values() if text)
 
-    def build_chunk_relations(
-        self,
-        result: FeedbackResult,
-    ) -> list[tuple[str, str, float]]:
-        """
-        Строит список связей между чанками из результата анализа.
-
-        NOTE: Временно не используется — поиск связей между чанками
-        отключён, так как перегружает LLM и ухудшает качество чанкинга.
-        Код сохранён для возможного возврата к этой схеме.
-
-        Args:
-            result: Результат анализа одного отзыва.
-
-        Returns:
-            list[tuple[str, str, float]]: Список кортежей (source_chunk_id, target_chunk_id, confidence).
-        """
-        relations: list[tuple[str, str, float]] = []
-
-        chunk_ids_in_result = {chunk.chunk_id for chunk in result.chunks}
-
-        for chunk in result.chunks:
-            if chunk.related_chunk_ids:
-                for related_id in chunk.related_chunk_ids:
-                    if related_id in chunk_ids_in_result:
-                        relations.append((chunk.chunk_id, related_id, chunk.confidence))
-
-        return relations
-
 
 class EmbeddingService:
     """

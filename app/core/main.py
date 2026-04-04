@@ -39,10 +39,9 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    from app.api import admin, feedback
+    from app.api import admin
 
     app.include_router(admin.router, prefix="/admin", tags=["admin"])
-    app.include_router(feedback.router, prefix="/api/feedbacks", tags=["feedbacks"])
 
     if app_settings.metrics.get("enabled", True):
         from app.api import metrics

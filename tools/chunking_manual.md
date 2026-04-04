@@ -18,9 +18,58 @@
 └─────────────────┘     └──────────────┘     └─────────────┘     └────────────────┘
 ```
 
+## Режимы работы
+
+### Auto-batch (по умолчанию)
+
+Автоматически находит все отзывы без чанков, разбивает на батчи по токенам, сохраняет каждый батч в отдельный файл.
+
+```bash
+# Сгенерировать промпты для всех необработанных отзывов
+python -m tools.prompts.generate_chunk_prompt
+
+# С ограничением количества отзывов
+python -m tools.prompts.generate_chunk_prompt --limit 50
+
+# Для stage2 (детальный анализ)
+python -m tools.prompts.generate_chunk_prompt --stage stage2
+
+# В указанную директорию
+python -m tools.prompts.generate_chunk_prompt --output-dir ./prompts
+
+# Принудительно (игнорировать несоответствия)
+python -m tools.prompts.generate_chunk_prompt --force
+```
+
+**Критерии выбора отзывов:**
+- `processing_stage IS NULL` — никогда не запускался
+- `processing_stage = 'stage1'` — stage1 отправлен в LLM, но не завершён
+
+**Верификация:** перед генерацией проверяется, что у выбранных отзывов действительно нет чанков в БД. Если найдено несоответствие — выдаётся ошибка с подробностями. Флаг `--force` позволяет продолжить.
+
+**Формат файлов:** `prompts_batch_001.jsonl`, `prompts_batch_002.jsonl` и т.д. Каждый файл содержит один батч, оптимально подобранный по количеству токенов.
+
+### Manual режим (ручной выбор)
+
+Ручной выбор конкретных отзывов по ID или диапазону. Один файл на выходе.
+
+```bash
+# По списку ID
+python -m tools.prompts.generate_chunk_prompt --ids 1,5,10,15
+
+# По диапазону
+python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10
+
+# В файл
+python -m tools.prompts.generate_chunk_prompt --ids 1,2,3 -o prompts.jsonl
+
+# Режим для ручного копирования
+python -m tools.prompts.generate_chunk_prompt --ids 1,2,3 --raw
+```
+
 ## Сценарии запуска
 
-### Сценарий 1: Изнутри докер-контейнера
+### Сценарий 1: Auto-batch (рекомендуемый)
 
 ```bash
 # 1. Поднять контейнер с базой данных
@@ -29,24 +78,19 @@ docker-compose up -d db
 # 2. Зайти в контейнер app
 docker-compose exec app bash
 
-# 3. Сгенерировать промпты (сохраняем в test_data)
-python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 -o /app/test_data/prompts.jsonl
+# 3. Сгенерировать промпты (auto-batch)
+python -m tools.prompts.generate_chunk_prompt --output-dir /app/test_data/
 
-# 4. Скопировать файл на хост (из другого терминала)
-docker-compose cp app:/app/test_data/prompts.jsonl ./test_data/
+# 4. Скопировать файлы на хост (из другого терминала)
+docker-compose cp app:/app/test_data/ ./test_data/
 
 # 5. Открыть deepseek.com в браузере, создать новый чат
-#    Приложить файл prompts.jsonl к окну ввода
+#    Приложить файл prompts_batch_001.jsonl к окну ввода
+#    После получения ответа — импортировать, затем следующий батч
 
-# 6. После получения ответа от DeepSeek:
-#    - Сохранить ответ как response.json в ./test_data/
-
-# 7. Скопировать файл в контейнер (из другого терминала)
-docker-compose cp ./test_data/response.json app:/app/test_data/
-
-# 8. Импортировать (сначала проверить в dry-run)
-docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.json --dry-run
-docker-compose exec app python -m tools.import.import_chunks /app/test_data/response.json
+# 6. Импортировать (сначала проверить в dry-run)
+docker-compose exec app python -m tools.import.import_chunks /app/test_data/response_001.json --dry-run
+docker-compose exec app python -m tools.import.import_chunks /app/test_data/response_001.json
 ```
 
 ### Сценарий 2: С хост-машины (только БД в контейнере)
@@ -58,12 +102,12 @@ docker-compose up -d db
 # 2. Установить зависимости локально (требуется Python 3.13+)
 pip install -e .
 
-# 3. Сгенерировать промпты (с --db-host localhost)
-python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
+# 3. Сгенерировать промпты (auto-batch)
+python -m tools.prompts.generate_chunk_prompt --db-host localhost --output-dir ./prompts
 
 # 4. Обработать в DeepSeek (через браузер)
 
-# 5. Импортировать (с --db-host localhost)
+# 5. Импортировать
 python -m tools.import.import_chunks response.json --dry-run --db-host localhost
 python -m tools.import.import_chunks response.json --db-host localhost
 
@@ -76,26 +120,35 @@ docker-compose down
 ### generate_chunk_prompt.py
 
 ```bash
-python -m tools.prompts.generate_chunk_prompt --first-id 1 [опции]
+python -m tools.prompts.generate_chunk_prompt [опции]
 
 Опции:
-  --first-id ID       Первый ID feedback для экспорта (диапазон)
-  --last-id ID        Последний ID feedback (по умолчанию: first-id + 9)
-  --ids IDS           Список ID через запятую (например: 1,5,10,15)
-  -o, --output FILE   Путь для сохранения JSON файла
-  --raw               Режим для ручного копирования (без JSON)
+  --ids IDS           Список ID через запятую (manual режим)
+  --first-id ID       Первый ID feedback для диапазона (manual режим)
+  --last-id ID        Последний ID (по умолчанию: first-id + 9)
+  --output-dir DIR    Директория для сохранения (auto-batch режим, по умолчанию: .)
+  -o, --output FILE   Путь для сохранения JSONL файла (manual режим)
+  --limit N           Максимальное количество отзывов (auto-batch режим)
+  --raw               Режим для ручного копирования (manual режим)
   --db-host HOST      Хост БД (по умолчанию: из DATABASE_URL)
   --stage STAGE       Этап: stage1 или stage2
+  --force             Игнорировать ошибки верификации
 
 Примеры:
-  # Экспорт 10 отзывов (с 1 по 10)
+  # Auto-batch для всех необработанных отзывов
+  python -m tools.prompts.generate_chunk_prompt
+
+  # Auto-batch с ограничением
+  python -m tools.prompts.generate_chunk_prompt --limit 50
+
+  # Экспорт 10 отзывов (manual режим)
   python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
 
-  # Экспорт конкретных ID
+  # Экспорт конкретных ID (manual режим)
   python -m tools.prompts.generate_chunk_prompt --ids 1,5,10,15 -o prompts.jsonl
 
   # С хост-машины
-  python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 --db-host localhost -o prompts.jsonl
+  python -m tools.prompts.generate_chunk_prompt --db-host localhost --output-dir ./prompts
 ```
 
 ### import_chunks.py
@@ -219,9 +272,22 @@ python -m tools.import.import_chunks FILE [опции]
 
 ## Устранение проблем
 
-### Ошибка "Не найден feedback"
+### Ошибка "Отзывы для обработки не найдены"
 
-Убедитесь, что в таблице `feedbacks` есть записи с указанным `id`.
+Все отзывы уже обработаны. Проверьте статус в БД:
+```sql
+SELECT processing_stage, COUNT(*) FROM feedbacks GROUP BY processing_stage;
+```
+
+### Ошибка несоответствия processing_stage и чанков
+
+Некоторые отзывы имеют `processing_stage = 'stage1'`, но чанки уже есть в БД. Это может произойти если:
+- Импорт чанков был выполнен вручную, но `processing_stage` не обновлён
+- Произошёл сбой при обработке
+
+Решение:
+- Исправить `processing_stage` вручную в БД
+- Или использовать `--force` для продолжения
 
 ### Ошибка парсинга JSON
 
@@ -231,7 +297,7 @@ python -m tools.import.import_chunks FILE [опции]
 
 При запуске с хост-машины используйте параметр `--db-host localhost`:
 ```bash
-python -m tools.prompts.generate_chunk_prompt --first-id 1 --db-host localhost -o prompts.jsonl
+python -m tools.prompts.generate_chunk_prompt --db-host localhost --output-dir ./prompts
 python -m tools.import.import_chunks response.json --db-host localhost
 ```
 

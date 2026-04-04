@@ -55,17 +55,47 @@ _bot_messages = get_bot_messages()
 FEEDBACK_NOT_FOUND = _bot_messages["errors"]["feedback_not_found"]
 NO_SOURCES = _bot_messages["errors"]["no_sources"]
 
+# Маппинг названий типов чанков (рус/eng) → ключ для репозитория
+_CHUNK_TYPE_MAP = {
+    "похвала": "praises",
+    "praises": "praises",
+    "проблема": "problems",
+    "проблемы": "problems",
+    "problems": "problems",
+    "предложение": "proposals",
+    "предложения": "proposals",
+    "proposals": "proposals",
+    "решение": "solutions",
+    "решения": "solutions",
+    "solutions": "solutions",
+    "вайб": "vibe",
+    "вайбы": "vibe",
+    "vibe": "vibe",
+}
+
+# Маппинг названий типов чанков (рус/eng) → ключ для репозитория
+_CHUNK_TYPE_MAP = {
+    "похвала": "praises",
+    "praises": "praises",
+    "проблема": "problems",
+    "проблемы": "problems",
+    "problems": "problems",
+    "предложение": "proposals",
+    "предложения": "proposals",
+    "proposals": "proposals",
+    "решение": "solutions",
+    "решения": "solutions",
+    "solutions": "solutions",
+    "вайб": "vibe",
+    "вайбы": "vibe",
+    "vibe": "vibe",
+}
+
 # Формируем HELP_TEXT из шаблона
 HELP_TEXT = render_bot_template(
     "help.txt",
     commands=_bot_messages["commands"],
 )
-
-
-class FeedbackStates:
-    """Класс для определения состояний FSM (Finite State Machine)."""
-
-    waiting_for_question = "waiting_for_question"
 
 
 @router.message(Command("start"))
@@ -519,25 +549,8 @@ async def cmd_topic(message: Message) -> None:
     topic_name = args[0]
     chunk_type = args[1] if len(args) > 1 else None
 
-    chunk_type_map = {
-        "похвала": "praises",
-        "praises": "praises",
-        "проблема": "problems",
-        "проблемы": "problems",
-        "problems": "problems",
-        "предложение": "proposals",
-        "предложения": "proposals",
-        "proposals": "proposals",
-        "решение": "solutions",
-        "решения": "solutions",
-        "solutions": "solutions",
-        "вайб": "vibe",
-        "вайбы": "vibe",
-        "vibe": "vibe",
-    }
-
-    if chunk_type and chunk_type in chunk_type_map:
-        chunk_type = chunk_type_map[chunk_type]
+    if chunk_type and chunk_type in _CHUNK_TYPE_MAP:
+        chunk_type = _CHUNK_TYPE_MAP[chunk_type]
 
     async with get_session_maker()() as session:
         topic_repo = TopicRepository(session)
@@ -584,25 +597,8 @@ async def cmd_topic_underscore(message: Message) -> None:
     topic_name = to_cyrillic(topic_name_input)
     chunk_type = match.group(2)
 
-    chunk_type_map = {
-        "похвала": "praises",
-        "praises": "praises",
-        "проблема": "problems",
-        "проблемы": "problems",
-        "problems": "problems",
-        "предложение": "proposals",
-        "предложения": "proposals",
-        "proposals": "proposals",
-        "решение": "solutions",
-        "решения": "solutions",
-        "solutions": "solutions",
-        "вайб": "vibe",
-        "вайбы": "vibe",
-        "vibe": "vibe",
-    }
-
-    if chunk_type and chunk_type in chunk_type_map:
-        chunk_type = chunk_type_map[chunk_type]
+    if chunk_type and chunk_type in _CHUNK_TYPE_MAP:
+        chunk_type = _CHUNK_TYPE_MAP[chunk_type]
 
     async with get_session_maker()() as session:
         topic_repo = TopicRepository(session)

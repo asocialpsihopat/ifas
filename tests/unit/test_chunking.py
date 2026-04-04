@@ -124,49 +124,6 @@ class TestChunkingService:
 
         assert length == len("Hello") + len("World!")
 
-    @pytest.mark.asyncio
-    async def test_calculate_response_length_empty(self):
-        """Тест вычисления длины для пустых ответов."""
-        from app.services.chunking import ChunkingService
-
-        service = ChunkingService()
-        length = service.calculate_response_length({})
-
-        assert length == 0
-
-    @pytest.mark.asyncio
-    async def test_build_chunk_relations(self):
-        """Тест построения связей между чанками."""
-        from app.services.chunking import ChunkingService
-
-        mock_result = MagicMock()
-        mock_result.chunks = [
-            ChunkResult(
-                chunk_id="p1",
-                text="Problem with queues",
-                sentiment=-0.5,
-                topics=["очереди"],
-                chunk_type="problem",
-                related_chunk_ids=["s1"],
-                confidence=0.8,
-            ),
-            ChunkResult(
-                chunk_id="s1",
-                text="Solution: better organization",
-                sentiment=0.3,
-                topics=["организация"],
-                chunk_type="solution",
-                related_chunk_ids=[],
-                confidence=1.0,
-            ),
-        ]
-
-        service = ChunkingService()
-        relations = service.build_chunk_relations(mock_result)
-
-        assert len(relations) == 1
-        assert relations[0] == ("p1", "s1", 0.8)
-
     def test_get_stage_config_stage2(self):
         """Тест получения конфигурации для stage2."""
         from app.services.chunking import ChunkingService

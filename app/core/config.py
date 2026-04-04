@@ -303,6 +303,21 @@ class AppSettings:
         """
         return self.batch_processing.get("token_estimation_method", "tiktoken")
 
+    @property
+    def celery(self) -> dict:
+        """Возвращает настройки Celery."""
+        return self._data.get("celery", {})
+
+    @property
+    def celery_worker_concurrency(self) -> int:
+        """Возвращает количество параллельных воркеров Celery."""
+        return int(self.celery.get("worker_concurrency", 4))
+
+    @property
+    def celery_worker_prefetch_multiplier(self) -> int:
+        """Возвращает коэффициент предварительной загрузки задач Celery."""
+        return int(self.celery.get("worker_prefetch_multiplier", 4))
+
 
 @lru_cache
 def get_settings() -> Settings:

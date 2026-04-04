@@ -19,7 +19,6 @@ Classes:
     QuestionRepository: Репозиторий для работы с вопросами.
 """
 
-import time
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select

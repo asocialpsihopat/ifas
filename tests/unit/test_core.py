@@ -45,18 +45,18 @@ class TestCreateApp:
 
     @patch("app.core.main.get_app_settings")
     @patch("app.core.main.get_settings")
-    def test_create_app_includes_feedback_router(self, mock_settings, mock_app_settings):
-        """Тест что create_app включает модуль feedback."""
+    def test_create_app_includes_admin_router(self, mock_settings, mock_app_settings):
+        """Тест что create_app включает модуль admin."""
         mock_settings.return_value.debug = False
         mock_app_settings.return_value.app = {"name": "Test", "version": "1.0"}
         mock_app_settings.return_value.metrics = {"enabled": False}
 
-        from app.api import feedback
+        from app.api import admin
         from app.core.main import create_app
 
         app = create_app()
 
-        assert feedback.router is not None
+        assert admin.router is not None
 
 
 class TestHealthCheck:

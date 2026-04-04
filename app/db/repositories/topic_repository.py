@@ -29,18 +29,6 @@ def _validate_sort_by(sort_by: str) -> str:
     return sort_by
 
 
-def _build_topic_row(topic_name: str, rows: list) -> dict:
-    """Build a topic summary dict from rows."""
-    sentiments = [float(row.sentiment) for row in rows if row.sentiment is not None]
-    unique_feedbacks = len(set(row.feedback_id for row in rows))
-    return {
-        "topic": topic_name,
-        "count": len(rows),
-        "median_sentiment": _calculate_median(sentiments),
-        "unique_feedbacks": unique_feedbacks,
-    }
-
-
 class TopicRepository:
     """
     Репозиторий для работы с темами чанков.

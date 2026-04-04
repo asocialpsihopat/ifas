@@ -668,17 +668,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                                 detailed_topics=detail.detailed_topics,
                             )
 
-            # chunk_relations_raw = chunking_service.build_chunk_relations(result)
-            # for source_id, target_id, confidence in chunk_relations_raw:
-            #     relations_to_create.append(
-            #         {
-            #             "source_chunk_local_id": source_id,
-            #             "target_chunk_local_id": target_id,
-            #             "confidence": confidence,
-            #             "feedback_id": result.feedback_id,
-            #         }
-            #     )
-
         if not all_chunks:
             logger.warning("no_chunks_generated_in_batch")
             return {
@@ -723,25 +712,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             if i < len(chunks_created):
                 chunk_id_map[chunk.chunk_id] = chunks_created[i].id
 
-        # NOTE: Создание связей между чанками отключено
-        # (перегружает LLM и ухудшает качество чанкинга)
-        # final_relations_to_create = []
-        # for rel in relations_to_create:
-        #     source_id = rel.pop("source_chunk_local_id")
-        #     target_id = rel.pop("target_chunk_local_id")
-        #     feedback_id = rel.pop("feedback_id")
-        #     if source_id in chunk_id_map and target_id in chunk_id_map:
-        #         final_relations_to_create.append(
-        #             {
-        #                 "source_chunk_id": chunk_id_map[source_id],
-        #                 "target_chunk_id": chunk_id_map[target_id],
-        #                 "confidence": rel["confidence"],
-        #             }
-        #         )
-        # relations_created_count = 0
-        # if final_relations_to_create:
-        #     await chunk_relation_repo.create_batch(final_relations_to_create)
-        #     relations_created_count = len(final_relations_to_create)
         relations_created_count = 0  # отключено
 
         await session.commit()

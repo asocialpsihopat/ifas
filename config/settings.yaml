@@ -61,7 +61,7 @@ processing:
   # Stage-specific settings
   stage1_temperature: 0.3
   stage2_temperature: 0.5
-  stage1_reasoning_effort: "low"
+  stage1_reasoning_effort: "high"
   stage2_reasoning_effort: "high"
   stage1_max_tokens: 30000
   stage2_max_tokens: 30000
@@ -130,3 +130,9 @@ embedding:
     vibe: "This reflects the overall atmosphere, emotion, or personal feeling about the festival."
   # Инструкция для вопросов
   question_instruction: "Instruct: Find relevant festival feedback that matches the user question."
+
+celery:
+  # Количество параллельных процессов-воркеров
+  worker_concurrency: 4
+  # Количество задач для предварительной загрузки каждым воркером
+  worker_prefetch_multiplier: 4
