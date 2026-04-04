@@ -63,18 +63,14 @@ class BatchStatsRepository:
     async def get_batches(
         self,
         year: int | None = None,
-        limit: int = 100,
-        offset: int = 0,
         stage: str | None = None,
     ) -> tuple[list[BatchStatsDTO], int]:
         """
-        Получает список батчей с их статистикой.
+        Получает список всех батчей.
 
         Args:
-            year: Год для фильтрации отзывов в батчах (опционально).
-            limit: Максимальное количество результатов.
-            offset: Смещение для пагинации.
-            stage: Фильтр по этапу обработки (stage1, stage2, или None для всех).
+            year: Год для фильтрации (опционально).
+            stage: Фильтр по этапу обработки (опционально).
 
         Returns:
             tuple[list[BatchStatsDTO], int]: Список батчей и общее количество.
@@ -95,21 +91,21 @@ class BatchStatsRepository:
                 base_query = base_query.where(FeedbackChunkingStats.stage == stage)
 
             count_query = select(func.count(FeedbackChunkingStats.id))
-            if year is not None and feedback_ids:
-                count_query = count_query.where(
-                    FeedbackChunkingStats.feedback_ids.overlap(feedback_ids)
-                )
+            if year is not None:
+                feedback_ids = await self._get_feedback_ids_for_year(year)
+                if feedback_ids:
+                    count_query = count_query.where(
+                        FeedbackChunkingStats.feedback_ids.overlap(feedback_ids)
+                    )
+                else:
+                    return [], 0
             if stage is not None:
                 count_query = count_query.where(FeedbackChunkingStats.stage == stage)
 
             total_result = await self.session.execute(count_query)
             total = total_result.scalar() or 0
 
-            base_query = (
-                base_query.order_by(FeedbackChunkingStats.created_at.desc())
-                .limit(limit)
-                .offset(offset)
-            )
+            base_query = base_query.order_by(FeedbackChunkingStats.created_at.desc())
 
             result = await self.session.execute(base_query)
             rows = result.scalars().all()
@@ -150,6 +146,7 @@ class BatchStatsRepository:
                         cost=stats.cost,
                         created_at=stats.created_at,
                         stage=stats.stage,
+                        feedback_ids=stats.feedback_ids,
                     )
                 )
 
@@ -295,6 +292,7 @@ class BatchStatsRepository:
                 cost=stats.cost,
                 created_at=stats.created_at,
                 stage=stats.stage,
+                feedback_ids=stats.feedback_ids,
             )
         except Exception as e:
             logger.error(

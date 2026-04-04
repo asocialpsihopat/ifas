@@ -139,6 +139,36 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
     </tbody>
 </table>
 
+{% if pages > 1 %}
+<nav aria-label="Навигация по страницам">
+    <ul class="pagination justify-content-center flex-wrap">
+        {% if page > 1 %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page-1 }}{% if current_year %}&year={{ current_year }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}{% if sort_order %}&order={{ sort_order }}{% endif %}">Предыдущая</a>
+        </li>
+        {% endif %}
+
+        {% for p in range(1, pages + 1) %}
+            {% if p == 1 or p == pages or (p >= page-2 and p <= page+2) %}
+            <li class="page-item {% if p == page %}active{% endif %}">
+                <a class="page-link" href="?page={{ p }}{% if current_year %}&year={{ current_year }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}{% if sort_order %}&order={{ sort_order }}{% endif %}">{{ p }}</a>
+            </li>
+            {% elif p == page-3 or p == page+3 %}
+            <li class="page-item disabled">
+                <span class="page-link">...</span>
+            </li>
+            {% endif %}
+        {% endfor %}
+
+        {% if page < pages %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page+1 }}{% if current_year %}&year={{ current_year }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}{% if sort_order %}&order={{ sort_order }}{% endif %}">Следующая</a>
+        </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+
 {% if batches %}
 <h4 class="mt-4">Обработанные батчи ({{ batches_total }})</h4>
 {% if batches_summary %}
@@ -199,7 +229,6 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
         {% endfor %}
     </tbody>
 </table>
-{% endif %}
 
 {% macro render_stats_table(summary, title) %}
 {% if summary and summary.batches_count > 0 %}
@@ -268,22 +297,6 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
             <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.median %}{{ "%.0f"|format(summary.completion_tokens_stats.median) }}{% else %}—{% endif %}</td>
         </tr>
         <tr>
-            <td>&nbsp;&nbsp;— reasoning</td>
-            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.sum %}{{ "%.0f"|format(summary.reasoning_tokens_stats.sum) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.min %}{{ "%.0f"|format(summary.reasoning_tokens_stats.min) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.max %}{{ "%.0f"|format(summary.reasoning_tokens_stats.max) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.avg %}{{ "%.0f"|format(summary.reasoning_tokens_stats.avg) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.median %}{{ "%.0f"|format(summary.reasoning_tokens_stats.median) }}{% else %}—{% endif %}</td>
-        </tr>
-        <tr>
-            <td>&nbsp;&nbsp;— completion</td>
-            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.sum %}{{ "%.0f"|format(summary.completion_tokens_stats.sum) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.min %}{{ "%.0f"|format(summary.completion_tokens_stats.min) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.max %}{{ "%.0f"|format(summary.completion_tokens_stats.max) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.avg %}{{ "%.0f"|format(summary.completion_tokens_stats.avg) }}{% else %}—{% endif %}</td>
-            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.median %}{{ "%.0f"|format(summary.completion_tokens_stats.median) }}{% else %}—{% endif %}</td>
-        </tr>
-        <tr>
             <td>Время (сек)</td>
             <td class="text-end">{% if summary.duration_stats and summary.duration_stats.sum %}{{ "%.2f"|format(summary.duration_stats.sum / 1000) }}{% else %}—{% endif %}</td>
             <td class="text-end">{% if summary.duration_stats and summary.duration_stats.min %}{{ "%.3f"|format(summary.duration_stats.min / 1000) }}{% else %}—{% endif %}</td>
@@ -308,34 +321,6 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
 {{ render_stats_table(summary_stage2, "Статистика этапа 2 (stage2)") }}
 {{ render_stats_table(summary_all, "Сводная статистика (все этапы)") }}
 
-{% if pages > 1 %}
-<nav aria-label="Навигация по страницам">
-    <ul class="pagination justify-content-center flex-wrap">
-        {% if page > 1 %}
-        <li class="page-item">
-            <a class="page-link" href="?page={{ page-1 }}{% if current_year %}&year={{ current_year }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}{% if sort_order %}&order={{ sort_order }}{% endif %}">Предыдущая</a>
-        </li>
-        {% endif %}
-        
-        {% for p in range(1, pages + 1) %}
-            {% if p == 1 or p == pages or (p >= page-2 and p <= page+2) %}
-            <li class="page-item {% if p == page %}active{% endif %}">
-                <a class="page-link" href="?page={{ p }}{% if current_year %}&year={{ current_year }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}{% if sort_order %}&order={{ sort_order }}{% endif %}">{{ p }}</a>
-            </li>
-            {% elif p == page-3 or p == page+3 %}
-            <li class="page-item disabled">
-                <span class="page-link">...</span>
-            </li>
-            {% endif %}
-        {% endfor %}
-        
-        {% if page < pages %}
-        <li class="page-item">
-            <a class="page-link" href="?page={{ page+1 }}{% if current_year %}&year={{ current_year }}{% endif %}{% if sort_by %}&sort={{ sort_by }}{% endif %}{% if sort_order %}&order={{ sort_order }}{% endif %}">Следующая</a>
-        </li>
-        {% endif %}
-    </ul>
-</nav>
 {% endif %}
 
 {% endblock %}

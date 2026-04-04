@@ -121,7 +121,8 @@ async def list_feedbacks(
             year=year, limit=limit, offset=offset, sort_by=sort, sort_order=order
         )
 
-        batches, batches_total = await batches_repo.get_batches(year=year)
+        batches = await batches_repo.get_batches(year=year)
+        batches_total = len(batches)
         summary_all = await batches_repo.get_batches_summary(year=year)
         summary_stage1 = await batches_repo.get_batches_summary(year=year, stage="stage1")
         summary_stage2 = await batches_repo.get_batches_summary(year=year, stage="stage2")
