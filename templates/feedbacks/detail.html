@@ -50,10 +50,10 @@
                 <p><strong>Год:</strong> {{ feedback.year }}</p>
             </div>
             <div class="col-md-3">
-                <p><strong>Дата ответа:</strong> {{ feedback.answered_at.strftime('%d.%m.%Y %H:%M') if feedback.answered_at else 'не указана' }}</p>
+                <p><strong>Дата ответа:</strong> {{ feedback.answered_at | msk if feedback.answered_at else 'не указана' }}</p>
             </div>
             <div class="col-md-3">
-                <p><strong>Создан:</strong> {{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</p>
+                <p><strong>Создан:</strong> {{ feedback.created_at | msk }}</p>
             </div>
         </div>
         

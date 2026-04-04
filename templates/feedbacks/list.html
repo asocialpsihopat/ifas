@@ -164,7 +164,7 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
         {% for batch in batches %}
         <tr>
             <td><a href="/admin/batch/{{ batch.id }}">{{ batch.id }}</a></td>
-            <td>{{ batch.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td>{{ batch.created_at | msk }}</td>
             <td>
                 {% if batch.stage %}
                 <span class="badge bg-info">{{ batch.stage }}</span>
@@ -246,17 +246,42 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
         <tr>
             <td>&nbsp;&nbsp;— prompt</td>
             <td class="text-end">{% if summary.prompt_tokens_stats and summary.prompt_tokens_stats.sum %}{{ "%.0f"|format(summary.prompt_tokens_stats.sum) }}{% else %}—{% endif %}</td>
-            <td colspan="4">—</td>
+            <td class="text-end">{% if summary.prompt_tokens_stats and summary.prompt_tokens_stats.min %}{{ "%.0f"|format(summary.prompt_tokens_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.prompt_tokens_stats and summary.prompt_tokens_stats.max %}{{ "%.0f"|format(summary.prompt_tokens_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.prompt_tokens_stats and summary.prompt_tokens_stats.avg %}{{ "%.0f"|format(summary.prompt_tokens_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.prompt_tokens_stats and summary.prompt_tokens_stats.median %}{{ "%.0f"|format(summary.prompt_tokens_stats.median) }}{% else %}—{% endif %}</td>
         </tr>
         <tr>
             <td>&nbsp;&nbsp;— reasoning</td>
             <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.sum %}{{ "%.0f"|format(summary.reasoning_tokens_stats.sum) }}{% else %}—{% endif %}</td>
-            <td colspan="4">—</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.min %}{{ "%.0f"|format(summary.reasoning_tokens_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.max %}{{ "%.0f"|format(summary.reasoning_tokens_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.avg %}{{ "%.0f"|format(summary.reasoning_tokens_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.median %}{{ "%.0f"|format(summary.reasoning_tokens_stats.median) }}{% else %}—{% endif %}</td>
         </tr>
         <tr>
             <td>&nbsp;&nbsp;— completion</td>
             <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.sum %}{{ "%.0f"|format(summary.completion_tokens_stats.sum) }}{% else %}—{% endif %}</td>
-            <td colspan="4">—</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.min %}{{ "%.0f"|format(summary.completion_tokens_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.max %}{{ "%.0f"|format(summary.completion_tokens_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.avg %}{{ "%.0f"|format(summary.completion_tokens_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.median %}{{ "%.0f"|format(summary.completion_tokens_stats.median) }}{% else %}—{% endif %}</td>
+        </tr>
+        <tr>
+            <td>&nbsp;&nbsp;— reasoning</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.sum %}{{ "%.0f"|format(summary.reasoning_tokens_stats.sum) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.min %}{{ "%.0f"|format(summary.reasoning_tokens_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.max %}{{ "%.0f"|format(summary.reasoning_tokens_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.avg %}{{ "%.0f"|format(summary.reasoning_tokens_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.reasoning_tokens_stats and summary.reasoning_tokens_stats.median %}{{ "%.0f"|format(summary.reasoning_tokens_stats.median) }}{% else %}—{% endif %}</td>
+        </tr>
+        <tr>
+            <td>&nbsp;&nbsp;— completion</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.sum %}{{ "%.0f"|format(summary.completion_tokens_stats.sum) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.min %}{{ "%.0f"|format(summary.completion_tokens_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.max %}{{ "%.0f"|format(summary.completion_tokens_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.avg %}{{ "%.0f"|format(summary.completion_tokens_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.completion_tokens_stats and summary.completion_tokens_stats.median %}{{ "%.0f"|format(summary.completion_tokens_stats.median) }}{% else %}—{% endif %}</td>
         </tr>
         <tr>
             <td>Время (сек)</td>

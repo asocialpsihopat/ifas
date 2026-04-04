@@ -147,10 +147,10 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
         if app_settings.stage1_enabled and multistage_result.stage1_results:
             stage1_results = multistage_result.stage1_results
 
-            answers_details = chunking_service.extract_answers_details_from_results(stage1_results)
+            answers_basics = chunking_service.extract_answers_basics_from_results(stage1_results)
 
-            if feedback.id in answers_details:
-                for question_type, detail in answers_details[feedback.id].items():
+            if feedback.id in answers_basics:
+                for question_type, detail in answers_basics[feedback.id].items():
                     await feedback_answer_repo.update_by_feedback_and_type(
                         feedback_id=feedback.id,
                         question_type=question_type,
@@ -606,11 +606,12 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             }
 
         answers_details = chunking_service.extract_answers_details_from_results(results)
+        answers_basics = chunking_service.extract_answers_basics_from_results(results)
         summaries = chunking_service.extract_summaries_from_results(results)
 
         # Different processing based on stage
         if stage == "stage1":
-            # Stage 1: Create chunks and embeddings
+            # Stage 1: Create chunks and embeddings, update answer basics (sentiment, is_detailed)
             for result in results:
                 if result.feedback_id in summaries:
                     summary = summaries[result.feedback_id]
@@ -623,16 +624,22 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         feedback.writing_style = summary.writing_style
                         feedback.detailed_topics_overall = summary.detailed_topics_overall
 
-                if result.feedback_id in answers_details:
-                    for question_type, detail in answers_details[result.feedback_id].items():
+                # Stage 1: update sentiment and is_detailed for ALL answers from answers_basics
+                if result.feedback_id in answers_basics:
+                    for question_type, detail in answers_basics[result.feedback_id].items():
                         await feedback_answer_repo.update_by_feedback_and_type(
                             feedback_id=result.feedback_id,
                             question_type=question_type,
-                            headline=detail.headline,
+                            headline=None,
                             sentiment=detail.sentiment,
                             is_detailed=detail.is_detailed,
-                            detailed_topics=detail.detailed_topics,
+                            detailed_topics=None,
                         )
+
+                # Mark feedback as stage1 processed
+                feedback = feedbacks_data.get(result.feedback_id)
+                if feedback:
+                    feedback.processing_stage = "stage1"
 
             all_chunks: list[tuple[int, ChunkResult]] = []
             for result in results:
@@ -655,17 +662,26 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         feedback.writing_style = summary.writing_style
                         feedback.detailed_topics_overall = summary.detailed_topics_overall
 
+                # Stage 2: update answers — always update sentiment/is_detailed,
+                # but only update headline/detailed_topics if they exist
                 if result.feedback_id in answers_details:
                     for question_type, detail in answers_details[result.feedback_id].items():
-                        if detail.headline or detail.detailed_topics:
-                            await feedback_answer_repo.update_by_feedback_and_type(
-                                feedback_id=result.feedback_id,
-                                question_type=question_type,
-                                headline=detail.headline,
-                                sentiment=detail.sentiment,
-                                is_detailed=detail.is_detailed,
-                                detailed_topics=detail.detailed_topics,
-                            )
+                        await feedback_answer_repo.update_by_feedback_and_type(
+                            feedback_id=result.feedback_id,
+                            question_type=question_type,
+                            headline=detail.headline if detail.headline else None,
+                            sentiment=detail.sentiment,
+                            is_detailed=detail.is_detailed,
+                            detailed_topics=detail.detailed_topics
+                            if detail.detailed_topics
+                            else None,
+                        )
+
+                # Mark feedback as completed
+                feedback = feedbacks_data.get(result.feedback_id)
+                if feedback:
+                    feedback.processing_stage = "completed"
+                    feedback.is_processed = True
 
             # Stage 2 не создаёт чанки — коммитим изменения и выходим
             await session.commit()

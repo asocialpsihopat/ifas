@@ -55,7 +55,7 @@
                         <a href="/admin/questions/{{ question.id }}">{{ question.text[:50] }}{% if question.text|length > 50 %}...{% endif %}</a>
                     </td>
                     <td>{{ question.cache_hits }}</td>
-                    <td>{{ question.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                    <td>{{ question.created_at | msk }}</td>
                     <td>
                         <a href="/admin/questions/{{ question.id }}" class="btn btn-sm btn-info">Просмотр</a>
                     </td>

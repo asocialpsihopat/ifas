@@ -204,7 +204,7 @@ class ChunkingService:
     def extract_answers_basics_from_results(
         self,
         results: list[FeedbackResult],
-    ) -> dict[int, dict[str, dict]]:
+    ) -> dict[int, dict[str, AnswerDetail]]:
         """
         Извлекает базовые метаданные ответов (sentiment, is_detailed) из результатов stage1.
 
@@ -212,9 +212,9 @@ class ChunkingService:
             results: Список результатов от LLM.
 
         Returns:
-            dict[int, dict[str, dict]]: Словарь {feedback_id: {question_type: {sentiment, is_detailed}}}.
+            dict[int, dict[str, AnswerDetail]]: Словарь {feedback_id: {question_type: AnswerDetail}}.
         """
-        basics_by_feedback: dict[int, dict[str, dict]] = {}
+        basics_by_feedback: dict[int, dict[str, AnswerDetail]] = {}
         for result in results:
             basics_by_feedback[result.feedback_id] = result.answers_basics
         return basics_by_feedback

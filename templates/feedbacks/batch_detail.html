@@ -13,7 +13,7 @@
                 <h5 class="card-title">Информация о батче</h5>
                 <div class="row">
                     <div class="col-md-3">
-                        <p><strong>Дата:</strong> {{ batch.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</p>
+                        <p><strong>Дата:</strong> {{ batch.created_at | msk }}</p>
                     </div>
                     <div class="col-md-3">
                         <p><strong>Этап:</strong> 

@@ -2,6 +2,12 @@ import secrets
 
 import secrets
 
+import secrets
+from datetime import UTC, timedelta, tzinfo
+
+import secrets
+from datetime import UTC, timedelta, tzinfo
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -31,6 +37,50 @@ security = HTTPBasic()
 templates = Jinja2Templates(directory="templates")
 templates.env.filters["chunk_color"] = get_chunk_color
 templates.env.filters["sentiment_color"] = get_sentiment_color
+
+
+def _get_display_timezone() -> tzinfo:
+    """Возвращает timezone для отображения из конфига."""
+    from app.core.config import get_app_settings
+
+    tz_name = get_app_settings().app.get("display_timezone", "UTC")
+    return timedelta(hours=3) if tz_name == "Europe/Moscow" else timedelta()
+
+
+def _format_datetime_msk(dt) -> str:
+    """Форматирует datetime в локальном timezone."""
+    if dt is None:
+        return "—"
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    tz = _get_display_timezone()
+    local_dt = dt.astimezone(tz)
+    return local_dt.strftime("%d.%m.%Y %H:%M")
+
+
+templates.env.filters["msk"] = _format_datetime_msk
+
+
+def _get_display_timezone() -> tzinfo:
+    """Возвращает timezone для отображения из конфига."""
+    from app.core.config import get_app_settings
+
+    tz_name = get_app_settings().app.get("display_timezone", "UTC")
+    return timedelta(hours=3) if tz_name == "Europe/Moscow" else timedelta()
+
+
+def _format_datetime_msk(dt) -> str:
+    """Форматирует datetime в локальном timezone."""
+    if dt is None:
+        return "—"
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    tz = _get_display_timezone()
+    local_dt = dt.astimezone(tz)
+    return local_dt.strftime("%d.%m.%Y %H:%M")
+
+
+templates.env.filters["msk"] = _format_datetime_msk
 
 settings = get_settings()
 
