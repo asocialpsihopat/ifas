@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import Integer, asc, desc, func, select
+from sqlalchemy import ARRAY, Integer, String, asc, cast, desc, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.exceptions import DatabaseOperationError
@@ -314,12 +314,15 @@ class TopicRepository:
             dict: Информация о теме включая список чанков.
         """
         try:
-            stmt = select(Chunk).where(Chunk.topics.contains([topic_name]))
+            topics_col = Chunk.topics
+            topic_filter = cast([topic_name], ARRAY(String))
+
+            stmt = select(Chunk).where(topics_col.op("@>")(topic_filter))
 
             if chunk_type:
                 stmt = stmt.where(Chunk.chunk_type == chunk_type)
 
-            count_stmt = select(func.count(Chunk.id)).where(Chunk.topics.contains([topic_name]))
+            count_stmt = select(func.count(Chunk.id)).where(topics_col.op("@>")(topic_filter))
             if chunk_type:
                 count_stmt = count_stmt.where(Chunk.chunk_type == chunk_type)
 
@@ -327,7 +330,7 @@ class TopicRepository:
             total = total_result.scalar() or 0
 
             unique_feedbacks_stmt = select(func.count(func.distinct(Chunk.feedback_id))).where(
-                Chunk.topics.contains([topic_name])
+                topics_col.op("@>")(topic_filter)
             )
             if chunk_type:
                 unique_feedbacks_stmt = unique_feedbacks_stmt.where(Chunk.chunk_type == chunk_type)
@@ -338,7 +341,7 @@ class TopicRepository:
                 func.avg(Chunk.sentiment).label("avg"),
                 func.min(Chunk.sentiment).label("min"),
                 func.max(Chunk.sentiment).label("max"),
-            ).where(Chunk.topics.contains([topic_name]))
+            ).where(topics_col.op("@>")(topic_filter))
             if chunk_type:
                 sentiment_stmt = sentiment_stmt.where(Chunk.chunk_type == chunk_type)
             sentiment_result = await self.session.execute(sentiment_stmt)
