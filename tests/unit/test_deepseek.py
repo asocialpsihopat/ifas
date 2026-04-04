@@ -5,6 +5,11 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from openai import RateLimitError
+
+from app.llm.exceptions import LLMRateLimitError
+
+from app.llm.exceptions import LLMRateLimitError
 
 
 class TestDeepSeekProvider:
@@ -355,3 +360,189 @@ class TestDeepSeekProviderErrorHandling:
             await provider.chat([ChatMessage(role="user", content="test")])
 
         assert exc_info.value.__cause__ is original_error
+
+    @pytest.mark.asyncio
+    async def test_embed_retries_on_rate_limit_then_succeeds(self, provider):
+        """Тест: embed делает retry при 429, затем succeeds."""
+        success_response = MagicMock()
+        success_response.data = [MagicMock(embedding=[0.1, 0.2, 0.3])]
+
+        call_count = 0
+
+        async def mock_create(**kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count < 3:
+                raise RateLimitError(
+                    message="Rate limit exceeded",
+                    response=MagicMock(status_code=429),
+                    body=None,
+                )
+            return success_response
+
+        provider._client.embeddings.create = mock_create
+
+        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+            result = await provider.embed("test text")
+
+        assert call_count == 3
+        assert result.embedding == [0.1, 0.2, 0.3]
+
+    @pytest.mark.asyncio
+    async def test_embed_batch_retries_on_rate_limit_then_succeeds(self, provider):
+        """Тест: embed_batch делает retry при 429, затем succeeds."""
+        success_response = MagicMock()
+        success_response.data = [
+            MagicMock(embedding=[0.1]),
+            MagicMock(embedding=[0.2]),
+        ]
+
+        call_count = 0
+
+        async def mock_create(**kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count < 2:
+                raise RateLimitError(
+                    message="Rate limit exceeded",
+                    response=MagicMock(status_code=429),
+                    body=None,
+                )
+            return success_response
+
+        provider._client.embeddings.create = mock_create
+
+        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+            results = await provider.embed_batch(["text1", "text2"])
+
+        assert call_count == 2
+        assert len(results) == 2
+
+    @pytest.mark.asyncio
+    async def test_embed_retries_on_rate_limit_then_succeeds(self, provider):
+        """Тест: embed делает retry при 429, затем succeeds."""
+        success_response = MagicMock()
+        success_response.data = [MagicMock(embedding=[0.1, 0.2, 0.3])]
+
+        call_count = 0
+
+        async def mock_create(**kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count < 3:
+                raise RateLimitError(
+                    message="Rate limit exceeded",
+                    response=MagicMock(status_code=429),
+                    body=None,
+                )
+            return success_response
+
+        provider._client.embeddings.create = mock_create
+
+        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+            result = await provider.embed("test text")
+
+        assert call_count == 3
+        assert result.embedding == [0.1, 0.2, 0.3]
+
+    @pytest.mark.asyncio
+    async def test_embed_batch_retries_on_rate_limit_then_succeeds(self, provider):
+        """Тест: embed_batch делает retry при 429, затем succeeds."""
+        success_response = MagicMock()
+        success_response.data = [
+            MagicMock(embedding=[0.1]),
+            MagicMock(embedding=[0.2]),
+        ]
+
+        call_count = 0
+
+        async def mock_create(**kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count < 2:
+                raise RateLimitError(
+                    message="Rate limit exceeded",
+                    response=MagicMock(status_code=429),
+                    body=None,
+                )
+            return success_response
+
+        provider._client.embeddings.create = mock_create
+
+        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+            results = await provider.embed_batch(["text1", "text2"])
+
+        assert call_count == 2
+        assert len(results) == 2
+
+    @pytest.mark.asyncio
+    async def test_embed_retries_on_rate_limit_then_succeeds(self, provider):
+        """Тест: embed делает retry при 429, затем succeeds."""
+        success_response = MagicMock()
+        success_response.data = [MagicMock(embedding=[0.1, 0.2, 0.3])]
+
+        call_count = 0
+
+        async def mock_create(**kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count < 3:
+                raise RateLimitError(
+                    message="Rate limit exceeded",
+                    response=MagicMock(status_code=429),
+                    body=None,
+                )
+            return success_response
+
+        provider._client.embeddings.create = mock_create
+
+        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+            result = await provider.embed("test text")
+
+        assert call_count == 3
+        assert result.embedding == [0.1, 0.2, 0.3]
+
+    @pytest.mark.asyncio
+    async def test_embed_batch_retries_on_rate_limit_then_succeeds(self, provider):
+        """Тест: embed_batch делает retry при 429, затем succeeds."""
+        success_response = MagicMock()
+        success_response.data = [
+            MagicMock(embedding=[0.1]),
+            MagicMock(embedding=[0.2]),
+        ]
+
+        call_count = 0
+
+        async def mock_create(**kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count < 2:
+                raise RateLimitError(
+                    message="Rate limit exceeded",
+                    response=MagicMock(status_code=429),
+                    body=None,
+                )
+            return success_response
+
+        provider._client.embeddings.create = mock_create
+
+        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+            results = await provider.embed_batch(["text1", "text2"])
+
+        assert call_count == 2
+        assert len(results) == 2
+
+    @pytest.mark.asyncio
+    async def test_embed_raises_rate_limit_after_max_retries(self, provider):
+        """Тест: embed поднимает LLMRateLimitError после исчерпания retry."""
+        provider._client.embeddings.create = AsyncMock(
+            side_effect=RateLimitError(
+                message="Rate limit exceeded",
+                response=MagicMock(status_code=429),
+                body=None,
+            )
+        )
+
+        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+            with pytest.raises(LLMRateLimitError):
+                await provider.embed("test text")

@@ -13,7 +13,6 @@ Classes:
 from __future__ import annotations
 
 import asyncio
-import asyncio
 import json
 import re
 import time
@@ -47,6 +46,7 @@ from app.llm.exceptions import (
     LLMServerError,
 )
 from app.services.prompt_builder import LlmPrompt
+from app.utils.retry import async_retry
 
 logger = get_logger(__name__)
 
@@ -130,6 +130,29 @@ class DeepSeekProvider(LLMProvider):
                 self._prompts = yaml.safe_load(f)
         else:
             self._prompts = {}
+
+    @async_retry(max_attempts=3, delay=5.0, backoff=2.0, exceptions=(RateLimitError,))
+    async def _call_embeddings_create(self, input_data, dimensions: int):
+        """Вызывает embedding API с автоматическим retry при 429."""
+        return await self._client.embeddings.create(
+            model=self._embedding_model,
+            input=input_data,
+            dimensions=dimensions,
+        )
+
+    @async_retry(max_attempts=3, delay=5.0, backoff=2.0, exceptions=(RateLimitError,))
+    async def _call_chat_completions_create(
+        self, model, messages, tools, temperature, max_tokens, extra_body
+    ):
+        """Вызывает chat completions API с автоматическим retry при 429."""
+        return await self._client.chat.completions.create(
+            model=model,
+            messages=messages,
+            tools=tools,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            extra_body=extra_body,
+        )
 
     def _handle_api_error(self, error: Exception) -> None:
         """
@@ -247,28 +270,7 @@ class DeepSeekProvider(LLMProvider):
         try:
             start_time = time.time()
 
-            raw_response = None
-            for attempt in range(3):
-                try:
-                    raw_response = await self._client.embeddings.create(
-                        model=self._embedding_model,
-                        input=text,
-                        dimensions=TARGET_EMBEDDING_DIM,
-                    )
-                    break
-                except RateLimitError as e:
-                    if attempt == 2:
-                        raise
-                    delay = 5 * (2**attempt)
-                    logger.warning(
-                        "rate_limit_retry_embed", attempt=attempt, delay=delay, error=str(e)
-                    )
-                    await asyncio.sleep(delay)
-
-            if raw_response is None:
-                raise RuntimeError("Embedding response is None after retries")
-
-            response = raw_response
+            response = await self._call_embeddings_create(text, TARGET_EMBEDDING_DIM)
 
             if isinstance(response, str):
                 data = json.loads(response)
@@ -344,28 +346,7 @@ class DeepSeekProvider(LLMProvider):
         try:
             start_time = time.time()
 
-            raw_response = None
-            for attempt in range(3):
-                try:
-                    raw_response = await self._client.embeddings.create(
-                        model=self._embedding_model,
-                        input=texts,
-                        dimensions=TARGET_EMBEDDING_DIM,
-                    )
-                    break
-                except RateLimitError as e:
-                    if attempt == 2:
-                        raise
-                    delay = 5 * (2**attempt)
-                    logger.warning(
-                        "rate_limit_retry_embed_batch", attempt=attempt, delay=delay, error=str(e)
-                    )
-                    await asyncio.sleep(delay)
-
-            if raw_response is None:
-                raise RuntimeError("Embedding batch response is None after retries")
-
-            response = raw_response
+            response = await self._call_embeddings_create(texts, TARGET_EMBEDDING_DIM)
 
             if isinstance(response, str):
                 data = json.loads(response)
@@ -896,41 +877,14 @@ class DeepSeekProvider(LLMProvider):
                 summary_file.write_text("\n".join(summary_lines))
                 logger.info("llm_debug_request_saved", path=str(prompt_file), stage=stage)
 
-            raw_response = None
-            max_retries_429 = 3
-            base_delay = 5
-
-            for attempt in range(max_retries_429):
-                try:
-                    raw_response = await self._client.chat.completions.create(
-                        model=chunking_model,
-                        messages=messages,
-                        tools=[effective_tool_schema],
-                        temperature=chunking_temperature,
-                        max_tokens=stage_max_tokens,
-                        extra_body=extra_body,
-                    )
-                    break
-                except RateLimitError as e:
-                    if attempt == max_retries_429 - 1:
-                        logger.error(
-                            "rate_limit_exceeded",
-                            attempt=attempt,
-                            max_retries=max_retries_429,
-                            error=str(e),
-                        )
-                        raise
-                    delay = base_delay * (2**attempt)
-                    logger.warning(
-                        "rate_limit_retry",
-                        attempt=attempt,
-                        delay=delay,
-                        error=str(e),
-                    )
-                    await asyncio.sleep(delay)
-
-            if raw_response is None:
-                raise RuntimeError("LLM response is None after retries")
+            raw_response = await self._call_chat_completions_create(
+                model=chunking_model,
+                messages=messages,
+                tools=[effective_tool_schema],
+                temperature=chunking_temperature,
+                max_tokens=stage_max_tokens,
+                extra_body=extra_body,
+            )
 
             duration = time.time() - start_time
 
