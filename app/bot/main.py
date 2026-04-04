@@ -40,6 +40,15 @@ async def main() -> None:
     # Регистрируем обработчики
     dp.include_router(get_router())
 
+    # Shutdown handler для закрытия соединений
+    async def on_shutdown(dp: Dispatcher) -> None:
+        from app.bot.handlers import conversation_context
+
+        await conversation_context.close()
+        logger.info("bot_shutdown_complete")
+
+    dp.shutdown.register(on_shutdown)
+
     logger.info("starting_bot")
 
     # Запускаем polling

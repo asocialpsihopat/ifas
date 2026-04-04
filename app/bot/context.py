@@ -50,7 +50,7 @@ class ConversationContext:
             redis.Redis: Асинхронный клиент Redis.
         """
         if self._redis is None:
-            self._redis = redis.from_url(self._redis_url, decode_responses=True)
+            self._redis = redis.from_url(self._redis_url, decode_responses=True, max_connections=10)
         return self._redis
 
     async def add_message(self, user_id: int, question: str, answer: str) -> None:
