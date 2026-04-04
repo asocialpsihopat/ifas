@@ -29,7 +29,7 @@ class TestFeedbackModel:
             willing_to_help=False,
             headline="Great festival",
             overall_sentiment=0.7,
-            is_coherent=True,
+            is_detailed=True,
             main_topics=["атмосфера"],
             writing_style="восторженный",
             detailed_topics_overall=["атмосфера", "музыка"],
@@ -45,7 +45,7 @@ class TestFeedbackModel:
         assert feedback.willing_to_help is False
         assert feedback.headline == "Great festival"
         assert feedback.overall_sentiment == 0.7
-        assert feedback.is_coherent is True
+        assert feedback.is_detailed is True
         assert feedback.main_topics == ["атмосфера"]
         assert feedback.writing_style == "восторженный"
         assert feedback.response_length == 100
@@ -70,7 +70,7 @@ class TestFeedbackAnswerModel:
             answer_text="Amazing atmosphere text",
             headline="Amazing atmosphere",
             sentiment=0.8,
-            is_coherent=True,
+            is_detailed=True,
             detailed_topics=["атмосфера"],
         )
 
@@ -79,7 +79,7 @@ class TestFeedbackAnswerModel:
         assert answer.answer_text == "Amazing atmosphere text"
         assert answer.headline == "Amazing atmosphere"
         assert answer.sentiment == 0.8
-        assert answer.is_coherent is True
+        assert answer.is_detailed is True
         assert answer.detailed_topics == ["атмосфера"]
 
     def test_default_values(self):
@@ -91,7 +91,7 @@ class TestFeedbackAnswerModel:
         assert answer.answer_text is None
         assert answer.headline is None
         assert answer.sentiment is None
-        assert answer.is_coherent is None
+        assert answer.is_detailed is None
         assert answer.detailed_topics is None
 
 

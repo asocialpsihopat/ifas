@@ -189,7 +189,7 @@ class TestViewFeedback:
         mock_feedback.writing_style = "style"
         mock_feedback.main_topics = []
         mock_feedback.detailed_topics_overall = []
-        mock_feedback.is_coherent = True
+        mock_feedback.is_detailed = True
 
         mock_chunk1 = MagicMock()
         mock_chunk1.id = 10
@@ -219,7 +219,7 @@ class TestViewFeedback:
         mock_answer.answer_text = "Great!"
         mock_answer.headline = None
         mock_answer.sentiment = 0.8
-        mock_answer.is_coherent = True
+        mock_answer.is_detailed = True
         mock_answer.detailed_topics = []
 
         captured_context = {}

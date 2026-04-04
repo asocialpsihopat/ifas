@@ -266,7 +266,7 @@ class TestFeedbackAnswerRepository:
             answer_text="Отличная организация!",
             headline="Прекрасный опыт",
             sentiment=0.9,
-            is_coherent=True,
+            is_detailed=True,
             detailed_topics=["атмосфера", "музыка"],
         )
 

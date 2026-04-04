@@ -156,7 +156,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                         question_type=question_type,
                         headline=None,  # Will be set in stage 2
                         sentiment=detail.sentiment,
-                        is_coherent=detail.is_detailed,
+                        is_detailed=detail.is_detailed,
                         detailed_topics=None,  # Will be set in stage 2
                     )
 
@@ -210,9 +210,11 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                     # Only update if detail has headline (means is_detailed was true)
                     if detail.headline:
                         await feedback_answer_repo.update_by_feedback_and_type(
-                            feedback_id=feedback.id,
+                            feedback_id=result.feedback_id,
                             question_type=question_type,
                             headline=detail.headline,
+                            sentiment=detail.sentiment,
+                            is_detailed=detail.is_detailed,
                             detailed_topics=detail.detailed_topics,
                         )
 
@@ -221,7 +223,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                 summary = feedback_summary[feedback.id]
                 feedback.headline = summary.headline
                 feedback.overall_sentiment = summary.overall_sentiment
-                feedback.is_coherent = summary.is_detailed
+                feedback.is_detailed = summary.is_detailed
                 feedback.main_topics = summary.main_topics
                 feedback.writing_style = summary.writing_style
                 feedback.detailed_topics_overall = summary.detailed_topics_overall
@@ -588,7 +590,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         fb["answers_basics"] = {
                             chunk.chunk_type: {
                                 "sentiment": chunk.sentiment,
-                                "is_detailed": getattr(chunk, "is_coherent", None),
+                                "is_detailed": getattr(chunk, "is_detailed", None),
                             }
                             for chunk in existing_chunks
                         }
@@ -616,7 +618,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     if feedback:
                         feedback.headline = summary.headline
                         feedback.overall_sentiment = summary.overall_sentiment
-                        feedback.is_coherent = summary.is_detailed
+                        feedback.is_detailed = summary.is_detailed
                         feedback.main_topics = summary.main_topics
                         feedback.writing_style = summary.writing_style
                         feedback.detailed_topics_overall = summary.detailed_topics_overall
@@ -628,7 +630,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                             question_type=question_type,
                             headline=detail.headline,
                             sentiment=detail.sentiment,
-                            is_coherent=detail.is_detailed,
+                            is_detailed=detail.is_detailed,
                             detailed_topics=detail.detailed_topics,
                         )
 
@@ -648,7 +650,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     if feedback:
                         feedback.headline = summary.headline
                         feedback.overall_sentiment = summary.overall_sentiment
-                        feedback.is_coherent = summary.is_detailed
+                        feedback.is_detailed = summary.is_detailed
                         feedback.main_topics = summary.main_topics
                         feedback.writing_style = summary.writing_style
                         feedback.detailed_topics_overall = summary.detailed_topics_overall
@@ -660,6 +662,8 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                                 feedback_id=result.feedback_id,
                                 question_type=question_type,
                                 headline=detail.headline,
+                                sentiment=detail.sentiment,
+                                is_detailed=detail.is_detailed,
                                 detailed_topics=detail.detailed_topics,
                             )
 

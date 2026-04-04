@@ -98,6 +98,7 @@ class TopicRepository:
                 ),
                 func.sum(func.cast(unnested_topics.c.chunk_type == "vibe", Integer)).label("vibe"),
                 func.array_agg(unnested_topics.c.sentiment).label("sentiments"),
+                func.array_agg(unnested_topics.c.chunk_type).label("chunk_types"),
             ).group_by(unnested_topics.c.topic)
 
             if sort_by == "topic":
@@ -123,7 +124,28 @@ class TopicRepository:
 
             topics = []
             for row in rows:
-                sentiments = [float(s) for s in row.sentiments if s is not None]
+                sentiments = []
+                chunk_types = row.chunk_types or []
+                raw_sentiments = row.sentiments or []
+                praise_s = []
+                problem_s = []
+                proposal_s = []
+                solution_s = []
+                vibe_s = []
+                for s, ct in zip(raw_sentiments, chunk_types):
+                    if s is not None:
+                        s = float(s)
+                        sentiments.append(s)
+                        if ct == "praise":
+                            praise_s.append(s)
+                        elif ct == "problem":
+                            problem_s.append(s)
+                        elif ct == "proposal":
+                            proposal_s.append(s)
+                        elif ct == "solution":
+                            solution_s.append(s)
+                        elif ct == "vibe":
+                            vibe_s.append(s)
                 topics.append(
                     {
                         "topic": row.topic,
@@ -134,6 +156,11 @@ class TopicRepository:
                         "solution": row.solution or 0,
                         "vibe": row.vibe or 0,
                         "total_median_sentiment": _calculate_median(sentiments),
+                        "praise_median_sentiment": _calculate_median(praise_s),
+                        "problem_median_sentiment": _calculate_median(problem_s),
+                        "proposal_median_sentiment": _calculate_median(proposal_s),
+                        "solution_median_sentiment": _calculate_median(solution_s),
+                        "vibe_median_sentiment": _calculate_median(vibe_s),
                     }
                 )
 

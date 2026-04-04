@@ -76,9 +76,9 @@
                 {% endif %}
             </div>
             <div class="col-md-2">
-                {% if feedback.is_coherent is not none %}
-                <span class="badge {{ 'bg-success' if feedback.is_coherent else 'bg-warning text-dark' }} fs-6">
-                    📝 {{ 'Развёрнуто' if feedback.is_coherent else 'Кратко' }}
+                {% if feedback.is_detailed is not none %}
+                <span class="badge {{ 'bg-success' if feedback.is_detailed else 'bg-warning text-dark' }} fs-6">
+                    📝 {{ 'Развёрнуто' if feedback.is_detailed else 'Кратко' }}
                 </span>
                 {% else %}
                 <span class="badge bg-secondary fs-6">📝 —</span>
@@ -141,8 +141,8 @@
                     {% set sent_color = 'text-success' if fa.sentiment > 0.2 else ('text-danger' if fa.sentiment < -0.2 else 'text-secondary') %}
                     <span class="{{ sent_color }}">📊 {{ "+%.2f"|format(fa.sentiment) if fa.sentiment > 0 else "%.2f"|format(fa.sentiment) }}</span>
                     {% endif %}
-                    {% if fa.is_coherent is not none %}
-                    <span class="ms-2">{{ '📝 Развёрнуто' if fa.is_coherent else '📋 Кратко' }}</span>
+                    {% if fa.is_detailed is not none %}
+                    <span class="ms-2">{{ '📝 Развёрнуто' if fa.is_detailed else '📋 Кратко' }}</span>
                     {% endif %}
                 </div>
                 {% if fa.detailed_topics %}

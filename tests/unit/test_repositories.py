@@ -269,6 +269,7 @@ class TestTopicRepository:
                 solution=0,
                 vibe=0,
                 sentiments=[0.8, 0.6, 0.9, -0.3, 0.5],
+                chunk_types=["praise", "praise", "praise", "problem", "proposal"],
             ),
             MagicMock(
                 topic="очереди",
@@ -279,6 +280,7 @@ class TestTopicRepository:
                 solution=0,
                 vibe=0,
                 sentiments=[-0.8, -0.6, -0.9],
+                chunk_types=["problem", "problem", "problem"],
             ),
         ]
 
@@ -327,10 +329,24 @@ class TestTopicRepository:
         mock_total_result = MagicMock()
         mock_total_result.scalar.return_value = 2
 
+        class Row:
+            def __init__(self, topic, count, sentiments, feedback_ids):
+                self.topic = topic
+                self.count = count
+                self.sentiments = sentiments
+                self.feedback_ids = feedback_ids
+
+        class Row:
+            def __init__(self, topic, count, sentiments, feedback_ids):
+                self.topic = topic
+                self.count = count
+                self.sentiments = sentiments
+                self.feedback_ids = feedback_ids
+
         mock_result = MagicMock()
         mock_result.all.return_value = [
-            MagicMock(topic="атмосфера", count=5, sentiments=[0.8, 0.6], feedback_ids=[1, 2]),
-            MagicMock(topic="музыка", count=3, sentiments=[0.9, 0.7], feedback_ids=[3, 4]),
+            Row("атмосфера", 5, [0.8, 0.6], [1, 2]),
+            Row("музыка", 3, [0.9, 0.7], [3, 4]),
         ]
 
         mock_session.execute = AsyncMock(side_effect=[mock_total_result, mock_result])

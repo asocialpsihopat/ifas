@@ -687,7 +687,7 @@ class FeedbackRepository:
         willing_to_help: bool | None = None,
         headline: str | None = None,
         overall_sentiment: float | None = None,
-        is_coherent: bool | None = None,
+        is_detailed: bool | None = None,
         main_topics: list[str] | None = None,
         writing_style: str | None = None,
         detailed_topics_overall: list[str] | None = None,
@@ -707,7 +707,7 @@ class FeedbackRepository:
             willing_to_help: Готов помочь? (опционально).
             headline: Эмоциональный заголовок отзыва (опционально).
             overall_sentiment: Общая тональность отзыва (опционально).
-            is_coherent: Связный текст или список (опционально).
+            is_detailed: Связный текст или список (опционально).
             main_topics: 1-2 главные темы (опционально).
             writing_style: Стиль написания (опционально).
             detailed_topics_overall: Все подробно раскрытые темы (опционально).
@@ -731,7 +731,7 @@ class FeedbackRepository:
                 willing_to_help=willing_to_help,
                 headline=headline,
                 overall_sentiment=overall_sentiment,
-                is_coherent=is_coherent,
+                is_detailed=is_detailed,
                 main_topics=main_topics,
                 writing_style=writing_style,
                 detailed_topics_overall=detailed_topics_overall,
@@ -948,7 +948,7 @@ class FeedbackRepository:
                         "is_processed": feedback.is_processed,
                         "headline": feedback.headline,
                         "overall_sentiment": feedback.overall_sentiment,
-                        "is_coherent": feedback.is_coherent,
+                        "is_detailed": feedback.is_detailed,
                         "writing_style": feedback.writing_style,
                         "main_topics": feedback.main_topics or [],
                         "detailed_topics_overall": feedback.detailed_topics_overall or [],
@@ -1186,7 +1186,7 @@ class FeedbackAnswerRepository:
         answer_text: str | None = None,
         headline: str | None = None,
         sentiment: float | None = None,
-        is_coherent: bool | None = None,
+        is_detailed: bool | None = None,
         detailed_topics: list[str] | None = None,
     ) -> FeedbackAnswer:
         """
@@ -1198,7 +1198,7 @@ class FeedbackAnswerRepository:
             answer_text: Текст ответа респондента (опционально).
             headline: Эмоциональный заголовок ответа (опционально).
             sentiment: Тональность ответа (опционально).
-            is_coherent: Связный текст или список (опционально).
+            is_detailed: Связный текст или список (опционально).
             detailed_topics: Темы, подробно раскрытые в ответе (опционально).
 
         Returns:
@@ -1214,7 +1214,7 @@ class FeedbackAnswerRepository:
                 answer_text=answer_text,
                 headline=headline,
                 sentiment=sentiment,
-                is_coherent=is_coherent,
+                is_detailed=is_detailed,
                 detailed_topics=detailed_topics,
                 created_at=datetime.now(UTC),
             )
@@ -1266,7 +1266,7 @@ class FeedbackAnswerRepository:
                     answer_text=data.get("answer_text"),
                     headline=data.get("headline"),
                     sentiment=data.get("sentiment"),
-                    is_coherent=data.get("is_coherent"),
+                    is_detailed=data.get("is_detailed"),
                     detailed_topics=data.get("detailed_topics"),
                     created_at=datetime.now(UTC),
                 )
@@ -1392,7 +1392,7 @@ class FeedbackAnswerRepository:
         question_type: str,
         headline: str | None = None,
         sentiment: float | None = None,
-        is_coherent: bool | None = None,
+        is_detailed: bool | None = None,
         detailed_topics: list[str] | None = None,
     ) -> FeedbackAnswer | None:
         """
@@ -1403,7 +1403,7 @@ class FeedbackAnswerRepository:
             question_type: Тип вопроса.
             headline: Новый заголовок (опционально).
             sentiment: Новый сентимент (опционально).
-            is_coherent: Признак связности (опционально).
+            is_detailed: Признак связности (опционально).
             detailed_topics: Новый список тем (опционально).
 
         Returns:
@@ -1418,8 +1418,8 @@ class FeedbackAnswerRepository:
                 answer.headline = headline
             if sentiment is not None:
                 answer.sentiment = sentiment
-            if is_coherent is not None:
-                answer.is_coherent = is_coherent
+            if is_detailed is not None:
+                answer.is_detailed = is_detailed
             if detailed_topics is not None:
                 answer.detailed_topics = detailed_topics
 

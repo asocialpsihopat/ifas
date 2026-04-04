@@ -656,13 +656,11 @@ class DeepSeekProvider(LLMProvider):
             cost: Стоимость запроса.
         """
         try:
-            from app.db.database import create_session_maker_for_worker
+            from app.db.database import worker_session
             from app.db.repositories import FeedbackChunkingStatsRepository
 
-            session_maker = create_session_maker_for_worker()
-
             async def _save():
-                async with session_maker() as session:
+                async with worker_session() as session:
                     stats_repo = FeedbackChunkingStatsRepository(session)
                     usage = raw_response.usage
 
@@ -723,13 +721,11 @@ class DeepSeekProvider(LLMProvider):
             parse_error: Была ли ошибка парсинга.
         """
         try:
-            from app.db.database import create_session_maker_for_worker
+            from app.db.database import worker_session
             from app.db.repositories import FeedbackChunkingStatsRepository
 
-            session_maker = create_session_maker_for_worker()
-
             async def _save():
-                async with session_maker() as session:
+                async with worker_session() as session:
                     stats_repo = FeedbackChunkingStatsRepository(session)
                     usage = raw_response.usage if raw_response else None
 

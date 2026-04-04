@@ -160,7 +160,7 @@ def sample_feedback_data() -> dict:
         "answered_at": None,
         "headline": "Отличный фестиваль",
         "overall_sentiment": 0.8,
-        "is_coherent": True,
+        "is_detailed": True,
         "main_topics": ["атмосфера"],
         "writing_style": "восторженный",
         "detailed_topics_overall": ["атмосфера", "музыка"],

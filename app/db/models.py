@@ -95,7 +95,7 @@ class Feedback(Base):
         willing_to_help: Готов помочь?
         headline: Эмоциональный заголовок отзыва.
         overall_sentiment: Общая тональность отзыва (-1.0 до 1.0).
-        is_coherent: Развёрнутый ответ с деталями или краткий список (True = развёрнуто, False = кратко).
+        is_detailed: Развёрнутый ответ с деталями или краткий список (True = развёрнуто, False = кратко).
         main_topics: 1-2 главные темы отзыва.
         writing_style: Стиль написания.
         detailed_topics_overall: Все подробно раскрытые темы.
@@ -139,7 +139,7 @@ class Feedback(Base):
     overall_sentiment: Mapped[float | None] = mapped_column(
         Float, nullable=True, doc="Общая тональность отзыва (-1.0 до 1.0)"
     )
-    is_coherent: Mapped[bool | None] = mapped_column(
+    is_detailed: Mapped[bool | None] = mapped_column(
         Boolean, nullable=True, doc="Развёрнутый ответ (True) или краткий список (False)"
     )
     main_topics: Mapped[list[str] | None] = mapped_column(
@@ -211,7 +211,7 @@ class FeedbackAnswer(Base):
         question_type: Тип вопроса (vibe/praise/problem/solution/proposal).
         headline: Эмоциональный заголовок ответа.
         sentiment: Тональность ответа (-1.0 до 1.0).
-        is_coherent: Развёрнутый ответ с деталями или краткий список (True = развёрнуто, False = кратко).
+        is_detailed: Развёрнутый ответ с деталями или краткий список (True = развёрнуто, False = кратко).
         detailed_topics: Темы, подробно раскрытые в ответе.
         created_at: Дата создания записи.
     """
@@ -242,7 +242,7 @@ class FeedbackAnswer(Base):
     sentiment: Mapped[float | None] = mapped_column(
         Float, nullable=True, doc="Тональность ответа (-1.0 до 1.0)"
     )
-    is_coherent: Mapped[bool | None] = mapped_column(
+    is_detailed: Mapped[bool | None] = mapped_column(
         Boolean, nullable=True, doc="Развёрнутый ответ (True) или краткий список (False)"
     )
     detailed_topics: Mapped[list[str] | None] = mapped_column(
