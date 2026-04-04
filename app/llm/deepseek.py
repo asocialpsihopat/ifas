@@ -270,9 +270,11 @@ class DeepSeekProvider(LLMProvider):
             if "str" in str(e) and "data" in str(e):
                 logger.warning("llm_embed_string_response", error=str(e))
                 start_time = time.time()
+                # Используем base_url из клиента, а не захардкоженный URL
+                base_url = str(self._client.base_url).rstrip("/")
                 async with httpx.AsyncClient() as client:
                     resp = await client.post(
-                        "https://openrouter.ai/api/v1/embeddings",
+                        f"{base_url}/embeddings",
                         headers={
                             "Authorization": f"Bearer {self._client.api_key}",
                             "Content-Type": "application/json",
@@ -359,11 +361,13 @@ class DeepSeekProvider(LLMProvider):
             self._handle_api_error(e)
         except AttributeError as e:
             if "str" in str(e) and "data" in str(e):
-                logger.warning("llm_embed_batch_string_response", error=str(e))
+                logger.warning("llm_embed_string_response", error=str(e))
                 start_time = time.time()
+                # Используем base_url из клиента, а не захардкоженный URL
+                base_url = str(self._client.base_url).rstrip("/")
                 async with httpx.AsyncClient() as client:
                     resp = await client.post(
-                        "https://openrouter.ai/api/v1/embeddings",
+                        f"{base_url}/embeddings",
                         headers={
                             "Authorization": f"Bearer {self._client.api_key}",
                             "Content-Type": "application/json",

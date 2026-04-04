@@ -1,3 +1,7 @@
+import secrets
+
+import secrets
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -32,10 +36,9 @@ settings = get_settings()
 
 
 def verify_credentials(credentials: HTTPBasicCredentials = Depends(security)) -> bool:
-    if (
-        credentials.username == settings.admin_username
-        and credentials.password == settings.admin_password
-    ):
+    if secrets.compare_digest(
+        credentials.username.encode(), settings.admin_username.encode()
+    ) and secrets.compare_digest(credentials.password.encode(), settings.admin_password.encode()):
         return True
     raise HTTPException(status_code=401, detail="Неверные учетные данные")
 
@@ -311,7 +314,14 @@ async def upload_csv(
     if not filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="Файл должен быть в формате CSV")
 
+    # Лимит размера файла: 50 МБ
+    MAX_CSV_SIZE = 50 * 1024 * 1024
     content = await file.read()
+    if len(content) > MAX_CSV_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Файл слишком большой. Максимальный размер: {MAX_CSV_SIZE // (1024 * 1024)} МБ",
+        )
     content_str = content.decode("utf-8")
 
     process_csv_upload.delay(content_str, year)
