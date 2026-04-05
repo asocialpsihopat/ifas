@@ -16,22 +16,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
+from tools.common import create_tool_session_maker
 from app.db.models import Chunk
 
-
-def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
-    settings = get_settings()
-    url = settings.database_url
-
-    if db_host:
-        if ":" in db_host:
-            host, port = db_host.rsplit(":", 1)
-            url = re.sub(r"@[^:/]+(?::\d+)?/", f"@{host}:{port}/", url)
-        else:
-            url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
-
-    engine = create_async_engine(url, echo=False)
-    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
 def levenshtein_distance(s1: str, s2: str) -> int:
@@ -56,7 +43,7 @@ def levenshtein_distance(s1: str, s2: str) -> int:
 
 
 async def find_similar_topics(db_host: str | None = None) -> None:
-    session_maker = create_session_maker(db_host)
+    session_maker = create_tool_session_maker(db_host)
 
     async with session_maker() as session:
         stmt = select(Chunk.topics).where(Chunk.topics.isnot(None))

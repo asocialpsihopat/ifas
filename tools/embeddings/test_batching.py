@@ -15,18 +15,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
+from tools.common import create_tool_session_maker
 from app.db.models import Chunk
 from app.services.chunking import ChunkData, EmbeddingService
 from tools.config import get_embedding_batch_size
 
-
-def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
-    settings = get_settings()
-    url = settings.database_url
-    if db_host:
-        url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
-    engine = create_async_engine(url, echo=False)
-    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
 def cosine_similarity(v1: list[float], v2: list[float]) -> float:
@@ -92,7 +85,7 @@ async def test_batching(
     if limit is None:
         limit = get_embedding_batch_size()
 
-    session_maker = create_session_maker(db_host)
+    session_maker = create_tool_session_maker(db_host)
     embedding_service = EmbeddingService()
 
     chunks = await get_chunks(session_maker, limit)

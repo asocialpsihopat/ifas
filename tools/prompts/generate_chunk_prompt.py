@@ -36,6 +36,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
+from tools.common import create_tool_session_maker
 from app.db.models import Chunk, Feedback
 from app.llm.token_counter import count_feedback_tokens
 from app.services.batch_batcher import create_token_batches
@@ -52,21 +53,6 @@ class VerificationResult:
     mismatch_ids: list[int]
     details: dict[int, str]
 
-
-def create_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
-    """Создаёт session maker для работы с БД."""
-    settings = get_settings()
-    url = settings.database_url
-
-    if db_host:
-        if ":" in db_host:
-            host, port = db_host.rsplit(":", 1)
-            url = re.sub(r"@[^:/]+(?::\d+)?/", f"@{host}:{port}/", url)
-        else:
-            url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
-
-    engine = create_async_engine(url, echo=False)
-    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
 async def fetch_unprocessed_feedbacks(
@@ -476,7 +462,7 @@ async def generate_manual_prompts(
     Returns:
         Кортеж (prompts_data, processed_ids).
     """
-    session_maker = create_session_maker(db_host)
+    session_maker = create_tool_session_maker(db_host)
 
     verification = await verify_chunks_consistency(feedback_ids, session_maker)
 
@@ -601,7 +587,7 @@ def _run_manual_mode(args) -> None:
 
 def _run_auto_mode(args) -> None:
     """Запускает генерацию в режиме auto-batch."""
-    session_maker = create_session_maker(args.db_host)
+    session_maker = create_tool_session_maker(args.db_host)
     output_dir = Path(args.output_dir) if args.output_dir else Path()
 
     created_files = asyncio.run(
