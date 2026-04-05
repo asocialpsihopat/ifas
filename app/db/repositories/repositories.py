@@ -1043,33 +1043,7 @@ class FeedbackRepository:
             durations = [r.duration_ms for r in rows if r.duration_ms is not None]
             costs = [r.cost for r in rows if r.cost is not None]
 
-            def calc_stats(values: list[float | int]) -> dict:
-                if not values:
-                    return {"sum": None, "avg": None, "median": None, "min": None, "max": None}
-                sorted_vals = sorted(values)
-                n = len(sorted_vals)
-                median = (
-                    sorted_vals[n // 2]
-                    if n % 2 == 1
-                    else (sorted_vals[n // 2 - 1] + sorted_vals[n // 2]) / 2
-                )
-                return {
-                    "sum": sum(values),
-                    "avg": sum(values) / n,
-                    "median": median,
-                    "min": sorted_vals[0],
-                    "max": sorted_vals[-1],
-                }
-
-            def calc_stats_int(values: list[float | int]) -> dict:
-                stats = calc_stats(values)
-                if stats["sum"] is not None:
-                    stats["sum"] = round(stats["sum"])
-                    stats["avg"] = round(stats["avg"])
-                    stats["median"] = round(stats["median"])
-                    stats["min"] = round(stats["min"])
-                    stats["max"] = round(stats["max"])
-                return stats
+            from app.utils.statistics import calc_stats, calc_stats_int
 
             return {
                 "response_length": calc_stats_int(response_lengths),

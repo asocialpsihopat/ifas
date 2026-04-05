@@ -151,6 +151,7 @@ async def ensure_pgvector() -> None:
             await conn.commit()
         logger.info("pgvector_extension_ready")
     except Exception as e:
+        # Extension creation is non-critical — app can start without vector search
         logger.warning("pgvector_extension_skip", error=str(e))
 
 

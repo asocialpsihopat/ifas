@@ -10,11 +10,6 @@
 
 {% set answer_order = ['vibe', 'praise', 'problem', 'solution', 'proposal'] %}
 
-{% set answers_lookup = {} %}
-{% for fa in feedback_answers %}
-    {% set _ = answers_lookup.update({fa.question_type: fa}) %}
-{% endfor %}
-
 {% block content %}
 <div class="row">
     <div class="col-md-12">
@@ -123,7 +118,7 @@
         
         <h3>Ответы</h3>
         {% for answer_type in answer_order %}
-        {% set fa = answers_lookup.get(answer_type) %}
+        {% set fa = answers_by_type.get(answer_type) %}
         {% set answer_text = answers.get(answer_type) %}
         <div class="card mb-3">
             <div class="card-body">
@@ -158,7 +153,7 @@
                 
                 {% else %}
                 
-                <p class="card-text preserve-whitespace text-muted">{{ answers_lookup[answer_type].answer_text if answers_lookup[answer_type] else '—' }}</p>
+                <p class="card-text preserve-whitespace text-muted">{{ answers_by_type[answer_type].answer_text if answers_by_type[answer_type] else '—' }}</p>
                 
                 {% endif %}
             </div>
