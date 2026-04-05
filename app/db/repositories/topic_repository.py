@@ -1,11 +1,10 @@
-from datetime import UTC, datetime
 
-from sqlalchemy import ARRAY, Integer, String, Text, asc, cast, desc, func, select
+from sqlalchemy import Integer, asc, cast, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
 from app.db.models import Chunk
-from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 

@@ -5,7 +5,6 @@ Tests:
     TestBatchAccumulator: Тесты класса BatchAccumulator.
 """
 
-import json
 from unittest.mock import MagicMock, patch
 
 import pytest

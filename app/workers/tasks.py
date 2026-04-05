@@ -210,7 +210,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                     # Only update if detail has headline (means is_detailed was true)
                     if detail.headline:
                         await feedback_answer_repo.update_by_feedback_and_type(
-                            feedback_id=result.feedback_id,
+                            feedback_id=feedback.id,
                             question_type=question_type,
                             headline=detail.headline,
                             sentiment=detail.sentiment,

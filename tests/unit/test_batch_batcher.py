@@ -10,8 +10,6 @@ Tests:
 
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 
 class TestGroupByTokensFFD:
     """Тесты FFD-алгоритма группировки."""
@@ -67,8 +65,8 @@ class TestGroupByTokensFFD:
     def test_FFD_better_than_greedy(self):
         """Тест что FFD лучше заполняет батчи чем простой greedy."""
         from app.services.batch_batcher import (
-            group_by_tokens_greedy,
             group_by_tokens_ffd,
+            group_by_tokens_greedy,
         )
 
         feedbacks = [(1, 300), (2, 300), (3, 300), (4, 100)]

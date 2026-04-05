@@ -231,7 +231,7 @@ def _create_worker_engine_and_session() -> tuple[AsyncEngine, async_sessionmaker
 
 
 @asynccontextmanager
-async def worker_session() -> AsyncGenerator[AsyncSession, None]:
+async def worker_session() -> AsyncGenerator[AsyncSession]:
     """
     Контекстный менеджер для Celery worker процессов.
 

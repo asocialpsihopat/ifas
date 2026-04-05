@@ -8,18 +8,14 @@
 import argparse
 import asyncio
 import math
-import re
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.core.config import get_settings
-from tools.common import create_tool_session_maker
 from app.db.models import Chunk
 from app.services.chunking import ChunkData, EmbeddingService
+from tools.common import create_tool_session_maker
 from tools.config import get_embedding_batch_size
-
 
 
 def cosine_similarity(v1: list[float], v2: list[float]) -> float:

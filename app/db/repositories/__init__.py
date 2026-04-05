@@ -4,6 +4,7 @@ Re-exports all repository classes from repositories.py, TopicRepository from top
 and BatchStatsRepository from batch_stats_repository.py.
 """
 
+from app.db.repositories.batch_stats_repository import BatchStatsRepository
 from app.db.repositories.repositories import (
     ChunkRelationRepository,
     ChunkRepository,
@@ -13,9 +14,7 @@ from app.db.repositories.repositories import (
     QuestionRepository,
     SourceFeedbackRepository,
 )
-
 from app.db.repositories.topic_repository import TopicRepository
-from app.db.repositories.batch_stats_repository import BatchStatsRepository
 
 __all__ = [
     "BatchStatsRepository",

@@ -1,10 +1,10 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging import get_logger
 from app.db.dto import BatchStatsDTO, BatchSummaryDTO
 from app.db.exceptions import DatabaseOperationError
 from app.db.models import Chunk, Feedback, FeedbackChunkingStats
-from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 

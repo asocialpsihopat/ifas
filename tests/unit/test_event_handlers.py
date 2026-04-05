@@ -1,9 +1,7 @@
 """Тесты для обработчиков доменных событий."""
 
 from datetime import datetime
-from unittest.mock import MagicMock, patch
-
-import pytest
+from unittest.mock import patch
 
 from app.events import ChunkCreated, EventEmitter, QuestionCreated, get_event_emitter
 

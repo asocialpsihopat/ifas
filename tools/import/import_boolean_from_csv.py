@@ -12,17 +12,13 @@
 import argparse
 import asyncio
 import csv
-import re
 import sys
 from pathlib import Path
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.core.config import get_settings
-from tools.common import create_tool_session_maker
 from app.db.models import Feedback
-
+from tools.common import create_tool_session_maker
 
 
 def parse_csv(csv_path: str) -> list[dict]:

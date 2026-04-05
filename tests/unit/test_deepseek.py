@@ -9,8 +9,6 @@ from openai import RateLimitError
 
 from app.llm.exceptions import LLMRateLimitError
 
-from app.llm.exceptions import LLMRateLimitError
-
 
 class TestDeepSeekProvider:
     """Тесты для DeepSeek провайдера."""

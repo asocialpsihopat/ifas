@@ -247,7 +247,6 @@ async def retry_stage2(feedback_id: int, authenticated: bool = Depends(verify_cr
     Используется, если первый этап выполнен, но второй по какой-то причине не был.
     """
     from app.core.config import get_app_settings
-    from app.workers.tasks import process_feedback_chunking
 
     settings = get_settings()
     app_settings = get_app_settings()
@@ -425,28 +424,6 @@ async def list_topics(
             "solution_total_count": totals["solution"],
             "proposal_total_count": totals["proposal"],
             "vibe_total_count": totals["vibe"],
-            "sort_by": sort,
-            "sort_order": order,
-            "emojis": get_app_settings().emojis,
-            "chunk_type_names": get_app_settings().chunk_type_names,
-        },
-    )
-
-    return templates.TemplateResponse(
-        "topics/index.html",
-        {
-            "request": request,
-            "title": "Темы",
-            "topics": all_topics,
-            "filtered_topics": filtered_topics,
-            "current_type": type,
-            "current_page": page,
-            "all_pages": all_pages,
-            "filtered_pages": filtered_pages,
-            "total_topics": all_total,
-            "total_filtered": filtered_total,
-            "total_all_mentions": total_all_mentions,
-            "total_filtered_mentions": total_filtered_mentions,
             "sort_by": sort,
             "sort_order": order,
             "emojis": get_app_settings().emojis,

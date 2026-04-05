@@ -24,7 +24,6 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import metrics as app_metrics
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
 from app.db.models import (

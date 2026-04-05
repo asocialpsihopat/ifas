@@ -1,6 +1,5 @@
 """Tests for RAG service functionality."""
 
-import pytest
 
 from app.services.rag import RagService, sentiment_to_str
 

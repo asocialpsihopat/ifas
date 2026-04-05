@@ -10,8 +10,6 @@ Tests:
 
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 
 class TestCountTokens:
     """Тесты для функции count_tokens."""

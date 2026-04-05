@@ -174,7 +174,6 @@ class TestMetrics:
         finally:
             metrics_module._is_metrics_enabled = original_func
             CREATED_CHUNKS.inc = original_inc
-            PROCESSED_FEEDBACKS.inc = original_inc
 
     def test_increment_created_chunks_metrics_disabled(self):
         """Тест: метрики выключены - инкремент не вызывается."""

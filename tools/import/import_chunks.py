@@ -25,19 +25,16 @@
 import argparse
 import asyncio
 import json
-import re
 import sys
 from pathlib import Path
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.core.config import get_settings
-from tools.common import create_tool_session_maker
 from app.db.models import Chunk
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, FeedbackRepository
 from app.services.chunking import EmbeddingService
-
+from tools.common import create_tool_session_maker
 
 
 def parse_llm_response_stage1(content: str) -> list[dict]:

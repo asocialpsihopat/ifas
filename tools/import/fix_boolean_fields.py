@@ -17,16 +17,12 @@ Feedback.willing_to_help. После миграции этот tool не нуж�
 
 import argparse
 import asyncio
-import re
 import sys
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.core.config import get_settings
-from tools.common import create_tool_session_maker
 from app.db.models import Feedback, SourceFeedback
-
+from tools.common import create_tool_session_maker
 
 
 async def fix_boolean_fields(db_host: str | None = None, dry_run: bool = True) -> None:

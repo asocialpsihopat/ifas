@@ -2,7 +2,6 @@
 Tests for tools.import.import_chunks module.
 """
 
-import asyncio
 import importlib
 import io
 import json

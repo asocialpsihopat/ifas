@@ -1,6 +1,5 @@
 """Тесты для Celery worker задач."""
 
-from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest

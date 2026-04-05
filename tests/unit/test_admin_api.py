@@ -1,23 +1,20 @@
 """Тесты для админ API эндпоинтов."""
 
-from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
 from fastapi.responses import RedirectResponse
-from fastapi.security import HTTPBasicCredentials
 
 from app.api.admin import (
     create_question,
     delete_feedback,
     list_feedbacks,
     list_topics,
-    regenerate_chunk_embedding,
     rechunk_feedback,
+    regenerate_chunk_embedding,
     retry_stage2,
     upload_csv,
-    verify_credentials,
     view_feedback,
 )
 

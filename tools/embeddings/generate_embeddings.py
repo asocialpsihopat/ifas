@@ -9,18 +9,14 @@
 
 import argparse
 import asyncio
-import re
 import sys
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.core.config import get_settings
-from tools.common import create_tool_session_maker
 from app.db.models import Chunk, Question
 from app.services.chunking import ChunkData, EmbeddingService
+from tools.common import create_tool_session_maker
 from tools.config import get_embedding_batch_size
-
 
 
 async def process_chunks(session_maker, batch_size: int, dry_run: bool) -> tuple[int, int]:

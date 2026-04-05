@@ -12,11 +12,10 @@ Classes:
 
 from __future__ import annotations
 
-import asyncio
+import fcntl
 import json
 import re
 import time
-import fcntl
 from pathlib import Path
 
 import httpx

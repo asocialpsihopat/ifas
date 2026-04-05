@@ -18,7 +18,7 @@ from app.db.database import get_session_maker
 
 
 @asynccontextmanager
-async def get_session() -> AsyncGenerator[AsyncSession, None]:
+async def get_session() -> AsyncGenerator[AsyncSession]:
     """
     Контекстный менеджер для получения сессии БД.
 
@@ -41,7 +41,7 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 
 
 @asynccontextmanager
-async def get_session_with_commit() -> AsyncGenerator[AsyncSession, None]:
+async def get_session_with_commit() -> AsyncGenerator[AsyncSession]:
     """
     Контекстный менеджер для получения сессии с автокоммитом.
 

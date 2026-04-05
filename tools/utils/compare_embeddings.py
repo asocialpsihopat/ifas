@@ -6,16 +6,12 @@
 
 import argparse
 import asyncio
-import re
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.core.config import get_settings
-from tools.common import create_tool_session_maker
 from app.db.models import Chunk, Question
+from tools.common import create_tool_session_maker
 from tools.config import get_rag_top_k
-
 
 
 def cosine_similarity(v1: list[float], v2: list[float]) -> float:
