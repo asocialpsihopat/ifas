@@ -36,7 +36,6 @@ class BatchStatsDTO:
     created_at: datetime
     stage: str | None
     feedback_ids: list[int] | None
-    feedback_ids: list[int] | None
 
 
 @dataclass

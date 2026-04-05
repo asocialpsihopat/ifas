@@ -380,7 +380,7 @@ class TestDeepSeekProviderErrorHandling:
 
         provider._client.embeddings.create = mock_create
 
-        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+        with patch("app.utils.retry.asyncio.sleep", new_callable=AsyncMock):
             result = await provider.embed("test text")
 
         assert call_count == 3
@@ -410,7 +410,7 @@ class TestDeepSeekProviderErrorHandling:
 
         provider._client.embeddings.create = mock_create
 
-        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+        with patch("app.utils.retry.asyncio.sleep", new_callable=AsyncMock):
             results = await provider.embed_batch(["text1", "text2"])
 
         assert call_count == 2
@@ -427,6 +427,6 @@ class TestDeepSeekProviderErrorHandling:
             )
         )
 
-        with patch("app.llm.deepseek.asyncio.sleep", new_callable=AsyncMock):
+        with patch("app.utils.retry.asyncio.sleep", new_callable=AsyncMock):
             with pytest.raises(LLMRateLimitError):
                 await provider.embed("test text")

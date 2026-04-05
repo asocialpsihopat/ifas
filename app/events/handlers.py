@@ -5,11 +5,10 @@
 
 """
 
-import logging
-
+from app.core.logging import get_logger
 from app.events import ChunkCreated, QuestionCreated, get_event_emitter
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def setup_event_handlers() -> None:

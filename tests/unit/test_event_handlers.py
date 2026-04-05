@@ -67,35 +67,14 @@ class TestHandleChunkCreated:
 
         with (
             patch("app.workers.tasks.generate_embeddings_batch") as mock_task,
-            patch("logging.Logger.warning") as mock_warning,
+            patch("app.events.handlers.logger") as mock_logger,
         ):
             mock_task.delay.side_effect = ConnectionError("Redis unavailable")
 
             handle_chunk_created(event)
 
             mock_task.delay.assert_called_once_with([99])
-            mock_warning.assert_called_once()
-
-    def test_handle_question_created_handles_exception(self):
-        """Тест: handle_question_created обрабатывает исключения без падения."""
-        from app.events.handlers import handle_question_created
-
-        event = QuestionCreated(
-            question_id=10,
-            text="Test question",
-            timestamp=datetime.now(),
-        )
-
-        with (
-            patch("app.workers.tasks.generate_question_embeddings_batch") as mock_task,
-            patch("logging.Logger.warning") as mock_warning,
-        ):
-            mock_task.delay.side_effect = RuntimeError("Task queue full")
-
-            handle_question_created(event)
-
-            mock_task.delay.assert_called_once_with([10])
-            mock_warning.assert_called_once()
+            mock_logger.warning.assert_called_once()
 
 
 class TestHandleQuestionCreated:
