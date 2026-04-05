@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -122,14 +122,15 @@ class TestChunkRepository:
 
         repo = ChunkRepository(mock_session)
 
-        _chunk = await repo.create(
-            feedback_id=1,
-            text="Test chunk",
-            embedding=[0.1, 0.2, 0.3],
-            sentiment=0.8,
-            topics=["topic1"],
-            chunk_type="praise",
-        )
+        with patch("app.db.repositories.repositories.emit"):
+            _chunk = await repo.create(
+                feedback_id=1,
+                text="Test chunk",
+                embedding=[0.1, 0.2, 0.3],
+                sentiment=0.8,
+                topics=["topic1"],
+                chunk_type="praise",
+            )
 
         mock_session.add.assert_called_once()
         mock_session.flush.assert_called_once()
@@ -155,7 +156,8 @@ class TestChunkRepository:
             for i in range(5)
         ]
 
-        chunks = await repo.create_batch(chunks_data)
+        with patch("app.db.repositories.repositories.emit"):
+            chunks = await repo.create_batch(chunks_data)
 
         assert len(chunks) == 5
         mock_session.add_all.assert_called_once()

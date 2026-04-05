@@ -77,8 +77,8 @@ class TestProcessFeedbackChunkingAsync:
 
         with (
             patch(
-                "app.workers.tasks.create_session_maker_for_worker",
-                return_value=lambda: mock_cm,
+                "app.workers.tasks.worker_session",
+                return_value=mock_cm,
             ),
             patch(
                 "app.db.repositories.FeedbackRepository", side_effect=lambda s: mock_feedback_repo
@@ -114,8 +114,8 @@ class TestGenerateEmbeddingsAsync:
 
         with (
             patch(
-                "app.workers.tasks.create_session_maker_for_worker",
-                return_value=lambda: mock_cm,
+                "app.workers.tasks.worker_session",
+                return_value=mock_cm,
             ),
             patch("app.workers.tasks.ChunkRepository", side_effect=lambda s: mock_chunk_repo),
         ):
@@ -193,8 +193,8 @@ class TestProcessFeedbacksBatchAsync:
 
         with (
             patch(
-                "app.workers.tasks.create_session_maker_for_worker",
-                return_value=lambda: mock_cm,
+                "app.workers.tasks.worker_session",
+                return_value=mock_cm,
             ),
             patch(
                 "app.db.repositories.FeedbackRepository", side_effect=lambda s: mock_feedback_repo
