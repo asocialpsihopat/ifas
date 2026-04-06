@@ -16,7 +16,7 @@ class TestDeepSeekProvider:
     @pytest.mark.asyncio
     async def test_provider_initialization(self):
         """Тест инициализации провайдера с параметрами."""
-        with patch("app.llm.deepseek.get_settings") as mock_settings:
+        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
             mock_settings.return_value.openai_api_key = "test-key"
             mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
             mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
@@ -25,7 +25,7 @@ class TestDeepSeekProvider:
 
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI"):
+            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI"):
                 provider = DeepSeekProvider(
                     api_key="test-key",
                     base_url="https://openrouter.ai/v1",
@@ -39,7 +39,7 @@ class TestDeepSeekProvider:
     @pytest.mark.asyncio
     async def test_chat_with_messages(self):
         """Тест отправки сообщений в чат."""
-        with patch("app.llm.deepseek.get_settings") as mock_settings:
+        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
             mock_settings.return_value.openai_api_key = "test-key"
             mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
             mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
@@ -49,7 +49,7 @@ class TestDeepSeekProvider:
             from app.llm.base import ChatMessage
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI") as mock_client_class:
+            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI") as mock_client_class:
                 mock_client = MagicMock()
                 mock_client_class.return_value = mock_client
 
@@ -74,7 +74,7 @@ class TestDeepSeekProvider:
     @pytest.mark.asyncio
     async def test_embed_single_text(self):
         """Тест генерации эмбеддинга для одного текста."""
-        with patch("app.llm.deepseek.get_settings") as mock_settings:
+        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
             mock_settings.return_value.openai_api_key = "test-key"
             mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
             mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
@@ -83,7 +83,7 @@ class TestDeepSeekProvider:
 
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI") as mock_client_class:
+            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI") as mock_client_class:
                 mock_client = MagicMock()
                 mock_client_class.return_value = mock_client
 
@@ -101,7 +101,7 @@ class TestDeepSeekProvider:
     @pytest.mark.asyncio
     async def test_embed_batch_empty(self):
         """Тест генерации эмбеддингов для пустого списка."""
-        with patch("app.llm.deepseek.get_settings") as mock_settings:
+        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
             mock_settings.return_value.openai_api_key = "test-key"
             mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
             mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
@@ -110,7 +110,7 @@ class TestDeepSeekProvider:
 
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI"):
+            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI"):
                 provider = DeepSeekProvider(api_key="test-key")
 
                 result = await provider.embed_batch([])
@@ -120,7 +120,7 @@ class TestDeepSeekProvider:
     @pytest.mark.asyncio
     async def test_embed_batch_multiple(self):
         """Тест генерации эмбеддингов для нескольких текстов."""
-        with patch("app.llm.deepseek.get_settings") as mock_settings:
+        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
             mock_settings.return_value.openai_api_key = "test-key"
             mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
             mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
@@ -129,7 +129,7 @@ class TestDeepSeekProvider:
 
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI") as mock_client_class:
+            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI") as mock_client_class:
                 mock_client = MagicMock()
                 mock_client_class.return_value = mock_client
 
@@ -153,14 +153,14 @@ class TestGetLLMProvider:
 
     def test_get_llm_provider_returns_instance(self):
         """Тест возврата экземпляра провайдера."""
-        with patch("app.llm.deepseek.get_settings") as mock_settings:
+        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
             mock_settings.return_value.openai_api_key = "test-key"
             mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
             mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
             mock_settings.return_value.openai_embedding_model = "qwen/qwen3-embedding-8B"
             mock_settings.return_value.openai_embedding_dim = 1024
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI"):
+            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI"):
                 from app.llm.deepseek import get_llm_provider
 
                 provider = get_llm_provider()
@@ -174,7 +174,7 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.fixture
     def provider(self):
         """Фикстура для создания провайдера с замоканным клиентом."""
-        with patch("app.llm.deepseek.get_settings") as mock_settings:
+        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
             mock_settings.return_value.openai_api_key = "test-key"
             mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
             mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
@@ -183,7 +183,7 @@ class TestDeepSeekProviderErrorHandling:
 
             from app.llm.deepseek import DeepSeekProvider
 
-            with patch("app.llm.deepseek.openai.AsyncOpenAI") as mock_client_class:
+            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI") as mock_client_class:
                 mock_client = MagicMock()
                 mock_client_class.return_value = mock_client
                 provider = DeepSeekProvider(api_key="test-key")
