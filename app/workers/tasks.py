@@ -199,38 +199,48 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             feedback.processing_stage = "stage2"
             await session.commit()
 
-            stage2_results = multistage_result.stage2_results
+            try:
+                stage2_results = multistage_result.stage2_results
 
-            answers_details = chunking_service.extract_answers_details_from_results(stage2_results)
-            feedback_summary = chunking_service.extract_summaries_from_results(stage2_results)
+                answers_details = chunking_service.extract_answers_details_from_results(
+                    stage2_results
+                )
+                feedback_summary = chunking_service.extract_summaries_from_results(stage2_results)
 
-            # Update answers with detailed info (only for is_detailed=true)
-            if feedback.id in answers_details:
-                for question_type, detail in answers_details[feedback.id].items():
-                    # Only update if detail has headline (means is_detailed was true)
-                    if detail.headline:
+                # Update answers with detailed info — always update sentiment/is_detailed,
+                # only update headline/detailed_topics if they exist
+                if feedback.id in answers_details:
+                    for question_type, detail in answers_details[feedback.id].items():
                         await feedback_answer_repo.update_by_feedback_and_type(
                             feedback_id=feedback.id,
                             question_type=question_type,
-                            headline=detail.headline,
+                            headline=detail.headline if detail.headline else None,
                             sentiment=detail.sentiment,
                             is_detailed=detail.is_detailed,
-                            detailed_topics=detail.detailed_topics,
+                            detailed_topics=detail.detailed_topics
+                            if detail.detailed_topics
+                            else None,
                         )
 
-            # Update feedback summary
-            if feedback.id in feedback_summary:
-                summary = feedback_summary[feedback.id]
-                feedback.headline = summary.headline
-                feedback.overall_sentiment = summary.overall_sentiment
-                feedback.is_detailed = summary.is_detailed
-                feedback.main_topics = summary.main_topics
-                feedback.writing_style = summary.writing_style
-                feedback.detailed_topics_overall = summary.detailed_topics_overall
+                # Update feedback summary
+                if feedback.id in feedback_summary:
+                    summary = feedback_summary[feedback.id]
+                    feedback.headline = summary.headline
+                    feedback.overall_sentiment = summary.overall_sentiment
+                    feedback.is_detailed = summary.is_detailed
+                    feedback.main_topics = summary.main_topics
+                    feedback.writing_style = summary.writing_style
+                    feedback.detailed_topics_overall = summary.detailed_topics_overall
 
-            # Mark as completed
-            feedback.processing_stage = "completed"
-            feedback.is_processed = True
+                # Mark as completed
+                feedback.processing_stage = "completed"
+                feedback.is_processed = True
+
+            except Exception as e:
+                # Roll back processing stage on stage2 failure
+                feedback.processing_stage = "stage1"
+                logger.error("stage2_processing_failed", feedback_id=feedback.id, error=str(e))
+                raise
 
         elif app_settings.stage1_enabled and not app_settings.stage2_enabled:
             # Stage 1 only - mark as completed
