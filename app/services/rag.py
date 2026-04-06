@@ -73,17 +73,29 @@ class RagService:
         _rag_settings: Настройки RAG.
     """
 
-    def __init__(self, provider: LLMProvider | None = None) -> None:
+    def __init__(
+        self,
+        provider: LLMProvider | None = None,
+        session_maker=None,
+    ) -> None:
         """
         Инициализирует RAG сервис.
 
         Args:
             provider: LLM провайдер (опционально).
+            session_maker: Фабрика сессий БД (опционально).
         """
         self._provider = provider or get_llm_provider()
+        self._session_maker = session_maker
         self._prompts = self._load_prompts()
         self._app_settings = get_app_settings()
         self._rag_settings = self._app_settings.rag
+
+    def _get_session_maker(self):
+        """Возвращает фабрику сессий (ленивая инициализация)."""
+        if self._session_maker is None:
+            self._session_maker = get_session_maker()
+        return self._session_maker
 
     def _load_prompts(self) -> dict:
         """
@@ -114,7 +126,7 @@ class RagService:
         Returns:
             list[Chunk]: Найденные чанки.
         """
-        async with get_session_maker()() as session:
+        async with self._get_session_maker()() as session:
             chunk_repo = ChunkRepository(session)
             return await chunk_repo.search_by_embedding(
                 embedding=embedding,
@@ -152,7 +164,7 @@ class RagService:
 
         # Если переданы конкретные chunk_ids - используем их, иначе ищем по вектору
         if chunk_ids:
-            async with get_session_maker()() as session:
+            async with self._get_session_maker()() as session:
                 chunk_repo = ChunkRepository(session)
                 chunks = []
                 for cid in chunk_ids:

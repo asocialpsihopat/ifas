@@ -89,17 +89,22 @@ class ChunkingService:
 
     STAGES: ClassVar[tuple[str, ...]] = ("stage1", "stage2")
 
-    def __init__(self, provider: LLMProvider | None = None) -> None:
+    def __init__(
+        self,
+        provider: LLMProvider | None = None,
+        prompt_builder: PromptBuilder | None = None,
+    ) -> None:
         """
         Инициализирует сервис.
 
         Args:
-            provider: LLM провайдер (опционально, используется по умолчанию).
+            provider: LLM провайдер (опционально, создаётся по умолчанию).
+            prompt_builder: Конструктор промптов (опционально).
         """
         self._provider = provider or get_llm_provider()
+        self._prompt_builder = prompt_builder or PromptBuilder()
         self._prompts = self._load_prompts()
         self._app_settings = None
-        self._prompt_builder = PromptBuilder()
 
     def _load_prompts(self) -> dict:
         """
