@@ -487,33 +487,12 @@ class DeepSeekProvider(LLMProvider):
         timestamp: int,
         stage: str | None = None,
     ) -> None:
-        """
-        Сохраняет полный ответ LLM и статистику в debug файлы и БД (per batch).
+        """Делегирует сохранение debug и статистики в debug_manager."""
+        from app.llm.deepseek.debug_manager import save_debug_full_and_stats
 
-        Args:
-            settings: Настройки приложения.
-            raw_response: Полный ответ от LLM API.
-            feedbacks: Исходные данные отзывов.
-            feedbacks_results: Результаты парсинга от LLM.
-            duration: Время выполнения запроса в секундах.
-            parsed_result: Распарсенный JSON из tool_call.
-            prompt_num: Номер промпта для имени файла.
-            timestamp: Временная метка.
-        """
-        # Always get stats from LLM response (not dependent on debug mode)
-        usage = raw_response.usage
-        reasoning_tokens: int | None = None
-        if (
-            usage
-            and hasattr(usage, "completion_tokens_details")
-            and usage.completion_tokens_details
-        ):
-            reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)
-
-        # Cost from LLM provider (e.g., OpenRouter returns cost in response)
-        cost: float | None = None
-        if usage and hasattr(usage, "cost") and usage.cost:
-            cost = usage.cost
+        debug_dir = Path(settings.llm_debug_dir)
+        if stage:
+            debug_dir = debug_dir / stage
 
         if not settings.llm_debug:
             await self._save_stats_to_db(
@@ -521,139 +500,25 @@ class DeepSeekProvider(LLMProvider):
                 feedbacks_results=feedbacks_results,
                 raw_response=raw_response,
                 duration=duration,
-                reasoning_tokens=reasoning_tokens,
-                cost=cost,
+                reasoning_tokens=None,
+                cost=None,
                 stage=stage,
             )
             return
 
-        debug_dir = Path(settings.llm_debug_dir)
         debug_dir.mkdir(parents=True, exist_ok=True)
 
-        provider = None
-        if usage:
-            if hasattr(usage, "cost") and usage.cost:
-                cost = usage.cost
-            if hasattr(usage, "provider") and usage.provider:
-                provider = str(usage.provider)
-
-        full_file = debug_dir / f"full_{prompt_num}_{timestamp}.json"
-        full_data = {
-            "id": raw_response.id,
-            "model": raw_response.model,
-            "choices": [
-                {
-                    "index": c.index,
-                    "message": {
-                        "role": c.message.role,
-                        "content": c.message.content,
-                        "reasoning": getattr(c.message, "reasoning", "") or "",
-                        "tool_calls": (
-                            [
-                                {
-                                    "id": tc.id,
-                                    "type": tc.type,
-                                    "function": {
-                                        "name": tc.function.name,
-                                        "arguments": tc.function.arguments,
-                                    },
-                                }
-                                for tc in c.message.tool_calls
-                            ]
-                            if hasattr(c.message, "tool_calls") and c.message.tool_calls
-                            else []
-                        ),
-                    },
-                    "finish_reason": c.finish_reason,
-                }
-                for c in raw_response.choices
-            ],
-        }
-        if usage:
-            full_data["usage"] = {
-                "completion_tokens": usage.completion_tokens,
-                "prompt_tokens": usage.prompt_tokens,
-                "total_tokens": usage.total_tokens,
-                "provider": provider,
-            }
-        full_data["parsed_json"] = parsed_result
-        full_file.write_text(json.dumps(full_data, ensure_ascii=False, indent=2))
-        logger.info("llm_debug_full_saved", path=str(full_file))
-
-        if feedbacks_results:
-            stats_file = debug_dir / f"stats_{prompt_num}_{timestamp}.json"
-            stats_data = {
-                "timestamp": timestamp,
-                "feedback_ids": [
-                    str(int(fb.get("feedback_id", 0)))
-                    for fb in feedbacks_results
-                    if fb.get("feedback_id")
-                ],
-                "batch_count": len(feedbacks_results),
-                "model": raw_response.model,
-                "provider": provider,
-                "duration_ms": duration * 1000,
-                "usage": {
-                    "prompt_tokens": usage.prompt_tokens if usage else None,
-                    "completion_tokens": usage.completion_tokens if usage else None,
-                    "reasoning_tokens": reasoning_tokens,
-                    "total_tokens": usage.total_tokens if usage else None,
-                },
-                "cost": cost,
-            }
-            stats_file.write_text(json.dumps(stats_data, ensure_ascii=False, indent=2))
-            logger.info("llm_debug_stats_saved", path=str(stats_file))
-
-        await self._save_stats_to_db(
+        await save_debug_full_and_stats(
+            debug_dir=debug_dir,
+            raw_response=raw_response,
             feedbacks=feedbacks,
             feedbacks_results=feedbacks_results,
-            raw_response=raw_response,
             duration=duration,
-            reasoning_tokens=reasoning_tokens,
-            cost=cost,
+            parsed_result=parsed_result,
+            prompt_num=prompt_num,
+            timestamp=timestamp,
             stage=stage,
-        )
-
-    async def _save_stats_to_db(
-        self,
-        feedbacks: list[dict],
-        feedbacks_results: list[dict],
-        raw_response,
-        duration: float,
-        reasoning_tokens: int | None,
-        cost: float | None,
-        stage: str | None = None,
-    ) -> None:
-        """Делегирует сохранение статистики в stats_persister."""
-        from app.llm.deepseek.stats_persister import save_stats_to_db
-
-        await save_stats_to_db(
-            feedbacks=feedbacks,
-            feedbacks_results=feedbacks_results,
-            raw_response=raw_response,
-            duration=duration,
-            reasoning_tokens=reasoning_tokens,
-            cost=cost,
-            stage=stage,
-        )
-
-    async def _maybe_save_chunking_stats(
-        self,
-        feedback_ids: list,
-        stage: str | None,
-        feedback_count: int,
-        duration: float,
-        raw_response,
-        parse_error: bool | None,
-    ) -> None:
-        """Делегирует сохранение упрощённой статистики в stats_persister."""
-        from app.llm.deepseek.stats_persister import save_chunking_stats_simple
-
-        await save_chunking_stats_simple(
-            feedback_ids=feedback_ids,
-            stage=stage,
-            duration=duration,
-            raw_response=raw_response,
+            save_stats_db=self._save_stats_to_db,
         )
 
     async def analyze_feedbacks(
