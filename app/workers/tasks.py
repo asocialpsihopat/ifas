@@ -36,6 +36,7 @@ from app.api import metrics as app_metrics
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import worker_session
+from app.db.dto import FeedbackInput
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, SourceFeedbackRepository
 from app.llm.base import ChunkResult
 from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
@@ -587,15 +588,26 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         answer_text=answer_text,
                     )
 
+            from app.db.dto import AnswerTexts
+
+            answers = source_feedback.answers or {}
+            answer_texts = AnswerTexts(
+                vibe=answers.get("vibe", ""),
+                praise=answers.get("praise", ""),
+                problem=answers.get("problem", ""),
+                solution=answers.get("solution", ""),
+                proposal=answers.get("proposal", ""),
+            )
+
             feedbacks_for_llm.append(
-                {
-                    "source_feedback_id": feedback.source_id,
-                    "feedback_id": feedback.id,
-                    "year": feedback.year,
-                    "age": feedback.age,
-                    "occupation": feedback.occupation,
-                    "answers": source_feedback.answers or {},
-                }
+                FeedbackInput(
+                    source_feedback_id=feedback.source_id,
+                    feedback_id=feedback.id,
+                    year=feedback.year,
+                    age=feedback.age,
+                    occupation=feedback.occupation,
+                    answers=answer_texts,
+                )
             )
             valid_feedback_ids.append(feedback_id)
             feedbacks_data[feedback.id] = feedback
@@ -609,18 +621,27 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
 
         # For stage2, we need to pass answers_basics from existing chunks
         if stage == "stage2":
+            from dataclasses import replace
+
+            updated_feedbacks = []
             for fb in feedbacks_for_llm:
-                fb_id = fb.get("feedback_id")
+                fb_id = fb.feedback_id if isinstance(fb, FeedbackInput) else fb.get("feedback_id")
                 if fb_id:
                     existing_chunks = await chunk_repo.get_by_feedback_id(fb_id)
                     if existing_chunks:
-                        fb["answers_basics"] = {
+                        answers_basics = {
                             chunk.chunk_type: {
                                 "sentiment": chunk.sentiment,
                                 "is_detailed": getattr(chunk, "is_detailed", None),
                             }
                             for chunk in existing_chunks
                         }
+                        if isinstance(fb, FeedbackInput):
+                            fb = replace(fb, answers_basics=answers_basics)
+                        else:
+                            fb["answers_basics"] = answers_basics
+                updated_feedbacks.append(fb)
+            feedbacks_for_llm = updated_feedbacks
 
         results = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)
 

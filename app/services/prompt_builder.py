@@ -15,6 +15,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.db.dto import FeedbackInput
 from app.llm.base import TOOL_STAGE1_CHUNKING, TOOL_STAGE2_ANALYSIS
 
 
@@ -46,7 +47,7 @@ class PromptBuilder:
 
     def build_batch_prompt(
         self,
-        feedbacks: list[dict],
+        feedbacks: list[dict] | list[FeedbackInput],
         stage: str,
         system_prompt: str,
         user_template: str,
@@ -55,7 +56,7 @@ class PromptBuilder:
         Строит промпт для batch обработки отзывов.
 
         Args:
-            feedbacks: Список словарей с данными отзывов.
+            feedbacks: Список отзывов (dict или FeedbackInput).
             stage: Этап обработки ("stage1" или "stage2").
             system_prompt: Системный промпт.
             user_template: Шаблон пользовательского промпта.
@@ -71,22 +72,34 @@ class PromptBuilder:
 
         tool_schema = TOOL_STAGE2_ANALYSIS if stage == "stage2" else TOOL_STAGE1_CHUNKING
 
+        feedback_ids = []
+        for fb in feedbacks:
+            if isinstance(fb, FeedbackInput):
+                feedback_ids.append(fb.feedback_id)
+            else:
+                fid = fb.get("feedback_id") or fb.get("id")
+                feedback_ids.append(fid)
+
         return LlmPrompt(
             messages=messages,
             tool_schema=tool_schema,
             metadata={
-                "feedback_ids": [fb.get("feedback_id") for fb in feedbacks],
+                "feedback_ids": feedback_ids,
                 "stage": stage,
                 "feedback_count": len(feedbacks),
             },
         )
 
-    def _build_user_content(self, feedbacks: list[dict], template: str) -> str:
+    def _build_user_content(
+        self,
+        feedbacks: list[dict] | list[FeedbackInput],
+        template: str,
+    ) -> str:
         """
         Форматирует feedbacks в пользовательский контент.
 
         Args:
-            feedbacks: Список отзывов.
+            feedbacks: Список отзывов (dict или FeedbackInput).
             template: Шаблон с плейсхолдером {feedbacks}.
 
         Returns:
@@ -94,19 +107,34 @@ class PromptBuilder:
         """
         feedbacks_json = []
         for fb in feedbacks:
-            fb_data = {
-                "id": fb.get("feedback_id", fb.get("id")),
-                "year": fb.get("year"),
-                "answers": {
-                    "vibe": fb["answers"].get("vibe", ""),
-                    "praise": fb["answers"].get("praise", ""),
-                    "problem": fb["answers"].get("problem", ""),
-                    "solution": fb["answers"].get("solution", ""),
-                    "proposal": fb["answers"].get("proposal", ""),
-                },
-            }
-            if "answers_basics" in fb:
-                fb_data["answers_basics"] = fb["answers_basics"]
+            if isinstance(fb, FeedbackInput):
+                fb_data = {
+                    "id": fb.feedback_id,
+                    "year": fb.year,
+                    "answers": {
+                        "vibe": fb.answers.vibe,
+                        "praise": fb.answers.praise,
+                        "problem": fb.answers.problem,
+                        "solution": fb.answers.solution,
+                        "proposal": fb.answers.proposal,
+                    },
+                }
+                if fb.answers_basics is not None:
+                    fb_data["answers_basics"] = fb.answers_basics
+            else:
+                fb_data = {
+                    "id": fb.get("feedback_id", fb.get("id")),
+                    "year": fb.get("year"),
+                    "answers": {
+                        "vibe": fb.get("answers", {}).get("vibe", ""),
+                        "praise": fb.get("answers", {}).get("praise", ""),
+                        "problem": fb.get("answers", {}).get("problem", ""),
+                        "solution": fb.get("answers", {}).get("solution", ""),
+                        "proposal": fb.get("answers", {}).get("proposal", ""),
+                    },
+                }
+                if "answers_basics" in fb:
+                    fb_data["answers_basics"] = fb["answers_basics"]
             feedbacks_json.append(fb_data)
 
         feedbacks_block = json.dumps(feedbacks_json, ensure_ascii=False, indent=2)

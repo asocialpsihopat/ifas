@@ -20,6 +20,7 @@ from typing import ClassVar, TypedDict
 
 import yaml
 
+from app.db.dto import FeedbackInput
 from app.llm.base import (
     AnswerDetail,
     ChunkResult,
@@ -138,7 +139,7 @@ class ChunkingService:
     @skip_llm_call(default_return=MultistageResult())
     async def process_feedbacks_multistage(
         self,
-        feedbacks: list[dict],
+        feedbacks: list[dict] | list[FeedbackInput],
     ) -> MultistageResult:
         """
         Обрабатывает отзывы в несколько этапов.
@@ -147,11 +148,13 @@ class ChunkingService:
         Stage 2: Детальный анализ - возвращает headline, detailed_topics, feedback_summary.
 
         Args:
-            feedbacks: Список словарей с данными отзывов.
+            feedbacks: Список отзывов (dict или FeedbackInput).
 
         Returns:
             MultistageResult: Результаты всех этапов и статистика.
         """
+        from dataclasses import replace
+
         app_settings = self._get_app_settings()
         result = MultistageResult()
         stage2_feedbacks = feedbacks  # по умолчанию используем оригинальные данные
@@ -179,11 +182,17 @@ class ChunkingService:
                 # Создаём копии feedbacks для stage2, чтобы не мутировать входные данные
                 stage2_feedbacks = []
                 for fb in feedbacks:
-                    fb_copy = dict(fb)
-                    fb_id = fb_copy.get("feedback_id")
-                    if fb_id and fb_id in stage1_answers_basics:
-                        fb_copy["answers_basics"] = stage1_answers_basics[fb_id]
-                    stage2_feedbacks.append(fb_copy)
+                    if isinstance(fb, FeedbackInput):
+                        fb_id = fb.feedback_id
+                        if fb_id in stage1_answers_basics:
+                            fb = replace(fb, answers_basics=stage1_answers_basics[fb_id])
+                    else:
+                        fb_copy = dict(fb)
+                        fb_id = fb_copy.get("feedback_id")
+                        if fb_id and fb_id in stage1_answers_basics:
+                            fb_copy["answers_basics"] = stage1_answers_basics[fb_id]
+                        fb = fb_copy
+                    stage2_feedbacks.append(fb)
             else:
                 stage2_feedbacks = feedbacks
 
@@ -227,7 +236,7 @@ class ChunkingService:
     @skip_llm_call(default_return=[])
     async def analyze_feedbacks_batch(
         self,
-        feedbacks: list[dict],
+        feedbacks: list[dict] | list[FeedbackInput],
         stage: str = "stage1",
     ) -> list[FeedbackResult]:
         """
@@ -237,13 +246,7 @@ class ChunkingService:
         LLM вызов, что позволяет LLM понимать связи между ответами.
 
         Args:
-            feedbacks: Список словарей с данными отзывов:
-                - source_feedback_id: int - ID записи в source_feedbacks
-                - year: int - Год фестиваля
-                - age: str - Возрастная группа
-                - occupation: str - Сфера деятельности
-                - answers: dict - Ответы {question_type: answer_text}
-                - question_texts: dict - Тексты вопросов {question_type: text}
+            feedbacks: Список отзывов (dict или FeedbackInput).
             stage: Этап обработки (stage1 или stage2).
 
         Returns:
@@ -257,7 +260,7 @@ class ChunkingService:
 
     def build_batch_prompt(
         self,
-        feedbacks: list[dict],
+        feedbacks: list[dict] | list[FeedbackInput],
         stage: str = "stage1",
     ) -> LlmPrompt:
         """

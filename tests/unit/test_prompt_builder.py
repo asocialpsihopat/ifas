@@ -202,8 +202,8 @@ class TestPromptBuilder:
         content = result.messages[1]["content"]
         assert "[]" in content
 
-    def test_build_batch_prompt_missing_feedback_id_returns_none(self):
-        """Тест что при отсутствии feedback_id возвращается None."""
+    def test_build_batch_prompt_fallback_to_id_key(self):
+        """Тест что fallback на 'id' работает когда нет 'feedback_id'."""
         feedbacks = [
             {
                 "id": 100,
@@ -225,7 +225,7 @@ class TestPromptBuilder:
             user_template="{feedbacks}",
         )
 
-        assert result.metadata["feedback_ids"] == [None]
+        assert result.metadata["feedback_ids"] == [100]
 
     def test_build_batch_prompt_preserves_answer_types(self):
         """Тест что все типы ответов сохраняются."""
