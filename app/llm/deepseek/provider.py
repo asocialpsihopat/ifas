@@ -247,171 +247,54 @@ class DeepSeekProvider(LLMProvider):
             self._handle_api_error(e)
 
     async def embed(self, text: str) -> EmbeddingResult:
-        """
-        Генерирует эмбеддинг для одного текста.
-
-        Использует параметр dimensions для получения эмбеддинга нужной размерности.
-        Qwen3-Embedding-8B возвращает уже нормализованный вектор при указании dimensions.
-
-        Args:
-            text: Текст для векторизации.
-
-        Returns:
-            EmbeddingResult: Векторное представление.
-
-        Raises:
-            LLMBalanceError: При недостаточном балансе.
-            LLMRateLimitError: При превышении лимита запросов.
-            LLMAuthenticationError: При ошибке аутентификации.
-            LLMServerError: При ошибке сервера.
-            LLMConnectionError: При ошибке подключения.
-        """
+        """Генерирует эмбеддинг для одного текста."""
         try:
-            start_time = time.time()
+            from app.llm.deepseek.embedding_handler import embed_text, embed_text_fallback
 
-            response = await self._call_embeddings_create(text, TARGET_EMBEDDING_DIM)
-
-            if isinstance(response, str):
-                data = json.loads(response)
-                embedding = data["data"][0]["embedding"]
-            else:
-                embedding = response.data[0].embedding
-
-            duration = time.time() - start_time
-
-            app_metrics.increment_llm_requests("embedding")
-            app_metrics.observe_llm_duration("embedding", duration)
-
-            return EmbeddingResult(
-                embedding=embedding,
-                model=self._embedding_model,
+            return await embed_text(
+                client=self._client,
+                embedding_model=self._embedding_model,
+                text=text,
+                create_fn=self._call_embeddings_create,
             )
         except AttributeError as e:
             if "str" in str(e) and "data" in str(e):
                 logger.warning("llm_embed_string_response", error=str(e))
-                start_time = time.time()
-                # Используем base_url из клиента, а не захардкоженный URL
-                base_url = str(self._client.base_url).rstrip("/")
-                async with httpx.AsyncClient() as client:
-                    resp = await client.post(
-                        f"{base_url}/embeddings",
-                        headers={
-                            "Authorization": f"Bearer {self._client.api_key}",
-                            "Content-Type": "application/json",
-                        },
-                        json={
-                            "model": self._embedding_model,
-                            "input": text,
-                            "dimensions": TARGET_EMBEDDING_DIM,
-                        },
-                    )
-                    data = resp.json()
-                    embedding = data["data"][0]["embedding"]
-
-                    duration = time.time() - start_time
-                    app_metrics.increment_llm_requests("embedding")
-                    app_metrics.observe_llm_duration("embedding", duration)
-                    return EmbeddingResult(
-                        embedding=embedding,
-                        model=self._embedding_model,
-                    )
+                from app.llm.deepseek.embedding_handler import embed_text_fallback
+                return await embed_text_fallback(
+                    client=self._client,
+                    embedding_model=self._embedding_model,
+                    text=text,
+                )
             raise
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
 
     async def embed_batch(self, texts: list[str]) -> list[EmbeddingResult]:
-        """
-        Генерирует эмбеддинги для списка текстов.
-
-        Использует параметр dimensions для получения эмбеддингов нужной размерности.
-        Qwen3-Embedding-8B возвращает уже нормализованный вектор при указании dimensions.
-
-        Args:
-            texts: Список текстов для векторизации.
-
-        Returns:
-            list[EmbeddingResult]: Список векторных представлений.
-
-        Raises:
-            LLMBalanceError: При недостаточном балансе.
-            LLMRateLimitError: При превышении лимита запросов.
-            LLMAuthenticationError: При ошибке аутентификации.
-            LLMServerError: При ошибке сервера.
-            LLMConnectionError: При ошибке подключения.
-        """
+        """Генерирует эмбеддинги для списка текстов."""
         if not texts:
             return []
 
         try:
-            start_time = time.time()
+            from app.llm.deepseek.embedding_handler import embed_texts_batch, embed_texts_batch_fallback
 
-            response = await self._call_embeddings_create(texts, TARGET_EMBEDDING_DIM)
-
-            if isinstance(response, str):
-                data = json.loads(response)
-                items = data["data"]
-            else:
-                items = response.data
-
-            duration = time.time() - start_time
-
-            app_metrics.increment_llm_requests("embedding_batch")
-            app_metrics.observe_llm_duration("embedding_batch", duration)
-
-            results = []
-            for item in items:
-                if hasattr(item, "embedding"):
-                    embedding_value = item.embedding
-                else:
-                    embedding_value = item["embedding"]
-
-                results.append(
-                    EmbeddingResult(
-                        embedding=embedding_value,
-                        model=self._embedding_model,
-                    )
-                )
-
-            return results
+            return await embed_texts_batch(
+                client=self._client,
+                embedding_model=self._embedding_model,
+                texts=texts,
+                create_fn=self._call_embeddings_create,
+            )
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
         except AttributeError as e:
             if "str" in str(e) and "data" in str(e):
                 logger.warning("llm_embed_string_response", error=str(e))
-                start_time = time.time()
-                # Используем base_url из клиента, а не захардкоженный URL
-                base_url = str(self._client.base_url).rstrip("/")
-                async with httpx.AsyncClient() as client:
-                    resp = await client.post(
-                        f"{base_url}/embeddings",
-                        headers={
-                            "Authorization": f"Bearer {self._client.api_key}",
-                            "Content-Type": "application/json",
-                        },
-                        json={
-                            "model": self._embedding_model,
-                            "input": texts,
-                            "dimensions": TARGET_EMBEDDING_DIM,
-                        },
-                    )
-                    data = resp.json()
-                    items = data["data"]
-
-                    duration = time.time() - start_time
-                    app_metrics.increment_llm_requests("embedding_batch")
-                    app_metrics.observe_llm_duration("embedding_batch", duration)
-
-                    results = []
-                    for item in items:
-                        embedding_value = item["embedding"]
-                        results.append(
-                            EmbeddingResult(
-                                embedding=embedding_value,
-                                model=self._embedding_model,
-                            )
-                        )
-
-                    return results
+                from app.llm.deepseek.embedding_handler import embed_texts_batch_fallback
+                return await embed_texts_batch_fallback(
+                    client=self._client,
+                    embedding_model=self._embedding_model,
+                    texts=texts,
+                )
             raise
 
     async def _chat_with_reasoning(
