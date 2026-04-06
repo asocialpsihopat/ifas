@@ -953,95 +953,13 @@ class DeepSeekProvider(LLMProvider):
                 )
                 logger.info("llm_debug_reasoning_saved", path=str(reasoning_file), stage=stage)
 
-            parsed_result = None
+            # Parse JSON from LLM response
+            from app.llm.deepseek.response_parser import parse_json_from_response, parse_feedbacks_results
 
-            if message.tool_calls:
-                tool_call = message.tool_calls[0]
-                try:
-                    arguments = tool_call.function.arguments
-                    if arguments:
-                        parsed_result = json.loads(arguments)
-                    logger.info("parsed_json_from_tool_call")
-                except json.JSONDecodeError as e:
-                    # Try to extract valid JSON by finding the last valid closing brace
-                    if arguments:
-                        try:
-                            # Find the last '}' and try to parse up to there
-                            last_brace = arguments.rfind("}")
-                            if last_brace > 0:
-                                truncated = arguments[: last_brace + 1]
-                                parsed_result = json.loads(truncated)
-                                logger.info("parsed_json_from_truncated", original_error=str(e))
-                        except json.JSONDecodeError:
-                            pass
-                    logger.error(
-                        "feedback_parsing_failed",
-                        source="tool_call",
-                        error=str(e),
-                        raw_arguments=arguments[:500] if arguments else None,
-                    )
-                except (AttributeError, TypeError) as e:
-                    logger.error(
-                        "feedback_parsing_failed",
-                        source="tool_call",
-                        error=str(e),
-                    )
-            else:
-                logger.warning(
-                    "no_tool_call_attempting_fallback",
-                    content_preview=(message.content or "")[:200],
-                )
+            parsed_result = parse_json_from_response(message)
+            feedbacks_results = parsed_result.get("feedbacks", []) if parsed_result else []
 
-                fallback_source = None
-                fallback_text = None
-
-                if message.content:
-                    content = message.content
-                    json_match = re.search(r"\[.*\]|\{.*\}", content, re.DOTALL)
-                    if json_match:
-                        fallback_text = json_match.group()
-                        fallback_source = "content"
-
-                if not parsed_result and hasattr(message, "reasoning") and message.reasoning:
-                    reasoning_text = message.reasoning
-                    json_match = re.search(
-                        r"analyze_feedbacks\s*\(\s*(\{[\s\S]*?\})\s*\)"
-                        r"|"
-                        r'"feedbacks"\s*:\s*\[([\s\S]*?)\]',
-                        reasoning_text,
-                    )
-                    if not json_match:
-                        json_match = re.search(
-                            r'\{[^{}]*(?:"feedbacks"[\s\S]*?)\}',
-                            reasoning_text,
-                        )
-                    if json_match:
-                        fallback_text = json_match.group()
-                        fallback_source = "reasoning"
-
-                if fallback_text:
-                    try:
-                        parsed_result = json.loads(fallback_text)
-                        logger.info(
-                            "parsed_json_from_fallback",
-                            source=fallback_source,
-                            text_preview=fallback_text[:200],
-                        )
-                    except json.JSONDecodeError as e:
-                        logger.error(
-                            "feedback_parsing_fallback_failed",
-                            source=fallback_source,
-                            error=str(e),
-                            text_preview=fallback_text[:500],
-                        )
-
-                if parsed_result is None:
-                    logger.error(
-                        "feedback_parsing_no_json_found",
-                        content_preview=(message.content or "")[:500],
-                        reasoning_preview=(getattr(message, "reasoning", "") or "")[:500],
-                    )
-
+            # Record metrics
             usage = raw_response.usage
             if usage:
                 app_metrics.increment_llm_tokens_prompt(stage or "chunking", usage.prompt_tokens)
@@ -1061,77 +979,8 @@ class DeepSeekProvider(LLMProvider):
             app_metrics.increment_llm_requests(stage or "chunking")
             app_metrics.observe_llm_duration(stage or "chunking", duration)
 
-            feedbacks_results = []
-            results = []
-
-            if parsed_result:
-                feedbacks_results = parsed_result.get("feedbacks", [])
-                if not isinstance(feedbacks_results, list):
-                    logger.error(
-                        "feedbacks_not_array",
-                        feedbacks_type=type(feedbacks_results).__name__,
-                        feedbacks_preview=str(feedbacks_results)[:500]
-                        if feedbacks_results
-                        else None,
-                    )
-                    feedbacks_results = []
-                else:
-                    for fb_result in feedbacks_results:
-                        feedback_id = fb_result.get("feedback_id")
-                        if feedback_id is None:
-                            continue
-
-                        chunks_data = fb_result.get("chunks", [])
-                        chunks = [
-                            ChunkResult(
-                                chunk_id=chunk.get("chunk_id", ""),
-                                text=chunk.get("text", ""),
-                                sentiment=float(chunk.get("sentiment", 0)),
-                                topics=chunk.get("topics", [])[:3],
-                                chunk_type=chunk.get("chunk_type", "общее"),
-                                related_chunk_ids=chunk.get("related_chunk_ids", []),
-                                confidence=float(chunk.get("confidence", 1.0)),
-                            )
-                            for chunk in chunks_data
-                        ]
-
-                        answers_details_raw = fb_result.get("answers_details", {})
-                        answers_details = {}
-                        for qt, detail in answers_details_raw.items():
-                            headline = detail.get("headline")
-                            # Handle nullable headline for non-detailed answers
-                            if headline is None:
-                                headline = None
-                            answers_details[qt] = AnswerDetail(
-                                chunk_type=qt,
-                                headline=headline,
-                                sentiment=float(detail.get("sentiment", 0)),
-                                is_detailed=bool(detail.get("is_detailed", True)),
-                                detailed_topics=detail.get("detailed_topics", []),
-                            )
-
-                        summary_raw = fb_result.get("feedback_summary", {})
-                        feedback_summary = FeedbackSummary(
-                            overall_sentiment=float(summary_raw.get("overall_sentiment", 0)),
-                            headline=summary_raw.get("headline", ""),
-                            is_detailed=bool(summary_raw.get("is_detailed", True)),
-                            main_topics=summary_raw.get("main_topics", [])[:2],
-                            writing_style=summary_raw.get("writing_style"),
-                            detailed_topics_overall=summary_raw.get("detailed_topics_overall", []),
-                        )
-
-                        # Extract answers_basics from input (passed from stage1 for stage2)
-                        answers_basics_input = fb.get("answers_basics", {})
-
-                        results.append(
-                            FeedbackResult(
-                                feedback_id=int(feedback_id),
-                                chunks=chunks,
-                                answers_basics=answers_basics_input,
-                                answers_details=answers_details,
-                                feedback_summary=feedback_summary,
-                            )
-                        )
+            # Build FeedbackResult objects
+            results = parse_feedbacks_results(parsed_result, feedbacks)
 
             await self._save_debug_full_and_stats(
                 settings=settings,
@@ -1374,57 +1223,13 @@ class DeepSeekProvider(LLMProvider):
                 )
                 logger.info("llm_debug_reasoning_saved", path=str(reasoning_file), stage=stage)
 
-            parsed_result = None
-            parse_error = None
+            # Parse JSON from LLM response
+            from app.llm.deepseek.response_parser import parse_json_from_response, parse_feedbacks_results
 
-            if message.tool_calls:
-                tool_call = message.tool_calls[0]
-                try:
-                    args_str = tool_call.function.arguments
-                    parsed_result = json.loads(args_str)
-                except json.JSONDecodeError as e:
-                    parse_error = f"tool_call args parse failed: {e}"
-                    logger.error(
-                        "feedback_parsing_failed",
-                        error=str(e),
-                        arguments_preview=tool_call.function.arguments[:500],
-                    )
+            parsed_result = parse_json_from_response(message)
+            parse_error = None if parsed_result else "no_json_found"
 
-            if parsed_result is None and message.content:
-                content = message.content
-                json_match = re.search(r"\[.*\]|\{.*\}", content, re.DOTALL)
-                if json_match:
-                    try:
-                        parsed_result = json.loads(json_match.group())
-                    except json.JSONDecodeError:
-                        pass
-
-            if parsed_result is None and hasattr(message, "reasoning") and message.reasoning:
-                reasoning_text = message.reasoning
-                json_match = re.search(
-                    r"analyze_feedbacks\s*\(\s*(\{[\s\S]*?\})\s*\)"
-                    r"|"
-                    r'"feedbacks"\s*:\s*\[([\s\S]*?)\]',
-                    reasoning_text,
-                )
-                if not json_match:
-                    json_match = re.search(
-                        r"\{[^{}]*(?:\"feedbacks\"[\s\S]*?)\}",
-                        reasoning_text,
-                    )
-                if json_match:
-                    try:
-                        parsed_result = json.loads(json_match.group())
-                    except json.JSONDecodeError:
-                        pass
-
-            if parsed_result is None:
-                logger.error(
-                    "feedback_parsing_no_json_found",
-                    content_preview=(message.content or "")[:500],
-                    reasoning_preview=(getattr(message, "reasoning", "") or "")[:500],
-                )
-
+            # Record metrics
             usage = raw_response.usage
             if usage:
                 app_metrics.increment_llm_tokens_prompt(stage or "chunking", usage.prompt_tokens)
@@ -1444,77 +1249,10 @@ class DeepSeekProvider(LLMProvider):
             app_metrics.increment_llm_requests(stage or "chunking")
             app_metrics.observe_llm_duration(stage or "chunking", duration)
 
-            feedbacks_results = []
-            results = []
+            # Build FeedbackResult objects
+            results = parse_feedbacks_results(parsed_result, feedbacks)
 
-            if parsed_result:
-                feedbacks_results = parsed_result.get("feedbacks", [])
-                if not isinstance(feedbacks_results, list):
-                    feedbacks_results = []
-
-            for fb_result in feedbacks_results:
-                feedback_id = fb_result.get("feedback_id")
-                if feedback_id is None:
-                    continue
-
-                chunks_data = fb_result.get("chunks", [])
-                chunks = [
-                    ChunkResult(
-                        chunk_id=chunk.get("chunk_id", ""),
-                        text=chunk.get("text", ""),
-                        sentiment=float(chunk.get("sentiment", 0)),
-                        topics=chunk.get("topics", [])[:3],
-                        chunk_type=chunk.get("chunk_type", "общее"),
-                        related_chunk_ids=chunk.get("related_chunk_ids", []),
-                        confidence=float(chunk.get("confidence", 1.0)),
-                    )
-                    for chunk in chunks_data
-                ]
-
-                answers_details_raw = fb_result.get("answers_details", {})
-                answers_details = {}
-                for qt, detail in answers_details_raw.items():
-                    headline = detail.get("headline")
-                    if headline is None:
-                        headline = ""
-                    answers_details[qt] = AnswerDetail(
-                        chunk_type=qt,
-                        headline=headline,
-                        sentiment=float(detail.get("sentiment", 0)),
-                        is_detailed=bool(detail.get("is_detailed", False)),
-                    )
-
-                answers_basics_raw = fb_result.get("answers_basics", {})
-                answers_basics = {}
-                for qt, basic in answers_basics_raw.items():
-                    answers_basics[qt] = AnswerDetail(
-                        chunk_type=qt,
-                        headline="",
-                        sentiment=float(basic.get("sentiment", 0)),
-                        is_detailed=bool(basic.get("is_detailed", False)),
-                    )
-
-                feedback_summary_raw = fb_result.get("feedback_summary", {})
-                feedback_summary = FeedbackSummary(
-                    overall_sentiment=float(feedback_summary_raw.get("overall_sentiment", 0)),
-                    headline=feedback_summary_raw.get("headline", ""),
-                    is_detailed=bool(feedback_summary_raw.get("is_detailed", False)),
-                    main_topics=feedback_summary_raw.get("main_topics", [])[:2],
-                    writing_style=feedback_summary_raw.get("writing_style"),
-                    detailed_topics_overall=feedback_summary_raw.get("detailed_topics_overall", [])[
-                        :5
-                    ],
-                )
-
-                result = FeedbackResult(
-                    feedback_id=feedback_id,
-                    chunks=chunks,
-                    answers_details=answers_details,
-                    answers_basics=answers_basics,
-                    feedback_summary=feedback_summary,
-                )
-                results.append(result)
-
+            # Save debug parsed file
             if settings.llm_debug and parsed_result is not None:
                 debug_dir = Path(settings.llm_debug_dir)
                 if stage:
@@ -1533,6 +1271,7 @@ class DeepSeekProvider(LLMProvider):
                     )
                 )
 
+            # Save stats
             if metadata and metadata.get("feedback_count"):
                 await self._maybe_save_chunking_stats(
                     feedback_ids=feedback_ids,

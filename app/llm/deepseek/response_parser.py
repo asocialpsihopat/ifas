@@ -24,7 +24,7 @@ def parse_json_from_response(message, content: str | None = None) -> dict | None
     Извлекает JSON из ответа LLM.
 
     Пробует несколько стратегий:
-    1. Tool call arguments
+    1. Tool call arguments (с восстановлением при обрезанном JSON)
     2. JSON в content
     3. JSON в reasoning
 
@@ -43,9 +43,35 @@ def parse_json_from_response(message, content: str | None = None) -> dict | None
     if tool_calls:
         try:
             args = tool_calls[0].function.arguments
-            return json.loads(args)
-        except (json.JSONDecodeError, AttributeError) as e:
-            logger.warning("tool_call_parsing_failed", error=str(e))
+            if args:
+                return json.loads(args)
+            logger.info("parsed_json_from_tool_call")
+            return None
+        except json.JSONDecodeError as e:
+            # Попытка восстановить обрезанный JSON
+            args = tool_calls[0].function.arguments or ""
+            try:
+                last_brace = args.rfind("}")
+                if last_brace > 0:
+                    truncated = args[: last_brace + 1]
+                    result = json.loads(truncated)
+                    logger.info("parsed_json_from_truncated", original_error=str(e))
+                    return result
+            except json.JSONDecodeError:
+                pass
+            logger.error(
+                "feedback_parsing_failed",
+                source="tool_call",
+                error=str(e),
+                raw_arguments=args[:500] if args else None,
+            )
+        except (AttributeError, TypeError) as e:
+            logger.error(
+                "feedback_parsing_failed",
+                source="tool_call",
+                error=str(e),
+            )
+        return None
 
     # Стратегия 2: JSON в content
     if content:
@@ -76,6 +102,11 @@ def parse_json_from_response(message, content: str | None = None) -> dict | None
             except json.JSONDecodeError:
                 pass
 
+    logger.error(
+        "feedback_parsing_no_json_found",
+        content_preview=content[:500],
+        reasoning_preview=reasoning[:500],
+    )
     return None
 
 
