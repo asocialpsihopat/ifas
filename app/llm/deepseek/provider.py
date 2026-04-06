@@ -437,48 +437,22 @@ class DeepSeekProvider(LLMProvider):
         Returns:
             list[FeedbackResult]: Список результатов анализа отзывов.
         """
-        from app.core.config import get_settings
+        from app.llm.deepseek.chat_executor import (
+            execute_and_parse,
+            resolve_stage_settings,
+        )
 
         settings = get_settings()
-        app_settings = get_app_settings()
+        stage_settings = resolve_stage_settings(
+            stage=stage,
+            model=model,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            max_completion_tokens=max_completion_tokens,
+            reasoning_effort=reasoning_effort,
+        )
 
-        # Use stage-specific or fallback to legacy settings
-        if stage == "stage1":
-            chunking_model = model or app_settings.stage1_model
-            chunking_temperature = temperature or app_settings.stage1_temperature
-            stage_max_tokens = max_tokens or app_settings.stage1_max_tokens
-            stage_max_completion_tokens = (
-                max_completion_tokens or app_settings.stage1_max_completion_tokens
-            )
-            stage_reasoning_effort = reasoning_effort or app_settings.stage1_reasoning_effort
-        elif stage == "stage2":
-            chunking_model = model or app_settings.stage2_model
-            chunking_temperature = temperature or app_settings.stage2_temperature
-            stage_max_tokens = max_tokens or app_settings.stage2_max_tokens
-            stage_max_completion_tokens = (
-                max_completion_tokens or app_settings.stage2_max_completion_tokens
-            )
-            stage_reasoning_effort = reasoning_effort or app_settings.stage2_reasoning_effort
-        else:
-            # Fallback to stage1 settings for batch processing
-            chunking_model = model or app_settings.stage1_model
-            chunking_temperature = temperature or app_settings.stage1_temperature
-            stage_max_tokens = max_tokens or app_settings.stage1_max_tokens
-            stage_max_completion_tokens = (
-                max_completion_tokens or app_settings.stage1_max_completion_tokens
-            )
-            stage_reasoning_effort = reasoning_effort or app_settings.stage1_reasoning_effort
-
-        # Determine tool schema
-        effective_tool_schema = tool_schema
-        if effective_tool_schema is None:
-            # Default to the old schema for backward compatibility
-            effective_tool_schema = TOOL_ANALYZE_FEEDBACKS
-
-        feedback_ids = [str(fb.get("feedback_id", fb.get("id"))) for fb in feedbacks]
-        prompt_num = _get_next_prompt_number()
-        timestamp = int(time.time() * 1000)
-
+        # Prepare feedbacks JSON
         feedbacks_json = []
         for fb in feedbacks:
             fb_data = {
@@ -492,7 +466,6 @@ class DeepSeekProvider(LLMProvider):
                     "proposal": fb["answers"].get("proposal", ""),
                 },
             }
-            # Include answers_basics from stage1 for stage2
             if "answers_basics" in fb:
                 fb_data["answers_basics"] = fb["answers_basics"]
             feedbacks_json.append(fb_data)
@@ -505,163 +478,33 @@ class DeepSeekProvider(LLMProvider):
             messages.insert(0, {"role": "system", "content": system_prompt})
 
         try:
-            start_time = time.time()
             extra_body = {
                 "reasoning": {
-                    "effort": stage_reasoning_effort,
+                    "effort": stage_settings["reasoning_effort"],
                     "exclude": reasoning_exclude,
                 }
             }
-            if stage_max_completion_tokens:
-                extra_body["max_completion_tokens"] = stage_max_completion_tokens
+            if stage_settings["max_completion_tokens"]:
+                extra_body["max_completion_tokens"] = stage_settings["max_completion_tokens"]
 
-            if settings.llm_debug:
-                debug_dir = Path(settings.llm_debug_dir)
-                if stage:
-                    debug_dir = debug_dir / stage
-                debug_dir.mkdir(parents=True, exist_ok=True)
-                request_body = {
-                    "model": chunking_model,
-                    "messages": messages,
-                    "tools": [effective_tool_schema],
-                    "temperature": chunking_temperature,
-                    "max_tokens": stage_max_tokens,
-                    "extra_body": extra_body,
-                }
-                prompt_file = debug_dir / f"prompt_{prompt_num}_{timestamp}.json"
-                prompt_file.write_text(json.dumps(request_body, ensure_ascii=False, indent=2))
-
-                summary_file = debug_dir / f"summary_{prompt_num}_{timestamp}.txt"
-                summary_lines = [
-                    f"Prompt #{prompt_num}",
-                    f"Stage: {stage or 'unknown'}",
-                    f"Model: {chunking_model}",
-                    f"Timestamp: {timestamp}",
-                    f"Feedbacks count: {len(feedback_ids)}",
-                    f"Feedback IDs: {', '.join(feedback_ids)}",
-                ]
-                summary_file.write_text("\n".join(summary_lines))
-                logger.info("llm_debug_request_saved", path=str(prompt_file), stage=stage)
-
-            raw_response = await self._call_chat_completions_create(
-                model=chunking_model,
+            return await execute_and_parse(
+                client=self._client,
+                call_fn=self._call_chat_completions_create,
                 messages=messages,
-                tools=[effective_tool_schema],
-                temperature=chunking_temperature,
-                max_tokens=stage_max_tokens,
-                extra_body=extra_body,
-            )
-
-            duration = time.time() - start_time
-
-            if settings.llm_debug:
-                debug_dir = Path(settings.llm_debug_dir)
-                if stage:
-                    debug_dir = debug_dir / stage
-                debug_dir.mkdir(parents=True, exist_ok=True)
-                response_file = debug_dir / f"response_{prompt_num}_{timestamp}.json"
-                response_dict = {
-                    "id": raw_response.id,
-                    "model": raw_response.model,
-                    "choices": [
-                        {
-                            "index": c.index,
-                            "message": {
-                                "role": c.message.role,
-                                "content": c.message.content,
-                                "tool_calls": (
-                                    [
-                                        {
-                                            "id": tc.id,
-                                            "type": tc.type,
-                                            "function": {
-                                                "name": tc.function.name,
-                                                "arguments": tc.function.arguments,
-                                            },
-                                        }
-                                        for tc in c.message.tool_calls
-                                    ]
-                                    if hasattr(c.message, "tool_calls") and c.message.tool_calls
-                                    else []
-                                ),
-                            },
-                            "finish_reason": c.finish_reason,
-                        }
-                        for c in raw_response.choices
-                    ],
-                }
-                if raw_response.usage:
-                    response_dict["usage"] = {
-                        "completion_tokens": raw_response.usage.completion_tokens,
-                        "prompt_tokens": raw_response.usage.prompt_tokens,
-                        "total_tokens": raw_response.usage.total_tokens,
-                    }
-                response_file.write_text(json.dumps(response_dict, ensure_ascii=False, indent=2))
-                logger.info("llm_debug_response_saved", path=str(response_file), stage=stage)
-
-            message = raw_response.choices[0].message
-
-            # Save reasoning (when exclude=false, reasoning is in message.reasoning field)
-            if settings.llm_debug:
-                debug_dir = Path(settings.llm_debug_dir)
-                if stage:
-                    debug_dir = debug_dir / stage
-                debug_dir.mkdir(parents=True, exist_ok=True)
-                reasoning_file = debug_dir / f"reasoning_{prompt_num}_{timestamp}.json"
-                reasoning_file.write_text(
-                    json.dumps(
-                        {
-                            "feedback_ids": feedback_ids,
-                            "reasoning": getattr(message, "reasoning", "") or "",
-                        },
-                        ensure_ascii=False,
-                        indent=2,
-                    )
-                )
-                logger.info("llm_debug_reasoning_saved", path=str(reasoning_file), stage=stage)
-
-            # Parse JSON from LLM response
-            from app.llm.deepseek.response_parser import parse_json_from_response, parse_feedbacks_results
-
-            parsed_result = parse_json_from_response(message)
-            feedbacks_results = parsed_result.get("feedbacks", []) if parsed_result else []
-
-            # Record metrics
-            usage = raw_response.usage
-            if usage:
-                app_metrics.increment_llm_tokens_prompt(stage or "chunking", usage.prompt_tokens)
-                app_metrics.increment_llm_tokens_completion(
-                    stage or "chunking", usage.completion_tokens
-                )
-                if hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
-                    reasoning_tokens = (
-                        getattr(usage.completion_tokens_details, "reasoning_tokens", 0) or 0
-                    )
-                    app_metrics.increment_llm_tokens_reasoning(
-                        stage or "chunking", reasoning_tokens
-                    )
-                if hasattr(usage, "cost") and usage.cost:
-                    app_metrics.increment_llm_cost(stage or "chunking", usage.cost)
-
-            app_metrics.increment_llm_requests(stage or "chunking")
-            app_metrics.observe_llm_duration(stage or "chunking", duration)
-
-            # Build FeedbackResult objects
-            results = parse_feedbacks_results(parsed_result, feedbacks)
-
-            await self._save_debug_full_and_stats(
-                settings=settings,
-                raw_response=raw_response,
-                feedbacks=feedbacks,
-                feedbacks_results=feedbacks_results,
-                duration=duration,
-                parsed_result=parsed_result,
-                prompt_num=prompt_num,
-                timestamp=timestamp,
+                tool_schema=tool_schema,
                 stage=stage,
+                model=stage_settings["model"],
+                temperature=stage_settings["temperature"],
+                max_tokens=stage_settings["max_tokens"],
+                max_completion_tokens=stage_settings["max_completion_tokens"],
+                extra_body=extra_body,
+                feedbacks=feedbacks,
+                settings=settings,
+                prompt_num=_get_next_prompt_number(),
+                timestamp=int(time.time() * 1000),
+                save_debug_fn=self._save_debug_full_and_stats,
+                save_stats_fn=self._save_stats_to_db,
             )
-
-            return results
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
