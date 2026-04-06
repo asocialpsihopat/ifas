@@ -122,15 +122,14 @@ class TestChunkRepository:
 
         repo = ChunkRepository(mock_session)
 
-        with patch("app.db.repositories.repositories.emit"):
-            _chunk = await repo.create(
-                feedback_id=1,
-                text="Test chunk",
-                embedding=[0.1, 0.2, 0.3],
-                sentiment=0.8,
-                topics=["topic1"],
-                chunk_type="praise",
-            )
+        _chunk = await repo.create(
+            feedback_id=1,
+            text="Test chunk",
+            embedding=[0.1, 0.2, 0.3],
+            sentiment=0.8,
+            topics=["topic1"],
+            chunk_type="praise",
+        )
 
         mock_session.add.assert_called_once()
         mock_session.flush.assert_called_once()
@@ -156,8 +155,7 @@ class TestChunkRepository:
             for i in range(5)
         ]
 
-        with patch("app.db.repositories.repositories.emit"):
-            chunks = await repo.create_batch(chunks_data)
+        chunks = await repo.create_batch(chunks_data)
 
         assert len(chunks) == 5
         mock_session.add_all.assert_called_once()

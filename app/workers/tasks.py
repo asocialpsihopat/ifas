@@ -186,6 +186,23 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                     )
                 await chunk_repo.create_batch(chunks_to_create)
                 logger.info("chunks_created", count=len(chunks_to_create), feedback_id=feedback_id)
+
+                # Emit events for created chunks
+                from app.events import ChunkCreated, emit
+
+                created_chunks = await chunk_repo.get_by_feedback_id(feedback.id)
+                for chunk in created_chunks:
+                    if chunk.embedding:  # только что созданные чанки
+                        emit(
+                            ChunkCreated(
+                                chunk_id=chunk.id,
+                                text=chunk.text,
+                                feedback_id=chunk.feedback_id,
+                                chunk_type=chunk.chunk_type,
+                                timestamp=chunk.created_at,
+                            )
+                        )
+
                 if not embeddings:
                     logger.warning(
                         "chunks_saved_without_embeddings",
@@ -747,6 +764,20 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         chunks_created = []
         if chunks_to_create:
             chunks_created = await chunk_repo.create_batch(chunks_to_create)
+
+        # Emit events for created chunks
+        from app.events import ChunkCreated, emit
+
+        for chunk in chunks_created:
+            emit(
+                ChunkCreated(
+                    chunk_id=chunk.id,
+                    text=chunk.text,
+                    feedback_id=chunk.feedback_id,
+                    chunk_type=chunk.chunk_type,
+                    timestamp=chunk.created_at,
+                )
+            )
 
         chunk_id_map: dict[str, int] = {}
         for i, (_, chunk) in enumerate(all_chunks):

@@ -35,7 +35,6 @@ from app.db.models import (
     Question,
     SourceFeedback,
 )
-from app.events import ChunkCreated, QuestionCreated, emit
 
 logger = get_logger(__name__)
 
@@ -174,14 +173,6 @@ class QuestionRepository:
             self.session.add(question)
             await self.session.flush()
             logger.debug("question_created", question_id=question.id, text=text[:50])
-
-            emit(
-                QuestionCreated(
-                    question_id=question.id,
-                    text=question.text,
-                    timestamp=datetime.now(UTC),
-                )
-            )
 
             return question
         except Exception as e:
@@ -373,16 +364,6 @@ class ChunkRepository:
             await self.session.refresh(chunk)
             logger.debug("chunk_created", chunk_id=chunk.id, feedback_id=feedback_id)
 
-            emit(
-                ChunkCreated(
-                    chunk_id=chunk.id,
-                    text=chunk.text,
-                    feedback_id=chunk.feedback_id,
-                    chunk_type=chunk.chunk_type,
-                    timestamp=chunk.created_at,
-                )
-            )
-
             return chunk
         except Exception as e:
             logger.error(
@@ -427,15 +408,6 @@ class ChunkRepository:
             await self.session.flush()
             for chunk in chunks:
                 await self.session.refresh(chunk)
-                emit(
-                    ChunkCreated(
-                        chunk_id=chunk.id,
-                        text=chunk.text,
-                        feedback_id=chunk.feedback_id,
-                        chunk_type=chunk.chunk_type,
-                        timestamp=chunk.created_at,
-                    )
-                )
             logger.info("chunks_batch_created", count=len(chunks))
             return chunks
         except Exception as e:
