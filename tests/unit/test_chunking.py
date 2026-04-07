@@ -24,7 +24,6 @@ class TestChunkingService:
                 topics=["атмосфера"],
                 chunk_type="praise",
                 related_chunk_ids=["s1"],
-                confidence=0.7,
             )
         ]
         mock_result.answers_details = {

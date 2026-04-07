@@ -238,68 +238,6 @@ def build_feedback_result_from_validated(
             topics=chunk.topics,
             chunk_type=chunk.chunk_type,
             related_chunk_ids=chunk.related_chunk_ids,
-            confidence=chunk.confidence,
-        )
-        for chunk in validated_fb.chunks
-    ]
-
-    answers_details = {}
-    for qt, detail in validated_fb.answers_details.items():
-        answers_details[qt] = AnswerDetail(
-            chunk_type=qt,
-            headline=detail.headline,
-            sentiment=detail.sentiment,
-            is_detailed=detail.is_detailed,
-            detailed_topics=detail.detailed_topics,
-        )
-
-    summary = validated_fb.feedback_summary
-    feedback_summary = FeedbackSummary(
-        overall_sentiment=summary.overall_sentiment,
-        headline=summary.headline,
-        is_detailed=summary.is_detailed,
-        main_topics=summary.main_topics,
-        writing_style=summary.writing_style,
-        detailed_topics_overall=summary.detailed_topics_overall,
-    )
-
-    if isinstance(fb_input, FeedbackInput):
-        answers_basics_input = fb_input.answers_basics or {}
-    else:
-        answers_basics_input = fb_input.get("answers_basics", {})
-
-    return FeedbackResult(
-        feedback_id=validated_fb.feedback_id,
-        chunks=chunks,
-        answers_basics=answers_basics_input,
-        answers_details=answers_details,
-        feedback_summary=feedback_summary,
-    )
-
-
-def build_feedback_result_from_validated(
-    validated_fb: FeedbackResponse,
-    fb_input: FeedbackInput | dict,
-) -> FeedbackResult:
-    """
-    Строит FeedbackResult из валидированной Pydantic модели.
-
-    Args:
-        validated_fb: Валидированная модель FeedbackResponse.
-        fb_input: Входные данные отзыва (для answers_basics).
-
-    Returns:
-        FeedbackResult: Результат анализа.
-    """
-    chunks = [
-        ChunkResult(
-            chunk_id=chunk.chunk_id or "",
-            text=chunk.text,
-            sentiment=chunk.sentiment,
-            topics=chunk.topics,
-            chunk_type=chunk.chunk_type,
-            related_chunk_ids=chunk.related_chunk_ids,
-            confidence=chunk.confidence,
         )
         for chunk in validated_fb.chunks
     ]
@@ -344,7 +282,7 @@ def build_feedback_result(
     fb_input: FeedbackInput | dict,
 ) -> FeedbackResult:
     """
-    Строит FeedbackResult из сырого JSON ответа LLM.
+    Строит FeedbackResult из сырого JSON ответа LLM (fallback без Pydantic).
 
     Args:
         feedback_id: ID отзыва.
@@ -354,7 +292,6 @@ def build_feedback_result(
     Returns:
         FeedbackResult: Результат анализа.
     """
-    # Чанки
     chunks_data = fb_result.get("chunks", [])
     chunks = [
         ChunkResult(
@@ -364,12 +301,10 @@ def build_feedback_result(
             topics=chunk.get("topics", [])[:3],
             chunk_type=chunk.get("chunk_type", "общее"),
             related_chunk_ids=chunk.get("related_chunk_ids", []),
-            confidence=float(chunk.get("confidence", 1.0)),
         )
         for chunk in chunks_data
     ]
 
-    # Answers details
     answers_details_raw = fb_result.get("answers_details", {})
     answers_details = {}
     for qt, detail in answers_details_raw.items():
@@ -382,7 +317,6 @@ def build_feedback_result(
             detailed_topics=detail.get("detailed_topics", []),
         )
 
-    # Summary
     summary_raw = fb_result.get("feedback_summary", {})
     feedback_summary = FeedbackSummary(
         overall_sentiment=float(summary_raw.get("overall_sentiment", 0)),
@@ -393,7 +327,6 @@ def build_feedback_result(
         detailed_topics_overall=summary_raw.get("detailed_topics_overall", []),
     )
 
-    # Answers basics из входных данных
     if isinstance(fb_input, FeedbackInput):
         answers_basics_input = fb_input.answers_basics or {}
     else:

@@ -388,7 +388,6 @@ class ChunkResult:
         topics: Список тем на русском языке (до 3).
         chunk_type: Тип чанка (vibe/praise/problem/solution/proposal).
         related_chunk_ids: ID связанных чанков в рамках того же отзыва.
-        confidence: Уверенность в связи (0-1).
     """
 
     chunk_id: str
@@ -397,7 +396,6 @@ class ChunkResult:
     topics: list[str]
     chunk_type: str
     related_chunk_ids: list[str] = field(default_factory=list)
-    confidence: float = 1.0
 
 
 @dataclass

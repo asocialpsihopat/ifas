@@ -79,14 +79,6 @@ class TestChunkResponse:
         chunk2 = ChunkResponse(chunk_type="test", text="text", sentiment=0.0, topics=["", "  "])
         assert chunk2.topics == []
 
-    def test_confidence_bounds(self):
-        """Тест границ уверенности."""
-        chunk = ChunkResponse(chunk_type="test", text="text", sentiment=0.0, confidence=0.75)
-        assert chunk.confidence == 0.75
-
-        with pytest.raises(ValidationError):
-            ChunkResponse(chunk_type="test", text="text", sentiment=0.0, confidence=1.5)
-
 
 class TestAnswerDetailResponse:
     """Тесты для AnswerDetailResponse модели."""
@@ -276,7 +268,6 @@ class TestBuildFeedbackResultFromValidated:
                     sentiment=0.8,
                     topics=["атмосфера", "персонал"],
                     chunk_id="chunk_1",
-                    confidence=0.9,
                 )
             ],
             answers_details={
