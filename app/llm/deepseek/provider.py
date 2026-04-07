@@ -48,6 +48,18 @@ from app.llm.exceptions import (
 from app.services.prompt_builder import LlmPrompt
 from app.utils.retry import async_retry
 
+from app.llm.deepseek.chat_executor import (
+    execute_and_parse,
+    resolve_stage_settings,
+)
+from app.llm.deepseek.debug_manager import save_debug_full_and_stats
+from app.llm.deepseek.llm_caller import LLMCaller
+from app.llm.deepseek.response_parser import (
+    parse_feedbacks_results,
+    parse_json_from_response,
+)
+from app.llm.deepseek.stats_persister import save_stats_to_db
+
 logger = get_logger(__name__)
 
 TARGET_EMBEDDING_DIM = 1024
@@ -123,6 +135,14 @@ class DeepSeekProvider(LLMProvider):
 
         self._model = model or settings.openai_model
         self._embedding_model = embedding_model or settings.openai_embedding_model
+
+        # Initialize LLM caller with retry
+        self._llm_caller = LLMCaller(
+            client=self._client,
+            max_retries=3,
+            base_delay=5.0,
+            backoff=2.0,
+        )
 
         prompts_path = Path("config/prompts.yaml")
         if prompts_path.exists():
@@ -443,11 +463,6 @@ class DeepSeekProvider(LLMProvider):
         Returns:
             list[FeedbackResult]: Список результатов анализа отзывов.
         """
-        from app.llm.deepseek.chat_executor import (
-            execute_and_parse,
-            resolve_stage_settings,
-        )
-
         settings = get_settings()
         stage_settings = resolve_stage_settings(
             stage=stage,
@@ -478,8 +493,7 @@ class DeepSeekProvider(LLMProvider):
                 extra_body["max_completion_tokens"] = stage_settings["max_completion_tokens"]
 
             return await execute_and_parse(
-                client=self._client,
-                call_fn=self._call_chat_completions_create,
+                caller=self._llm_caller,
                 messages=messages,
                 tool_schema=tool_schema,
                 stage=stage,
@@ -502,108 +516,60 @@ class DeepSeekProvider(LLMProvider):
             logger.error("feedback_processing_failed", error=str(e))
             return []
 
-    async def execute_prompt(
+    async def process_saved_response(
         self,
-        prompt: LlmPrompt,
-        stage: str = "stage1",
-        model: str | None = None,
-        temperature: float | None = None,
+        debug_file_path: Path | str,
+        feedbacks_input: list[FeedbackInput],
+        use_pydantic_validation: bool = True,
     ) -> list[FeedbackResult]:
         """
-        Выполняет предварительно построенный промпт с LLM.
+        Повторно обрабатывает сохранённый debug файл с LLM-ответом.
 
-        Разделяет выполнение от построения промптов для поддержки:
-        - Динамического батчинга
-        - Ручных LLM workflows
+        Полезно для:
+        - Тестирования новых версий парсера
+        - Повторного импорта данных при изменении схемы
+        - Отладки без расхода токенов
 
         Args:
-            prompt: Предварительно построенный промпт (LlmPrompt).
-            stage: Этап обработки (stage1, stage2).
-            model: Модель для использования (по умолчанию из конфига).
-            temperature: Температура генерации.
+            debug_file_path: Путь к debug файлу (full_*.json).
+            feedbacks_input: Входные данные отзывов (для answers_basics).
+            use_pydantic_validation: Использовать ли Pydantic валидацию.
 
         Returns:
-            list[FeedbackResult]: Результаты анализа отзывов.
+            list[FeedbackResult]: Результаты анализа.
+
+        Raises:
+            FileNotFoundError: Если файл не найден.
+            json.JSONDecodeError: Если JSON невалиден.
         """
-        if not isinstance(prompt, LlmPrompt):
-            raise TypeError("prompt must be an LlmPrompt instance")
+        file_path = Path(debug_file_path)
+        if not file_path.exists():
+            raise FileNotFoundError(f"Debug file not found: {file_path}")
 
-        messages = [ChatMessage(role=m["role"], content=m["content"]) for m in prompt.messages]
-        tool_schema = prompt.tool_schema
-        feedback_ids = prompt.metadata.get("feedback_ids", [])
-        metadata = prompt.metadata
+        with open(file_path) as f:
+            full_data = json.load(f)
 
-        return await self._execute_llm_call(
-            messages=messages,
-            tool_schema=tool_schema,
-            feedback_ids=feedback_ids,
-            stage=stage,
-            model=model,
-            temperature=temperature,
-            metadata=metadata,
-        )
-
-    async def _execute_llm_call(
-        self,
-        messages: list[ChatMessage],
-        tool_schema: dict | None,
-        feedback_ids: list,
-        stage: str | None = None,
-        model: str | None = None,
-        temperature: float | None = None,
-        max_tokens: int | None = None,
-        max_completion_tokens: int | None = None,
-        reasoning_effort: str = "high",
-        reasoning_exclude: bool = False,
-        metadata: dict | None = None,
-    ) -> list[FeedbackResult]:
-        """Делегирует выполнение LLM-запроса в chat_executor."""
-        from app.llm.deepseek.chat_executor import execute_and_parse, resolve_stage_settings
-
-        settings = get_settings()
-        stage_settings = resolve_stage_settings(
-            stage=stage,
-            model=model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            max_completion_tokens=max_completion_tokens,
-            reasoning_effort=reasoning_effort,
-        )
-
-        try:
-            extra_body = {
-                "reasoning": {
-                    "effort": stage_settings["reasoning_effort"],
-                    "exclude": reasoning_exclude,
-                }
-            }
-            if stage_settings["max_completion_tokens"]:
-                extra_body["max_completion_tokens"] = stage_settings["max_completion_tokens"]
-
-            return await execute_and_parse(
-                client=self._client,
-                call_fn=self._call_chat_completions_create,
-                messages=[{"role": m.role, "content": m.content} for m in messages],
-                tool_schema=tool_schema,
-                stage=stage,
-                model=stage_settings["model"],
-                temperature=stage_settings["temperature"],
-                max_tokens=stage_settings["max_tokens"],
-                max_completion_tokens=stage_settings["max_completion_tokens"],
-                extra_body=extra_body,
-                feedbacks=[],
-                settings=settings,
-                prompt_num=_get_next_prompt_number(),
-                timestamp=int(time.time() * 1000),
-                save_debug_fn=self._save_debug_full_and_stats,
-                save_stats_fn=self._save_stats_to_db,
+        parsed_json = full_data.get("parsed_json")
+        if not parsed_json:
+            logger.error(
+                "no_parsed_json_in_debug_file",
+                file_path=str(file_path),
             )
-
-        except (APIStatusError, APIConnectionError, RateLimitError) as e:
-            self._handle_api_error(e)
-        except (KeyError, TypeError, ValueError) as e:
-            logger.error("feedback_processing_failed", error=str(e))
             return []
+
+        results = parse_feedbacks_results(
+            parsed_result=parsed_json,
+            feedbacks_input=feedbacks_input,
+            use_pydantic_validation=use_pydantic_validation,
+        )
+
+        logger.info(
+            "processed_saved_response",
+            file_path=str(file_path),
+            results_count=len(results),
+        )
+
+        return results
 
 
 def get_llm_provider() -> LLMProvider:

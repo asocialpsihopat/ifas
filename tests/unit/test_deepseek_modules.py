@@ -85,59 +85,156 @@ class TestResolveStageSettings:
         assert result["model"] == "model1"
 
 
-class TestRecordMetrics:
-    """Тесты record_metrics."""
+class TestSaveStatsToDb:
+    """Тесты save_stats_to_db."""
 
-    def test_records_metrics_with_usage(self):
-        """Тест: метрики записываются при наличии usage."""
-        from app.llm.deepseek.chat_executor import record_metrics
+    @pytest.mark.asyncio
+    async def test_saves_stats_with_usage(self):
+        """Тест: статистика сохраняется при наличии usage."""
+        from app.llm.deepseek.stats_persister import save_stats_to_db
 
         mock_usage = MagicMock()
         mock_usage.prompt_tokens = 100
         mock_usage.completion_tokens = 50
         mock_usage.completion_tokens_details = MagicMock(reasoning_tokens=10)
         mock_usage.cost = 0.001
-        mock_response = MagicMock(usage=mock_usage)
+        mock_usage.total_tokens = 160
+        mock_response = MagicMock(usage=mock_usage, id="req-123", model="test-model")
 
-        with (
-            patch("app.api.metrics.increment_llm_tokens_prompt") as mock_prompt,
-            patch("app.api.metrics.increment_llm_tokens_completion") as mock_completion,
-            patch("app.api.metrics.increment_llm_tokens_reasoning") as mock_reasoning,
-            patch("app.api.metrics.increment_llm_cost") as mock_cost,
-            patch("app.api.metrics.increment_llm_requests") as mock_requests,
-        ):
-            record_metrics("stage1", mock_response)
+        mock_repo = AsyncMock()
+        mock_session = AsyncMock()
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=None)
+        mock_session.commit = AsyncMock()
 
-            mock_prompt.assert_called_once_with("stage1", 100)
-            mock_completion.assert_called_once_with("stage1", 50)
-            mock_reasoning.assert_called_once_with("stage1", 10)
-            mock_cost.assert_called_once_with("stage1", 0.001)
-            mock_requests.assert_called_once_with("stage1")
+        with patch("app.db.database.worker_session", return_value=mock_session):
+            with patch(
+                "app.db.repositories.FeedbackChunkingStatsRepository",
+                return_value=mock_repo,
+            ) as mock_repo_class:
+                await save_stats_to_db(
+                    feedbacks=[],
+                    feedbacks_results=[{"feedback_id": 1}],
+                    raw_response=mock_response,
+                    duration=1.5,
+                    reasoning_tokens=10,
+                    cost=0.001,
+                    stage="stage1",
+                )
 
-    def test_handles_none_usage(self):
+                assert mock_repo_class.called
+                assert mock_repo.create.called
+                call_kwargs = mock_repo.create.call_args[1]
+                assert call_kwargs["prompt_tokens"] == 100
+                assert call_kwargs["completion_tokens"] == 50
+                assert call_kwargs["reasoning_tokens"] == 10
+                assert call_kwargs["cost"] == 0.001
+                assert call_kwargs["stage"] == "stage1"
+
+    @pytest.mark.asyncio
+    async def test_handles_none_usage(self):
         """Тест: None usage не вызывает ошибок."""
-        from app.llm.deepseek.chat_executor import record_metrics
+        from app.llm.deepseek.stats_persister import save_stats_to_db
 
-        mock_response = MagicMock(usage=None)
+        mock_response = MagicMock(usage=None, id="req-456", model="test-model")
 
-        with (
-            patch("app.api.metrics.increment_llm_tokens_prompt") as mock_prompt,
-            patch("app.api.metrics.increment_llm_requests") as mock_requests,
-        ):
-            record_metrics("stage1", mock_response)
+        mock_repo = AsyncMock()
+        mock_session = AsyncMock()
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=None)
+        mock_session.commit = AsyncMock()
 
-            mock_prompt.assert_not_called()
-            mock_requests.assert_called_once_with("stage1")
+        with patch("app.db.database.worker_session", return_value=mock_session):
+            with patch(
+                "app.db.repositories.FeedbackChunkingStatsRepository",
+                return_value=mock_repo,
+            ) as mock_repo_class:
+                await save_stats_to_db(
+                    feedbacks=[],
+                    feedbacks_results=[],
+                    raw_response=mock_response,
+                    duration=1.0,
+                    reasoning_tokens=None,
+                    cost=None,
+                    stage="stage1",
+                )
 
-    def test_default_metric_type(self):
-        """Тест: при None stage используется 'chunking'."""
-        from app.llm.deepseek.chat_executor import record_metrics
+                assert mock_repo_class.called
+                assert mock_repo.create.called
+                call_kwargs = mock_repo.create.call_args[1]
+                assert call_kwargs["prompt_tokens"] == 100
+                assert call_kwargs["completion_tokens"] == 50
+                assert call_kwargs["reasoning_tokens"] == 10
+                assert call_kwargs["cost"] == 0.001
+                assert call_kwargs["stage"] == "stage1"
 
-        mock_response = MagicMock(usage=None)
+    @pytest.mark.asyncio
+    async def test_handles_none_usage(self):
+        """Тест: None usage не вызывает ошибок."""
+        from app.llm.deepseek.stats_persister import save_stats_to_db
 
-        with patch("app.api.metrics.increment_llm_requests") as mock_requests:
-            record_metrics(None, mock_response)
-            mock_requests.assert_called_once_with("chunking")
+        mock_response = MagicMock(usage=None, id="req-456", model="test-model")
+
+        mock_repo = AsyncMock()
+        mock_session = AsyncMock()
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=None)
+        mock_session.commit = AsyncMock()
+
+        with patch("app.db.database.worker_session", return_value=mock_session):
+            with patch(
+                "app.db.repositories.FeedbackChunkingStatsRepository",
+                return_value=mock_repo,
+            ) as mock_repo_class:
+                await save_stats_to_db(
+                    feedbacks=[],
+                    feedbacks_results=[],
+                    raw_response=mock_response,
+                    duration=1.0,
+                    reasoning_tokens=None,
+                    cost=None,
+                    stage="stage1",
+                )
+
+                assert mock_repo_class.called
+                assert mock_repo.create.called
+                call_kwargs = mock_repo.create.call_args[1]
+                assert call_kwargs["prompt_tokens"] == 100
+                assert call_kwargs["completion_tokens"] == 50
+                assert call_kwargs["reasoning_tokens"] == 10
+                assert call_kwargs["cost"] == 0.001
+                assert call_kwargs["stage"] == "stage1"
+
+    @pytest.mark.asyncio
+    async def test_handles_none_usage(self):
+        """Тест: None usage не вызывает ошибок."""
+        from app.llm.deepseek.stats_persister import save_stats_to_db
+
+        mock_response = MagicMock(usage=None, id="req-456", model="test-model")
+
+        mock_repo = AsyncMock()
+        mock_session = AsyncMock()
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=None)
+        mock_session.commit = AsyncMock()
+
+        with patch("app.db.database.worker_session", return_value=mock_session):
+            with patch(
+                "app.db.repositories.FeedbackChunkingStatsRepository",
+                return_value=mock_repo,
+            ) as mock_repo_class:
+                await save_stats_to_db(
+                    feedbacks=[],
+                    feedbacks_results=[],
+                    raw_response=mock_response,
+                    duration=1.0,
+                    reasoning_tokens=None,
+                    cost=None,
+                    stage="stage1",
+                )
+
+                assert mock_repo_class.called
+                assert mock_repo.create.called
 
 
 class TestExecuteAndParse:
@@ -146,7 +243,9 @@ class TestExecuteAndParse:
     @pytest.mark.asyncio
     async def test_returns_results(self):
         """Тест: execute_and_parse возвращает результаты."""
+        from app.db.dto import AnswerTexts, FeedbackInput
         from app.llm.deepseek.chat_executor import execute_and_parse
+        from app.llm.deepseek.llm_caller import LLMCaller
 
         mock_message = MagicMock()
         mock_message.content = '{"feedbacks": [{"feedback_id": 1, "chunks": [], "answers_details": {}, "feedback_summary": {"overall_sentiment": 0.5, "headline": "Test", "is_detailed": false, "main_topics": [], "writing_style": null, "detailed_topics_overall": []}}]}'
@@ -166,13 +265,19 @@ class TestExecuteAndParse:
         mock_response.choices = [mock_choice]
         mock_response.usage = mock_usage
 
-        mock_call_fn = AsyncMock(return_value=mock_response)
+        mock_caller = MagicMock(spec=LLMCaller)
+        mock_caller.call = AsyncMock(return_value=mock_response)
         mock_save_debug = AsyncMock()
         mock_save_stats = AsyncMock()
 
+        fb_input = FeedbackInput(
+            feedback_id=1,
+            year=2025,
+            answers=AnswerTexts(praise="test"),
+        )
+
         result = await execute_and_parse(
-            client=None,
-            call_fn=mock_call_fn,
+            caller=mock_caller,
             messages=[{"role": "user", "content": "test"}],
             tool_schema=None,
             stage="stage1",
@@ -181,7 +286,7 @@ class TestExecuteAndParse:
             max_tokens=8000,
             max_completion_tokens=4000,
             extra_body={},
-            feedbacks=[{"feedback_id": 1, "year": 2025, "answers": {}}],
+            feedbacks=[fb_input],
             settings=MagicMock(),
             prompt_num=1,
             timestamp=1234567890,
@@ -197,6 +302,7 @@ class TestExecuteAndParse:
     async def test_handles_empty_response(self):
         """Тест: пустой ответ LLM возвращает пустой список."""
         from app.llm.deepseek.chat_executor import execute_and_parse
+        from app.llm.deepseek.llm_caller import LLMCaller
 
         mock_message = MagicMock()
         mock_message.content = ""
@@ -215,31 +321,25 @@ class TestExecuteAndParse:
             cost=None,
         )
 
-        mock_call_fn = AsyncMock(return_value=mock_response)
+        mock_caller = MagicMock(spec=LLMCaller)
+        mock_caller.call = AsyncMock(return_value=mock_response)
 
-        with (
-            patch("app.api.metrics.increment_llm_tokens_prompt"),
-            patch("app.api.metrics.increment_llm_tokens_completion"),
-            patch("app.api.metrics.increment_llm_requests"),
-            patch("app.api.metrics.observe_llm_duration"),
-        ):
-            result = await execute_and_parse(
-                client=None,
-                call_fn=mock_call_fn,
-                messages=[{"role": "user", "content": "test"}],
-                tool_schema=None,
-                stage="stage1",
-                model="test-model",
-                temperature=0.7,
-                max_tokens=8000,
-                max_completion_tokens=4000,
-                extra_body={},
-                feedbacks=[],
-                settings=MagicMock(),
-                prompt_num=1,
-                timestamp=1234567890,
-                save_debug_fn=AsyncMock(),
-                save_stats_fn=AsyncMock(),
-            )
+        result = await execute_and_parse(
+            caller=mock_caller,
+            messages=[{"role": "user", "content": "test"}],
+            tool_schema=None,
+            stage="stage1",
+            model="test-model",
+            temperature=0.7,
+            max_tokens=8000,
+            max_completion_tokens=4000,
+            extra_body={},
+            feedbacks=[],
+            settings=MagicMock(),
+            prompt_num=1,
+            timestamp=1234567890,
+            save_debug_fn=AsyncMock(),
+            save_stats_fn=AsyncMock(),
+        )
 
         assert result == []
