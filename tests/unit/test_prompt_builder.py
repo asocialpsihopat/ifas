@@ -2,6 +2,7 @@
 
 import json
 
+from app.db.dto import AnswerTexts, FeedbackInput
 from app.llm.base import TOOL_STAGE1_CHUNKING, TOOL_STAGE2_ANALYSIS
 from app.services.prompt_builder import LlmPrompt, PromptBuilder
 
@@ -51,17 +52,11 @@ class TestPromptBuilder:
     def test_build_batch_prompt_stage1(self):
         """Тест построения промпта для stage1."""
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2025,
-                "answers": {
-                    "vibe": "Great!",
-                    "praise": "Amazing!",
-                    "problem": "",
-                    "solution": "",
-                    "proposal": "",
-                },
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2025,
+                answers=AnswerTexts(vibe="Great!", praise="Amazing!"),
+            )
         ]
         system_prompt = "You are a helpful assistant."
         user_template = "Analyze: {feedbacks}"
@@ -86,17 +81,11 @@ class TestPromptBuilder:
     def test_build_batch_prompt_stage2(self):
         """Тест построения промпта для stage2."""
         feedbacks = [
-            {
-                "feedback_id": 2,
-                "year": 2025,
-                "answers": {
-                    "vibe": "Good",
-                    "praise": "",
-                    "problem": "Issues",
-                    "solution": "",
-                    "proposal": "",
-                },
-            }
+            FeedbackInput(
+                feedback_id=2,
+                year=2025,
+                answers=AnswerTexts(vibe="Good", problem="Issues"),
+            )
         ]
         system_prompt = "You are an analyst."
         user_template = "Analyze feedback: {feedbacks}"
@@ -114,39 +103,21 @@ class TestPromptBuilder:
     def test_build_batch_prompt_multiple_feedbacks(self):
         """Тест построения промпта для нескольких отзывов."""
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2025,
-                "answers": {
-                    "vibe": "First",
-                    "praise": "",
-                    "problem": "",
-                    "solution": "",
-                    "proposal": "",
-                },
-            },
-            {
-                "feedback_id": 2,
-                "year": 2025,
-                "answers": {
-                    "vibe": "",
-                    "praise": "Second",
-                    "problem": "",
-                    "solution": "",
-                    "proposal": "",
-                },
-            },
-            {
-                "feedback_id": 3,
-                "year": 2025,
-                "answers": {
-                    "vibe": "",
-                    "praise": "",
-                    "problem": "Third",
-                    "solution": "",
-                    "proposal": "",
-                },
-            },
+            FeedbackInput(
+                feedback_id=1,
+                year=2025,
+                answers=AnswerTexts(vibe="First"),
+            ),
+            FeedbackInput(
+                feedback_id=2,
+                year=2025,
+                answers=AnswerTexts(praise="Second"),
+            ),
+            FeedbackInput(
+                feedback_id=3,
+                year=2025,
+                answers=AnswerTexts(problem="Third"),
+            ),
         ]
 
         result = self.builder.build_batch_prompt(
@@ -162,18 +133,12 @@ class TestPromptBuilder:
     def test_build_batch_prompt_with_answers_basics(self):
         """Тест что answers_basics включается в вывод."""
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2025,
-                "answers": {
-                    "vibe": "Test",
-                    "praise": "",
-                    "problem": "",
-                    "solution": "",
-                    "proposal": "",
-                },
-                "answers_basics": {"vibe": {"sentiment": 0.8, "is_detailed": True}},
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2025,
+                answers=AnswerTexts(vibe="Test"),
+                answers_basics={"vibe": {"sentiment": 0.8, "is_detailed": True}},
+            )
         ]
 
         result = self.builder.build_batch_prompt(
@@ -202,45 +167,20 @@ class TestPromptBuilder:
         content = result.messages[1]["content"]
         assert "[]" in content
 
-    def test_build_batch_prompt_fallback_to_id_key(self):
-        """Тест что fallback на 'id' работает когда нет 'feedback_id'."""
-        feedbacks = [
-            {
-                "id": 100,
-                "year": 2025,
-                "answers": {
-                    "vibe": "Test",
-                    "praise": "",
-                    "problem": "",
-                    "solution": "",
-                    "proposal": "",
-                },
-            }
-        ]
-
-        result = self.builder.build_batch_prompt(
-            feedbacks=feedbacks,
-            stage="stage1",
-            system_prompt="System",
-            user_template="{feedbacks}",
-        )
-
-        assert result.metadata["feedback_ids"] == [100]
-
     def test_build_batch_prompt_preserves_answer_types(self):
         """Тест что все типы ответов сохраняются."""
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2025,
-                "answers": {
-                    "vibe": "Vibe answer",
-                    "praise": "Praise answer",
-                    "problem": "Problem answer",
-                    "solution": "Solution answer",
-                    "proposal": "Proposal answer",
-                },
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2025,
+                answers=AnswerTexts(
+                    vibe="Vibe answer",
+                    praise="Praise answer",
+                    problem="Problem answer",
+                    solution="Solution answer",
+                    proposal="Proposal answer",
+                ),
+            )
         ]
 
         result = self.builder.build_batch_prompt(
@@ -262,11 +202,11 @@ class TestPromptBuilder:
     def test_build_batch_prompt_missing_answer_types_default_to_empty(self):
         """Тест что отсутствующие типы ответов заменяются пустой строкой."""
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2025,
-                "answers": {"vibe": "Only vibe"},
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2025,
+                answers=AnswerTexts(vibe="Only vibe"),
+            )
         ]
 
         result = self.builder.build_batch_prompt(
@@ -287,11 +227,11 @@ class TestPromptBuilder:
     def test_build_user_content_empty_answers(self):
         """Тест форматирования с пустыми ответами."""
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2025,
-                "answers": {},
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2025,
+                answers=AnswerTexts(),
+            )
         ]
 
         result = self.builder.build_batch_prompt(
@@ -306,17 +246,11 @@ class TestPromptBuilder:
     def test_build_batch_prompt_includes_year(self):
         """Тест что год включается в данные."""
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2024,
-                "answers": {
-                    "vibe": "Test",
-                    "praise": "",
-                    "problem": "",
-                    "solution": "",
-                    "proposal": "",
-                },
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2024,
+                answers=AnswerTexts(vibe="Test"),
+            )
         ]
 
         result = self.builder.build_batch_prompt(
@@ -328,5 +262,4 @@ class TestPromptBuilder:
 
         content = result.messages[1]["content"]
         parsed = json.loads(content)
-
         assert parsed[0]["year"] == 2024

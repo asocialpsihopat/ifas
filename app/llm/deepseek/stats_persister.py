@@ -5,13 +5,14 @@
 - Сохранение упрощённой статистики при отсутствии полных данных
 """
 
+from app.db.dto import FeedbackInput
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
 
 async def save_stats_to_db(
-    feedbacks: list[dict],
+    feedbacks: list[FeedbackInput],
     feedbacks_results: list[dict],
     raw_response,
     duration: float,

@@ -9,6 +9,7 @@
 import json
 from pathlib import Path
 
+from app.db.dto import FeedbackInput
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -26,7 +27,7 @@ def get_next_prompt_number() -> int:
 async def save_debug_full_and_stats(
     debug_dir: Path,
     raw_response,
-    feedbacks: list[dict],
+    feedbacks: list[FeedbackInput],
     feedbacks_results: list[dict],
     duration: float,
     parsed_result: dict | None,

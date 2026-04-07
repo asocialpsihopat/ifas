@@ -23,6 +23,8 @@ Constants:
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
+from app.db.dto import FeedbackInput
+
 TOOL_ANALYZE_FEEDBACKS = {
     "type": "function",
     "function": {
@@ -571,7 +573,7 @@ class LLMProvider(ABC):
     @abstractmethod
     async def analyze_feedbacks(
         self,
-        feedbacks: list[dict],
+        feedbacks: list[FeedbackInput],
         system_prompt: str,
         user_template: str,
     ) -> list[FeedbackResult]:
@@ -579,7 +581,7 @@ class LLMProvider(ABC):
         Анализирует целые отзывы за один LLM вызов.
 
         Args:
-            feedbacks: Список словарей с данными отзывов (id, year, age, answers, etc.).
+            feedbacks: Список FeedbackInput с данными отзывов.
             system_prompt: Системный промпт с инструкциями.
             user_template: Шаблон пользовательского промпта.
 

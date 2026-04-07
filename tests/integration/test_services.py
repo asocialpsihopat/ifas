@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.db.dto import AnswerTexts, FeedbackInput
 from app.llm.base import (
     AnswerDetail,
     ChatResult,
@@ -79,17 +80,17 @@ class TestChunkingServiceIntegration:
         mock_provider.analyze_feedbacks = AsyncMock(return_value=[stage1_result])
 
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2025,
-                "answers": {
-                    "vibe": "Круто!",
-                    "praise": "Всё понравилось",
-                    "problem": "",
-                    "solution": "",
-                    "proposal": "",
-                },
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2025,
+                answers=AnswerTexts(
+                    vibe="Круто!",
+                    praise="Всё понравилось",
+                    problem="",
+                    solution="",
+                    proposal="",
+                ),
+            )
         ]
 
         with patch.object(chunking_service, "_get_app_settings") as mock_settings:

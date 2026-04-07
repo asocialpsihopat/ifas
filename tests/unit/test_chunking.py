@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.db.dto import AnswerTexts, FeedbackInput
 from app.llm.base import AnswerDetail, ChunkResult, FeedbackSummary
 
 
@@ -57,15 +58,11 @@ class TestChunkingService:
             return_value={"chunking_feedback": {"system": "test", "user_template": "test"}},
         ):
             feedbacks = [
-                {
-                    "source_feedback_id": 1,
-                    "feedback_id": 1,
-                    "year": 2025,
-                    "age": "18-24",
-                    "occupation": "IT",
-                    "answers": {"vibe": "Amazing!", "praise": "Great!"},
-                    "question_texts": {"vibe": "What is Besonnica?", "praise": "What was great?"},
-                }
+                FeedbackInput(
+                    feedback_id=1,
+                    year=2025,
+                    answers=AnswerTexts(vibe="Amazing!", praise="Great!"),
+                )
             ]
             result = await service.analyze_feedbacks_batch(feedbacks)
 
@@ -196,17 +193,11 @@ class TestChunkingService:
         from app.services.chunking import ChunkingService
 
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2025,
-                "answers": {
-                    "vibe": "Test",
-                    "praise": "",
-                    "problem": "",
-                    "solution": "",
-                    "proposal": "",
-                },
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2025,
+                answers=AnswerTexts(vibe="Test"),
+            )
         ]
 
         prompts = {
@@ -230,18 +221,12 @@ class TestChunkingService:
         from app.services.chunking import ChunkingService
 
         feedbacks = [
-            {
-                "feedback_id": 1,
-                "year": 2025,
-                "answers": {
-                    "vibe": "Test",
-                    "praise": "",
-                    "problem": "",
-                    "solution": "",
-                    "proposal": "",
-                },
-                "answers_basics": {"vibe": {"sentiment": 0.8, "is_detailed": True}},
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2025,
+                answers=AnswerTexts(vibe="Test"),
+                answers_basics={"vibe": {"sentiment": 0.8, "is_detailed": True}},
+            )
         ]
 
         prompts = {

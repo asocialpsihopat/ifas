@@ -139,7 +139,7 @@ class ChunkingService:
     @skip_llm_call(default_return=MultistageResult())
     async def process_feedbacks_multistage(
         self,
-        feedbacks: list[dict] | list[FeedbackInput],
+        feedbacks: list[FeedbackInput],
     ) -> MultistageResult:
         """
         Обрабатывает отзывы в несколько этапов.
@@ -148,7 +148,7 @@ class ChunkingService:
         Stage 2: Детальный анализ - возвращает headline, detailed_topics, feedback_summary.
 
         Args:
-            feedbacks: Список отзывов (dict или FeedbackInput).
+            feedbacks: Список FeedbackInput с данными отзывов.
 
         Returns:
             MultistageResult: Результаты всех этапов и статистика.
@@ -182,16 +182,9 @@ class ChunkingService:
                 # Создаём копии feedbacks для stage2, чтобы не мутировать входные данные
                 stage2_feedbacks = []
                 for fb in feedbacks:
-                    if isinstance(fb, FeedbackInput):
-                        fb_id = fb.feedback_id
-                        if fb_id in stage1_answers_basics:
-                            fb = replace(fb, answers_basics=stage1_answers_basics[fb_id])
-                    else:
-                        fb_copy = dict(fb)
-                        fb_id = fb_copy.get("feedback_id")
-                        if fb_id and fb_id in stage1_answers_basics:
-                            fb_copy["answers_basics"] = stage1_answers_basics[fb_id]
-                        fb = fb_copy
+                    fb_id = fb.feedback_id
+                    if fb_id in stage1_answers_basics:
+                        fb = replace(fb, answers_basics=stage1_answers_basics[fb_id])
                     stage2_feedbacks.append(fb)
             else:
                 stage2_feedbacks = feedbacks
@@ -236,17 +229,14 @@ class ChunkingService:
     @skip_llm_call(default_return=[])
     async def analyze_feedbacks_batch(
         self,
-        feedbacks: list[dict] | list[FeedbackInput],
+        feedbacks: list[FeedbackInput],
         stage: str = "stage1",
     ) -> list[FeedbackResult]:
         """
         Анализирует несколько отзывов за один LLM вызов.
 
-        Обрабатывает целые отзывы (все 5 ответов респондента) за один
-        LLM вызов, что позволяет LLM понимать связи между ответами.
-
         Args:
-            feedbacks: Список отзывов (dict или FeedbackInput).
+            feedbacks: Список FeedbackInput с данными отзывов.
             stage: Этап обработки (stage1 или stage2).
 
         Returns:
@@ -260,7 +250,7 @@ class ChunkingService:
 
     def build_batch_prompt(
         self,
-        feedbacks: list[dict] | list[FeedbackInput],
+        feedbacks: list[FeedbackInput],
         stage: str = "stage1",
     ) -> LlmPrompt:
         """
@@ -411,7 +401,7 @@ class EmbeddingService:
 
     Используется для создания эмбеддингов чанков и запросов
     для векторного поиска. Поддерживает инструкционные префиксы
-    для улучшения качества эмбеддингов с Qwen3-Embedding-8B.
+    для улучшения качества эмбеддингов с моделью Qwen3-Embedding.
 
     Attributes:
         _provider: LLM провайдер.

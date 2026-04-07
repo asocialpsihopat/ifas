@@ -9,6 +9,7 @@ import json
 import re
 
 from app.core.logging import get_logger
+from app.db.dto import FeedbackInput
 from app.llm.base import (
     AnswerDetail,
     ChunkResult,
@@ -113,7 +114,7 @@ def parse_json_from_response(message, content: str | None = None) -> dict | None
 def build_feedback_result(
     feedback_id: int,
     fb_result: dict,
-    fb_input: dict,
+    fb_input: FeedbackInput | dict,
 ) -> FeedbackResult:
     """
     Строит FeedbackResult из сырого JSON ответа LLM.
@@ -166,7 +167,10 @@ def build_feedback_result(
     )
 
     # Answers basics из входных данных
-    answers_basics_input = fb_input.get("answers_basics", {})
+    if isinstance(fb_input, FeedbackInput):
+        answers_basics_input = fb_input.answers_basics or {}
+    else:
+        answers_basics_input = fb_input.get("answers_basics", {})
 
     return FeedbackResult(
         feedback_id=int(feedback_id),
@@ -179,7 +183,7 @@ def build_feedback_result(
 
 def parse_feedbacks_results(
     parsed_result: dict | None,
-    feedbacks_input: list[dict],
+    feedbacks_input: list[FeedbackInput],
 ) -> list[FeedbackResult]:
     """
     Парсит результаты LLM в список FeedbackResult.
@@ -204,9 +208,14 @@ def parse_feedbacks_results(
         return []
 
     # Индекс входных данных по feedback_id
-    input_by_id = {
-        fb.get("feedback_id"): fb for fb in feedbacks_input if fb.get("feedback_id") is not None
-    }
+    input_by_id = {}
+    for fb in feedbacks_input:
+        if isinstance(fb, FeedbackInput):
+            input_by_id[fb.feedback_id] = fb
+        else:
+            fid = fb.get("feedback_id") or fb.get("id")
+            if fid is not None:
+                input_by_id[fid] = fb
 
     results = []
     for fb_result in feedbacks_results:

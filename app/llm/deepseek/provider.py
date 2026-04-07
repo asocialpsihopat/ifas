@@ -26,6 +26,7 @@ from openai import APIConnectionError, APIStatusError, RateLimitError
 from app.api import metrics as app_metrics
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
+from app.db.dto import FeedbackInput
 from app.llm.base import (
     TOOL_ANALYZE_FEEDBACKS,
     AnswerDetail,
@@ -261,6 +262,7 @@ class DeepSeekProvider(LLMProvider):
             if "str" in str(e) and "data" in str(e):
                 logger.warning("llm_embed_string_response", error=str(e))
                 from app.llm.deepseek.embedding_handler import embed_text_fallback
+
                 return await embed_text_fallback(
                     client=self._client,
                     embedding_model=self._embedding_model,
@@ -276,7 +278,10 @@ class DeepSeekProvider(LLMProvider):
             return []
 
         try:
-            from app.llm.deepseek.embedding_handler import embed_texts_batch, embed_texts_batch_fallback
+            from app.llm.deepseek.embedding_handler import (
+                embed_texts_batch,
+                embed_texts_batch_fallback,
+            )
 
             return await embed_texts_batch(
                 client=self._client,
@@ -290,6 +295,7 @@ class DeepSeekProvider(LLMProvider):
             if "str" in str(e) and "data" in str(e):
                 logger.warning("llm_embed_string_response", error=str(e))
                 from app.llm.deepseek.embedding_handler import embed_texts_batch_fallback
+
                 return await embed_texts_batch_fallback(
                     client=self._client,
                     embedding_model=self._embedding_model,
@@ -406,7 +412,7 @@ class DeepSeekProvider(LLMProvider):
 
     async def analyze_feedbacks(
         self,
-        feedbacks: list[dict],
+        feedbacks: list[FeedbackInput],
         system_prompt: str,
         user_template: str,
         stage: str | None = None,
@@ -422,7 +428,7 @@ class DeepSeekProvider(LLMProvider):
         Анализирует массив отзывов за один LLM вызов.
 
         Args:
-            feedbacks: Список словарей с данными отзывов.
+            feedbacks: Список FeedbackInput с данными отзывов.
             system_prompt: Системный промпт с инструкциями.
             user_template: Шаблон пользовательского промпта.
             stage: Этап обработки (stage1, stage2) для debug файлов и статистики.
@@ -452,25 +458,9 @@ class DeepSeekProvider(LLMProvider):
             reasoning_effort=reasoning_effort,
         )
 
-        # Prepare feedbacks JSON
-        feedbacks_json = []
-        for fb in feedbacks:
-            fb_data = {
-                "id": fb.get("feedback_id", fb.get("id")),
-                "year": fb["year"],
-                "answers": {
-                    "vibe": fb["answers"].get("vibe", ""),
-                    "praise": fb["answers"].get("praise", ""),
-                    "problem": fb["answers"].get("problem", ""),
-                    "solution": fb["answers"].get("solution", ""),
-                    "proposal": fb["answers"].get("proposal", ""),
-                },
-            }
-            if "answers_basics" in fb:
-                fb_data["answers_basics"] = fb["answers_basics"]
-            feedbacks_json.append(fb_data)
-
-        feedbacks_block = json.dumps(feedbacks_json, ensure_ascii=False, indent=2)
+        # Convert FeedbackInput to dict for JSON serialization
+        feedbacks_dict = [fb.to_dict() if isinstance(fb, FeedbackInput) else fb for fb in feedbacks]
+        feedbacks_block = json.dumps(feedbacks_dict, ensure_ascii=False, indent=2)
         user_content = user_template.format(feedbacks=feedbacks_block)
 
         messages = [{"role": "user", "content": user_content}]
@@ -614,7 +604,6 @@ class DeepSeekProvider(LLMProvider):
         except (KeyError, TypeError, ValueError) as e:
             logger.error("feedback_processing_failed", error=str(e))
             return []
-
 
 
 def get_llm_provider() -> LLMProvider:

@@ -47,7 +47,7 @@ class PromptBuilder:
 
     def build_batch_prompt(
         self,
-        feedbacks: list[dict] | list[FeedbackInput],
+        feedbacks: list[FeedbackInput],
         stage: str,
         system_prompt: str,
         user_template: str,
@@ -56,7 +56,7 @@ class PromptBuilder:
         Строит промпт для batch обработки отзывов.
 
         Args:
-            feedbacks: Список отзывов (dict или FeedbackInput).
+            feedbacks: Список FeedbackInput с данными отзывов.
             stage: Этап обработки ("stage1" или "stage2").
             system_prompt: Системный промпт.
             user_template: Шаблон пользовательского промпта.
@@ -92,14 +92,14 @@ class PromptBuilder:
 
     def _build_user_content(
         self,
-        feedbacks: list[dict] | list[FeedbackInput],
+        feedbacks: list[FeedbackInput],
         template: str,
     ) -> str:
         """
         Форматирует feedbacks в пользовательский контент.
 
         Args:
-            feedbacks: Список отзывов (dict или FeedbackInput).
+            feedbacks: Список FeedbackInput с данными отзывов.
             template: Шаблон с плейсхолдером {feedbacks}.
 
         Returns:
@@ -107,34 +107,19 @@ class PromptBuilder:
         """
         feedbacks_json = []
         for fb in feedbacks:
-            if isinstance(fb, FeedbackInput):
-                fb_data = {
-                    "id": fb.feedback_id,
-                    "year": fb.year,
-                    "answers": {
-                        "vibe": fb.answers.vibe,
-                        "praise": fb.answers.praise,
-                        "problem": fb.answers.problem,
-                        "solution": fb.answers.solution,
-                        "proposal": fb.answers.proposal,
-                    },
-                }
-                if fb.answers_basics is not None:
-                    fb_data["answers_basics"] = fb.answers_basics
-            else:
-                fb_data = {
-                    "id": fb.get("feedback_id", fb.get("id")),
-                    "year": fb.get("year"),
-                    "answers": {
-                        "vibe": fb.get("answers", {}).get("vibe", ""),
-                        "praise": fb.get("answers", {}).get("praise", ""),
-                        "problem": fb.get("answers", {}).get("problem", ""),
-                        "solution": fb.get("answers", {}).get("solution", ""),
-                        "proposal": fb.get("answers", {}).get("proposal", ""),
-                    },
-                }
-                if "answers_basics" in fb:
-                    fb_data["answers_basics"] = fb["answers_basics"]
+            fb_data = {
+                "id": fb.feedback_id,
+                "year": fb.year,
+                "answers": {
+                    "vibe": fb.answers.vibe,
+                    "praise": fb.answers.praise,
+                    "problem": fb.answers.problem,
+                    "solution": fb.answers.solution,
+                    "proposal": fb.answers.proposal,
+                },
+            }
+            if fb.answers_basics is not None:
+                fb_data["answers_basics"] = fb.answers_basics
             feedbacks_json.append(fb_data)
 
         feedbacks_block = json.dumps(feedbacks_json, ensure_ascii=False, indent=2)

@@ -13,6 +13,7 @@ import time
 from app.api import metrics as app_metrics
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
+from app.db.dto import FeedbackInput
 from app.llm.base import (
     TOOL_ANALYZE_FEEDBACKS,
     FeedbackResult,
@@ -112,7 +113,7 @@ async def execute_and_parse(
     max_tokens: int,
     max_completion_tokens: int,
     extra_body: dict | None,
-    feedbacks: list[dict],
+    feedbacks: list[FeedbackInput],
     settings,
     prompt_num: int,
     timestamp: int,
@@ -133,7 +134,7 @@ async def execute_and_parse(
         max_tokens: Макс. токены.
         max_completion_tokens: Макс. completion токены.
         extra_body: Дополнительные параметры.
-        feedbacks: Входные данные отзывов.
+        feedbacks: Входные данные отзывов (FeedbackInput).
         settings: Настройки приложения.
         prompt_num: Номер промпта.
         timestamp: Временная метка.

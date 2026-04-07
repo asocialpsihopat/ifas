@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.db.dto import AnswerTexts, FeedbackInput
 from app.llm.base import (
     AnswerDetail,
     ChatResult,
@@ -86,14 +87,14 @@ class TestChunkingService:
 
         service = ChunkingService(provider=MockLLMProvider())
         feedbacks = [
-            {
-                "source_feedback_id": 1,
-                "year": 2024,
-                "age": "18-25",
-                "occupation": "Студент",
-                "answers": {"praise": "Отличная атмосфера!", "problem": "Не хватило воды"},
-                "question_texts": {"praise": "Что понравилось?", "problem": "Что не понравилось?"},
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2024,
+                answers=AnswerTexts(
+                    praise="Отличная атмосфера!",
+                    problem="Не хватило воды",
+                ),
+            )
         ]
         results = await service.analyze_feedbacks_batch(feedbacks)
 
@@ -109,14 +110,11 @@ class TestChunkingService:
 
         service = ChunkingService(provider=MockLLMProvider())
         feedbacks = [
-            {
-                "source_feedback_id": 1,
-                "year": 2024,
-                "age": "18-25",
-                "occupation": "Студент",
-                "answers": {"praise": "Отлично!"},
-                "question_texts": {"praise": "Что понравилось?"},
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2024,
+                answers=AnswerTexts(praise="Отлично!"),
+            )
         ]
         results = await service.analyze_feedbacks_batch(feedbacks)
         chunks = service.extract_chunks_from_results(results)
@@ -131,14 +129,11 @@ class TestChunkingService:
 
         service = ChunkingService(provider=MockLLMProvider())
         feedbacks = [
-            {
-                "source_feedback_id": 1,
-                "year": 2024,
-                "age": "18-25",
-                "occupation": "Студент",
-                "answers": {"praise": "Отлично!"},
-                "question_texts": {"praise": "Что понравилось?"},
-            }
+            FeedbackInput(
+                feedback_id=1,
+                year=2024,
+                answers=AnswerTexts(praise="Отлично!"),
+            )
         ]
         results = await service.analyze_feedbacks_batch(feedbacks)
         summaries = service.extract_summaries_from_results(results)
