@@ -1,4 +1,3 @@
-
 from sqlalchemy import Integer, asc, cast, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -425,10 +424,18 @@ class TopicRepository:
             return {
                 "topic": topic_name,
                 "total_count": total,
+                "total_chunks": total,
                 "unique_feedbacks": unique_feedbacks,
                 "avg_sentiment": float(sentiment_row.avg) if sentiment_row.avg else None,
                 "min_sentiment": float(sentiment_row.min) if sentiment_row.min else None,
                 "max_sentiment": float(sentiment_row.max) if sentiment_row.max else None,
+                "counts_by_type": {
+                    "praise": 0,
+                    "problem": 0,
+                    "solution": 0,
+                    "proposal": 0,
+                    "vibe": 0,
+                },
                 "chunks": chunk_data,
             }
         except Exception as e:
