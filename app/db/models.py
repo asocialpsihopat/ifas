@@ -143,13 +143,13 @@ class Feedback(Base):
         Boolean, nullable=True, doc="Развёрнутый ответ (True) или краткий список (False)"
     )
     main_topics: Mapped[list[str] | None] = mapped_column(
-        ARRAY(String), nullable=True, doc="1-2 главные темы отзыва"
+        ARRAY(Text), nullable=True, doc="1-2 главные темы отзыва"
     )
     writing_style: Mapped[str | None] = mapped_column(
         String(50), nullable=True, doc="Стиль написания отзыва"
     )
     detailed_topics_overall: Mapped[list[str] | None] = mapped_column(
-        ARRAY(String), nullable=True, doc="Все подробно раскрытые темы"
+        ARRAY(Text), nullable=True, doc="Все подробно раскрытые темы"
     )
     response_length: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, doc="Общая длина ответа (сумма символов)"
@@ -246,7 +246,7 @@ class FeedbackAnswer(Base):
         Boolean, nullable=True, doc="Развёрнутый ответ (True) или краткий список (False)"
     )
     detailed_topics: Mapped[list[str] | None] = mapped_column(
-        ARRAY(String), nullable=True, doc="Темы, подробно раскрытые в ответе"
+        ARRAY(Text), nullable=True, doc="Темы, подробно раскрытые в ответе"
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -319,7 +319,7 @@ class Chunk(Base):
         doc="Сентимент: от -1 (очень негативный) до 1 (очень позитивный)",
     )
     topics: Mapped[list[str]] = mapped_column(
-        ARRAY(String), nullable=False, default=list, doc="Массив тем/тегов на русском языке (до 3)"
+        ARRAY(Text), nullable=False, default=list, doc="Массив тем/тегов на русском языке (до 3)"
     )
     chunk_type: Mapped[str] = mapped_column(
         String(20),
