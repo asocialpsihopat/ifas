@@ -195,14 +195,17 @@ app:
         assert app_settings.embedding_batch_size == 1
 
     def test_chunking_model_configured(self, tmp_path):
-        """Тест: настроенная stage1 модель."""
+        """Тест: настроенная stage1 модель через llm секцию."""
         yaml_content = """
 app:
   name: Test
 
+llm:
+  stage1:
+    model: "deepseek/deepseek-r1"
+    reasoning_effort: "low"
+
 processing:
-  stage1_model: "deepseek/deepseek-r1"
-  stage1_reasoning_effort: "low"
   chunk_batch_size: 10
   embedding_batch_size: 64
 """

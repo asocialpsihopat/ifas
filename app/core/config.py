@@ -7,14 +7,71 @@
 Classes:
     Settings: Настройки из переменных окружения.
     AppSettings: Настройки из YAML файлов.
+    LLMStageSettings: Настройки для одного этапа LLM.
+    LLMSettings: Настройки LLM для всех этапов.
 """
 
 from functools import lru_cache
 from pathlib import Path
 
 import yaml
-from pydantic import Field
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class LLMStageSettings(BaseModel):
+    """
+    Настройки для одного этапа LLM-обработки.
+
+    Attributes:
+        model: Название модели (например, deepseek/deepseek-v3.2).
+        provider: Провайдер (например, atlas-cloud). None для автовыбора.
+        reasoning_enabled: Включить ли reasoning.
+        reasoning_effort: Уровень reasoning (medium, high, low).
+        temperature: Температура генерации.
+        max_completion_tokens: Максимальное количество completion токенов.
+    """
+
+    model: str
+    provider: str | None = None
+    reasoning_enabled: bool = False
+    reasoning_effort: str = "low"
+    temperature: float = 0.7
+    max_completion_tokens: int | None = None
+
+
+class LLMSettings(BaseModel):
+    """
+    Настройки LLM для всех этапов обработки.
+
+    Attributes:
+        stage1: Настройки для Stage 1 (базовое чанкирование).
+        stage2: Настройки для Stage 2 (детальный анализ).
+        rag: Настройки для RAG-диалога (будущее).
+    """
+
+    stage1: LLMStageSettings = Field(
+        default_factory=lambda: LLMStageSettings(
+            model="deepseek/deepseek-chat",
+            reasoning_enabled=False,
+            temperature=0.3,
+        )
+    )
+    stage2: LLMStageSettings = Field(
+        default_factory=lambda: LLMStageSettings(
+            model="deepseek/deepseek-r1-0528",
+            reasoning_enabled=True,
+            reasoning_effort="medium",
+            temperature=0.5,
+        )
+    )
+    rag: LLMStageSettings = Field(
+        default_factory=lambda: LLMStageSettings(
+            model="deepseek/deepseek-chat",
+            reasoning_enabled=False,
+            temperature=0.3,
+        )
+    )
 
 
 class Settings(BaseSettings):
@@ -192,6 +249,12 @@ class AppSettings:
         return self._data.get("chunk_type_names", {})
 
     @property
+    def llm(self) -> LLMSettings:
+        """Возвращает настройки LLM для всех этапов."""
+        data = self._data.get("llm", {})
+        return LLMSettings.model_validate(data)
+
+    @property
     def stage1_enabled(self) -> bool:
         """Включён ли первый этап обработки (базовое чанкирование)."""
         return bool(self.processing.get("stage1_enabled", True))
@@ -204,22 +267,22 @@ class AppSettings:
     @property
     def stage1_model(self) -> str:
         """Возвращает модель для первого этапа обработки."""
-        return self.processing.get("stage1_model", "deepseek/deepseek-chat")
+        return self.llm.stage1.model
 
     @property
     def stage2_model(self) -> str:
         """Возвращает модель для второго этапа обработки."""
-        return self.processing.get("stage2_model", "deepseek/deepseek-r1-0528")
+        return self.llm.stage2.model
 
     @property
     def stage1_temperature(self) -> float:
         """Возвращает температуру для первого этапа."""
-        return float(self.processing.get("stage1_temperature", 0.3))
+        return self.llm.stage1.temperature
 
     @property
     def stage2_temperature(self) -> float:
         """Возвращает температуру для второго этапа."""
-        return float(self.processing.get("stage2_temperature", 0.5))
+        return self.llm.stage2.temperature
 
     @property
     def stage1_max_tokens(self) -> int:
@@ -234,24 +297,42 @@ class AppSettings:
     @property
     def stage1_max_completion_tokens(self) -> int | None:
         """Возвращает лимит на completion токены для первого этапа."""
-        value = self.processing.get("stage1_max_completion_tokens")
-        return int(value) if value is not None else None
+        return self.llm.stage1.max_completion_tokens
 
     @property
     def stage2_max_completion_tokens(self) -> int | None:
         """Возвращает лимит на completion токены для второго этапа."""
-        value = self.processing.get("stage2_max_completion_tokens")
-        return int(value) if value is not None else None
+        return self.llm.stage2.max_completion_tokens
 
     @property
     def stage1_reasoning_effort(self) -> str:
         """Возвращает уровень reasoning для первого этапа."""
-        return self.processing.get("stage1_reasoning_effort", "low")
+        return self.llm.stage1.reasoning_effort
 
     @property
     def stage2_reasoning_effort(self) -> str:
         """Возвращает уровень reasoning для второго этапа."""
-        return self.processing.get("stage2_reasoning_effort", "high")
+        return self.llm.stage2.reasoning_effort
+
+    @property
+    def stage1_reasoning_enabled(self) -> bool:
+        """Возвращает флаг включения reasoning для первого этапа."""
+        return self.llm.stage1.reasoning_enabled
+
+    @property
+    def stage2_reasoning_enabled(self) -> bool:
+        """Возвращает флаг включения reasoning для второго этапа."""
+        return self.llm.stage2.reasoning_enabled
+
+    @property
+    def stage1_provider(self) -> str | None:
+        """Возвращает провайдера для первого этапа."""
+        return self.llm.stage1.provider
+
+    @property
+    def stage2_provider(self) -> str | None:
+        """Возвращает провайдера для второго этапа."""
+        return self.llm.stage2.provider
 
     @property
     def chunk_batch_size(self) -> int:

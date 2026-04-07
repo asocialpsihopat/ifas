@@ -50,24 +50,35 @@ csv:
     solution: "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?"
     proposal: "Есть ли у вас новые идеи для фестиваля на следующий год?"
 
+llm:
+  # Stage 1: Базовая обработка отзывов (chunking)
+  stage1:
+    model: "deepseek/deepseek-v3.2"
+    provider: "atlas-cloud"
+    reasoning_enabled: true
+    reasoning_effort: "medium"
+    temperature: 0.3
+    max_completion_tokens: 32000
+
+  # Stage 2: Детальный анализ
+  stage2:
+    model: "deepseek/deepseek-v3.2"
+    provider: "atlas-cloud"
+    reasoning_enabled: true
+    reasoning_effort: "medium"
+    temperature: 0.5
+    max_completion_tokens: 128000
+
+  # RAG: Диалог с пользователем (будущее)
+  rag:
+    model: "deepseek/deepseek-v3.2"
+    provider: "atlas-cloud"
+    reasoning_enabled: false
+    temperature: 0.7
+
 processing:
-  # Stage control flags
   stage1_enabled: true
   stage2_enabled: true
-  
-  # Stage-specific models
-  stage1_model: "qwen/qwen3.6-plus:free"
-  stage2_model: "qwen/qwen3.6-plus:free"
-  
-  # Stage-specific settings
-  stage1_temperature: 0.3
-  stage2_temperature: 0.5
-  stage1_reasoning_effort: "high"
-  stage2_reasoning_effort: "high"
-  stage1_max_tokens: 5000
-  stage2_max_tokens: 5000
-  stage1_max_completion_tokens: 32000
-  stage2_max_completion_tokens: 128000
 
   chunk_batch_size: 1
   embedding_batch_size: 32
