@@ -1,4 +1,4 @@
-from sqlalchemy import Integer, asc, cast, desc, func, select
+from sqlalchemy import ARRAY, Integer, Text, asc, cast, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
@@ -296,6 +296,7 @@ class TopicRepository:
                 unnested_topics.c.topic,
                 func.count(unnested_topics.c.id).label("count"),
                 func.array_agg(unnested_topics.c.sentiment).label("sentiments"),
+                func.array_agg(unnested_topics.c.feedback_id).label("feedback_ids"),
             ).group_by(unnested_topics.c.topic)
 
             if sort_by == "topic":
@@ -421,6 +422,23 @@ class TopicRepository:
                     }
                 )
 
+            # Подсчёт чанков по типам для данной темы
+            counts_stmt = (
+                select(Chunk.chunk_type, func.count(Chunk.id))
+                .where(Chunk.topics.contains(cast([topic_name], ARRAY(Text))))
+                .group_by(Chunk.chunk_type)
+            )
+            counts_result = await self.session.execute(counts_stmt)
+            counts_by_type = {
+                "praise": 0,
+                "problem": 0,
+                "solution": 0,
+                "proposal": 0,
+                "vibe": 0,
+            }
+            for row in counts_result.all():
+                counts_by_type[row.chunk_type] = row.count
+
             return {
                 "topic": topic_name,
                 "total_count": total,
@@ -429,13 +447,7 @@ class TopicRepository:
                 "avg_sentiment": float(sentiment_row.avg) if sentiment_row.avg else None,
                 "min_sentiment": float(sentiment_row.min) if sentiment_row.min else None,
                 "max_sentiment": float(sentiment_row.max) if sentiment_row.max else None,
-                "counts_by_type": {
-                    "praise": 0,
-                    "problem": 0,
-                    "solution": 0,
-                    "proposal": 0,
-                    "vibe": 0,
-                },
+                "counts_by_type": counts_by_type,
                 "chunks": chunk_data,
             }
         except Exception as e:

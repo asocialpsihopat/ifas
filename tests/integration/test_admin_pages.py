@@ -21,11 +21,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import ASGITransport, AsyncClient
 
 class _UniversalMockResult:
+    # Универсальный мок результата execute, поддерживающий все методы.
+
     def __init__(self, scalar_value=0, scalars_all=None, one_value=None, all_value=None,
                  scalar_one_or_none_value=None, rowcount=0):
         self._scalar_value = scalar_value
         self._scalars_all = scalars_all or []
-        self._one_value = one_value or MagicMock()
+        self._one_value = one_value
         self._all_value = all_value or []
         self._scalar_one_or_none_value = scalar_one_or_none_value
         self.rowcount = rowcount
@@ -43,7 +45,14 @@ class _UniversalMockResult:
         return mock_scalars
 
     def one(self):
-        return self._one_value
+        if self._one_value is not None:
+            return self._one_value
+        # Default: return a proper row-like object with numeric attributes
+        row = MagicMock()
+        row.avg = 0.0
+        row.min = 0.0
+        row.max = 0.0
+        return row
 
     def all(self):
         return self._all_value

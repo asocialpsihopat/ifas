@@ -109,6 +109,33 @@ Review these files carefully — they contain all requirements:
 2. If I don't know the best pattern → Ask user
 3. Don't invent new patterns without justification
 
+### 1.2 Error Fixing & Root Cause Analysis
+
+**When fixing a bug, ALWAYS follow this process:**
+
+1. **Find the root cause, not just the symptom.**
+   - Ask: *"Why did this happen?"* BEFORE *"How do I fix it?"*
+   - If an error is in a query → check the model, migrations, DB configuration.
+   - If an error is in data → check the data source, validation, serialization.
+   - If a test fails → check whether the test is correct, not just silence it.
+
+2. **Fix the source, not the symptom.**
+   - Never add workarounds at the point of failure.
+   - Example: If `ARRAY(String)` generates wrong SQL type → fix the model definition, don't add a cast in every query.
+   - Example: If a template expects a key that the repository doesn't return → fix the repository, don't add a default in the template.
+
+3. **Never leave hardcoded placeholder values as "temporary fixes".**
+   - If you can't implement the real logic right now → raise an exception with a clear message, don't return zeros/empty strings.
+   - Hardcoded values hide bugs and make them harder to find later.
+
+4. **If unsure → describe both options (systematic vs quick) with risks and ask.**
+   - Systematic: fixes the root cause, may take longer, prevents future bugs.
+   - Quick: fixes the symptom, fast, but the bug may resurface elsewhere.
+
+5. **Tests must catch the class of bug you just fixed.**
+   - If a 500 error happened because a column was missing from SELECT → add a test that verifies the column is present.
+   - If a mock didn't catch the bug → improve the mock or add an integration test.
+
 **Signs I should ask before implementing:**
 - Unfamiliar library or pattern
 - Complex SQL joins or subqueries
