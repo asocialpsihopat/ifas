@@ -33,7 +33,8 @@ async def save_debug_full_and_stats(
     parsed_result: dict | None,
     prompt_num: int,
     timestamp: int,
-    save_stats_db,
+    stage: str | None = None,
+    save_stats_db=None,
 ) -> None:
     """
     Сохраняет полный ответ LLM и статистику в debug файлы.
@@ -49,7 +50,7 @@ async def save_debug_full_and_stats(
         timestamp: Временная метка.
         save_stats_db: Async callable для сохранения статистики в БД.
     """
-    usage = raw_response.usage
+    usage = raw_response.usage if raw_response else None
     reasoning_tokens = None
     if usage and hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
         reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)

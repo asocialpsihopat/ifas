@@ -76,6 +76,24 @@ class LLMCaller:
                 )
                 duration = time.time() - start_time
 
+                # Debug: логирование типа response для диагностики
+                logger.info(
+                    "llm_response_received",
+                    response_type=type(response).__name__,
+                    response_id=response.id if hasattr(response, "id") else "N/A",
+                    is_string=isinstance(response, str),
+                )
+
+                # Защита от неожиданного типа ответа
+                if isinstance(response, str):
+                    logger.error(
+                        "llm_response_is_string",
+                        response_preview=response[:500],
+                    )
+                    raise TypeError(
+                        f"Expected OpenAI response object, got string: {response[:200]}"
+                    )
+
                 # Запись метрик
                 usage = response.usage
                 if usage:
