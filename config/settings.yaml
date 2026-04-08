@@ -14,7 +14,6 @@ database:
   echo: false
 
 vector:
-  dimension: 1024
   index_type: "hnsw"
   hnsw:
     m: 16
@@ -51,10 +50,13 @@ csv:
     proposal: "Есть ли у вас новые идеи для фестиваля на следующий год?"
 
 llm:
+  # Базовый URL для всех LLM API запросов
+  base_url: "https://openrouter.ai/v1"
+
   # Stage 1: Базовая обработка отзывов (chunking)
   stage1:
+    enabled: true
     model: "deepseek/deepseek-v3.2"
-    provider: "atlas-cloud"
     reasoning_enabled: true
     reasoning_effort: "medium"
     temperature: 0.3
@@ -62,24 +64,25 @@ llm:
 
   # Stage 2: Детальный анализ
   stage2:
+    enabled: true
     model: "deepseek/deepseek-v3.2"
-    provider: "atlas-cloud"
     reasoning_enabled: true
     reasoning_effort: "medium"
     temperature: 0.5
     max_completion_tokens: 128000
 
+  # Embedding: Модель для генерации векторных представлений
+  embedding:
+    model: "qwen/qwen3-embedding-8B"
+    dimension: 4096
+
   # RAG: Диалог с пользователем (будущее)
   rag:
     model: "deepseek/deepseek-v3.2"
-    provider: "atlas-cloud"
     reasoning_enabled: false
     temperature: 0.7
 
 processing:
-  stage1_enabled: true
-  stage2_enabled: true
-
   chunk_batch_size: 1
   embedding_batch_size: 32
 

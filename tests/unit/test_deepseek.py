@@ -10,41 +10,55 @@ from openai import RateLimitError
 from app.llm.exceptions import LLMRateLimitError
 
 
+def _mock_llm_settings():
+    """Создаёт мок для LLM настроек."""
+    mock_llm = MagicMock()
+    mock_llm.base_url = "https://openrouter.ai/v1"
+    mock_llm.stage1.model = "deepseek/deepseek-chat"
+    mock_llm.stage1.reasoning_effort = "medium"
+    mock_llm.stage2.model = "deepseek/deepseek-r1-0528"
+    mock_llm.stage2.reasoning_effort = "medium"
+    mock_llm.embedding.model = "qwen/qwen3-embedding-8B"
+    mock_llm.embedding.dimension = 4096
+
+    mock_app_settings = MagicMock()
+    mock_app_settings.llm = mock_llm
+
+    return mock_app_settings
+
+
 class TestDeepSeekProvider:
     """Тесты для DeepSeek провайдера."""
 
     @pytest.mark.asyncio
     async def test_provider_initialization(self):
         """Тест инициализации провайдера с параметрами."""
-        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
+        with (
+            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
+            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
+        ):
             mock_settings.return_value.openai_api_key = "test-key"
-            mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
-            mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
-            mock_settings.return_value.openai_embedding_model = "qwen/qwen3-embedding-8B"
-            mock_settings.return_value.openai_embedding_dim = 1024
+            mock_app_settings.return_value = _mock_llm_settings()
 
             from app.llm.deepseek import DeepSeekProvider
 
             with patch("app.llm.deepseek.provider.openai.AsyncOpenAI"):
                 provider = DeepSeekProvider(
                     api_key="test-key",
-                    base_url="https://openrouter.ai/v1",
-                    model="deepseek/deepseek-chat",
                     embedding_model="qwen/qwen3-embedding-8B",
                 )
 
-                assert provider._model == "deepseek/deepseek-chat"
                 assert provider._embedding_model == "qwen/qwen3-embedding-8B"
 
     @pytest.mark.asyncio
     async def test_chat_with_messages(self):
         """Тест отправки сообщений в чат."""
-        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
+        with (
+            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
+            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
+        ):
             mock_settings.return_value.openai_api_key = "test-key"
-            mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
-            mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
-            mock_settings.return_value.openai_embedding_model = "qwen/qwen3-embedding-8B"
-            mock_settings.return_value.openai_embedding_dim = 1024
+            mock_app_settings.return_value = _mock_llm_settings()
 
             from app.llm.base import ChatMessage
             from app.llm.deepseek import DeepSeekProvider
@@ -74,12 +88,12 @@ class TestDeepSeekProvider:
     @pytest.mark.asyncio
     async def test_embed_single_text(self):
         """Тест генерации эмбеддинга для одного текста."""
-        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
+        with (
+            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
+            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
+        ):
             mock_settings.return_value.openai_api_key = "test-key"
-            mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
-            mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
-            mock_settings.return_value.openai_embedding_model = "qwen/qwen3-embedding-8B"
-            mock_settings.return_value.openai_embedding_dim = 4096
+            mock_app_settings.return_value = _mock_llm_settings()
 
             from app.llm.deepseek import DeepSeekProvider
 
@@ -101,12 +115,12 @@ class TestDeepSeekProvider:
     @pytest.mark.asyncio
     async def test_embed_batch_empty(self):
         """Тест генерации эмбеддингов для пустого списка."""
-        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
+        with (
+            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
+            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
+        ):
             mock_settings.return_value.openai_api_key = "test-key"
-            mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
-            mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
-            mock_settings.return_value.openai_embedding_model = "qwen/qwen3-embedding-8B"
-            mock_settings.return_value.openai_embedding_dim = 1024
+            mock_app_settings.return_value = _mock_llm_settings()
 
             from app.llm.deepseek import DeepSeekProvider
 
@@ -120,12 +134,12 @@ class TestDeepSeekProvider:
     @pytest.mark.asyncio
     async def test_embed_batch_multiple(self):
         """Тест генерации эмбеддингов для нескольких текстов."""
-        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
+        with (
+            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
+            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
+        ):
             mock_settings.return_value.openai_api_key = "test-key"
-            mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
-            mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
-            mock_settings.return_value.openai_embedding_model = "qwen/qwen3-embedding-8B"
-            mock_settings.return_value.openai_embedding_dim = 4096
+            mock_app_settings.return_value = _mock_llm_settings()
 
             from app.llm.deepseek import DeepSeekProvider
 
@@ -153,12 +167,12 @@ class TestGetLLMProvider:
 
     def test_get_llm_provider_returns_instance(self):
         """Тест возврата экземпляра провайдера."""
-        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
+        with (
+            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
+            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
+        ):
             mock_settings.return_value.openai_api_key = "test-key"
-            mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
-            mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
-            mock_settings.return_value.openai_embedding_model = "qwen/qwen3-embedding-8B"
-            mock_settings.return_value.openai_embedding_dim = 1024
+            mock_app_settings.return_value = _mock_llm_settings()
 
             with patch("app.llm.deepseek.provider.openai.AsyncOpenAI"):
                 from app.llm.deepseek import get_llm_provider
@@ -174,12 +188,12 @@ class TestDeepSeekProviderErrorHandling:
     @pytest.fixture
     def provider(self):
         """Фикстура для создания провайдера с замоканным клиентом."""
-        with patch("app.llm.deepseek.provider.get_settings") as mock_settings:
+        with (
+            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
+            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
+        ):
             mock_settings.return_value.openai_api_key = "test-key"
-            mock_settings.return_value.openai_base_url = "https://openrouter.ai/v1"
-            mock_settings.return_value.openai_model = "deepseek/deepseek-chat"
-            mock_settings.return_value.openai_embedding_model = "qwen/qwen3-embedding-8B"
-            mock_settings.return_value.openai_embedding_dim = 4096
+            mock_app_settings.return_value = _mock_llm_settings()
 
             from app.llm.deepseek import DeepSeekProvider
 

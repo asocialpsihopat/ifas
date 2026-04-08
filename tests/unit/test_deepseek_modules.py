@@ -5,6 +5,30 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 
+def _mock_llm_settings(stage1_model="model1", stage2_model="model2"):
+    """Создаёт мок для LLM настроек."""
+    mock_stage1 = MagicMock()
+    mock_stage1.model = stage1_model
+    mock_stage1.temperature = 0.7
+    mock_stage1.max_completion_tokens = 4000
+    mock_stage1.reasoning_effort = "high"
+
+    mock_stage2 = MagicMock()
+    mock_stage2.model = stage2_model
+    mock_stage2.temperature = 0.5
+    mock_stage2.max_completion_tokens = 8000
+    mock_stage2.reasoning_effort = "medium"
+
+    mock_llm = MagicMock()
+    mock_llm.stage1 = mock_stage1
+    mock_llm.stage2 = mock_stage2
+
+    mock_app_settings = MagicMock()
+    mock_app_settings.llm = mock_llm
+
+    return mock_app_settings
+
+
 class TestResolveStageSettings:
     """Тесты resolve_stage_settings."""
 
@@ -12,12 +36,7 @@ class TestResolveStageSettings:
         """Тест: настройки для stage1."""
         from app.llm.deepseek.chat_executor import resolve_stage_settings
 
-        mock_app_settings = MagicMock()
-        mock_app_settings.stage1_model = "model1"
-        mock_app_settings.stage1_temperature = 0.7
-        mock_app_settings.stage1_max_tokens = 8000
-        mock_app_settings.stage1_max_completion_tokens = 4000
-        mock_app_settings.stage1_reasoning_effort = "high"
+        mock_app_settings = _mock_llm_settings(stage1_model="model1")
 
         with patch(
             "app.llm.deepseek.chat_executor.get_app_settings", return_value=mock_app_settings
@@ -26,18 +45,13 @@ class TestResolveStageSettings:
 
         assert result["model"] == "model1"
         assert result["temperature"] == 0.7
-        assert result["max_tokens"] == 8000
+        assert result["max_tokens"] == 4000
 
     def test_stage2_settings(self):
         """Тест: настройки для stage2."""
         from app.llm.deepseek.chat_executor import resolve_stage_settings
 
-        mock_app_settings = MagicMock()
-        mock_app_settings.stage2_model = "model2"
-        mock_app_settings.stage2_temperature = 0.5
-        mock_app_settings.stage2_max_tokens = 16000
-        mock_app_settings.stage2_max_completion_tokens = 8000
-        mock_app_settings.stage2_reasoning_effort = "medium"
+        mock_app_settings = _mock_llm_settings(stage2_model="model2")
 
         with patch(
             "app.llm.deepseek.chat_executor.get_app_settings", return_value=mock_app_settings
@@ -51,12 +65,7 @@ class TestResolveStageSettings:
         """Тест: переопределение настроек."""
         from app.llm.deepseek.chat_executor import resolve_stage_settings
 
-        mock_app_settings = MagicMock()
-        mock_app_settings.stage1_model = "model1"
-        mock_app_settings.stage1_temperature = 0.7
-        mock_app_settings.stage1_max_tokens = 8000
-        mock_app_settings.stage1_max_completion_tokens = 4000
-        mock_app_settings.stage1_reasoning_effort = "high"
+        mock_app_settings = _mock_llm_settings()
 
         with patch(
             "app.llm.deepseek.chat_executor.get_app_settings", return_value=mock_app_settings
@@ -70,12 +79,7 @@ class TestResolveStageSettings:
         """Тест: fallback на stage1 при неизвестном stage."""
         from app.llm.deepseek.chat_executor import resolve_stage_settings
 
-        mock_app_settings = MagicMock()
-        mock_app_settings.stage1_model = "model1"
-        mock_app_settings.stage1_temperature = 0.7
-        mock_app_settings.stage1_max_tokens = 8000
-        mock_app_settings.stage1_max_completion_tokens = 4000
-        mock_app_settings.stage1_reasoning_effort = "high"
+        mock_app_settings = _mock_llm_settings()
 
         with patch(
             "app.llm.deepseek.chat_executor.get_app_settings", return_value=mock_app_settings
@@ -284,7 +288,6 @@ class TestExecuteAndParse:
             model="test-model",
             temperature=0.7,
             max_tokens=8000,
-            max_completion_tokens=4000,
             extra_body={},
             feedbacks=[fb_input],
             settings=MagicMock(),
@@ -332,7 +335,6 @@ class TestExecuteAndParse:
             model="test-model",
             temperature=0.7,
             max_tokens=8000,
-            max_completion_tokens=4000,
             extra_body={},
             feedbacks=[],
             settings=MagicMock(),

@@ -31,8 +31,7 @@ def resolve_stage_settings(
     model: str | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
-    max_completion_tokens: int | None = None,
-    reasoning_effort: str = "high",
+    reasoning_effort: str | None = None,
 ) -> dict:
     """
     Разрешает настройки для конкретного stage.
@@ -42,40 +41,34 @@ def resolve_stage_settings(
         model: Модель (переопределение).
         temperature: Температура (переопределение).
         max_tokens: Макс. токены (переопределение).
-        max_completion_tokens: Макс. completion токены (переопределение).
-        reasoning_effort: Уровень reasoning.
+        reasoning_effort: Уровень reasoning (переопределение).
 
     Returns:
         dict: resolved settings.
     """
     app_settings = get_app_settings()
+    llm = app_settings.llm
 
     if stage == "stage1":
         return {
-            "model": model or app_settings.stage1_model,
-            "temperature": temperature or app_settings.stage1_temperature,
-            "max_tokens": max_tokens or app_settings.stage1_max_tokens,
-            "max_completion_tokens": max_completion_tokens
-            or app_settings.stage1_max_completion_tokens,
-            "reasoning_effort": reasoning_effort or app_settings.stage1_reasoning_effort,
+            "model": model or llm.stage1.model,
+            "temperature": temperature or llm.stage1.temperature,
+            "max_tokens": max_tokens or llm.stage1.max_completion_tokens,
+            "reasoning_effort": reasoning_effort or llm.stage1.reasoning_effort,
         }
     elif stage == "stage2":
         return {
-            "model": model or app_settings.stage2_model,
-            "temperature": temperature or app_settings.stage2_temperature,
-            "max_tokens": max_tokens or app_settings.stage2_max_tokens,
-            "max_completion_tokens": max_completion_tokens
-            or app_settings.stage2_max_completion_tokens,
-            "reasoning_effort": reasoning_effort or app_settings.stage2_reasoning_effort,
+            "model": model or llm.stage2.model,
+            "temperature": temperature or llm.stage2.temperature,
+            "max_tokens": max_tokens or llm.stage2.max_completion_tokens,
+            "reasoning_effort": reasoning_effort or llm.stage2.reasoning_effort,
         }
     else:
         return {
-            "model": model or app_settings.stage1_model,
-            "temperature": temperature or app_settings.stage1_temperature,
-            "max_tokens": max_tokens or app_settings.stage1_max_tokens,
-            "max_completion_tokens": max_completion_tokens
-            or app_settings.stage1_max_completion_tokens,
-            "reasoning_effort": reasoning_effort or app_settings.stage1_reasoning_effort,
+            "model": model or llm.stage1.model,
+            "temperature": temperature or llm.stage1.temperature,
+            "max_tokens": max_tokens or llm.stage1.max_completion_tokens,
+            "reasoning_effort": reasoning_effort or llm.stage1.reasoning_effort,
         }
 
 
@@ -86,8 +79,7 @@ async def execute_and_parse(
     stage: str | None,
     model: str,
     temperature: float,
-    max_tokens: int,
-    max_completion_tokens: int,
+    max_tokens: int | None,
     extra_body: dict | None,
     feedbacks: list[FeedbackInput],
     settings,
@@ -114,7 +106,6 @@ async def execute_and_parse(
         model: Модель.
         temperature: Температура.
         max_tokens: Макс. токены.
-        max_completion_tokens: Макс. completion токены.
         extra_body: Дополнительные параметры.
         feedbacks: Входные данные отзывов (FeedbackInput).
         settings: Настройки приложения.

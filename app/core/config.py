@@ -19,21 +19,34 @@ from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+class LLMEmbeddingSettings(BaseModel):
+    """
+    Настройки для модели эмбеддингов.
+
+    Attributes:
+        model: Название модели эмбеддингов.
+        dimension: Размерность векторов (количество измерений).
+    """
+
+    model: str = "qwen/qwen3-embedding-8B"
+    dimension: int = 4096
+
+
 class LLMStageSettings(BaseModel):
     """
     Настройки для одного этапа LLM-обработки.
 
     Attributes:
+        enabled: Включён ли этап обработки.
         model: Название модели (например, deepseek/deepseek-v3.2).
-        provider: Провайдер (например, atlas-cloud). None для автовыбора.
         reasoning_enabled: Включить ли reasoning.
         reasoning_effort: Уровень reasoning (medium, high, low).
         temperature: Температура генерации.
         max_completion_tokens: Максимальное количество completion токенов.
     """
 
+    enabled: bool = True
     model: str
-    provider: str | None = None
     reasoning_enabled: bool = False
     reasoning_effort: str = "low"
     temperature: float = 0.7
@@ -45,11 +58,14 @@ class LLMSettings(BaseModel):
     Настройки LLM для всех этапов обработки.
 
     Attributes:
+        base_url: Базовый URL для всех LLM API запросов.
         stage1: Настройки для Stage 1 (базовое чанкирование).
         stage2: Настройки для Stage 2 (детальный анализ).
+        embedding: Настройки для модели эмбеддингов.
         rag: Настройки для RAG-диалога (будущее).
     """
 
+    base_url: str = "https://openrouter.ai/v1"
     stage1: LLMStageSettings = Field(
         default_factory=lambda: LLMStageSettings(
             model="deepseek/deepseek-chat",
@@ -65,6 +81,7 @@ class LLMSettings(BaseModel):
             temperature=0.5,
         )
     )
+    embedding: LLMEmbeddingSettings = Field(default_factory=LLMEmbeddingSettings)
     rag: LLMStageSettings = Field(
         default_factory=lambda: LLMStageSettings(
             model="deepseek/deepseek-chat",
@@ -111,12 +128,6 @@ class Settings(BaseSettings):
 
     # OpenAI / DeepSeek API (via OpenRouter)
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
-    openai_base_url: str = Field(default="https://openrouter.ai/v1", alias="OPENAI_BASE_URL")
-    openai_model: str = Field(default="deepseek/deepseek-chat", alias="OPENAI_MODEL")
-    openai_embedding_model: str = Field(
-        default="qwen/qwen3-embedding-8B", alias="OPENAI_EMBEDDING_MODEL"
-    )
-    openai_embedding_dim: int = Field(default=4096, alias="OPENAI_EMBEDDING_DIM")
 
     # PostgreSQL
     postgres_host: str = Field(default="localhost", alias="POSTGRES_HOST")
@@ -257,82 +268,17 @@ class AppSettings:
     @property
     def stage1_enabled(self) -> bool:
         """Включён ли первый этап обработки (базовое чанкирование)."""
-        return bool(self.processing.get("stage1_enabled", True))
+        return self.llm.stage1.enabled
 
     @property
     def stage2_enabled(self) -> bool:
         """Включён ли второй этап обработки (детальный анализ)."""
-        return bool(self.processing.get("stage2_enabled", True))
+        return self.llm.stage2.enabled
 
     @property
-    def stage1_model(self) -> str:
-        """Возвращает модель для первого этапа обработки."""
-        return self.llm.stage1.model
-
-    @property
-    def stage2_model(self) -> str:
-        """Возвращает модель для второго этапа обработки."""
-        return self.llm.stage2.model
-
-    @property
-    def stage1_temperature(self) -> float:
-        """Возвращает температуру для первого этапа."""
-        return self.llm.stage1.temperature
-
-    @property
-    def stage2_temperature(self) -> float:
-        """Возвращает температуру для второго этапа."""
-        return self.llm.stage2.temperature
-
-    @property
-    def stage1_max_tokens(self) -> int:
-        """Возвращает максимальное количество токенов для первого этапа."""
-        return int(self.processing.get("stage1_max_tokens", 16384))
-
-    @property
-    def stage2_max_tokens(self) -> int:
-        """Возвращает максимальное количество токенов для второго этапа."""
-        return int(self.processing.get("stage2_max_tokens", 16384))
-
-    @property
-    def stage1_max_completion_tokens(self) -> int | None:
-        """Возвращает лимит на completion токены для первого этапа."""
-        return self.llm.stage1.max_completion_tokens
-
-    @property
-    def stage2_max_completion_tokens(self) -> int | None:
-        """Возвращает лимит на completion токены для второго этапа."""
-        return self.llm.stage2.max_completion_tokens
-
-    @property
-    def stage1_reasoning_effort(self) -> str:
-        """Возвращает уровень reasoning для первого этапа."""
-        return self.llm.stage1.reasoning_effort
-
-    @property
-    def stage2_reasoning_effort(self) -> str:
-        """Возвращает уровень reasoning для второго этапа."""
-        return self.llm.stage2.reasoning_effort
-
-    @property
-    def stage1_reasoning_enabled(self) -> bool:
-        """Возвращает флаг включения reasoning для первого этапа."""
-        return self.llm.stage1.reasoning_enabled
-
-    @property
-    def stage2_reasoning_enabled(self) -> bool:
-        """Возвращает флаг включения reasoning для второго этапа."""
-        return self.llm.stage2.reasoning_enabled
-
-    @property
-    def stage1_provider(self) -> str | None:
-        """Возвращает провайдера для первого этапа."""
-        return self.llm.stage1.provider
-
-    @property
-    def stage2_provider(self) -> str | None:
-        """Возвращает провайдера для второго этапа."""
-        return self.llm.stage2.provider
+    def vector_dimension(self) -> int:
+        """Возвращает размерность векторов из настроек embedding модели."""
+        return self.llm.embedding.dimension
 
     @property
     def chunk_batch_size(self) -> int:

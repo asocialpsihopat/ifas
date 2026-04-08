@@ -189,8 +189,8 @@ app:
 
         app_settings = AppSettings(str(config_file))
 
-        assert app_settings.stage1_model == "deepseek/deepseek-chat"
-        assert app_settings.stage1_reasoning_effort == "low"
+        assert app_settings.llm.stage1.model == "deepseek/deepseek-chat"
+        assert app_settings.llm.stage1.reasoning_effort == "low"
         assert app_settings.chunk_batch_size == 5
         assert app_settings.embedding_batch_size == 1
 
@@ -214,7 +214,7 @@ processing:
 
         app_settings = AppSettings(str(config_file))
 
-        assert app_settings.stage1_model == "deepseek/deepseek-r1"
-        assert app_settings.stage1_reasoning_effort == "low"
+        assert app_settings.llm.stage1.model == "deepseek/deepseek-r1"
+        assert app_settings.llm.stage1.reasoning_effort == "low"
         assert app_settings.chunk_batch_size == 10
         assert app_settings.embedding_batch_size == 64

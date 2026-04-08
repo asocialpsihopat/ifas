@@ -62,8 +62,6 @@ from app.llm.deepseek.stats_persister import save_stats_to_db
 
 logger = get_logger(__name__)
 
-TARGET_EMBEDDING_DIM = 1024
-
 DEBUG_COUNTER_FILE = Path("debug/.prompt_counter")
 
 
@@ -114,7 +112,6 @@ class DeepSeekProvider(LLMProvider):
         self,
         api_key: str | None = None,
         base_url: str | None = None,
-        model: str | None = None,
         embedding_model: str | None = None,
     ) -> None:
         """
@@ -123,18 +120,17 @@ class DeepSeekProvider(LLMProvider):
         Args:
             api_key: API ключ (опционально, из переменных окружения).
             base_url: Базовый URL API (опционально).
-            model: Название модели (опционально).
             embedding_model: Модель эмбеддингов (опционально).
         """
         settings = get_settings()
+        app_settings = get_app_settings()
 
         self._client = openai.AsyncOpenAI(
             api_key=api_key or settings.openai_api_key,
-            base_url=base_url or settings.openai_base_url,
+            base_url=base_url or app_settings.llm.base_url,
         )
 
-        self._model = model or settings.openai_model
-        self._embedding_model = embedding_model or settings.openai_embedding_model
+        self._embedding_model = embedding_model or app_settings.llm.embedding.model
 
         # Initialize LLM caller with retry
         self._llm_caller = LLMCaller(
@@ -241,11 +237,14 @@ class DeepSeekProvider(LLMProvider):
         try:
             start_time = time.time()
 
+            app_settings = get_app_settings()
+            model = app_settings.llm.stage1.model
+
             if system_prompt:
                 messages = [ChatMessage(role="system", content=system_prompt), *messages]
 
             response = await self._client.chat.completions.create(
-                model=self._model,
+                model=model,
                 messages=[{"role": m.role, "content": m.content} for m in messages],
                 temperature=temperature,
             )
@@ -347,7 +346,7 @@ class DeepSeekProvider(LLMProvider):
         """
         try:
             app_settings = get_app_settings()
-            reasoning_effort = app_settings.stage1_reasoning_effort
+            reasoning_effort = app_settings.llm.stage1.reasoning_effort
 
             if system_prompt:
                 messages = [ChatMessage(role="system", content=system_prompt), *messages]
