@@ -1,67 +1,47 @@
 """
 Общие утилиты для tools.
 
-Предоставляет единый интерфейс для работы с базой данных в утилитах,
-используя engine из app.db.database.
+Предоставляет единый интерфейс для работы с базой данных в утилитах.
 
 Functions:
-    get_session: Контекстный менеджер для работы с сессией БД.
-    get_session_with_commit: Контекстный менеджер с автокоммитом.
+    create_tool_session_maker: Создаёт фабрику сессий для утилит.
 """
 
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+import re
+from typing import TYPE_CHECKING
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.db.database import get_session_maker
+if TYPE_CHECKING:
+    from app.core.config import Settings
 
 
-@asynccontextmanager
-async def get_session() -> AsyncGenerator[AsyncSession]:
+def create_tool_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
     """
-    Контекстный менеджер для получения сессии БД.
+    Создаёт фабрику сессий для утилит.
 
-    Автоматически закрывает сессию после использования.
+    Args:
+        db_host: Опциональный хост БД (localhost или localhost:5432).
 
-    Yields:
-        AsyncSession: Асинхронная сессия для работы с БД.
+    Returns:
+        async_sessionmaker[AsyncSession]: Фабрика для создания сессий.
 
     Example:
-        async with get_session() as session:
+        session_maker = create_tool_session_maker("localhost:5432")
+        async with session_maker() as session:
             result = await session.execute(select(Chunk))
-            chunks = result.scalars().all()
     """
-    session_maker = get_session_maker()
-    async with session_maker() as session:
-        try:
-            yield session
-        finally:
-            await session.close()
+    from app.core.config import get_settings
 
+    settings = get_settings()
+    url = settings.database_url
 
-@asynccontextmanager
-async def get_session_with_commit() -> AsyncGenerator[AsyncSession]:
-    """
-    Контекстный менеджер для получения сессии с автокоммитом.
+    if db_host:
+        if ":" in db_host:
+            host, port = db_host.rsplit(":", 1)
+            url = re.sub(r"@[^:/]+(?::\d+)?/", f"@{host}:{port}/", url)
+        else:
+            url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
 
-    Автоматически коммитит транзакцию при успешном завершении блока.
-    Закрывает сессию при выходе из блока.
-
-    Yields:
-        AsyncSession: Асинхронная сессия для работы с БД.
-
-    Example:
-        async with get_session_with_commit() as session:
-            session.add(new_chunk)
-    """
-    session_maker = get_session_maker()
-    async with session_maker() as session:
-        try:
-            yield session
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
-        finally:
-            await session.close()
+    engine = create_async_engine(url, echo=False)
+    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

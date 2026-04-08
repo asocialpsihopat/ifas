@@ -1,25 +1,12 @@
 """
-Утилита для импорта чанков из ответа LLM в базу данных.
+Импорт результатов LLM-анализа в базу данных.
 
-Использует централизованную логику из ChunkingService:
-- Парсит ответы LLM в зависимости от stage
-- Обновляет processing_stage
+Использует централизованный парсер из response_parser.py с Pydantic валидацией.
 
 Использование:
     python -m tools.import.import_chunks response.json --stage stage1
-    python -m tools.import.import_chunks response.json --stage stage2
-    python -m tools.import.import_chunks response.json --stage stage1 --feedback-ids 1,2,3
-
-Ожидаемый формат JSON:
-{
-  "feedbacks": [
-    {
-      "feedback_id": 1,
-      "chunks": [...],
-      "answers_basics": {...}
-    }
-  ]
-}
+    python -m tools.import.import_chunks response.json --stage stage2 --dry-run
+    python -m tools.import.import_chunks response.json --feedback-ids 1,2,3
 """
 
 import argparse
@@ -27,315 +14,77 @@ import asyncio
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import Chunk
+from app.core.logging import get_logger
+from app.db.dto import FeedbackInput
+from app.db.models import Chunk, Feedback
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, FeedbackRepository
+from app.llm.base import FeedbackResult
+from app.llm.deepseek.response_parser import parse_feedbacks_results
 from app.services.chunking import EmbeddingService
+
 from tools.common import create_tool_session_maker
 
+logger = get_logger(__name__)
 
-def parse_llm_response_stage1(content: str) -> list[dict]:
-    """Парсит ответ LLM для stage1 (chunks + answers_basics)."""
-    data = json.loads(content)
-
-    if isinstance(data, dict) and "feedbacks" in data:
-        return data["feedbacks"]
-
-    if isinstance(data, list):
-        return data
-
-    raise ValueError("Invalid JSON format")
+STAGES = ("stage1", "stage2")
 
 
-def parse_llm_response_stage2(content: str) -> list[dict]:
-    """Парсит ответ LLM для stage2 (answers_details + feedback_summary)."""
-    data = json.loads(content)
-
-    if isinstance(data, dict) and "feedbacks" in data:
-        return data["feedbacks"]
-
-    if isinstance(data, list):
-        return data
-
-    raise ValueError("Invalid JSON format")
-
-
-async def import_stage1(
-    feedbacks_data: list[dict],
-    feedback_ids: list[int] | None,
-    session_maker: async_sessionmaker,
-    generate_embeddings: bool,
-) -> dict:
-    """
-    Импортирует данные stage1: chunks + answers_basics.
-
-    Args:
-        feedbacks_data: Список данных из JSON.
-        feedback_ids: Фильтр по конкретным ID (None = все).
-        session_maker: Фабрика сессий БД.
-        generate_embeddings: Генерировать ли эмбеддинги.
-
-    Returns:
-        Статистика импорта.
-    """
-    stats = {
-        "feedbacks_processed": 0,
-        "chunks_created": 0,
-        "chunks_deleted": 0,
-        "answers_updated": 0,
-    }
-
-    new_chunk_ids: list[int] = []
-
-    for fb in feedbacks_data:
-        feedback_id = fb["feedback_id"]
-
-        if feedback_ids and feedback_id not in feedback_ids:
-            continue
-
-        chunks = fb.get("chunks", [])
-        answers_basics = fb.get("answers_basics", {})
-
-        async with session_maker() as session:
-            chunk_repo = ChunkRepository(session)
-            feedback_answer_repo = FeedbackAnswerRepository(session)
-            feedback_repo = FeedbackRepository(session)
-
-            deleted = await chunk_repo.delete_by_feedback_id(feedback_id)
-            stats["chunks_deleted"] += deleted
-
-            if answers_basics:
-                for question_type, data in answers_basics.items():
-                    sentiment = data.get("sentiment")
-                    is_coherent = data.get("is_detailed")
-                    updated = await feedback_answer_repo.update_by_feedback_and_type(
-                        feedback_id=feedback_id,
-                        question_type=question_type,
-                        sentiment=sentiment,
-                        is_coherent=is_coherent,
-                    )
-                    if updated:
-                        stats["answers_updated"] += 1
-
-            chunks_data = []
-            for chunk in chunks:
-                sentiment = chunk.get("sentiment", 0.0)
-                if isinstance(sentiment, str):
-                    sentiment = float(sentiment)
-
-                chunks_data.append(
-                    {
-                        "feedback_id": feedback_id,
-                        "text": chunk.get("text", ""),
-                        "embedding": None,
-                        "sentiment": sentiment,
-                        "topics": chunk.get("topics", []),
-                        "chunk_type": chunk.get("chunk_type", "general"),
-                    }
-                )
-
-            if chunks_data:
-                created_chunks = await chunk_repo.create_batch(chunks_data)
-                stats["chunks_created"] += len(created_chunks)
-                new_chunk_ids.extend(c.id for c in created_chunks)
-
-            feedback = await feedback_repo.get_by_id(feedback_id)
-            if feedback:
-                feedback.processing_stage = "completed"
-                feedback.is_processed = True
-                await session.flush()
-
-            await session.commit()
-            stats["feedbacks_processed"] += 1
-
-        print(f"  feedback_id={feedback_id}: удалено {deleted}, создано {len(chunks_data)} чанков")
-
-    if generate_embeddings and new_chunk_ids:
-        await generate_embeddings_for_chunks(new_chunk_ids, session_maker)
-
-    return stats
-
-
-async def import_stage2(
-    feedbacks_data: list[dict],
-    feedback_ids: list[int] | None,
-    session_maker: async_sessionmaker,
-) -> dict:
-    """
-    Импортирует данные stage2: answers_details + feedback_summary.
-
-    Args:
-        feedbacks_data: Список данных из JSON.
-        feedback_ids: Фильтр по конкретным ID (None = все).
-        session_maker: Фабрика сессий БД.
-
-    Returns:
-        Статистика импорта.
-    """
-    stats = {
-        "feedbacks_processed": 0,
-        "answers_updated": 0,
-        "summaries_updated": 0,
-    }
-
-    for fb in feedbacks_data:
-        feedback_id = fb["feedback_id"]
-
-        if feedback_ids and feedback_id not in feedback_ids:
-            continue
-
-        answers_details = fb.get("answers_details", {})
-        feedback_summary = fb.get("feedback_summary", {})
-
-        async with session_maker() as session:
-            feedback_answer_repo = FeedbackAnswerRepository(session)
-            feedback_repo = FeedbackRepository(session)
-
-            if answers_details:
-                for question_type, data in answers_details.items():
-                    headline = data.get("headline")
-                    detailed_topics = data.get("detailed_topics", [])
-
-                    updated = await feedback_answer_repo.update_by_feedback_and_type(
-                        feedback_id=feedback_id,
-                        question_type=question_type,
-                        headline=headline,
-                        detailed_topics=detailed_topics,
-                    )
-                    if updated:
-                        stats["answers_updated"] += 1
-
-            feedback = await feedback_repo.get_by_id(feedback_id)
-            if feedback and feedback_summary:
-                feedback.headline = feedback_summary.get("headline")
-                feedback.overall_sentiment = feedback_summary.get("overall_sentiment")
-                feedback.is_coherent = feedback_summary.get("is_detailed")
-                feedback.main_topics = feedback_summary.get("main_topics", [])
-                feedback.writing_style = feedback_summary.get("writing_style")
-                feedback.detailed_topics_overall = feedback_summary.get(
-                    "detailed_topics_overall", []
-                )
-                feedback.processing_stage = "completed"
-                feedback.is_processed = True
-                stats["summaries_updated"] += 1
-
-                await session.commit()
-                stats["feedbacks_processed"] += 1
-
-        print(
-            f"  feedback_id={feedback_id}: "
-            f"обновлено ответов {stats['answers_updated']}, "
-            f"обновлена сводка {stats['summaries_updated']}"
-        )
-
-    return stats
-
-
-async def generate_embeddings_for_chunks(
-    chunk_ids: list[int],
-    session_maker: async_sessionmaker,
-) -> None:
-    """Генерирует эмбеддинги для указанных чанков."""
-    embedding_service = EmbeddingService()
-
-    for chunk_id in chunk_ids:
-        async with session_maker() as session:
-            result = await session.execute(select(Chunk).where(Chunk.id == chunk_id))
-            chunk = result.scalar_one_or_none()
-
-            if not chunk:
-                print(f"  Чанк {chunk_id} не найден", file=sys.stderr)
-                continue
-
-            embedding = await embedding_service.embed_text(chunk.text)
-
-            if embedding:
-                chunk.embedding = embedding
-                await session.commit()
-                print(f"  Чанк {chunk_id}: эмбеддинг сгенерирован")
-            else:
-                print(
-                    f"  Чанк {chunk_id}: LLM отключён, эмбеддинг не сгенерирован",
-                    file=sys.stderr,
-                )
-
-
-async def main():
+def parse_args() -> argparse.Namespace:
+    """Парсит аргументы командной строки."""
     parser = argparse.ArgumentParser(
-        description="Импортирует чанки из ответа LLM в базу данных",
+        description="Импортирует результаты LLM-анализа в базу данных",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
-Примеры использования:
-  # Импорт stage1
+Примеры:
+  # Импорт результатов stage1
   python -m tools.import.import_chunks response.json --stage stage1
 
-  # Импорт stage2
+  # Импорт результатов stage2
   python -m tools.import.import_chunks response.json --stage stage2
 
-  # Импорт только конкретных ID
-  python -m tools.import.import_chunks response.json --stage stage1 --feedback-ids 1,2,3
+  # Dry-run
+  python -m tools.import.import_chunks response.json --dry-run
 
-  # Проверка без записи в БД
-  python -m tools.import.import_chunks response.json --stage stage1 --dry-run
+  # С фильтром по ID
+  python -m tools.import.import_chunks response.json --feedback-ids 1,2,3
 
-  # Импорт с генерацией эмбеддингов
-  python -m tools.import.import_chunks response.json --stage stage1 --generate-embeddings
-
-Формат JSON для stage1:
-{
-  "feedbacks": [
-    {
-      "feedback_id": 1,
-      "chunks": [
-        {"chunk_type": "praise", "text": "...", "sentiment": 0.8, "topics": ["атмосфера"]}
-      ],
-      "answers_basics": {
-        "praise": {"sentiment": 0.8, "is_detailed": true}
-      }
-    }
-  ]
-}
-
-Формат JSON для stage2:
-{
-  "feedbacks": [
-    {
-      "feedback_id": 1,
-      "answers_details": {
-        "praise": {"headline": "...", "detailed_topics": ["атмосфера"]}
-      },
-      "feedback_summary": {
-        "headline": "...",
-        "main_topics": ["атмосфера"],
-        "writing_style": "эмоциональный",
-        "overall_sentiment": 0.8
-      }
-    }
-  ]
-}
+  # С генерацией эмбеддингов
+  python -m tools.import.import_chunks response.json --generate-embeddings
         """,
     )
-    parser.add_argument("json_file", help="Путь к JSON файлу с ответом LLM")
+    parser.add_argument(
+        "json_file",
+        type=str,
+        help="Путь к JSON файлу с результатами LLM",
+    )
     parser.add_argument(
         "--stage",
         type=str,
-        required=True,
-        choices=["stage1", "stage2"],
-        help="Этап обработки: stage1 (chunks+answers_basics) или stage2 (answers_details+feedback_summary)",
+        choices=STAGES,
+        default="stage1",
+        help="Этап обработки (по умолчанию: stage1)",
     )
     parser.add_argument(
         "--feedback-ids",
         type=str,
         default=None,
-        help="Фильтр по конкретным ID (через запятую)",
+        help="Фильтр по ID через запятую (например: 1,2,3)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Показать данные без записи в БД",
+        default=False,
+        help="Показать без записи в БД",
+    )
+    parser.add_argument(
+        "--generate-embeddings",
+        action="store_true",
+        default=False,
+        help="Генерировать эмбеддинги для новых чанков",
     )
     parser.add_argument(
         "--db-host",
@@ -343,93 +92,325 @@ async def main():
         default=None,
         help="Хост БД (по умолчанию: из DATABASE_URL)",
     )
-    parser.add_argument(
-        "--generate-embeddings",
-        action="store_true",
-        help="Генерировать эмбеддинги после импорта чанков (только для stage1)",
+    return parser.parse_args()
+
+
+def load_llm_response(file_path: Path) -> dict[str, Any]:
+    """
+    Загружает JSON файл с ответом LLM.
+
+    Args:
+        file_path: Путь к файлу.
+
+    Returns:
+        dict: Распарсенный JSON.
+
+    Raises:
+        FileNotFoundError: Если файл не найден.
+        json.JSONDecodeError: Если JSON невалиден.
+    """
+    with open(file_path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+async def fetch_feedbacks_input(
+    session_maker,
+    feedback_ids: list[int] | None = None,
+) -> list[FeedbackInput]:
+    """
+    Получает FeedbackInput для указанных feedbacks.
+
+    Args:
+        session_maker: Фабрика сессий.
+        feedback_ids: Список ID для загрузки (None = все).
+
+    Returns:
+        list[FeedbackInput]: Список FeedbackInput.
+    """
+    async with session_maker() as session:
+        query = select(Feedback).order_by(Feedback.id)
+        if feedback_ids:
+            query = query.where(Feedback.id.in_(feedback_ids))
+
+        result = await session.execute(query)
+        feedbacks = list(result.scalars().all())
+
+        feedback_answer_repo = FeedbackAnswerRepository(session)
+        feedback_inputs = []
+
+        for fb in feedbacks:
+            answers_data = await feedback_answer_repo.get_all_texts_for_feedback(fb.id)
+
+            from app.db.dto import AnswerTexts
+
+            feedback_inputs.append(
+                FeedbackInput(
+                    feedback_id=fb.id,
+                    year=fb.year,
+                    age=fb.age,
+                    occupation=fb.occupation,
+                    answers=AnswerTexts(**answers_data),
+                )
+            )
+
+        return feedback_inputs
+
+
+async def import_results(
+    json_file: Path,
+    stage: str,
+    feedback_ids_filter: list[int] | None,
+    dry_run: bool,
+    generate_embeddings: bool,
+    db_host: str | None,
+) -> dict[str, Any]:
+    """
+    Импортирует результаты LLM в базу данных.
+
+    Args:
+        json_file: Путь к JSON файлу.
+        stage: Этап обработки.
+        feedback_ids_filter: Фильтр по ID.
+        dry_run: Режим dry-run.
+        generate_embeddings: Генерировать эмбеддинги.
+        db_host: Хост БД.
+
+    Returns:
+        dict: Статистика импорта.
+    """
+    session_maker = create_tool_session_maker(db_host)
+
+    print(f"Загрузка файла: {json_file}")
+    data = load_llm_response(json_file)
+
+    feedbacks_from_json = data.get("feedbacks", [])
+    if not feedbacks_from_json:
+        print("Ошибка: в файле нет ключа 'feedbacks'")
+        return {"chunks_created": 0, "feedbacks_updated": 0, "errors": 1}
+
+    feedback_ids_from_json = [fb.get("feedback_id") for fb in feedbacks_from_json]
+    print(f"Найдено feedbacks в файле: {len(feedbacks_from_json)}")
+
+    feedback_ids = feedback_ids_filter or feedback_ids_from_json
+    print(f"Загрузка feedbacks из БД...")
+    feedbacks_input = await fetch_feedbacks_input(session_maker, feedback_ids)
+    print(f"Загружено feedbacks: {len(feedbacks_input)}")
+
+    print(f"Парсинг и валидация...")
+    results = parse_feedbacks_results(
+        parsed_result=data,
+        feedbacks_input=feedbacks_input,
+        use_pydantic_validation=True,
     )
+    print(f"Распарсено результатов: {len(results)}")
 
-    args = parser.parse_args()
+    if not results:
+        print("Предупреждение: не удалось распарсить результаты")
+        return {"chunks_created": 0, "feedbacks_updated": 0, "errors": 1}
 
-    if not Path(args.json_file).exists():
-        print(f"Файл не найден: {args.json_file}", file=sys.stderr)
-        sys.exit(1)
+    stats = {
+        "chunks_created": 0,
+        "chunks_skipped": 0,
+        "feedbacks_updated": 0,
+        "errors": 0,
+    }
 
-    with open(args.json_file, encoding="utf-8") as f:
-        content = f.read().strip()
+    async with session_maker() as session:
+        chunk_repo = ChunkRepository(session)
+        feedback_answer_repo = FeedbackAnswerRepository(session)
+        feedback_repo = FeedbackRepository(session)
+        embedding_service = EmbeddingService()
 
-    if not content:
-        print("Файл пустой", file=sys.stderr)
-        sys.exit(1)
+        for result in results:
+            fb_id = result.feedback_id
+            feedback = await feedback_repo.get_by_id(fb_id)
 
-    try:
-        if args.stage == "stage1":
-            feedbacks_data = parse_llm_response_stage1(content)
+            if not feedback:
+                logger.warning("feedback_not_found", feedback_id=fb_id)
+                stats["errors"] += 1
+                continue
+
+            print(f"\n[{fb_id}] Обработка...")
+
+            if stage == "stage1":
+                chunks_created = await _import_stage1(
+                    session=session,
+                    result=result,
+                    chunk_repo=chunk_repo,
+                    feedback_answer_repo=feedback_answer_repo,
+                    embedding_service=embedding_service,
+                    generate_embeddings=generate_embeddings and not dry_run,
+                    dry_run=dry_run,
+                )
+                stats["chunks_created"] += chunks_created
+
+                if not dry_run:
+                    feedback.processing_stage = "stage1"
+                    await session.commit()
+
+            else:
+                await _import_stage2(
+                    session=session,
+                    result=result,
+                    feedback_answer_repo=feedback_answer_repo,
+                    feedback_repo=feedback_repo,
+                    dry_run=dry_run,
+                )
+
+                if not dry_run:
+                    feedback.processing_stage = "completed"
+                    feedback.is_processed = True
+                    await session.commit()
+
+            stats["feedbacks_updated"] += 1
+
+    return stats
+
+
+async def _import_stage1(
+    session,
+    result: FeedbackResult,
+    chunk_repo: ChunkRepository,
+    feedback_answer_repo: FeedbackAnswerRepository,
+    embedding_service: EmbeddingService,
+    generate_embeddings: bool,
+    dry_run: bool,
+) -> int:
+    """Импортирует результаты stage1."""
+    fb_id = result.feedback_id
+
+    await feedback_answer_repo.delete_by_feedback_id(fb_id)
+
+    if result.answers_basics:
+        for question_type, detail in result.answers_basics.items():
+            await feedback_answer_repo.create(
+                feedback_id=fb_id,
+                question_type=question_type,
+                answer_text="",
+                sentiment=detail.get("sentiment", 0),
+                is_detailed=detail.get("is_detailed", False),
+            )
+
+    chunks_created = 0
+    chunks_data = []
+
+    for chunk_result in result.chunks:
+        chunk_data = {
+            "feedback_id": fb_id,
+            "text": chunk_result.text,
+            "chunk_type": chunk_result.chunk_type,
+            "sentiment": chunk_result.sentiment,
+            "topics": chunk_result.topics,
+            "embedding": None,
+        }
+        chunks_data.append(chunk_data)
+
+    if generate_embeddings and chunks_data:
+        print(f"  [{fb_id}] Генерация эмбеддингов для {len(chunks_data)} чанков...")
+        texts = [c["text"] for c in chunks_data]
+        chunks_meta = [
+            {"text": c["text"], "chunk_type": c["chunk_type"], "topics": c["topics"]}
+            for c in chunks_data
+        ]
+        embeddings = await embedding_service.embed_texts(chunks_meta)
+
+        if embeddings:
+            for chunk_data, embedding in zip(chunks_data, embeddings, strict=True):
+                chunk_data["embedding"] = embedding
         else:
-            feedbacks_data = parse_llm_response_stage2(content)
-    except (json.JSONDecodeError, ValueError) as e:
-        print(f"Ошибка парсинга JSON: {e}", file=sys.stderr)
-        sys.exit(1)
+            print(f"  [{fb_id}] Предупреждение: не удалось сгенерировать эмбеддинги")
 
-    if not feedbacks_data:
-        print("Не удалось распарсить feedbacks из файла", file=sys.stderr)
+    if dry_run:
+        print(f"  [{fb_id}] [DRY RUN] Создать чанков: {len(chunks_data)}")
+    else:
+        created = await chunk_repo.create_batch(chunks_data)
+        chunks_created = len(created)
+        print(f"  [{fb_id}] Создано чанков: {chunks_created}")
+
+    return chunks_created
+
+
+async def _import_stage2(
+    session,
+    result: FeedbackResult,
+    feedback_answer_repo: FeedbackAnswerRepository,
+    feedback_repo: FeedbackRepository,
+    dry_run: bool,
+) -> None:
+    """Импортирует результаты stage2."""
+    fb_id = result.feedback_id
+
+    if result.answers_details:
+        for question_type, detail in result.answers_details.items():
+            if dry_run:
+                print(
+                    f"  [{fb_id}] [DRY RUN] Обновить ответ {question_type}: headline={detail.headline}"
+                )
+            else:
+                await feedback_answer_repo.update_by_feedback_and_type(
+                    feedback_id=fb_id,
+                    question_type=question_type,
+                    headline=detail.headline,
+                    sentiment=detail.sentiment,
+                    is_detailed=detail.is_detailed,
+                    detailed_topics=detail.detailed_topics,
+                )
+
+    summary = result.feedback_summary
+    if summary:
+        if dry_run:
+            print(f"  [{fb_id}] [DRY RUN] Обновить summary: headline={summary.headline}")
+        else:
+            feedback = await feedback_repo.get_by_id(fb_id)
+            if feedback:
+                feedback.headline = summary.headline
+                feedback.overall_sentiment = summary.overall_sentiment
+                feedback.is_detailed = summary.is_detailed
+                feedback.main_topics = summary.main_topics
+                feedback.writing_style = summary.writing_style
+                feedback.detailed_topics_overall = summary.detailed_topics_overall
+
+
+async def main() -> None:
+    """Главная функция."""
+    args = parse_args()
+
+    json_file = Path(args.json_file)
+    if not json_file.exists():
+        print(f"Ошибка: файл не найден: {json_file}", file=sys.stderr)
         sys.exit(1)
 
     feedback_ids = None
     if args.feedback_ids:
         try:
-            feedback_ids = [int(x.strip()) for x in args.feedback_ids.split(",") if x.strip()]
-        except ValueError:
-            print(
-                "Ошибка: некорректный формат --feedback-ids. Используйте: 1,2,3",
-                file=sys.stderr,
-            )
+            feedback_ids = [int(x.strip()) for x in args.feedback_ids.split(",")]
+        except ValueError as e:
+            print(f"Ошибка парсинга IDs: {e}", file=sys.stderr)
             sys.exit(1)
 
-    print(f"Найдено feedbacks для импорта: {len(feedbacks_data)}")
-    if feedback_ids:
-        print(f"Фильтр по ID: {feedback_ids}")
+    print(f"=== Импорт результатов LLM ===")
+    print(f"Stage: {args.stage}")
+    print(f"Dry-run: {args.dry_run}")
+    print(f"Генерация эмбеддингов: {args.generate_embeddings}")
+    print()
 
+    stats = await import_results(
+        json_file=json_file,
+        stage=args.stage,
+        feedback_ids_filter=feedback_ids,
+        dry_run=args.dry_run,
+        generate_embeddings=args.generate_embeddings,
+        db_host=args.db_host,
+    )
+
+    print()
+    print("=== Результат ===")
     if args.dry_run:
-        print("\n[DRY RUN] Данные для импорта:")
-        for fb in feedbacks_data:
-            if feedback_ids and fb["feedback_id"] not in feedback_ids:
-                continue
-            print(f"\n=== feedback_id: {fb['feedback_id']} ===")
-            chunks = fb.get("chunks", [])
-            for i, chunk in enumerate(chunks, 1):
-                print(f"  Чанк {i}: {chunk.get('text', '')[:80]}...")
-                print(
-                    f"    chunk_type: {chunk.get('chunk_type')}, "
-                    f"sentiment: {chunk.get('sentiment', 0.0)}, "
-                    f"topics: {chunk.get('topics', [])}"
-                )
-        return
-
-    session_maker = await create_tool_session_maker(args.db_host)
-
-    if args.stage == "stage1":
-        stats = await import_stage1(
-            feedbacks_data,
-            feedback_ids,
-            session_maker,
-            args.generate_embeddings,
-        )
-    else:
-        stats = await import_stage2(
-            feedbacks_data,
-            feedback_ids,
-            session_maker,
-        )
-
-    print("\nИтого:")
-    print(f"  feedbacks обработано: {stats['feedbacks_processed']}")
-    if "chunks_created" in stats:
-        print(f"  чанков создано: {stats['chunks_created']}")
-        print(f"  чанков удалено: {stats['chunks_deleted']}")
-    print(f"  answers обновлено: {stats['answers_updated']}")
-    if "summaries_updated" in stats:
-        print(f"  сводок обновлено: {stats['summaries_updated']}")
+        print("[DRY RUN] Изменения не применены")
+    print(f"Feedbacks обновлено: {stats['feedbacks_updated']}")
+    print(f"Чанков создано: {stats['chunks_created']}")
+    if stats["errors"] > 0:
+        print(f"Ошибок: {stats['errors']}")
 
 
 if __name__ == "__main__":

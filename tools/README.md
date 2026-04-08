@@ -5,25 +5,41 @@
 ## Архитектура
 
 Tools используют общую инфраструктуру:
-- `tools/common.py` — управление сессиями БД
+- `tools/common.py` — управление сессиями БД (`create_tool_session_maker`)
 - `tools/config.py` — доступ к конфигурации
-- `tools/repositories.py` — методы для работы с данными
+- `tools/repositories.py` — Repository-подобные методы
 - `app/services/chunking.py` — сервисы (`EmbeddingService`, `ChunkingService`)
+- `app/llm/deepseek/response_parser.py` — централизованный парсинг LLM-ответов
 
-**Важно:** НЕ используйте `SourceFeedback` как источник данных. Это архивная таблица.
+**Важно:**
+- Все настройки из `config/settings.yaml` — нет хардкода
+- Делегация в основной код — минимум дублирования
+- `tools.common.create_tool_session_maker()` для всех подключений к БД
 
 ## Структура
 
 ```
 tools/
-├── common.py           # Управление сессиями БД
-├── config.py          # Доступ к конфигурации
-├── repositories.py     # Repository-подобные методы
-├── embeddings/        # Работа с эмбеддингами
-├── import/            # Импорт данных
-├── analysis/         # Анализ данных
-├── prompts/          # Генерация промптов
-└── utils/            # Разные утилиты
+├── common.py              # Управление сессиями БД
+├── config.py              # Доступ к конфигурации
+├── repositories.py        # Repository-подобные методы
+├── embeddings/
+│   ├── generate_embeddings.py     # Генерация эмбеддингов
+│   ├── clear_embeddings.py        # Очистка эмбеддингов
+│   ├── check_embeddings_normalized.py  # Проверка нормализации
+│   └── test_batching.py           # Тестирование батчинга
+├── import/
+│   └── import_chunks.py           # Импорт результатов LLM
+├── analysis/
+│   ├── analyze_feedback_stats.py  # Статистика feedbacks
+│   ├── analyze_topics.py          # Анализ тем
+│   └── find_similar_topics.py     # Поиск похожих тем
+├── prompts/
+│   ├── generate_chunk_prompt.py    # Генерация промптов
+│   └── README.md                  # Документация
+└── utils/
+    ├── compare_embeddings.py      # Сравнение эмбеддингов
+    └── replace_topics.py         # Замена текста в темах
 ```
 
 ## Быстрый старт
@@ -58,16 +74,9 @@ python -m tools.embeddings.test_batching
 ```bash
 # Импорт чанков из LLM ответа
 python -m tools.import.import_chunks response.json --dry-run
-python -m tools.import.import_chunks response.json
+python -m tools.import.import_chunks response.json --stage stage1
+python -m tools.import.import_chunks response.json --stage stage2
 python -m tools.import.import_chunks response.json --generate-embeddings
-
-# Исправление булевых полей из CSV
-python -m tools.import.import_boolean_from_csv sample.csv --dry-run
-python -m tools.import.import_boolean_from_csv sample.csv --apply
-
-# Исправление булевых полей из архива (SourceFeedback)
-python -m tools.import.fix_boolean_fields --dry-run
-python -m tools.import.fix_boolean_fields --apply
 ```
 
 ## Analysis
@@ -85,18 +94,30 @@ python -m tools.analysis.find_similar_topics
 
 ## Prompts
 
-```bash
-# Генерация промптов для LLM
-python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10 -o prompts.jsonl
+См. `prompts/README.md` для подробной документации.
 
-# Режим для ручного копирования
-python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 3 --raw > prompts.txt
+```bash
+# Auto: все необработанные, динамический батчинг
+python -m tools.prompts.generate_chunk_prompt
+
+# Конкретные ID
+python -m tools.prompts.generate_chunk_prompt --ids 1,2,3
+
+# Диапазон
+python -m tools.prompts.generate_chunk_prompt --first-id 1 --last-id 10
+
+# Stage 2
+python -m tools.prompts.generate_chunk_prompt --stage stage2
+
+# Только показать (dry-run)
+python -m tools.prompts.generate_chunk_prompt --dry-run
 ```
 
 ## Utils
 
 ```bash
 # Замена текста в темах
+python -m tools.utils.replace_topics --search волонтер --replace волонтёр --dry-run
 python -m tools.utils.replace_topics --search волонтер --replace волонтёр --apply
 
 # Сравнение эмбеддингов
