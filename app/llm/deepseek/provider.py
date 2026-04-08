@@ -515,6 +515,105 @@ class DeepSeekProvider(LLMProvider):
             logger.error("feedback_processing_failed", error=str(e))
             return []
 
+    async def execute_prompt(
+        self,
+        prompt: LlmPrompt,
+        stage: str = "stage1",
+        model: str | None = None,
+        temperature: float | None = None,
+    ) -> list[FeedbackResult]:
+        """
+        Выполняет предварительно построенный промпт с LLM.
+
+        Разделяет выполнение от построения промптов для поддержки:
+        - Динамического батчинга
+        - Ручных LLM workflows
+
+        Args:
+            prompt: Предварительно построенный промпт (LlmPrompt).
+            stage: Этап обработки (stage1, stage2).
+            model: Модель для использования (по умолчанию из конфига).
+            temperature: Температура генерации.
+
+        Returns:
+            list[FeedbackResult]: Результаты анализа отзывов.
+        """
+        if not isinstance(prompt, LlmPrompt):
+            raise TypeError("prompt must be an LlmPrompt instance")
+
+        messages = [ChatMessage(role=m["role"], content=m["content"]) for m in prompt.messages]
+        tool_schema = prompt.tool_schema
+        feedback_ids = prompt.metadata.get("feedback_ids", [])
+        metadata = prompt.metadata
+
+        return await self._execute_llm_call(
+            messages=messages,
+            tool_schema=tool_schema,
+            feedback_ids=feedback_ids,
+            stage=stage,
+            model=model,
+            temperature=temperature,
+            metadata=metadata,
+        )
+
+    async def _execute_llm_call(
+        self,
+        messages: list[ChatMessage],
+        tool_schema: dict | None,
+        feedback_ids: list,
+        stage: str | None = None,
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        max_completion_tokens: int | None = None,
+        reasoning_effort: str = "high",
+        reasoning_exclude: bool = False,
+        metadata: dict | None = None,
+    ) -> list[FeedbackResult]:
+        """Делегирует выполнение LLM-запроса в chat_executor."""
+        settings = get_settings()
+        stage_settings = resolve_stage_settings(
+            stage=stage,
+            model=model,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            max_completion_tokens=max_completion_tokens,
+            reasoning_effort=reasoning_effort,
+        )
+
+        try:
+            extra_body = {
+                "reasoning": {
+                    "effort": stage_settings["reasoning_effort"],
+                    "exclude": reasoning_exclude,
+                }
+            }
+            if stage_settings["max_completion_tokens"]:
+                extra_body["max_completion_tokens"] = stage_settings["max_completion_tokens"]
+
+            return await execute_and_parse(
+                caller=self._llm_caller,
+                messages=[{"role": m.role, "content": m.content} for m in messages],
+                tool_schema=tool_schema,
+                stage=stage,
+                model=stage_settings["model"],
+                temperature=stage_settings["temperature"],
+                max_tokens=stage_settings["max_tokens"],
+                extra_body=extra_body,
+                feedbacks=[],
+                settings=settings,
+                prompt_num=_get_next_prompt_number(),
+                timestamp=int(time.time() * 1000),
+                save_debug_fn=self._save_debug_full_and_stats,
+                save_stats_fn=self._save_stats_to_db,
+            )
+
+        except (APIStatusError, APIConnectionError, RateLimitError) as e:
+            self._handle_api_error(e)
+        except (KeyError, TypeError, ValueError) as e:
+            logger.error("feedback_processing_failed", error=str(e))
+            return []
+
     async def process_saved_response(
         self,
         debug_file_path: Path | str,
