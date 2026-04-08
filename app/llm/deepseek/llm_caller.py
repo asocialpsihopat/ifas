@@ -66,6 +66,17 @@ class LLMCaller:
         for attempt in range(self._max_retries):
             try:
                 start_time = time.time()
+
+                # Логирование параметров запроса для диагностики
+                logger.info(
+                    "llm_request_start",
+                    model=model,
+                    messages_count=len(messages),
+                    base_url=str(self._client.base_url)
+                    if hasattr(self._client, "base_url")
+                    else "N/A",
+                )
+
                 response = await self._client.chat.completions.create(
                     model=model,
                     messages=messages,

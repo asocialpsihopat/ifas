@@ -50,8 +50,8 @@ csv:
     proposal: "Есть ли у вас новые идеи для фестиваля на следующий год?"
 
 llm:
-  # Базовый URL для всех LLM API запросов
-  base_url: "https://openrouter.ai/v1"
+  # Базовый URL для всех LLM API запросов (используем /api/v1 для совместимости)
+  base_url: "https://openrouter.ai/api/v1"
 
   # Stage 1: Базовая обработка отзывов (chunking)
   stage1:
