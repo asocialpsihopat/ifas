@@ -834,11 +834,11 @@ New decisions should be added with date, context, decision, and consequences.
   - Debug файлы сохранять в подкаталогах `stage1/` и `stage2/`
 - **Изменения**:
   - `config/prompts.yaml`: структура с `common.preamble`, `chunking_stage1`, `chunking_stage2`
-  - `config/settings.yaml`: `stage1_enabled`, `stage2_enabled`, модели и температуры для каждого этапа
+  - `config/settings.yaml`: `llm.stage1.*` и `llm.stage2.*` с моделями, температурами, reasoning
   - `app/db/models.py`: добавлены поля `processing_stage` (Feedback) и `stage` (FeedbackChunkingStats)
   - `app/llm/base.py`: добавлены схемы `TOOL_STAGE1_CHUNKING` и `TOOL_STAGE2_ANALYSIS`
   - `app/core/config.py`: добавлены свойства для stage-настроек
-  - `app/llm/deepseek.py`: поддержка параметра `stage` для debug subdirs
+  - `app/llm/deepseek/provider.py`: поддержка параметра `stage` для debug subdirs
   - `app/services/chunking.py`: добавлен `process_feedbacks_multistage()` с orchestration
   - `app/workers/tasks.py`: обновлён `process_feedback_chunking_async` для многоэтапности
   - `app/api/admin.py`: добавлен endpoint `/feedbacks/{id}/retry-stage2`
@@ -921,7 +921,7 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
-### AD-043: Alembic Squash Migration
+### AD-043: Alembic Squash Migration (updated 2026-04-08)
 
 - **Дата**: 2026-03-29
 - **Контекст**:
@@ -946,7 +946,7 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
-### AD-044: Динамический батчинг для Stage1 чанкинга
+### AD-044: Динамический батчинг для Stage1 чанкинга (updated 2026-04-08)
 
 - **Дата**: 2026-04-01
 - **Контекст**:
@@ -985,7 +985,7 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
-### AD-043: Разделение построения промптов от выполнения (PromptBuilder)
+### AD-045: Разделение построения промптов от выполнения (PromptBuilder)
 
 - **Дата**: 2026-04-02
 - **Контекст**:
@@ -1011,7 +1011,7 @@ New decisions should be added with date, context, decision, and consequences.
 - **Изменения**:
   - `app/services/prompt_builder.py`: новый модуль с `LlmPrompt` и `PromptBuilder`
   - `app/services/chunking.py`: добавлены `build_batch_prompt()`, `execute_prompt()`, `_get_stage_config()`
-  - `app/llm/deepseek.py`: добавлены `execute_prompt()`, `_execute_llm_call()`
+  - `app/llm/deepseek/provider.py`: добавлены `execute_prompt()`, `_execute_llm_call()`
   - `app/llm/base.py`: экспорт `TOOL_STAGE1_CHUNKING`, `TOOL_STAGE2_ANALYSIS`
 - **Причины решений**:
   - Разделение логики: построение промпта не требует LLM
@@ -1027,7 +1027,7 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
-### AD-044: Рефакторинг утилит для поддержки многоэтапной обработки
+### AD-046: Рефакторинг утилит для поддержки многоэтапной обработки
 
 - **Дата**: 2026-04-02
 - **Контекст**:
@@ -1056,4 +1056,92 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Защита от случайного дублирования чанков
   - ✅ Консистентность с production workflow
   - ⚠️ Требуется обновление workflow документации
+
+---
+
+### AD-047: Унификация LLM конфигурации
+
+- **Дата**: 2026-04-08
+- **Контекст**:
+  - Разрозненные настройки LLM были распределены по нескольким местам:
+    - `config/settings.yaml`: `processing.stage1_enabled`, `processing.stage2_enabled`, `llm.embedding.model`, `llm.embedding.dimension`
+    - `.env`: `OPENAI_MODEL`, `OPENAI_EMBEDDING_MODEL`, `OPENAI_EMBEDDING_DIM`, `CHUNKING_MODEL`, `CHUNKING_REASONING_EFFORT`, `OPENAI_BASE_URL`
+    - `app/llm/deepseek.py`: захардкоженное `TARGET_EMBEDDING_DIM = 1024`
+  - Провайдер был указан per-stage, хотя фактически используется единый OpenRouter
+  - Критический баг: `vector.dimension = 1024` в конфиге, но `qwen/qwen3-embedding-8B` генерирует 4096-dim векторы
+- **Решение**:
+  - Собрать все LLM-настройки в `config/settings.yaml` в секции `llm.*`:
+    - `llm.base_url` — единый провайдер (OpenRouter → Nebius)
+    - `llm.stage1.*` — модель, температура, reasoning для Stage 1
+    - `llm.stage2.*` — модель, температура, reasoning для Stage 2
+    - `llm.rag.*` — модель и температура для RAG
+    - `llm.embedding.*` — модель и dimension для embeddings
+  - Удалить захардкоженные значения из кода
+  - Удалить устаревшие env переменные из `.env` и `.env.example`
+  - Добавить computed property `vector_dimension` в `LLMEmbeddingSettings`
+  - Использовать `reasoning.enabled` вместо `reasoning.effort` где возможно
+- **Новая структура конфигурации** (`config/settings.yaml`):
+  ```yaml
+  llm:
+    base_url: "https://openrouter.ai/api/v1"
+    embedding:
+      model: "qwen/qwen3-embedding-8B"
+      dimension: 4096
+    stage1:
+      enabled: true
+      model: "deepseek/deepseek-chat"
+      temperature: 0.3
+      reasoning:
+        enabled: false
+    stage2:
+      enabled: true
+      model: "deepseek/deepseek-r1-0528"
+      temperature: 0.5
+      reasoning:
+        enabled: true
+        effort: "medium"
+    rag:
+      model: "deepseek/deepseek-chat"
+      temperature: 0.3
+  ```
+- **Изменения**:
+  - `config/settings.yaml`:
+    - Добавлен `llm.base_url`, `llm.embedding`, `llm.stage1`, `llm.stage2`, `llm.rag`
+    - Удалён `vector.dimension` (перенесён в `llm.embedding.dimension`)
+    - Provider изменён на "nebius" (Atlas-cloud → Nebius)
+  - `app/core/config.py`:
+    - Добавлен класс `LLMEmbeddingSettings` с полями `model` и `dimension`
+    - Добавлено computed property `vector_dimension` в `LLMEmbeddingSettings`
+    - Добавлено `enabled` в `LLMStageSettings`
+    - Удалены flat properties (`stage1_model`, `stage1_reasoning_effort`, etc.)
+    - Удалены устаревшие поля из `Settings` класса
+  - `app/llm/deepseek/provider.py`:
+    - Удалён `TARGET_EMBEDDING_DIM = 1024`
+    - `base_url` теперь из `app_settings.llm.base_url`
+    - `embedding_model` из `app_settings.llm.embedding.model`
+  - `app/llm/deepseek/chat_executor.py`:
+    - `resolve_stage_settings()` использует `llm.stage1.*` и `llm.stage2.*`
+  - `tools/config.py`:
+    - `get_vector_dimension()` использует `app_settings.vector_dimension`
+  - `.env`, `.env.example`:
+    - Удалены `OPENAI_MODEL`, `OPENAI_EMBEDDING_MODEL`, `OPENAI_EMBEDDING_DIM`, `CHUNKING_MODEL`, `CHUNKING_REASONING_EFFORT`, `OPENAI_BASE_URL`
+  - Тесты обновлены:
+    - `tests/unit/test_config.py`
+    - `tests/unit/test_deepseek.py`
+    - `tests/unit/test_deepseek_modules.py`
+- **Причины решений**:
+  - Единое место для всех LLM-настроек упрощает конфигурацию
+  - Computed property гарантирует, что `vector_dimension` всегда синхронизирован с `llm.embedding.dimension`
+  - Удаление захардкоженных значений предотвращает рассинхронизацию
+  - Nebius как провайдер — рекомендация пользователя (Atlas-cloud → Nebius)
+- **Обнаруженные проблемы**:
+  - DeepSeek V3.2 поддерживает reasoning через OpenRouter: `extra_body={"reasoning": {"enabled": True, "effort": "medium"}}`
+  - При несоответствии dimension в конфиге и реальном размере эмбеддингов возникали ошибки вставки в pgvector
+- **Последствия**:
+  - ✅ Все LLM-настройки в одном месте (`config/settings.yaml`)
+  - ✅ Нет захардкоженных значений в коде
+  - ✅ Computed property гарантирует консистентность dimension
+  - ✅ Устаревшие env переменные удалены
+  - ⚠️ Требуется обновление `.env` при переходе на новый проект
+  - ⚠️ Все embedding должны быть перегенерированы с новым dimension
 
