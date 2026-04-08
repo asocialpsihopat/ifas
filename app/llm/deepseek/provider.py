@@ -403,7 +403,7 @@ class DeepSeekProvider(LLMProvider):
             debug_dir = debug_dir / stage
 
         if not settings.llm_debug:
-            await self._save_stats_to_db(
+            await save_stats_to_db(
                 feedbacks=feedbacks,
                 feedbacks_results=feedbacks_results,
                 raw_response=raw_response,
@@ -426,7 +426,7 @@ class DeepSeekProvider(LLMProvider):
             prompt_num=prompt_num,
             timestamp=timestamp,
             stage=stage,
-            save_stats_db=self._save_stats_to_db,
+            save_stats_db=save_stats_to_db,
         )
 
     async def analyze_feedbacks(
@@ -506,7 +506,7 @@ class DeepSeekProvider(LLMProvider):
                 prompt_num=_get_next_prompt_number(),
                 timestamp=int(time.time() * 1000),
                 save_debug_fn=self._save_debug_full_and_stats,
-                save_stats_fn=self._save_stats_to_db,
+                save_stats_fn=save_stats_to_db,
             )
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
@@ -607,7 +607,7 @@ class DeepSeekProvider(LLMProvider):
                 prompt_num=_get_next_prompt_number(),
                 timestamp=int(time.time() * 1000),
                 save_debug_fn=self._save_debug_full_and_stats,
-                save_stats_fn=self._save_stats_to_db,
+                save_stats_fn=save_stats_to_db,
             )
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
