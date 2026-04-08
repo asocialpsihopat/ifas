@@ -565,21 +565,23 @@ class DeepSeekProvider(LLMProvider):
         model: str | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
-        max_completion_tokens: int | None = None,
         reasoning_effort: str = "high",
         reasoning_exclude: bool = False,
         metadata: dict | None = None,
     ) -> list[FeedbackResult]:
         """Делегирует выполнение LLM-запроса в chat_executor."""
         settings = get_settings()
+        app_settings = get_app_settings()
         stage_settings = resolve_stage_settings(
             stage=stage,
             model=model,
             temperature=temperature,
             max_tokens=max_tokens,
-            max_completion_tokens=max_completion_tokens,
             reasoning_effort=reasoning_effort,
         )
+
+        llm_config = app_settings.llm.stage2 if stage == "stage2" else app_settings.llm.stage1
+        max_completion_tokens = llm_config.max_completion_tokens
 
         try:
             extra_body = {
@@ -588,8 +590,8 @@ class DeepSeekProvider(LLMProvider):
                     "exclude": reasoning_exclude,
                 }
             }
-            if stage_settings["max_completion_tokens"]:
-                extra_body["max_completion_tokens"] = stage_settings["max_completion_tokens"]
+            if max_completion_tokens:
+                extra_body["max_completion_tokens"] = max_completion_tokens
 
             return await execute_and_parse(
                 caller=self._llm_caller,
