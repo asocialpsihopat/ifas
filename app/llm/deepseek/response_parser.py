@@ -225,7 +225,7 @@ def build_feedback_result_from_validated(
 
     Args:
         validated_fb: Валидированная модель FeedbackResponse.
-        fb_input: Входные данные отзыва (для answers_basics).
+        fb_input: Входные данные отзыва (fallback для answers_basics).
 
     Returns:
         FeedbackResult: Результат анализа.
@@ -241,6 +241,20 @@ def build_feedback_result_from_validated(
         )
         for chunk in validated_fb.chunks
     ]
+
+    # Parse answers_basics from LLM response if present
+    answers_basics = {}
+    if validated_fb.answers_basics:
+        for qt, basic in validated_fb.answers_basics.items():
+            answers_basics[qt] = {
+                "sentiment": basic.sentiment,
+                "is_detailed": basic.is_detailed,
+            }
+    # Fallback to input data if not in LLM response
+    elif isinstance(fb_input, FeedbackInput):
+        answers_basics = fb_input.answers_basics or {}
+    elif isinstance(fb_input, dict):
+        answers_basics = fb_input.get("answers_basics", {})
 
     answers_details = {}
     for qt, detail in validated_fb.answers_details.items():
@@ -262,15 +276,10 @@ def build_feedback_result_from_validated(
         detailed_topics_overall=summary.detailed_topics_overall,
     )
 
-    if isinstance(fb_input, FeedbackInput):
-        answers_basics_input = fb_input.answers_basics or {}
-    else:
-        answers_basics_input = fb_input.get("answers_basics", {})
-
     return FeedbackResult(
         feedback_id=validated_fb.feedback_id,
         chunks=chunks,
-        answers_basics=answers_basics_input,
+        answers_basics=answers_basics,
         answers_details=answers_details,
         feedback_summary=feedback_summary,
     )

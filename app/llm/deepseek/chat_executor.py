@@ -131,6 +131,16 @@ async def execute_and_parse(
 
     duration = time.time() - start_time
 
+    # Extract reasoning_tokens and cost from raw_response
+    usage = raw_response.usage if raw_response else None
+    reasoning_tokens: int | None = None
+    if usage and hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
+        reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)
+
+    cost: float | None = None
+    if usage and hasattr(usage, "cost") and usage.cost:
+        cost = usage.cost
+
     # 2. Сохранение debug ДО парсинга — raw ответ всегда доступен для отладки
     await save_debug_fn(
         settings=settings,
@@ -142,6 +152,7 @@ async def execute_and_parse(
         prompt_num=prompt_num,
         timestamp=timestamp,
         stage=stage,
+        messages=messages,
     )
 
     # 3. Парсинг JSON
@@ -158,8 +169,8 @@ async def execute_and_parse(
         feedbacks_results=feedbacks_results,
         raw_response=raw_response,
         duration=duration,
-        reasoning_tokens=None,
-        cost=None,
+        reasoning_tokens=reasoning_tokens,
+        cost=cost,
         stage=stage,
     )
 

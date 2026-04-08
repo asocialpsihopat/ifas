@@ -6,6 +6,7 @@ Pydantic v2 модели для валидации LLM-ответов.
 
 Classes:
     ChunkResponse: Валидация чанка.
+    AnswerBasicResponse: Валидация базовых метаданных ответа.
     AnswerDetailResponse: Валидация деталей ответа.
     FeedbackSummaryResponse: Валидация сводки по отзыву.
     FeedbackResponse: Валидация результата анализа отзыва.
@@ -70,6 +71,19 @@ class AnswerDetailResponse(BaseModel):
         return [topic.strip() for topic in v if topic and topic.strip()]
 
 
+class AnswerBasicResponse(BaseModel):
+    """
+    Модель для валидации базовых метаданных ответа (is_detailed, sentiment).
+
+    Attributes:
+        sentiment: Тональность ответа.
+        is_detailed: Развёрнутость ответа.
+    """
+
+    sentiment: float = Field(default=0.0, ge=-1.0, le=1.0, description="Тональность")
+    is_detailed: bool = Field(default=True, description="Развёрнутость")
+
+
 class FeedbackSummaryResponse(BaseModel):
     """
     Модель для валидации сводки по отзыву.
@@ -117,12 +131,16 @@ class FeedbackResponse(BaseModel):
     Attributes:
         feedback_id: ID отзыва.
         chunks: Список чанков.
+        answers_basics: Базовые метаданные ответов (sentiment, is_detailed) из stage1.
         answers_details: Детали по типам ответов.
         feedback_summary: Сводка по отзыву.
     """
 
     feedback_id: int = Field(..., gt=0, description="ID отзыва")
     chunks: list[ChunkResponse] = Field(default_factory=list, description="Чанки")
+    answers_basics: dict[str, AnswerBasicResponse] = Field(
+        default_factory=dict, description="Базовые метаданные ответов"
+    )
     answers_details: dict[str, AnswerDetailResponse] = Field(
         default_factory=dict, description="Детали ответов"
     )

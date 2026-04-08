@@ -1,6 +1,10 @@
 """Управление debug-файлами LLM.
 
 Отвечает за:
+- Сохранение prompt (messages) в JSON
+- Сохранение response (raw response) в JSON
+- Сохранение reasoning в JSON
+- Сохранение parsed result в JSON
 - Сохранение полного ответа LLM в JSON
 - Сохранение статистики в JSON
 - Нумерацию промптов
@@ -24,6 +28,24 @@ def get_next_prompt_number() -> int:
     return _prompt_counter
 
 
+def load_prompt_counter() -> int:
+    """Загружает текущий счётчик промптов из файла."""
+    counter_file = Path("./debug/.prompt_counter")
+    if counter_file.exists():
+        try:
+            return int(counter_file.read_text().strip())
+        except ValueError:
+            return 0
+    return 0
+
+
+def save_prompt_counter(counter: int) -> None:
+    """Сохраняет счётчик промптов в файл."""
+    counter_file = Path("./debug/.prompt_counter")
+    counter_file.parent.mkdir(parents=True, exist_ok=True)
+    counter_file.write_text(str(counter))
+
+
 async def save_debug_full_and_stats(
     debug_dir: Path,
     raw_response,
@@ -35,6 +57,7 @@ async def save_debug_full_and_stats(
     timestamp: int,
     stage: str | None = None,
     save_stats_db=None,
+    messages: list[dict] | None = None,
 ) -> None:
     """
     Сохраняет полный ответ LLM и статистику в debug файлы.
@@ -49,6 +72,7 @@ async def save_debug_full_and_stats(
         prompt_num: Номер промпта для имени файла.
         timestamp: Временная метка.
         save_stats_db: Async callable для сохранения статистики в БД.
+        messages: Список сообщений (system + user) для сохранения prompt.
     """
     usage = raw_response.usage if raw_response else None
     reasoning_tokens = None
@@ -62,6 +86,46 @@ async def save_debug_full_and_stats(
     provider = None
     if usage and hasattr(usage, "provider") and usage.provider:
         provider = str(usage.provider)
+
+    # Сохраняем prompt (messages)
+    if messages:
+        prompt_file = debug_dir / f"prompt_{prompt_num}_{timestamp}.json"
+        prompt_data = {
+            "messages": messages,
+            "feedbacks_count": len(feedbacks),
+        }
+        prompt_file.write_text(json.dumps(prompt_data, ensure_ascii=False, indent=2))
+        logger.info("llm_debug_prompt_saved", path=str(prompt_file))
+
+    # Сохраняем response (raw response)
+    response_file = debug_dir / f"response_{prompt_num}_{timestamp}.json"
+    response_data = {
+        "id": raw_response.id,
+        "model": raw_response.model,
+        "created": raw_response.created,
+        "choices": raw_response.choices,
+    }
+    response_file.write_text(json.dumps(response_data, ensure_ascii=False, indent=2))
+    logger.info("llm_debug_response_saved", path=str(response_file))
+
+    # Сохраняем reasoning
+    if raw_response.choices:
+        first_choice = raw_response.choices[0]
+        reasoning_text = getattr(first_choice.message, "reasoning", None)
+        if reasoning_text:
+            reasoning_file = debug_dir / f"reasoning_{prompt_num}_{timestamp}.json"
+            reasoning_data = {
+                "reasoning": reasoning_text,
+                "feedbacks_count": len(feedbacks),
+            }
+            reasoning_file.write_text(json.dumps(reasoning_data, ensure_ascii=False, indent=2))
+            logger.info("llm_debug_reasoning_saved", path=str(reasoning_file))
+
+    # Сохраняем parsed result
+    if parsed_result:
+        parse_file = debug_dir / f"parse_{prompt_num}_{timestamp}.json"
+        parse_file.write_text(json.dumps(parsed_result, ensure_ascii=False, indent=2))
+        logger.info("llm_debug_parse_saved", path=str(parse_file))
 
     # Сохраняем полный ответ
     full_file = debug_dir / f"full_{prompt_num}_{timestamp}.json"
@@ -140,4 +204,5 @@ async def save_debug_full_and_stats(
         duration=duration,
         reasoning_tokens=reasoning_tokens,
         cost=cost,
+        stage=stage,
     )

@@ -394,13 +394,29 @@ class DeepSeekProvider(LLMProvider):
         prompt_num: int,
         timestamp: int,
         stage: str | None = None,
+        messages: list[dict] | None = None,
     ) -> None:
         """Делегирует сохранение debug и статистики в debug_manager."""
         from app.llm.deepseek.debug_manager import save_debug_full_and_stats
+        from app.llm.deepseek.stats_persister import save_stats_to_db
 
         debug_dir = Path(settings.llm_debug_dir)
         if stage:
             debug_dir = debug_dir / stage
+
+        # Always extract reasoning_tokens and cost from raw_response
+        usage = raw_response.usage if raw_response else None
+        reasoning_tokens: int | None = None
+        if (
+            usage
+            and hasattr(usage, "completion_tokens_details")
+            and usage.completion_tokens_details
+        ):
+            reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)
+
+        cost: float | None = None
+        if usage and hasattr(usage, "cost") and usage.cost:
+            cost = usage.cost
 
         if not settings.llm_debug:
             await save_stats_to_db(
@@ -408,8 +424,8 @@ class DeepSeekProvider(LLMProvider):
                 feedbacks_results=feedbacks_results,
                 raw_response=raw_response,
                 duration=duration,
-                reasoning_tokens=None,
-                cost=None,
+                reasoning_tokens=reasoning_tokens,
+                cost=cost,
                 stage=stage,
             )
             return
@@ -427,6 +443,7 @@ class DeepSeekProvider(LLMProvider):
             timestamp=timestamp,
             stage=stage,
             save_stats_db=save_stats_to_db,
+            messages=messages,
         )
 
     async def analyze_feedbacks(
