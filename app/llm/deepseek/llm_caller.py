@@ -66,17 +66,6 @@ class LLMCaller:
         for attempt in range(self._max_retries):
             try:
                 start_time = time.time()
-
-                # Логирование параметров запроса для диагностики
-                logger.info(
-                    "llm_request_start",
-                    model=model,
-                    messages_count=len(messages),
-                    base_url=str(self._client.base_url)
-                    if hasattr(self._client, "base_url")
-                    else "N/A",
-                )
-
                 response = await self._client.chat.completions.create(
                     model=model,
                     messages=messages,
@@ -86,24 +75,6 @@ class LLMCaller:
                     extra_body=extra_body or {},
                 )
                 duration = time.time() - start_time
-
-                # Debug: логирование типа response для диагностики
-                logger.info(
-                    "llm_response_received",
-                    response_type=type(response).__name__,
-                    response_id=response.id if hasattr(response, "id") else "N/A",
-                    is_string=isinstance(response, str),
-                )
-
-                # Защита от неожиданного типа ответа
-                if isinstance(response, str):
-                    logger.error(
-                        "llm_response_is_string",
-                        response_preview=response[:500],
-                    )
-                    raise TypeError(
-                        f"Expected OpenAI response object, got string: {response[:200]}"
-                    )
 
                 # Запись метрик
                 usage = response.usage
