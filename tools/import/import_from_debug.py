@@ -1,0 +1,479 @@
+"""
+Импорт ранее сохранённых LLM-ответов из debug директории.
+
+Использует существующую кодовую базу для парсинга и сохранения данных.
+Предполагается, что CSV уже загружен в БД с LLM_ENABLED=false.
+
+Использование:
+    python -m tools.import.import_from_debug --stage stage1
+    python -m tools.import.import_from_debug --stage stage2
+    python -m tools.import.import_from_debug --stage stage1 --db-host localhost
+"""
+
+import argparse
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+from app.core.logging import get_logger
+from app.db.repositories import (
+    ChunkRepository,
+    FeedbackAnswerRepository,
+    FeedbackRepository,
+)
+from app.llm.deepseek.response_parser import (
+    parse_feedbacks_results,
+    validate_batch_response,
+)
+from app.services.chunking import ChunkingService
+from tools.common import create_tool_session_maker
+
+logger = get_logger(__name__)
+
+STAGES = ("stage1", "stage2")
+
+
+def parse_args() -> argparse.Namespace:
+    """Парсит аргументы командной строки."""
+    parser = argparse.ArgumentParser(
+        description="Импортирует ранее сохранённые LLM-ответы из debug/",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Примеры:
+  # Импорт stage1
+  python -m tools.import.import_from_debug --stage stage1
+
+  # Импорт stage2
+  python -m tools.import.import_from_debug --stage stage2
+
+  # С указанием хоста БД
+  python -m tools.import.import_from_debug --stage stage1 --db-host localhost:5432
+        """,
+    )
+    parser.add_argument(
+        "--stage",
+        type=str,
+        choices=STAGES,
+        required=True,
+        help="Этап обработки (stage1 или stage2)",
+    )
+    parser.add_argument(
+        "--db-host",
+        type=str,
+        default=None,
+        help="Хост БД (например, localhost или localhost:5432)",
+    )
+    parser.add_argument(
+        "--debug-dir",
+        type=str,
+        default="./debug",
+        help="Директория с debug файлами",
+    )
+    parser.add_argument(
+        "--log-file",
+        type=str,
+        default="import_warnings.log",
+        help="Файл для логирования предупреждений",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Показать что будет сделано без реальных изменений",
+    )
+    return parser.parse_args()
+
+
+async def load_full_files(debug_dir: Path, stage: str) -> list[dict]:
+    """Загружает все full_*.json файлы из директории этапа."""
+    stage_dir = debug_dir / stage
+    if not stage_dir.exists():
+        logger.error("stage_dir_not_found", path=str(stage_dir))
+        sys.exit(1)
+
+    full_files = sorted(stage_dir.glob("full_*.json"))
+    if not full_files:
+        logger.warning("no_full_files_found", stage=stage, path=str(stage_dir))
+        return []
+
+    results = []
+    for f in full_files:
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            results.append(data)
+        except json.JSONDecodeError as e:
+            logger.error("failed_to_parse_file", path=str(f), error=str(e))
+
+    return results
+
+
+async def create_missing_debug_files(
+    debug_dir: Path,
+    stage: str,
+    full_data: dict,
+    prompt_num: int,
+    timestamp: int,
+) -> None:
+    """Создаёт prompt/response/reasoning/parse файлы если не существуют."""
+    stage_dir = debug_dir / stage
+
+    # prompt
+    prompt_file = stage_dir / f"prompt_{prompt_num}_{timestamp}.json"
+    if not prompt_file.exists():
+        # Не можем восстановить prompt без сохранённых данных
+        logger.warning("prompt_file_not_exists", path=str(prompt_file))
+
+    # response
+    response_file = stage_dir / f"response_{prompt_num}_{timestamp}.json"
+    if not response_file.exists():
+        response_data = {
+            "id": full_data.get("id"),
+            "model": full_data.get("model"),
+            "created": full_data.get("created"),
+            "choices": full_data.get("choices"),
+        }
+        response_file.write_text(json.dumps(response_data, ensure_ascii=False, indent=2))
+        logger.info("response_file_created", path=str(response_file))
+
+    # reasoning
+    reasoning_content = full_data.get("choices", [{}])[0].get("message", {}).get("reasoning")
+    if reasoning_content:
+        reasoning_file = stage_dir / f"reasoning_{prompt_num}_{timestamp}.json"
+        if not reasoning_file.exists():
+            reasoning_data = {"reasoning": reasoning_content}
+            reasoning_file.write_text(json.dumps(reasoning_data, ensure_ascii=False, indent=2))
+            logger.info("reasoning_file_created", path=str(reasoning_file))
+
+    # parse
+    parsed = full_data.get("parsed_json")
+    if parsed:
+        parse_file = stage_dir / f"parse_{prompt_num}_{timestamp}.json"
+        if not parse_file.exists():
+            parse_file.write_text(json.dumps(parsed, ensure_ascii=False, indent=2))
+            logger.info("parse_file_created", path=str(parse_file))
+
+
+async def import_stage1(
+    session_maker,
+    debug_dir: Path,
+    stage: str,
+    dry_run: bool,
+    warnings_log_file: Path,
+) -> None:
+    """Импорт данных stage1."""
+    full_files = await load_full_files(debug_dir, stage)
+    if not full_files:
+        return
+
+    chunking_service = ChunkingService()
+    total_chunks = 0
+    total_feedbacks = 0
+
+    for full_data in full_files:
+        # Извлекаем prompt_num и timestamp из имени файла
+        file_path = next(
+            (
+                p
+                for p in (debug_dir / stage).glob("full_*.json")
+                if json.loads(p.read_text()) == full_data
+            ),
+            None,
+        )
+        if file_path:
+            filename = file_path.name
+            parts = filename.replace("full_", "").replace(".json", "").split("_")
+            prompt_num = int(parts[0])
+            timestamp = int(parts[1]) if len(parts) > 1 else 0
+        else:
+            prompt_num = 0
+            timestamp = 0
+
+        # Парсим через existing парсер
+        parsed = full_data.get("parsed_json")
+        if not parsed:
+            logger.warning("no_parsed_json", path=file_path)
+            continue
+
+        validated = validate_batch_response(parsed)
+        if not validated:
+            logger.warning("validation_failed", path=file_path)
+            continue
+
+        # Используем существующий парсер для FeedbackResult
+        from app.db.dto import FeedbackInput
+
+        feedbacks_input = []
+        for fb in validated.feedbacks:
+            feedbacks_input.append(
+                FeedbackInput(
+                    source_feedback_id=fb.feedback_id,
+                    feedback_id=fb.feedback_id,
+                    year=2025,
+                    answers={},
+                )
+            )
+
+        results = parse_feedbacks_results(parsed, feedbacks_input)
+        if not results:
+            logger.warning("no_results_parsed", path=file_path)
+            continue
+
+        async with session_maker() as session:
+            chunk_repo = ChunkRepository(session)
+            answer_repo = FeedbackAnswerRepository(session)
+            feedback_repo = FeedbackRepository(session)
+
+            for result in results:
+                total_feedbacks += 1
+
+                # Создаём чанки
+                chunks_dict = chunking_service.extract_chunks_from_results([result])
+                feedback_chunks = chunks_dict.get(result.feedback_id, [])
+
+                for chunk in feedback_chunks:
+                    if not dry_run:
+                        await chunk_repo.create(
+                            feedback_id=result.feedback_id,
+                            text=chunk.text,
+                            sentiment=chunk.sentiment,
+                            topics=chunk.topics,
+                            chunk_type=chunk.chunk_type,
+                        )
+                    total_chunks += 1
+
+                # Обновляем answers_basics
+                answers_basics = chunking_service.extract_answers_basics_from_results([result])
+                if result.feedback_id in answers_basics:
+                    for qtype, detail in answers_basics[result.feedback_id].items():
+                        if not dry_run:
+                            await answer_repo.update_by_feedback_and_type(
+                                feedback_id=result.feedback_id,
+                                question_type=qtype,
+                                headline=None,
+                                sentiment=detail.get("sentiment", 0),
+                                is_detailed=detail.get("is_detailed", True),
+                                detailed_topics=None,
+                            )
+
+                # Вычисляем is_detailed для отзыва
+                is_detailed = any(
+                    detail.get("is_detailed", True)
+                    for detail in answers_basics.get(result.feedback_id, {}).values()
+                )
+
+                # Обновляем feedback
+                feedback = await feedback_repo.get_by_id(result.feedback_id)
+                if feedback and not dry_run:
+                    await feedback_repo.update(
+                        feedback.id,
+                        processing_stage="stage1",
+                        is_detailed=is_detailed,
+                    )
+
+                await session.commit()
+
+        # Создаём missing debug файлы
+        await create_missing_debug_files(debug_dir, stage, full_data, prompt_num, timestamp)
+
+    logger.info(
+        "import_completed",
+        stage=stage,
+        feedbacks=total_feedbacks,
+        chunks=total_chunks,
+        dry_run=dry_run,
+    )
+
+
+async def import_stage2(
+    session_maker,
+    debug_dir: Path,
+    stage: str,
+    dry_run: bool,
+    warnings_log_file: Path,
+) -> None:
+    """Импорт данных stage2."""
+    full_files = await load_full_files(debug_dir, stage)
+    if not full_files:
+        return
+
+    chunking_service = ChunkingService()
+    total_feedbacks = 0
+
+    # Файл для логирования предупреждений
+    warnings_log = []
+
+    for full_data in full_files:
+        file_path = next(
+            (
+                p
+                for p in (debug_dir / stage).glob("full_*.json")
+                if json.loads(p.read_text()) == full_data
+            ),
+            None,
+        )
+        if file_path:
+            filename = file_path.name
+            parts = filename.replace("full_", "").replace(".json", "").split("_")
+            prompt_num = int(parts[0])
+            timestamp = int(parts[1]) if len(parts) > 1 else 0
+        else:
+            prompt_num = 0
+            timestamp = 0
+
+        parsed = full_data.get("parsed_json")
+        if not parsed:
+            logger.warning("no_parsed_json", path=file_path)
+            continue
+
+        validated = validate_batch_response(parsed)
+        if not validated:
+            logger.warning("validation_failed", path=file_path)
+            continue
+
+        from app.db.dto import FeedbackInput
+
+        feedbacks_input = []
+        for fb in validated.feedbacks:
+            feedbacks_input.append(
+                FeedbackInput(
+                    source_feedback_id=fb.feedback_id,
+                    feedback_id=fb.feedback_id,
+                    year=2025,
+                    answers={},
+                )
+            )
+
+        results = parse_feedbacks_results(parsed, feedbacks_input)
+        if not results:
+            logger.warning("no_results_parsed", path=file_path)
+            continue
+
+        async with session_maker() as session:
+            answer_repo = FeedbackAnswerRepository(session)
+            feedback_repo = FeedbackRepository(session)
+
+            for result in results:
+                total_feedbacks += 1
+
+                # Получаем данные для проверки
+                answers_basics = chunking_service.extract_answers_basics_from_results([result])
+                answers_details = chunking_service.extract_answers_details_from_results([result])
+                summaries = chunking_service.extract_summaries_from_results([result])
+
+                # Проверяем несовпадения и обновляем answers
+                if result.feedback_id in answers_details:
+                    for qtype, detail in answers_details[result.feedback_id].items():
+                        stage1_basics = answers_basics.get(result.feedback_id, {}).get(qtype, {})
+
+                        # Проверка is_detailed
+                        if stage1_basics:
+                            stage1_is_detailed = stage1_basics.get("is_detailed", True)
+                            stage2_is_detailed = detail.is_detailed
+
+                            if stage1_is_detailed != stage2_is_detailed:
+                                msg = f"is_detailed_mismatch: feedback_id={result.feedback_id}, question_type={qtype}, stage1={stage1_is_detailed}, stage2={stage2_is_detailed}"
+                                warnings_log.append(msg)
+                                logger.warning(
+                                    "is_detailed_mismatch",
+                                    feedback_id=result.feedback_id,
+                                    question_type=qtype,
+                                    stage1_is_detailed=stage1_is_detailed,
+                                    stage2_is_detailed=stage2_is_detailed,
+                                )
+
+                        # Проверка sentiment
+                        if stage1_basics:
+                            stage1_sentiment = stage1_basics.get("sentiment", 0)
+                            stage2_sentiment = detail.sentiment
+
+                            if stage1_sentiment != stage2_sentiment:
+                                msg = f"sentiment_mismatch: feedback_id={result.feedback_id}, question_type={qtype}, stage1={stage1_sentiment}, stage2={stage2_sentiment}, using_stage2"
+                                warnings_log.append(msg)
+                                logger.warning(
+                                    "sentiment_mismatch",
+                                    feedback_id=result.feedback_id,
+                                    question_type=qtype,
+                                    stage1_sentiment=stage1_sentiment,
+                                    stage2_sentiment=stage2_sentiment,
+                                    used="stage2",
+                                )
+
+                        # Обновляем answer
+                        if not dry_run:
+                            await answer_repo.update_by_feedback_and_type(
+                                feedback_id=result.feedback_id,
+                                question_type=qtype,
+                                headline=detail.headline if detail.headline else None,
+                                sentiment=detail.sentiment,
+                                is_detailed=detail.is_detailed,
+                                detailed_topics=detail.detailed_topics
+                                if detail.detailed_topics
+                                else None,
+                            )
+
+                # Вычисляем is_detailed для отзыва
+                is_detailed = any(
+                    detail.is_detailed
+                    for detail in answers_details.get(result.feedback_id, {}).values()
+                )
+
+                # Обновляем feedback
+                if result.feedback_id in summaries:
+                    summary = summaries[result.feedback_id]
+                    feedback = await feedback_repo.get_by_id(result.feedback_id)
+                    if feedback and not dry_run:
+                        await feedback_repo.update(
+                            feedback.id,
+                            processing_stage="completed",
+                            is_processed=True,
+                            headline=summary.headline,
+                            overall_sentiment=summary.overall_sentiment,
+                            is_detailed=is_detailed,
+                            main_topics=summary.main_topics,
+                            writing_style=summary.writing_style,
+                            detailed_topics_overall=summary.detailed_topics_overall,
+                        )
+
+                await session.commit()
+
+        # Создаём missing debug файлы
+        await create_missing_debug_files(debug_dir, stage, full_data, prompt_num, timestamp)
+
+    # Записываем предупреждения в файл
+    if warnings_log:
+        warnings_log_file.write_text("\n".join(warnings_log) + "\n", append=True)
+        logger.info("warnings_logged", count=len(warnings_log), file=str(warnings_log_file))
+
+    logger.info(
+        "import_completed",
+        stage=stage,
+        feedbacks=total_feedbacks,
+        warnings=len(warnings_log),
+        dry_run=dry_run,
+    )
+
+
+async def main() -> None:
+    """Основная функция."""
+    args = parse_args()
+
+    debug_dir = Path(args.debug_dir)
+    warnings_log_file = Path(args.log_file)
+
+    session_maker = create_tool_session_maker(args.db_host)
+
+    logger.info(
+        "import_started",
+        stage=args.stage,
+        debug_dir=str(debug_dir),
+        dry_run=args.dry_run,
+    )
+
+    if args.stage == "stage1":
+        await import_stage1(session_maker, debug_dir, args.stage, args.dry_run, warnings_log_file)
+    else:
+        await import_stage2(session_maker, debug_dir, args.stage, args.dry_run, warnings_log_file)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
