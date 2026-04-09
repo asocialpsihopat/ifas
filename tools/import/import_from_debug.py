@@ -105,14 +105,42 @@ async def extract_parsed_from_full(full_data: dict, use_parsed_json: bool = Fals
     """
     # Если явно указано использовать parsed_json
     if use_parsed_json:
-        return full_data.get("parsed_json")
+        parsed = full_data.get("parsed_json")
+        if parsed and isinstance(parsed.get("feedbacks"), str):
+            # Fallback: LLM вернул feedbacks как строку - пробуем распарсить
+            try:
+                parsed["feedbacks"] = json.loads(parsed["feedbacks"])
+                logger.warning(
+                    "feedbacks_string_parsed_from_parsed_json",
+                    feedback_id=parsed.get("feedbacks", [{}])[0].get("feedback_id")
+                    if parsed.get("feedbacks")
+                    else None,
+                )
+            except json.JSONDecodeError:
+                return None
+        return parsed
 
     # По умолчанию парсим из tool_calls
     tool_calls = full_data.get("choices", [{}])[0].get("message", {}).get("tool_calls", [])
     if tool_calls:
         args_str = tool_calls[0].get("function", {}).get("arguments", "{}")
         try:
-            return json.loads(args_str)
+            parsed = json.loads(args_str)
+
+            # Fallback: LLM вернул feedbacks как строку вместо массива
+            if isinstance(parsed.get("feedbacks"), str):
+                try:
+                    parsed["feedbacks"] = json.loads(parsed["feedbacks"])
+                    logger.warning(
+                        "feedbacks_string_parsed_from_tool_calls",
+                        feedback_id=parsed.get("feedbacks", [{}])[0].get("feedback_id")
+                        if isinstance(parsed.get("feedbacks"), list)
+                        else None,
+                    )
+                except json.JSONDecodeError:
+                    pass
+
+            return parsed
         except json.JSONDecodeError:
             pass
 

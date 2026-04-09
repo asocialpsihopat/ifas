@@ -132,6 +132,14 @@ def validate_batch_response(raw_data: dict) -> BatchResponse | None:
     Returns:
         BatchResponse | None: Валидированный ответ или None при ошибке.
     """
+    # Fallback: LLM может вернуть feedbacks как строку вместо массива
+    if isinstance(raw_data.get("feedbacks"), str):
+        try:
+            raw_data["feedbacks"] = json.loads(raw_data["feedbacks"])
+            logger.warning("feedbacks_string_parsed_in_validation")
+        except json.JSONDecodeError:
+            pass
+
     try:
         return BatchResponse.model_validate(raw_data)
     except ValidationError as e:
@@ -141,79 +149,6 @@ def validate_batch_response(raw_data: dict) -> BatchResponse | None:
             raw_data_preview=str(raw_data)[:500] if raw_data else None,
         )
         return None
-    if content is None:
-        content = getattr(message, "content", "") or ""
-
-    # Стратегия 1: tool_call arguments
-    tool_calls = getattr(message, "tool_calls", None) or []
-    if tool_calls:
-        try:
-            args = tool_calls[0].function.arguments
-            if args:
-                return json.loads(args)
-            logger.info("parsed_json_from_tool_call")
-            return None
-        except json.JSONDecodeError as e:
-            # Попытка восстановить обрезанный JSON
-            args = tool_calls[0].function.arguments or ""
-            try:
-                last_brace = args.rfind("}")
-                if last_brace > 0:
-                    truncated = args[: last_brace + 1]
-                    result = json.loads(truncated)
-                    logger.info("parsed_json_from_truncated", original_error=str(e))
-                    return result
-            except json.JSONDecodeError:
-                pass
-            logger.error(
-                "feedback_parsing_failed",
-                source="tool_call",
-                error=str(e),
-                raw_arguments=args[:500] if args else None,
-            )
-        except (AttributeError, TypeError) as e:
-            logger.error(
-                "feedback_parsing_failed",
-                source="tool_call",
-                error=str(e),
-            )
-        return None
-
-    # Стратегия 2: JSON в content
-    if content:
-        json_match = re.search(r"\[.*\]|\{.*\}", content, re.DOTALL)
-        if json_match:
-            try:
-                return json.loads(json_match.group())
-            except json.JSONDecodeError:
-                pass
-
-    # Стратегия 3: JSON в reasoning
-    reasoning = getattr(message, "reasoning", "") or ""
-    if reasoning:
-        json_match = re.search(
-            r"analyze_feedbacks\s*\(\s*(\{[\s\S]*?\})\s*\)"
-            r"|"
-            r'"feedbacks"\s*:\s*\[([\s\S]*?)\]',
-            reasoning,
-        )
-        if not json_match:
-            json_match = re.search(
-                r'\{[^{}]*(?:"feedbacks"[\s\S]*?)\}',
-                reasoning,
-            )
-        if json_match:
-            try:
-                return json.loads(json_match.group())
-            except json.JSONDecodeError:
-                pass
-
-    logger.error(
-        "feedback_parsing_no_json_found",
-        content_preview=content[:500],
-        reasoning_preview=reasoning[:500],
-    )
-    return None
 
 
 def build_feedback_result_from_validated(
