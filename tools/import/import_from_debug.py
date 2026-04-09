@@ -84,8 +84,42 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-async def load_full_files(debug_dir: Path, stage: str) -> list[dict]:
-    """Загружает все full_*.json файлы из директории этапа."""
+async def extract_parsed_from_full(full_data: dict) -> dict | None:
+    """
+    Извлекает parsed данные из full_*.json файла.
+
+    Сначала проверяет parsed_json, если null - извлекает из tool_calls.
+
+    Args:
+        full_data: Данные из full_*.json файла.
+
+    Returns:
+        dict | None: Распарсенный JSON или None.
+    """
+    # Сначала пробуем parsed_json
+    parsed = full_data.get("parsed_json")
+    if parsed:
+        return parsed
+
+    # Если parsed_json null, извлекаем из tool_calls
+    tool_calls = full_data.get("choices", [{}])[0].get("message", {}).get("tool_calls", [])
+    if tool_calls:
+        args_str = tool_calls[0].get("function", {}).get("arguments", "{}")
+        try:
+            return json.loads(args_str)
+        except json.JSONDecodeError:
+            pass
+
+    return None
+
+
+async def load_full_files(debug_dir: Path, stage: str) -> list[tuple[dict, int, int]]:
+    """
+    Загружает все full_*.json файлы из директории этапа.
+
+    Returns:
+        list[tuple[dict, int, int]]: Список кортежей (данные, prompt_num, timestamp).
+    """
     stage_dir = debug_dir / stage
     if not stage_dir.exists():
         logger.error("stage_dir_not_found", path=str(stage_dir))
@@ -100,7 +134,14 @@ async def load_full_files(debug_dir: Path, stage: str) -> list[dict]:
     for f in full_files:
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
-            results.append(data)
+
+            # Извлекаем prompt_num и timestamp из имени файла
+            filename = f.name
+            parts = filename.replace("full_", "").replace(".json", "").split("_")
+            prompt_num = int(parts[0]) if parts else 0
+            timestamp = int(parts[1]) if len(parts) > 1 else 0
+
+            results.append((data, prompt_num, timestamp))
         except json.JSONDecodeError as e:
             logger.error("failed_to_parse_file", path=str(f), error=str(e))
 
@@ -169,34 +210,16 @@ async def import_stage1(
     total_chunks = 0
     total_feedbacks = 0
 
-    for full_data in full_files:
-        # Извлекаем prompt_num и timestamp из имени файла
-        file_path = next(
-            (
-                p
-                for p in (debug_dir / stage).glob("full_*.json")
-                if json.loads(p.read_text()) == full_data
-            ),
-            None,
-        )
-        if file_path:
-            filename = file_path.name
-            parts = filename.replace("full_", "").replace(".json", "").split("_")
-            prompt_num = int(parts[0])
-            timestamp = int(parts[1]) if len(parts) > 1 else 0
-        else:
-            prompt_num = 0
-            timestamp = 0
-
+    for full_data, prompt_num, timestamp in full_files:
         # Парсим через existing парсер
-        parsed = full_data.get("parsed_json")
+        parsed = await extract_parsed_from_full(full_data)
         if not parsed:
-            logger.warning("no_parsed_json", path=file_path)
+            logger.warning("no_parsed_json", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
         validated = validate_batch_response(parsed)
         if not validated:
-            logger.warning("validation_failed", path=file_path)
+            logger.warning("validation_failed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
         # Используем существующий парсер для FeedbackResult
@@ -215,7 +238,7 @@ async def import_stage1(
 
         results = parse_feedbacks_results(parsed, feedbacks_input)
         if not results:
-            logger.warning("no_results_parsed", path=file_path)
+            logger.warning("no_results_parsed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
         async with session_maker() as session:
@@ -261,19 +284,17 @@ async def import_stage1(
                     for detail in answers_basics.get(result.feedback_id, {}).values()
                 )
 
-                # Обновляем feedback
+                # Обновляем feedback напрямую
                 feedback = await feedback_repo.get_by_id(result.feedback_id)
                 if feedback and not dry_run:
-                    await feedback_repo.update(
-                        feedback.id,
-                        processing_stage="stage1",
-                        is_detailed=is_detailed,
-                    )
+                    feedback.processing_stage = "stage1"
+                    feedback.is_detailed = is_detailed
 
                 await session.commit()
 
-        # Создаём missing debug файлы
-        await create_missing_debug_files(debug_dir, stage, full_data, prompt_num, timestamp)
+        # Создаём missing debug файлы (только если есть parsed данные)
+        if parsed:
+            await create_missing_debug_files(debug_dir, stage, full_data, prompt_num, timestamp)
 
     logger.info(
         "import_completed",
@@ -302,32 +323,15 @@ async def import_stage2(
     # Файл для логирования предупреждений
     warnings_log = []
 
-    for full_data in full_files:
-        file_path = next(
-            (
-                p
-                for p in (debug_dir / stage).glob("full_*.json")
-                if json.loads(p.read_text()) == full_data
-            ),
-            None,
-        )
-        if file_path:
-            filename = file_path.name
-            parts = filename.replace("full_", "").replace(".json", "").split("_")
-            prompt_num = int(parts[0])
-            timestamp = int(parts[1]) if len(parts) > 1 else 0
-        else:
-            prompt_num = 0
-            timestamp = 0
-
-        parsed = full_data.get("parsed_json")
+    for full_data, prompt_num, timestamp in full_files:
+        parsed = await extract_parsed_from_full(full_data)
         if not parsed:
-            logger.warning("no_parsed_json", path=file_path)
+            logger.warning("no_parsed_json", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
         validated = validate_batch_response(parsed)
         if not validated:
-            logger.warning("validation_failed", path=file_path)
+            logger.warning("validation_failed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
         from app.db.dto import FeedbackInput
@@ -345,10 +349,11 @@ async def import_stage2(
 
         results = parse_feedbacks_results(parsed, feedbacks_input)
         if not results:
-            logger.warning("no_results_parsed", path=file_path)
+            logger.warning("no_results_parsed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
         async with session_maker() as session:
+            chunk_repo = ChunkRepository(session)
             answer_repo = FeedbackAnswerRepository(session)
             feedback_repo = FeedbackRepository(session)
 
@@ -417,27 +422,25 @@ async def import_stage2(
                     for detail in answers_details.get(result.feedback_id, {}).values()
                 )
 
-                # Обновляем feedback
+                # Обновляем feedback напрямую
                 if result.feedback_id in summaries:
                     summary = summaries[result.feedback_id]
                     feedback = await feedback_repo.get_by_id(result.feedback_id)
                     if feedback and not dry_run:
-                        await feedback_repo.update(
-                            feedback.id,
-                            processing_stage="completed",
-                            is_processed=True,
-                            headline=summary.headline,
-                            overall_sentiment=summary.overall_sentiment,
-                            is_detailed=is_detailed,
-                            main_topics=summary.main_topics,
-                            writing_style=summary.writing_style,
-                            detailed_topics_overall=summary.detailed_topics_overall,
-                        )
+                        feedback.processing_stage = "completed"
+                        feedback.is_processed = True
+                        feedback.headline = summary.headline
+                        feedback.overall_sentiment = summary.overall_sentiment
+                        feedback.is_detailed = is_detailed
+                        feedback.main_topics = summary.main_topics
+                        feedback.writing_style = summary.writing_style
+                        feedback.detailed_topics_overall = summary.detailed_topics_overall
 
                 await session.commit()
 
-        # Создаём missing debug файлы
-        await create_missing_debug_files(debug_dir, stage, full_data, prompt_num, timestamp)
+        # Создаём missing debug файлы (только если есть parsed данные)
+        if parsed:
+            await create_missing_debug_files(debug_dir, stage, full_data, prompt_num, timestamp)
 
     # Записываем предупреждения в файл
     if warnings_log:
