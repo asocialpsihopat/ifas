@@ -32,18 +32,17 @@ class ChunkResponse(BaseModel):
     chunk_type: str = Field(..., description="Тип чанка")
     text: str = Field(..., description="Текст чанка")
     sentiment: float = Field(..., ge=-1.0, le=1.0, description="Тональность")
-    topics: list[str] = Field(default_factory=list, max_length=3, description="Темы")
+    topics: list[str] = Field(default_factory=list, description="Темы")
     chunk_id: str | None = Field(default=None, description="Идентификатор чанка")
     related_chunk_ids: list[str] = Field(default_factory=list, description="Связанные чанки")
 
     @field_validator("topics")
     @classmethod
     def validate_topics(cls, v: list[str]) -> list[str]:
-        """Валидирует список тем: не пустые строки, максимум 3."""
+        """Валидирует список тем: не пустые строки."""
         if not v:
             return []
-        filtered = [topic.strip() for topic in v if topic and topic.strip()]
-        return filtered[:3]
+        return [topic.strip() for topic in v if topic and topic.strip()]
 
 
 class AnswerDetailResponse(BaseModel):
@@ -61,14 +60,6 @@ class AnswerDetailResponse(BaseModel):
     sentiment: float = Field(default=0.0, ge=-1.0, le=1.0, description="Тональность")
     is_detailed: bool = Field(default=True, description="Развёрнутость")
     detailed_topics: list[str] = Field(default_factory=list, description="Подробные темы")
-
-    @field_validator("detailed_topics")
-    @classmethod
-    def validate_detailed_topics(cls, v: list[str]) -> list[str]:
-        """Валидирует подробные темы: не пустые строки."""
-        if not v:
-            return []
-        return [topic.strip() for topic in v if topic and topic.strip()]
 
 
 class AnswerBasicResponse(BaseModel):
@@ -100,7 +91,7 @@ class FeedbackSummaryResponse(BaseModel):
     overall_sentiment: float = Field(default=0.0, ge=-1.0, le=1.0, description="Тональность")
     headline: str | None = Field(default=None, description="Заголовок")
     is_detailed: bool = Field(default=True, description="Развёрнутость")
-    main_topics: list[str] = Field(default_factory=list, max_length=2, description="Темы")
+    main_topics: list[str] = Field(default_factory=list, description="Темы")
     writing_style: str | None = Field(default=None, description="Стиль")
     detailed_topics_overall: list[str] = Field(
         default_factory=list, description="Подробные темы по всему отзыву"
@@ -109,11 +100,10 @@ class FeedbackSummaryResponse(BaseModel):
     @field_validator("main_topics")
     @classmethod
     def validate_main_topics(cls, v: list[str]) -> list[str]:
-        """Валидирует основные темы: не пустые строки, максимум 2."""
+        """Валидирует основные темы: не пустые строки."""
         if not v:
             return []
-        filtered = [topic.strip() for topic in v if topic and topic.strip()]
-        return filtered[:2]
+        return [topic.strip() for topic in v if topic and topic.strip()]
 
     @field_validator("detailed_topics_overall")
     @classmethod

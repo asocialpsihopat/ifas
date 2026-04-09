@@ -81,27 +81,33 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Показать что будет сделано без реальных изменений",
     )
+    parser.add_argument(
+        "--use-parsed-json",
+        action="store_true",
+        help="Использовать уже распарсенные данные из поля parsed_json вместо парсинга из tool_calls",
+    )
     return parser.parse_args()
 
 
-async def extract_parsed_from_full(full_data: dict) -> dict | None:
+async def extract_parsed_from_full(full_data: dict, use_parsed_json: bool = False) -> dict | None:
     """
     Извлекает parsed данные из full_*.json файла.
 
-    Сначала проверяет parsed_json, если null - извлекает из tool_calls.
+    По умолчанию парсит из tool_calls (полезно для отладки).
+    Если use_parsed_json=True - использует уже распарсенные данные из поля parsed_json.
 
     Args:
         full_data: Данные из full_*.json файла.
+        use_parsed_json: Использовать parsed_json поле.
 
     Returns:
         dict | None: Распарсенный JSON или None.
     """
-    # Сначала пробуем parsed_json
-    parsed = full_data.get("parsed_json")
-    if parsed:
-        return parsed
+    # Если явно указано использовать parsed_json
+    if use_parsed_json:
+        return full_data.get("parsed_json")
 
-    # Если parsed_json null, извлекаем из tool_calls
+    # По умолчанию парсим из tool_calls
     tool_calls = full_data.get("choices", [{}])[0].get("message", {}).get("tool_calls", [])
     if tool_calls:
         args_str = tool_calls[0].get("function", {}).get("arguments", "{}")
@@ -200,6 +206,7 @@ async def import_stage1(
     stage: str,
     dry_run: bool,
     warnings_log_file: Path,
+    use_parsed_json: bool = False,
 ) -> None:
     """Импорт данных stage1."""
     full_files = await load_full_files(debug_dir, stage)
@@ -212,7 +219,7 @@ async def import_stage1(
 
     for full_data, prompt_num, timestamp in full_files:
         # Парсим через existing парсер
-        parsed = await extract_parsed_from_full(full_data)
+        parsed = await extract_parsed_from_full(full_data, use_parsed_json)
         if not parsed:
             logger.warning("no_parsed_json", path=f"full_{prompt_num}_{timestamp}.json")
             continue
@@ -311,6 +318,7 @@ async def import_stage2(
     stage: str,
     dry_run: bool,
     warnings_log_file: Path,
+    use_parsed_json: bool = False,
 ) -> None:
     """Импорт данных stage2."""
     full_files = await load_full_files(debug_dir, stage)
@@ -324,7 +332,7 @@ async def import_stage2(
     warnings_log = []
 
     for full_data, prompt_num, timestamp in full_files:
-        parsed = await extract_parsed_from_full(full_data)
+        parsed = await extract_parsed_from_full(full_data, use_parsed_json)
         if not parsed:
             logger.warning("no_parsed_json", path=f"full_{prompt_num}_{timestamp}.json")
             continue
@@ -353,7 +361,6 @@ async def import_stage2(
             continue
 
         async with session_maker() as session:
-            chunk_repo = ChunkRepository(session)
             answer_repo = FeedbackAnswerRepository(session)
             feedback_repo = FeedbackRepository(session)
 
@@ -470,12 +477,27 @@ async def main() -> None:
         stage=args.stage,
         debug_dir=str(debug_dir),
         dry_run=args.dry_run,
+        use_parsed_json=args.use_parsed_json,
     )
 
     if args.stage == "stage1":
-        await import_stage1(session_maker, debug_dir, args.stage, args.dry_run, warnings_log_file)
+        await import_stage1(
+            session_maker,
+            debug_dir,
+            args.stage,
+            args.dry_run,
+            warnings_log_file,
+            args.use_parsed_json,
+        )
     else:
-        await import_stage2(session_maker, debug_dir, args.stage, args.dry_run, warnings_log_file)
+        await import_stage2(
+            session_maker,
+            debug_dir,
+            args.stage,
+            args.dry_run,
+            warnings_log_file,
+            args.use_parsed_json,
+        )
 
 
 if __name__ == "__main__":
