@@ -14,11 +14,9 @@ from __future__ import annotations
 
 import fcntl
 import json
-import re
 import time
 from pathlib import Path
 
-import httpx
 import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
@@ -29,15 +27,21 @@ from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
 from app.llm.base import (
     TOOL_ANALYZE_FEEDBACKS,
-    AnswerDetail,
     ChatMessage,
     ChatResult,
-    ChunkResult,
     EmbeddingResult,
     FeedbackResult,
-    FeedbackSummary,
     LLMProvider,
 )
+from app.llm.deepseek.chat_executor import (
+    execute_and_parse,
+    resolve_stage_settings,
+)
+from app.llm.deepseek.llm_caller import LLMCaller
+from app.llm.deepseek.response_parser import (
+    parse_feedbacks_results,
+)
+from app.llm.deepseek.stats_persister import save_stats_to_db
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMBalanceError,
@@ -47,18 +51,6 @@ from app.llm.exceptions import (
 )
 from app.services.prompt_builder import LlmPrompt
 from app.utils.retry import async_retry
-
-from app.llm.deepseek.chat_executor import (
-    execute_and_parse,
-    resolve_stage_settings,
-)
-from app.llm.deepseek.debug_manager import save_debug_full_and_stats
-from app.llm.deepseek.llm_caller import LLMCaller
-from app.llm.deepseek.response_parser import (
-    parse_feedbacks_results,
-    parse_json_from_response,
-)
-from app.llm.deepseek.stats_persister import save_stats_to_db
 
 logger = get_logger(__name__)
 
@@ -523,7 +515,6 @@ class DeepSeekProvider(LLMProvider):
                 prompt_num=_get_next_prompt_number(),
                 timestamp=int(time.time() * 1000),
                 save_debug_fn=self._save_debug_full_and_stats,
-                save_stats_fn=save_stats_to_db,
             )
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:

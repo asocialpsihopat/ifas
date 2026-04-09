@@ -86,17 +86,15 @@ async def execute_and_parse(
     prompt_num: int,
     timestamp: int,
     save_debug_fn,
-    save_stats_fn,
 ) -> list[FeedbackResult]:
     """
     Выполняет LLM-запрос и парсит результаты.
 
     Порядок операций:
     1. Вызов LLM (с retry)
-    2. Сохранение debug (ДО парсинга — raw ответ всегда доступен)
+    2. Сохранение debug и статистики (внутри save_debug_fn)
     3. Парсинг JSON
     4. Построение FeedbackResult
-    5. Сохранение статистики в БД
 
     Args:
         caller: Исполнитель LLM-запросов (с retry).
@@ -111,8 +109,7 @@ async def execute_and_parse(
         settings: Настройки приложения.
         prompt_num: Номер промпта.
         timestamp: Временная метка.
-        save_debug_fn: Async callable для сохранения debug.
-        save_stats_fn: Async callable для сохранения статистики.
+        save_debug_fn: Async callable для сохранения debug и статистики.
 
     Returns:
         list[FeedbackResult]: Результаты анализа.
@@ -131,17 +128,7 @@ async def execute_and_parse(
 
     duration = time.time() - start_time
 
-    # Extract reasoning_tokens and cost from raw_response
-    usage = raw_response.usage if raw_response else None
-    reasoning_tokens: int | None = None
-    if usage and hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
-        reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)
-
-    cost: float | None = None
-    if usage and hasattr(usage, "cost") and usage.cost:
-        cost = usage.cost
-
-    # 2. Сохранение debug ДО парсинга — raw ответ всегда доступен для отладки
+    # 2. Сохранение debug и статистики — raw ответ всегда доступен для отладки
     await save_debug_fn(
         settings=settings,
         raw_response=raw_response,
@@ -158,20 +145,8 @@ async def execute_and_parse(
     # 3. Парсинг JSON
     message = raw_response.choices[0].message if raw_response.choices else None
     parsed_result = parse_json_from_response(message) if message else None
-    feedbacks_results = parsed_result.get("feedbacks", []) if parsed_result else []
 
     # 4. Построение FeedbackResult
     results = parse_feedbacks_results(parsed_result, feedbacks)
-
-    # 5. Сохранение статистики в БД
-    await save_stats_fn(
-        feedbacks=feedbacks,
-        feedbacks_results=feedbacks_results,
-        raw_response=raw_response,
-        duration=duration,
-        reasoning_tokens=reasoning_tokens,
-        cost=cost,
-        stage=stage,
-    )
 
     return results
