@@ -1,16 +1,63 @@
+"""
+Репозиторий для работы со статистикой обработки батчей отзывов.
+
+Предоставляет методы для получения агрегированной информации
+о батчах из таблицы feedback_chunking_stats.
+"""
+
+from dataclasses import dataclass
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.db.dto import BatchStatsDTO, BatchSummaryDTO
 from app.db.exceptions import DatabaseOperationError
-from app.db.models import Chunk, Feedback, FeedbackChunkingStats
+from app.db.models import Chunk, Feedback, FeedbackAnswer, FeedbackChunkingStats
 
 logger = get_logger(__name__)
 
 
-def _calc_stats(values: list[float | int]) -> dict:
-    """Calculate aggregate statistics for a list of values."""
+@dataclass(frozen=True)
+class StatsInput:
+    """Входные данные для расчёта статистики батча."""
+
+    total_tokens: int | None
+    prompt_tokens: int | None
+    reasoning_tokens: int | None
+    completion_tokens: int | None
+    cost: float | None
+    duration_ms: float | None
+    feedback_ids: list[int] | None
+    batch_count: int | None
+
+
+@dataclass
+class CharsStatsResult:
+    """Результат подсчёта символов по feedback ID."""
+
+    feedback_id: int
+    total_chars: int
+
+
+@dataclass
+class ChunksCountResult:
+    """Результат подсчёта чанков по feedback ID."""
+
+    feedback_id: int
+    chunks_count: int
+
+
+def _calc_stats(values: list[float | int]) -> dict[str, float | None]:
+    """
+    Вычисляет агрегированную статистику для списка значений.
+
+    Args:
+        values: Список числовых значений.
+
+    Returns:
+        dict: Словарь с sum, avg, median, min, max.
+    """
     if not values:
         return {"sum": None, "avg": None, "median": None, "min": None, "max": None}
     sorted_vals = sorted(values)
@@ -45,7 +92,12 @@ class BatchStatsRepository:
         Args:
             session: Асинхронная сессия базы данных.
         """
-        self.session = session
+        self._session = session
+
+    @property
+    def session(self) -> AsyncSession:
+        """Асинхронная сессия базы данных."""
+        return self._session
 
     async def create(
         self,
@@ -84,11 +136,8 @@ class BatchStatsRepository:
         Returns:
             FeedbackChunkingStats: Созданная запись.
         """
-        from datetime import datetime
-        from app.db.models import FeedbackChunkingStats as StatsModel
-
         try:
-            stats = StatsModel(
+            stats = FeedbackChunkingStats(
                 feedback_ids=feedback_ids,
                 batch_count=batch_count or len(feedback_ids),
                 stage=stage,
@@ -103,9 +152,9 @@ class BatchStatsRepository:
                 llm_request_id=llm_request_id,
                 reasoning_text=reasoning_text,
             )
-            self.session.add(stats)
-            await self.session.flush()
-            await self.session.refresh(stats)
+            self._session.add(stats)
+            await self._session.flush()
+            await self._session.refresh(stats)
             logger.info(
                 "batch_stats_created",
                 stats_id=stats.id,
@@ -135,8 +184,173 @@ class BatchStatsRepository:
         Returns:
             list[int]: Список ID отзывов.
         """
-        result = await self.session.execute(select(Feedback.id).where(Feedback.year == year))
+        result = await self._session.execute(select(Feedback.id).where(Feedback.year == year))
         return [row[0] for row in result.fetchall()]
+
+    async def _build_base_query(
+        self,
+        year: int | None = None,
+        stage: str | None = None,
+    ) -> select:
+        """
+        Строит базовый запрос для выборки батчей.
+
+        Args:
+            year: Год для фильтрации.
+            stage: Фильтр по этапу обработки.
+
+        Returns:
+            select: SQLAlchemy запрос.
+        """
+        query = select(FeedbackChunkingStats)
+
+        if year is not None:
+            feedback_ids = await self._get_feedback_ids_for_year(year)
+            if feedback_ids:
+                query = query.where(FeedbackChunkingStats.feedback_ids.overlap(feedback_ids))
+            else:
+                return query.where(False)
+
+        if stage is not None:
+            query = query.where(FeedbackChunkingStats.stage == stage)
+
+        return query
+
+    async def _get_chunks_per_feedback(
+        self,
+        feedback_ids: set[int],
+    ) -> dict[int, int]:
+        """
+        Получает количество чанков для каждого отзыва.
+
+        Args:
+            feedback_ids: Множество ID отзывов.
+
+        Returns:
+            dict[int, int]: Словарь feedback_id -> количество чанков.
+        """
+        if not feedback_ids:
+            return {}
+
+        query = (
+            select(
+                Chunk.feedback_id,
+                func.count(Chunk.id).label("chunks_count"),
+            )
+            .where(Chunk.feedback_id.in_(feedback_ids))
+            .group_by(Chunk.feedback_id)
+        )
+        result = await self._session.execute(query)
+        return {row.feedback_id: row.chunks_count for row in result.fetchall()}
+
+    async def _get_chars_per_feedback(
+        self,
+        feedback_ids: set[int],
+    ) -> dict[int, int]:
+        """
+        Получает количество символов для каждого отзыва.
+
+        Args:
+            feedback_ids: Множество ID отзывов.
+
+        Returns:
+            dict[int, int]: Словарь feedback_id -> количество символов.
+        """
+        if not feedback_ids:
+            return {}
+
+        query = (
+            select(
+                FeedbackAnswer.feedback_id,
+                func.sum(func.coalesce(func.length(FeedbackAnswer.answer_text), 0)).label(
+                    "total_chars"
+                ),
+            )
+            .where(FeedbackAnswer.feedback_id.in_(feedback_ids))
+            .group_by(FeedbackAnswer.feedback_id)
+        )
+        result = await self._session.execute(query)
+        return {row.feedback_id: row.total_chars for row in result.fetchall()}
+
+    async def _get_total_chars(
+        self,
+        feedback_ids: set[int],
+    ) -> int:
+        """
+        Получает общее количество символов для всех отзывов.
+
+        Args:
+            feedback_ids: Множество ID отзывов.
+
+        Returns:
+            int: Общее количество символов.
+        """
+        if not feedback_ids:
+            return 0
+
+        query = select(
+            func.sum(func.coalesce(func.length(FeedbackAnswer.answer_text), 0)).label(
+                "total_chars"
+            ),
+        ).where(FeedbackAnswer.feedback_id.in_(feedback_ids))
+        result = await self._session.execute(query)
+        return result.scalar() or 0
+
+    async def _extract_stats_from_rows(
+        self,
+        rows: list[FeedbackChunkingStats],
+    ) -> tuple[
+        set[int],
+        list[int],
+        list[int],
+        list[int],
+        list[int],
+        list[float],
+        list[float],
+    ]:
+        """
+        Извлекает статистические данные из списка батчей.
+
+        Args:
+            rows: Список записей FeedbackChunkingStats.
+
+        Returns:
+            Кортеж: (all_feedback_ids, tokens_list, prompt_list, reasoning_list, completion_list, cost_list, duration_list).
+        """
+        all_feedback_ids: set[int] = set()
+        tokens_list: list[int] = []
+        prompt_list: list[int] = []
+        reasoning_list: list[int] = []
+        completion_list: list[int] = []
+        cost_list: list[float] = []
+        duration_list: list[float] = []
+
+        for stats in rows:
+            if stats.feedback_ids:
+                all_feedback_ids.update(stats.feedback_ids)
+
+            if stats.total_tokens is not None:
+                tokens_list.append(stats.total_tokens)
+            if stats.prompt_tokens is not None:
+                prompt_list.append(stats.prompt_tokens)
+            if stats.reasoning_tokens is not None:
+                reasoning_list.append(stats.reasoning_tokens)
+            if stats.completion_tokens is not None:
+                completion_list.append(stats.completion_tokens)
+            if stats.cost is not None:
+                cost_list.append(stats.cost)
+            if stats.duration_ms is not None:
+                duration_list.append(stats.duration_ms)
+
+        return (
+            all_feedback_ids,
+            tokens_list,
+            prompt_list,
+            reasoning_list,
+            completion_list,
+            cost_list,
+            duration_list,
+        )
 
     async def get_batches(
         self,
@@ -154,19 +368,9 @@ class BatchStatsRepository:
             tuple[list[BatchStatsDTO], int]: Список батчей и общее количество.
         """
         try:
-            base_query = select(FeedbackChunkingStats)
-
-            if year is not None:
-                feedback_ids = await self._get_feedback_ids_for_year(year)
-                if feedback_ids:
-                    base_query = base_query.where(
-                        FeedbackChunkingStats.feedback_ids.overlap(feedback_ids)
-                    )
-                else:
-                    return [], 0
-
-            if stage is not None:
-                base_query = base_query.where(FeedbackChunkingStats.stage == stage)
+            base_query = await self._build_base_query(year, stage)
+            if base_query is None:
+                return [], 0
 
             count_query = select(func.count(FeedbackChunkingStats.id))
             if year is not None:
@@ -180,31 +384,18 @@ class BatchStatsRepository:
             if stage is not None:
                 count_query = count_query.where(FeedbackChunkingStats.stage == stage)
 
-            total_result = await self.session.execute(count_query)
+            total_result = await self._session.execute(count_query)
             total = total_result.scalar() or 0
 
             base_query = base_query.order_by(FeedbackChunkingStats.created_at.desc())
-
-            result = await self.session.execute(base_query)
+            result = await self._session.execute(base_query)
             rows = result.scalars().all()
 
             if not rows:
                 return [], total
 
             all_feedback_ids = {fid for stats in rows for fid in (stats.feedback_ids or [])}
-
-            chunks_query = (
-                select(
-                    Chunk.feedback_id,
-                    func.count(Chunk.id).label("chunks_count"),
-                )
-                .where(Chunk.feedback_id.in_(all_feedback_ids))
-                .group_by(Chunk.feedback_id)
-            )
-            chunks_result = await self.session.execute(chunks_query)
-            chunks_per_feedback = {
-                row.feedback_id: row.chunks_count for row in chunks_result.fetchall()
-            }
+            chunks_per_feedback = await self._get_chunks_per_feedback(all_feedback_ids)
 
             batches = []
             for stats in rows:
@@ -258,98 +449,50 @@ class BatchStatsRepository:
             BatchSummaryDTO | None: Агрегированная статистика или None если данных нет.
         """
         try:
-            base_query = select(FeedbackChunkingStats)
+            base_query = await self._build_base_query(year, stage)
+            if base_query is None:
+                return None
 
-            if year is not None:
-                feedback_ids = await self._get_feedback_ids_for_year(year)
-                if feedback_ids:
-                    base_query = base_query.where(
-                        FeedbackChunkingStats.feedback_ids.overlap(feedback_ids)
-                    )
-                else:
-                    return None
-
-            if stage is not None:
-                base_query = base_query.where(FeedbackChunkingStats.stage == stage)
-
-            result = await self.session.execute(base_query)
+            result = await self._session.execute(base_query)
             rows = result.scalars().all()
 
             if not rows:
                 return None
 
+            (
+                all_feedback_ids,
+                tokens_list,
+                prompt_list,
+                reasoning_list,
+                completion_list,
+                cost_list,
+                duration_list,
+            ) = await self._extract_stats_from_rows(rows)
+
             total_chunks = 0
-            tokens_list = []
-            prompt_list = []
-            reasoning_list = []
-            completion_list = []
-            cost_list = []
-            duration_list = []
-            chunks_per_batch_list = []
-
-            all_feedback_ids = set()
-            for stats in rows:
-                if stats.feedback_ids:
-                    all_feedback_ids.update(stats.feedback_ids)
-                if stats.total_tokens is not None:
-                    tokens_list.append(stats.total_tokens)
-                if stats.prompt_tokens is not None:
-                    prompt_list.append(stats.prompt_tokens)
-                if stats.reasoning_tokens is not None:
-                    reasoning_list.append(stats.reasoning_tokens)
-                if stats.completion_tokens is not None:
-                    completion_list.append(stats.completion_tokens)
-                if stats.cost is not None:
-                    cost_list.append(stats.cost)
-                if stats.duration_ms is not None:
-                    duration_list.append(stats.duration_ms)
-                if stats.feedback_ids:
-                    chunks_per_batch_list.append(len(stats.feedback_ids))
-
             if all_feedback_ids:
                 chunks_count_query = select(func.count(Chunk.id)).where(
                     Chunk.feedback_id.in_(all_feedback_ids)
                 )
-                chunks_result = await self.session.execute(chunks_count_query)
+                chunks_result = await self._session.execute(chunks_count_query)
                 total_chunks = chunks_result.scalar() or 0
 
+            chunks_per_batch_list = [
+                len(stats.feedback_ids) for stats in rows if stats.feedback_ids
+            ]
+
+            chunks_per_feedback = await self._get_chunks_per_feedback(all_feedback_ids)
+            chunks_per_feedback_list = list(chunks_per_feedback.values())
+
+            chars_per_feedback = await self._get_chars_per_feedback(all_feedback_ids)
+            chars_per_feedback_list = list(chars_per_feedback.values())
+            total_chars = sum(chars_per_feedback_list)
+
             total_feedbacks = sum(row.batch_count or 0 for row in rows)
-
-            chunks_per_feedback_list = []
-            chars_per_feedback_list = []
-            if all_feedback_ids:
-                from app.db.models import FeedbackAnswer
-
-                answers_query = (
-                    select(
-                        func.count(Chunk.id).label("chunks_count"),
-                        Chunk.feedback_id,
-                    )
-                    .where(Chunk.feedback_id.in_(all_feedback_ids))
-                    .group_by(Chunk.feedback_id)
-                )
-                answers_result = await self.session.execute(answers_query)
-                for row in answers_result.fetchall():
-                    if row.chunks_count:
-                        chunks_per_feedback_list.append(row.chunks_count)
-
-                chars_query = (
-                    select(
-                        func.length(
-                            func.concat(
-                                FeedbackAnswer.answer_text,
-                            )
-                        ).label("total_chars"),
-                        FeedbackAnswer.feedback_id,
-                    )
-                    .join(Feedback, FeedbackAnswer.feedback_id == Feedback.id)
-                    .where(FeedbackAnswer.feedback_id.in_(all_feedback_ids))
-                    .group_by(FeedbackAnswer.feedback_id)
-                )
-                chars_result = await self.session.execute(chars_query)
-                for row in chars_result.fetchall():
-                    if row.total_chars:
-                        chars_per_feedback_list.append(row.total_chars)
+            chars_per_batch_sum = total_chars
+            chars_per_batch_avg = (
+                total_chars / len(chars_per_feedback_list) if chars_per_feedback_list else 0
+            )
 
             return BatchSummaryDTO(
                 batches_count=len(rows),
@@ -364,15 +507,13 @@ class BatchStatsRepository:
                 chunks_per_feedback_stats=_calc_stats(chunks_per_feedback_list),
                 chunks_per_batch_stats=_calc_stats(chunks_per_batch_list),
                 chars_per_feedback_stats=_calc_stats(chars_per_feedback_list),
-                chars_per_batch_stats=_calc_stats(
-                    [
-                        total_feedbacks * avg
-                        if (avg := _calc_stats(chars_per_feedback_list).get("avg"))
-                        else 0
-                    ]
-                    if chars_per_feedback_list
-                    else []
-                ),
+                chars_per_batch_stats={
+                    "sum": chars_per_batch_sum,
+                    "avg": chars_per_batch_avg,
+                    "median": None,
+                    "min": None,
+                    "max": None,
+                },
             )
         except Exception as e:
             logger.error(
@@ -397,7 +538,7 @@ class BatchStatsRepository:
             BatchStatsDTO | None: Данные батча или None если не найден.
         """
         try:
-            result = await self.session.execute(
+            result = await self._session.execute(
                 select(FeedbackChunkingStats).where(FeedbackChunkingStats.id == stats_id)
             )
             stats = result.scalar_one_or_none()
@@ -407,7 +548,7 @@ class BatchStatsRepository:
             chunks_count_query = select(func.count(Chunk.id)).where(
                 Chunk.feedback_id.in_(stats.feedback_ids or [])
             )
-            chunks_result = await self.session.execute(chunks_count_query)
+            chunks_result = await self._session.execute(chunks_count_query)
             chunks_count = chunks_result.scalar() or 0
 
             return BatchStatsDTO(
@@ -447,13 +588,13 @@ class BatchStatsRepository:
             reasoning_text: Текст reasoning.
         """
         try:
-            result = await self.session.execute(
+            result = await self._session.execute(
                 select(FeedbackChunkingStats).where(FeedbackChunkingStats.id == stats_id)
             )
             stats = result.scalar_one_or_none()
             if stats:
                 stats.reasoning_text = reasoning_text
-                await self.session.flush()
+                await self._session.flush()
                 logger.info("reasoning_text_updated", stats_id=stats_id)
         except Exception as e:
             logger.error(

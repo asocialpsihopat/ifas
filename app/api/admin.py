@@ -2,6 +2,7 @@ import secrets
 from datetime import UTC, tzinfo
 from zoneinfo import ZoneInfo
 
+import mistune
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -56,6 +57,20 @@ def _format_datetime_msk(dt) -> str:
 
 
 templates.env.filters["msk"] = _format_datetime_msk
+
+_markdown = mistune.create_markdown(
+    plugins=["strikethrough", "table", "task_lists"],
+)
+
+
+def _render_markdown(text: str | None) -> str:
+    """Рендерит markdown в HTML."""
+    if not text:
+        return ""
+    return _markdown(text)
+
+
+templates.env.filters["markdown"] = _render_markdown
 
 settings = get_settings()
 

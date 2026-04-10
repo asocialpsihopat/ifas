@@ -27,6 +27,7 @@ dependencies = [
     "python-multipart>=0.0.17",
     "aiofiles>=24.0.0",
     "tiktoken>=0.8.0",
+    "mistune>=3.0.0",
 ]
 
 [project.optional-dependencies]
