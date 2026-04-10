@@ -135,6 +135,7 @@ class BatchStatsDTO:
     created_at: datetime
     stage: str | None
     feedback_ids: list[int] | None
+    reasoning_text: str | None
 
 
 @dataclass

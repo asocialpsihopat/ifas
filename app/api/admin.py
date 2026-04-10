@@ -90,16 +90,10 @@ async def list_feedbacks(
 
     async with get_session_maker()() as session:
         feedback_repo = FeedbackRepository(session)
-        batches_repo = BatchStatsRepository(session)
 
         feedbacks, total = await feedback_repo.list_(
             year=year, limit=limit, offset=offset, sort_by=sort, sort_order=order
         )
-
-        batches, batches_total = await batches_repo.get_batches(year=year)
-        summary_all = await batches_repo.get_batches_summary(year=year)
-        summary_stage1 = await batches_repo.get_batches_summary(year=year, stage="stage1")
-        summary_stage2 = await batches_repo.get_batches_summary(year=year, stage="stage2")
 
     pages = (total + limit - 1) // limit
 
@@ -119,16 +113,34 @@ async def list_feedbacks(
             "sort_order": order,
             "title": "Список отзывов",
             "message": message,
-            "batches": batches,
-            "batches_total": batches_total,
-            "summary_all": summary_all,
-            "summary_stage1": summary_stage1,
-            "summary_stage2": summary_stage2,
         },
     )
 
 
-@router.get("/batch/{stats_id}", response_class=HTMLResponse)
+@router.get("/batches", response_class=HTMLResponse)
+async def list_batches(
+    request: Request,
+    year: int | None = None,
+    authenticated: bool = Depends(verify_credentials),
+):
+    async with get_session_maker()() as session:
+        batches_repo = BatchStatsRepository(session)
+        batches, total = await batches_repo.get_batches(year=year)
+        summary = await batches_repo.get_batches_summary(year=year)
+
+    return templates.TemplateResponse(
+        "feedbacks/batches.html",
+        {
+            "request": request,
+            "batches": batches,
+            "batches_total": total,
+            "summary": summary,
+            "title": "Список батчей",
+        },
+    )
+
+
+@router.get("/batches/{stats_id}", response_class=HTMLResponse)
 async def view_batch(
     request: Request,
     stats_id: int,
@@ -137,6 +149,7 @@ async def view_batch(
     async with get_session_maker()() as session:
         batches_repo = BatchStatsRepository(session)
         feedback_repo = FeedbackRepository(session)
+        chunk_repo = ChunkRepository(session)
 
         batch = await batches_repo.get_batch_by_id(stats_id)
         if not batch:
@@ -144,13 +157,43 @@ async def view_batch(
 
         feedbacks = await feedback_repo.get_by_ids(batch.feedback_ids) if batch.feedback_ids else []
 
+        feedback_chunk_data = {}
+        if feedbacks:
+            feedback_ids = [fb.id for fb in feedbacks]
+            feedback_chunk_data = await chunk_repo.get_counts_by_feedback_ids(feedback_ids)
+
     return templates.TemplateResponse(
         "feedbacks/batch_detail.html",
         {
             "request": request,
             "batch": batch,
             "feedbacks": feedbacks,
+            "feedback_chunk_data": feedback_chunk_data,
             "title": f"Батч #{stats_id}",
+        },
+    )
+
+
+@router.get("/stats", response_class=HTMLResponse)
+async def view_stats(
+    request: Request,
+    year: int | None = None,
+    authenticated: bool = Depends(verify_credentials),
+):
+    async with get_session_maker()() as session:
+        batches_repo = BatchStatsRepository(session)
+        summary_all = await batches_repo.get_batches_summary(year=year)
+        summary_stage1 = await batches_repo.get_batches_summary(year=year, stage="stage1")
+        summary_stage2 = await batches_repo.get_batches_summary(year=year, stage="stage2")
+
+    return templates.TemplateResponse(
+        "feedbacks/stats.html",
+        {
+            "request": request,
+            "summary_all": summary_all,
+            "summary_stage1": summary_stage1,
+            "summary_stage2": summary_stage2,
+            "title": "Статистика",
         },
     )
 

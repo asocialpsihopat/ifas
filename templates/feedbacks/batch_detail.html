@@ -89,6 +89,14 @@
                         </p>
                     </div>
                 </div>
+                {% if batch.reasoning_text %}
+                <div class="row">
+                    <div class="col-md-12">
+                        <p><strong>Reasoning:</strong></p>
+                        <pre style="max-height: 300px; overflow-y: auto; background: #f5f5f5; padding: 10px;">{{ batch.reasoning_text }}</pre>
+                    </div>
+                </div>
+                {% endif %}
             </div>
         </div>
 
@@ -106,6 +114,7 @@
                     <th>Готов помочь</th>
                     <th>Сводка</th>
                     <th>Чанков</th>
+                    <th>Символов</th>
                 </tr>
             </thead>
             <tbody>
@@ -131,7 +140,8 @@
                         {% endif %}
                     </td>
                     <td>{{ fb.headline or '—' }}</td>
-                    <td>{{ fb.main_topics[:3]|join(', ') if fb.main_topics else '—' }}</td>
+                    <td>{{ feedback_chunk_data[fb.id][0] if feedback_chunk_data[fb.id] else 0 }}</td>
+                    <td>{{ feedback_chunk_data[fb.id][1] if feedback_chunk_data[fb.id] else 0 }}</td>
                 </tr>
                 {% endfor %}
             </tbody>

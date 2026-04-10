@@ -476,6 +476,45 @@ class ChunkRepository:
                 original_error=e,
             ) from e
 
+    async def get_counts_by_feedback_ids(
+        self, feedback_ids: list[int]
+    ) -> dict[int, tuple[int, int]]:
+        """
+        Получает количество чанков и символов для списка отзывов.
+
+        Args:
+            feedback_ids: Список ID отзывов.
+
+        Returns:
+            dict[int, tuple[int, int]]: Словарь {feedback_id: (chunk_count, total_chars)}.
+        """
+        if not feedback_ids:
+            return {}
+        try:
+            stmt = (
+                select(
+                    Chunk.feedback_id,
+                    func.count(Chunk.id).label("chunk_count"),
+                    func.coalesce(func.sum(func.length(Chunk.text)), 0).label("total_chars"),
+                )
+                .where(Chunk.feedback_id.in_(feedback_ids))
+                .group_by(Chunk.feedback_id)
+            )
+            result = await self.session.execute(stmt)
+            return {row.feedback_id: (row.chunk_count, row.total_chars) for row in result}
+        except Exception as e:
+            logger.error(
+                "chunk_counts_by_feedback_ids_failed",
+                operation="get_counts_by_feedback_ids",
+                feedback_ids=feedback_ids,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить количество чанков",
+                operation="get_counts_by_feedback_ids",
+                original_error=e,
+            ) from e
+
     async def search_by_embedding(
         self,
         embedding: list[float],
@@ -754,6 +793,38 @@ class FeedbackRepository:
             raise DatabaseOperationError(
                 "Не удалось получить отзыв",
                 operation="get_feedback_by_id",
+                original_error=e,
+            ) from e
+
+    async def update_stats_id(self, feedback_id: int, stats_id: int) -> None:
+        """
+        Обновляет stats_id для отзыва.
+
+        Args:
+            feedback_id: ID отзыва.
+            stats_id: ID батча обработки.
+        """
+        try:
+            stmt = select(Feedback).where(Feedback.id == feedback_id)
+            result = await self.session.execute(stmt)
+            feedback = result.scalar_one_or_none()
+            if feedback:
+                feedback.stats_id = stats_id
+                await self.session.flush()
+                logger.debug(
+                    "feedback_stats_id_updated", feedback_id=feedback_id, stats_id=stats_id
+                )
+        except Exception as e:
+            logger.error(
+                "feedback_update_stats_id_failed",
+                operation="update_stats_id",
+                feedback_id=feedback_id,
+                stats_id=stats_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось обновить stats_id",
+                operation="update_stats_id",
                 original_error=e,
             ) from e
 
@@ -1743,6 +1814,7 @@ class FeedbackChunkingStatsRepository:
         total_tokens: int | None,
         cost: float | None,
         stage: str | None = None,
+        reasoning_text: str | None = None,
     ) -> FeedbackChunkingStats:
         """
         Создаёт запись статистики обработки батча отзывов.
@@ -1759,6 +1831,7 @@ class FeedbackChunkingStatsRepository:
             total_tokens: Общее количество токенов.
             cost: Стоимость в USD.
             stage: Этап обработки (stage1, stage2, batch, или null).
+            reasoning_text: Текст reasoning от LLM.
 
         Returns:
             FeedbackChunkingStats: Созданная запись.
@@ -1777,6 +1850,7 @@ class FeedbackChunkingStatsRepository:
                 total_tokens=total_tokens,
                 cost=cost,
                 stage=stage,
+                reasoning_text=reasoning_text,
             )
             self.session.add(stats)
             await self.session.flush()

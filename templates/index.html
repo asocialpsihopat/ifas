@@ -6,21 +6,59 @@
     <p class="lead">Система анализа отзывов с фестиваля "Бессонница"</p>
     <hr class="my-4">
     <div class="row">
-        <div class="col-md-6">
+        <div class="col-md-4">
             <div class="card">
                 <div class="card-body">
                     <h5 class="card-title">Отзывы</h5>
-                    <p class="card-text">Просмотр и управление отзывами</p>
-                    <a href="/admin/feedbacks" class="btn btn-primary">Перейти</a>
+                    <p class="card-text">Просмотр и управление отзывами участников фестиваля</p>
+                    <a href="/admin/feedbacks" class="btn btn-primary">Открыть</a>
                 </div>
             </div>
         </div>
-        <div class="col-md-6">
+        <div class="col-md-4">
             <div class="card">
                 <div class="card-body">
                     <h5 class="card-title">Загрузка CSV</h5>
-                    <p class="card-text">Загрузить новые отзывы из CSV файла</p>
+                    <p class="card-text">Загрузить новые отзывы из CSV-файла</p>
                     <a href="/admin/upload" class="btn btn-success">Загрузить</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Батчи</h5>
+                    <p class="card-text">Обработанные батчи LLM-запросов</p>
+                    <a href="/admin/batches" class="btn btn-info">Открыть</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="row mt-3">
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Статистика</h5>
+                    <p class="card-text">Сводная статистика обработки отзывов</p>
+                    <a href="/admin/stats" class="btn btn-warning">Открыть</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Темы</h5>
+                    <p class="card-text">Список тем, извлечённых из отзывов</p>
+                    <a href="/admin/topics" class="btn btn-secondary">Открыть</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Вопросы</h5>
+                    <p class="card-text">Список вопросов из анкет участников</p>
+                    <a href="/admin/questions" class="btn btn-outline-primary">Открыть</a>
                 </div>
             </div>
         </div>

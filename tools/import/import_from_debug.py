@@ -22,6 +22,7 @@ from app.db.repositories import (
     FeedbackAnswerRepository,
     FeedbackRepository,
 )
+from app.db.repositories.batch_stats_repository import BatchStatsRepository
 from app.llm.deepseek.response_parser import (
     parse_feedbacks_results,
     validate_batch_response,
@@ -86,7 +87,40 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Использовать уже распарсенные данные из поля parsed_json вместо парсинга из tool_calls",
     )
+    parser.add_argument(
+        "--use-reasoning-file",
+        action="store_true",
+        help="Читать reasoning из отдельного reasoning_*.json файла вместо full_*.json",
+    )
     return parser.parse_args()
+
+
+def extract_usage_from_full(full_data: dict) -> dict | None:
+    """
+    Извлекает данные об использовании токенов из full_*.json файла.
+
+    Args:
+        full_data: Данные из full_*.json файла.
+
+    Returns:
+        dict | None: Словарь с prompt_tokens, completion_tokens, total_tokens, reasoning_tokens, model, provider.
+    """
+    usage = full_data.get("usage")
+    if not usage:
+        return None
+
+    result = {
+        "prompt_tokens": usage.get("prompt_tokens"),
+        "completion_tokens": usage.get("completion_tokens"),
+        "total_tokens": usage.get("total_tokens"),
+        "reasoning_tokens": None,  # LLM не всегда возвращает
+        "model": full_data.get("model"),
+        "provider": usage.get("provider"),
+    }
+
+    # Пробуем извлечь reasoning_tokens из completion, если известно
+    # В некоторых ответах reasoning может быть в составе completion_tokens
+    return result
 
 
 async def extract_parsed_from_full(full_data: dict, use_parsed_json: bool = False) -> dict | None:
@@ -228,6 +262,43 @@ async def create_missing_debug_files(
             logger.info("parse_file_created", path=str(parse_file))
 
 
+async def extract_reasoning_from_file(
+    debug_dir: Path, stage: str, prompt_num: int, timestamp: int
+) -> str | None:
+    """
+    Извлекает reasoning из отдельного файла или из full_*.json.
+
+    Args:
+        debug_dir: Директория debug файлов.
+        stage: Этап (stage1 или stage2).
+        prompt_num: Номер промпта.
+        timestamp: Временная метка.
+
+    Returns:
+        str | None: Текст reasoning или None.
+    """
+    stage_dir = debug_dir / stage
+    reasoning_file = stage_dir / f"reasoning_{prompt_num}_{timestamp}.json"
+
+    if reasoning_file.exists():
+        try:
+            data = json.loads(reasoning_file.read_text(encoding="utf-8"))
+            return data.get("reasoning")
+        except json.JSONDecodeError as e:
+            logger.warning("failed_to_parse_reasoning_file", path=str(reasoning_file), error=str(e))
+
+    # Fallback: из full_*.json
+    full_file = stage_dir / f"full_{prompt_num}_{timestamp}.json"
+    if full_file.exists():
+        try:
+            data = json.loads(full_file.read_text(encoding="utf-8"))
+            return data.get("choices", [{}])[0].get("message", {}).get("reasoning")
+        except json.JSONDecodeError:
+            pass
+
+    return None
+
+
 async def import_stage1(
     session_maker,
     debug_dir: Path,
@@ -235,6 +306,7 @@ async def import_stage1(
     dry_run: bool,
     warnings_log_file: Path,
     use_parsed_json: bool = False,
+    use_reasoning_file: bool = False,
 ) -> None:
     """Импорт данных stage1."""
     full_files = await load_full_files(debug_dir, stage)
@@ -257,6 +329,9 @@ async def import_stage1(
             logger.warning("validation_failed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
+        # Извлекаем данные об использовании токенов
+        usage_data = extract_usage_from_full(full_data)
+
         # Используем существующий парсер для FeedbackResult
         from app.db.dto import FeedbackInput
 
@@ -276,10 +351,29 @@ async def import_stage1(
             logger.warning("no_results_parsed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
+        feedback_ids = [fb.feedback_id for fb in validated.feedbacks]
+
         async with session_maker() as session:
             chunk_repo = ChunkRepository(session)
             answer_repo = FeedbackAnswerRepository(session)
             feedback_repo = FeedbackRepository(session)
+            batches_repo = BatchStatsRepository(session)
+
+            # Создаём запись статистики батча
+            stats_id = None
+            if not dry_run and usage_data:
+                stats = await batches_repo.create(
+                    feedback_ids=feedback_ids,
+                    batch_count=len(feedback_ids),
+                    stage="stage1",
+                    model=usage_data.get("model"),
+                    provider=usage_data.get("provider"),
+                    prompt_tokens=usage_data.get("prompt_tokens"),
+                    completion_tokens=usage_data.get("completion_tokens"),
+                    total_tokens=usage_data.get("total_tokens"),
+                    llm_request_id=full_data.get("id"),
+                )
+                stats_id = stats.id
 
             for result in results:
                 total_feedbacks += 1
@@ -324,6 +418,8 @@ async def import_stage1(
                 if feedback and not dry_run:
                     feedback.processing_stage = "stage1"
                     feedback.is_detailed = is_detailed
+                    if stats_id:
+                        feedback.stats_id = stats_id
 
                 await session.commit()
 
@@ -347,6 +443,7 @@ async def import_stage2(
     dry_run: bool,
     warnings_log_file: Path,
     use_parsed_json: bool = False,
+    use_reasoning_file: bool = False,
 ) -> None:
     """Импорт данных stage2."""
     full_files = await load_full_files(debug_dir, stage)
@@ -370,6 +467,9 @@ async def import_stage2(
             logger.warning("validation_failed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
+        # Извлекаем данные об использовании токенов
+        usage_data = extract_usage_from_full(full_data)
+
         from app.db.dto import FeedbackInput
 
         feedbacks_input = []
@@ -388,9 +488,28 @@ async def import_stage2(
             logger.warning("no_results_parsed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
+        feedback_ids = [fb.feedback_id for fb in validated.feedbacks]
+
         async with session_maker() as session:
             answer_repo = FeedbackAnswerRepository(session)
             feedback_repo = FeedbackRepository(session)
+            batches_repo = BatchStatsRepository(session)
+
+            # Создаём запись статистики батча
+            stats_id = None
+            if not dry_run and usage_data:
+                stats = await batches_repo.create(
+                    feedback_ids=feedback_ids,
+                    batch_count=len(feedback_ids),
+                    stage="stage2",
+                    model=usage_data.get("model"),
+                    provider=usage_data.get("provider"),
+                    prompt_tokens=usage_data.get("prompt_tokens"),
+                    completion_tokens=usage_data.get("completion_tokens"),
+                    total_tokens=usage_data.get("total_tokens"),
+                    llm_request_id=full_data.get("id"),
+                )
+                stats_id = stats.id
 
             for result in results:
                 total_feedbacks += 1
@@ -470,6 +589,8 @@ async def import_stage2(
                         feedback.main_topics = summary.main_topics
                         feedback.writing_style = summary.writing_style
                         feedback.detailed_topics_overall = summary.detailed_topics_overall
+                        if stats_id:
+                            feedback.stats_id = stats_id
 
                 await session.commit()
 
@@ -516,6 +637,7 @@ async def main() -> None:
             args.dry_run,
             warnings_log_file,
             args.use_parsed_json,
+            args.use_reasoning_file,
         )
     else:
         await import_stage2(
@@ -525,6 +647,7 @@ async def main() -> None:
             args.dry_run,
             warnings_log_file,
             args.use_parsed_json,
+            args.use_reasoning_file,
         )
 
 

@@ -165,6 +165,12 @@ class Feedback(Base):
         nullable=True,
         doc="Текущий этап обработки: stage1, stage2, completed, или null если не обрабатывается",
     )
+    stats_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("feedback_chunking_stats.id", ondelete="SET NULL"),
+        nullable=True,
+        doc="Ссылка на последний батч обработки этого отзыва",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -498,6 +504,11 @@ class FeedbackChunkingStats(Base):
         String(20),
         nullable=True,
         doc="Этап обработки: stage1, stage2, или null для старых записей",
+    )
+    reasoning_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        doc="Текст reasoning от LLM (если есть)",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -47,6 +47,81 @@ class BatchStatsRepository:
         """
         self.session = session
 
+    async def create(
+        self,
+        feedback_ids: list[int],
+        batch_count: int | None = None,
+        stage: str | None = None,
+        model: str | None = None,
+        provider: str | None = None,
+        duration_ms: float | None = None,
+        prompt_tokens: int | None = None,
+        completion_tokens: int | None = None,
+        reasoning_tokens: int | None = None,
+        total_tokens: int | None = None,
+        cost: float | None = None,
+        llm_request_id: str | None = None,
+    ) -> FeedbackChunkingStats:
+        """
+        Создаёт новую запись статистики батча.
+
+        Args:
+            feedback_ids: Список ID отзывов в батче.
+            batch_count: Количество отзывов в батче.
+            stage: Этап обработки (stage1, stage2).
+            model: Модель LLM.
+            provider: Провайдер LLM.
+            duration_ms: Время выполнения в миллисекундах.
+            prompt_tokens: Токены промпта.
+            completion_tokens: Токены ответа.
+            reasoning_tokens: Токены reasoning.
+            total_tokens: Всего токенов.
+            cost: Стоимость в USD.
+            llm_request_id: ID запроса к LLM.
+
+        Returns:
+            FeedbackChunkingStats: Созданная запись.
+        """
+        from datetime import datetime
+        from app.db.models import FeedbackChunkingStats as StatsModel
+
+        try:
+            stats = StatsModel(
+                feedback_ids=feedback_ids,
+                batch_count=batch_count or len(feedback_ids),
+                stage=stage,
+                model=model,
+                provider=provider,
+                duration_ms=duration_ms,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                reasoning_tokens=reasoning_tokens,
+                total_tokens=total_tokens,
+                cost=cost,
+                llm_request_id=llm_request_id,
+            )
+            self.session.add(stats)
+            await self.session.flush()
+            await self.session.refresh(stats)
+            logger.info(
+                "batch_stats_created",
+                stats_id=stats.id,
+                batch_count=batch_count,
+                stage=stage,
+            )
+            return stats
+        except Exception as e:
+            logger.error(
+                "batch_stats_creation_failed",
+                operation="create",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось создать запись статистики батча",
+                operation="create",
+                original_error=e,
+            ) from e
+
     async def _get_feedback_ids_for_year(self, year: int) -> list[int]:
         """
         Получает список ID отзывов для указанного года.
@@ -293,6 +368,7 @@ class BatchStatsRepository:
                 created_at=stats.created_at,
                 stage=stats.stage,
                 feedback_ids=stats.feedback_ids,
+                reasoning_text=stats.reasoning_text,
             )
         except Exception as e:
             logger.error(
@@ -304,5 +380,35 @@ class BatchStatsRepository:
             raise DatabaseOperationError(
                 "Не удалось получить батч по ID",
                 operation="get_batch_by_id",
+                original_error=e,
+            ) from e
+
+    async def update_reasoning_text(self, stats_id: int, reasoning_text: str) -> None:
+        """
+        Обновляет текст reasoning для батча.
+
+        Args:
+            stats_id: ID батча.
+            reasoning_text: Текст reasoning.
+        """
+        try:
+            result = await self.session.execute(
+                select(FeedbackChunkingStats).where(FeedbackChunkingStats.id == stats_id)
+            )
+            stats = result.scalar_one_or_none()
+            if stats:
+                stats.reasoning_text = reasoning_text
+                await self.session.flush()
+                logger.info("reasoning_text_updated", stats_id=stats_id)
+        except Exception as e:
+            logger.error(
+                "update_reasoning_text_failed",
+                operation="update_reasoning_text",
+                stats_id=stats_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось обновить reasoning_text",
+                operation="update_reasoning_text",
                 original_error=e,
             ) from e

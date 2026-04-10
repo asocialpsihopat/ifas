@@ -50,6 +50,11 @@ async def save_stats_to_db(
             if usage and hasattr(usage, "provider") and usage.provider:
                 provider = str(usage.provider)
 
+            reasoning_text = None
+            if raw_response.choices:
+                first_choice = raw_response.choices[0]
+                reasoning_text = getattr(first_choice.message, "reasoning", None)
+
             await stats_repo.create(
                 feedback_ids=feedback_ids,
                 llm_request_id=raw_response.id,
@@ -62,6 +67,7 @@ async def save_stats_to_db(
                 total_tokens=usage.total_tokens if usage else None,
                 cost=cost,
                 stage=stage,
+                reasoning_text=reasoning_text,
             )
 
             await session.commit()

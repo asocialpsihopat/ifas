@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <h2>Список батчей</h2>
+        <p class="text-muted">
+            <a href="/admin/">&larr; Назад к панели администратора</a>
+        </p>
+
+        {% if summary and summary.batches_count > 0 %}
+        <p class="text-muted mb-3">
+            {{ summary.batches_count }} батчей • {{ summary.total_feedbacks }} отзывов • {{ summary.total_chunks }} чанков
+            {% if summary.cost_stats and summary.cost_stats.sum %}<span class="ms-3">💰 ${{ "%.4f"|format(summary.cost_stats.sum) }}</span>{% endif %}
+        </p>
+        {% endif %}
+
+        {% if batches %}
+        <table class="table table-sm table-bordered">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Дата</th>
+                    <th>Этап</th>
+                    <th class="text-end">Отзывов</th>
+                    <th class="text-end">Чанков</th>
+                    <th class="text-end">Токенов (всего)</th>
+                    <th class="text-end">Время (сек)</th>
+                    <th class="text-end">$</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for batch in batches %}
+                <tr>
+                    <td><a href="/admin/batches/{{ batch.id }}">{{ batch.id }}</a></td>
+                    <td>{{ batch.created_at | msk }}</td>
+                    <td>
+                        {% if batch.stage %}
+                        <span class="badge bg-info">{{ batch.stage }}</span>
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    <td class="text-end">{{ batch.batch_count or 0 }}</td>
+                    <td class="text-end">{{ batch.total_chunks }}</td>
+                    <td class="text-end">
+                        {% if batch.total_tokens is not none %}
+                        {{ batch.total_tokens|int }}
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if batch.duration_ms is not none %}
+                        {{ "%.2f"|format(batch.duration_ms / 1000) }}
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if batch.cost is not none %}
+                        ${{ "%.6f"|format(batch.cost) }}
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted">Нет обработанных батчей</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
