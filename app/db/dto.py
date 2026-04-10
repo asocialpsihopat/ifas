@@ -153,6 +153,10 @@ class BatchSummaryDTO:
         tokens_stats: Статистика по токенам (sum, avg, median, min, max).
         cost_stats: Статистика по стоимости.
         duration_stats: Статистика по времени выполнения.
+        chunks_per_feedback_stats: Статистика по чанкам на отзыв (min, max, avg, median).
+        chunks_per_batch_stats: Статистика по чанкам на батч (min, max, avg, median).
+        chars_per_feedback_stats: Статистика по символам на отзыв (sum, avg, median, min, max).
+        chars_per_batch_stats: Статистика по символам на батч (sum, avg, median, min, max).
     """
 
     batches_count: int
@@ -164,3 +168,7 @@ class BatchSummaryDTO:
     completion_tokens_stats: dict
     cost_stats: dict
     duration_stats: dict
+    chunks_per_feedback_stats: dict
+    chunks_per_batch_stats: dict
+    chars_per_feedback_stats: dict
+    chars_per_batch_stats: dict

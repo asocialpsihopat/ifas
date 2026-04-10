@@ -166,7 +166,10 @@ async def save_debug_full_and_stats(
             "prompt_tokens": usage.prompt_tokens,
             "total_tokens": usage.total_tokens,
             "provider": provider,
+            "reasoning_tokens": reasoning_tokens,
         }
+    full_data["duration_ms"] = duration * 1000
+    full_data["cost"] = cost
     full_data["parsed_json"] = parsed_result
     full_file.write_text(json.dumps(full_data, ensure_ascii=False, indent=2))
     logger.info("llm_debug_full_saved", path=str(full_file))

@@ -113,14 +113,49 @@ def extract_usage_from_full(full_data: dict) -> dict | None:
         "prompt_tokens": usage.get("prompt_tokens"),
         "completion_tokens": usage.get("completion_tokens"),
         "total_tokens": usage.get("total_tokens"),
-        "reasoning_tokens": None,  # LLM не всегда возвращает
+        "reasoning_tokens": usage.get("reasoning_tokens"),
         "model": full_data.get("model"),
         "provider": usage.get("provider"),
     }
 
-    # Пробуем извлечь reasoning_tokens из completion, если известно
-    # В некоторых ответах reasoning может быть в составе completion_tokens
     return result
+
+
+def extract_reasoning_from_full(full_data: dict) -> str | None:
+    """
+    Извлекает текст reasoning из full_*.json файла.
+
+    Args:
+        full_data: Данные из full_*.json файла.
+
+    Returns:
+        str | None: Текст reasoning или None.
+    """
+    return full_data.get("choices", [{}])[0].get("message", {}).get("reasoning")
+
+
+def load_stats_file(debug_dir: Path, stage: str, prompt_num: int, timestamp: int) -> dict | None:
+    """
+    Загружает stats_*.json файл для батча.
+
+    Args:
+        debug_dir: Директория с debug файлами.
+        stage: Этап обработки (stage1, stage2).
+        prompt_num: Номер промпта.
+        timestamp: Временная метка.
+
+    Returns:
+        dict | None: Данные из stats файла или None.
+    """
+    stage_dir = debug_dir / stage
+    stats_file = stage_dir / f"stats_{prompt_num}_{timestamp}.json"
+    if not stats_file.exists():
+        return None
+
+    try:
+        return json.loads(stats_file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
 
 
 async def extract_parsed_from_full(full_data: dict, use_parsed_json: bool = False) -> dict | None:
@@ -362,6 +397,10 @@ async def import_stage1(
             # Создаём запись статистики батча
             stats_id = None
             if not dry_run and usage_data:
+                # Загружаем stats файл для получения duration_ms и cost
+                stats_data = load_stats_file(debug_dir, stage, prompt_num, timestamp)
+                reasoning_text = extract_reasoning_from_full(full_data)
+
                 stats = await batches_repo.create(
                     feedback_ids=feedback_ids,
                     batch_count=len(feedback_ids),
@@ -370,8 +409,12 @@ async def import_stage1(
                     provider=usage_data.get("provider"),
                     prompt_tokens=usage_data.get("prompt_tokens"),
                     completion_tokens=usage_data.get("completion_tokens"),
+                    reasoning_tokens=usage_data.get("reasoning_tokens"),
                     total_tokens=usage_data.get("total_tokens"),
                     llm_request_id=full_data.get("id"),
+                    duration_ms=stats_data.get("duration_ms") if stats_data else None,
+                    cost=stats_data.get("cost") if stats_data else None,
+                    reasoning_text=reasoning_text,
                 )
                 stats_id = stats.id
 
@@ -498,6 +541,10 @@ async def import_stage2(
             # Создаём запись статистики батча
             stats_id = None
             if not dry_run and usage_data:
+                # Загружаем stats файл для получения duration_ms и cost
+                stats_data = load_stats_file(debug_dir, stage, prompt_num, timestamp)
+                reasoning_text = extract_reasoning_from_full(full_data)
+
                 stats = await batches_repo.create(
                     feedback_ids=feedback_ids,
                     batch_count=len(feedback_ids),
@@ -506,8 +553,12 @@ async def import_stage2(
                     provider=usage_data.get("provider"),
                     prompt_tokens=usage_data.get("prompt_tokens"),
                     completion_tokens=usage_data.get("completion_tokens"),
+                    reasoning_tokens=usage_data.get("reasoning_tokens"),
                     total_tokens=usage_data.get("total_tokens"),
                     llm_request_id=full_data.get("id"),
+                    duration_ms=stats_data.get("duration_ms") if stats_data else None,
+                    cost=stats_data.get("cost") if stats_data else None,
+                    reasoning_text=reasoning_text,
                 )
                 stats_id = stats.id
 

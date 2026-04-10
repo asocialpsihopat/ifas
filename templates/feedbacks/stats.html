@@ -90,6 +90,38 @@
             <td class="text-end">{% if summary.cost_stats and summary.cost_stats.avg %}${{ "%.6f"|format(summary.cost_stats.avg) }}{% else %}—{% endif %}</td>
             <td class="text-end">{% if summary.cost_stats and summary.cost_stats.median %}${{ "%.6f"|format(summary.cost_stats.median) }}{% else %}—{% endif %}</td>
         </tr>
+        <tr>
+            <td>Чанков на отзыв</td>
+            <td class="text-end">—</td>
+            <td class="text-end">{% if summary.chunks_per_feedback_stats and summary.chunks_per_feedback_stats.min %}{{ "%.1f"|format(summary.chunks_per_feedback_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chunks_per_feedback_stats and summary.chunks_per_feedback_stats.max %}{{ "%.1f"|format(summary.chunks_per_feedback_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chunks_per_feedback_stats and summary.chunks_per_feedback_stats.avg %}{{ "%.1f"|format(summary.chunks_per_feedback_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chunks_per_feedback_stats and summary.chunks_per_feedback_stats.median %}{{ "%.1f"|format(summary.chunks_per_feedback_stats.median) }}{% else %}—{% endif %}</td>
+        </tr>
+        <tr>
+            <td>Чанков на батч</td>
+            <td class="text-end">—</td>
+            <td class="text-end">{% if summary.chunks_per_batch_stats and summary.chunks_per_batch_stats.min %}{{ "%.1f"|format(summary.chunks_per_batch_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chunks_per_batch_stats and summary.chunks_per_batch_stats.max %}{{ "%.1f"|format(summary.chunks_per_batch_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chunks_per_batch_stats and summary.chunks_per_batch_stats.avg %}{{ "%.1f"|format(summary.chunks_per_batch_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chunks_per_batch_stats and summary.chunks_per_batch_stats.median %}{{ "%.1f"|format(summary.chunks_per_batch_stats.median) }}{% else %}—{% endif %}</td>
+        </tr>
+        <tr>
+            <td>Символов на отзыв</td>
+            <td class="text-end">{% if summary.chars_per_feedback_stats and summary.chars_per_feedback_stats.sum %}{{ "%.0f"|format(summary.chars_per_feedback_stats.sum) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chars_per_feedback_stats and summary.chars_per_feedback_stats.min %}{{ "%.0f"|format(summary.chars_per_feedback_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chars_per_feedback_stats and summary.chars_per_feedback_stats.max %}{{ "%.0f"|format(summary.chars_per_feedback_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chars_per_feedback_stats and summary.chars_per_feedback_stats.avg %}{{ "%.0f"|format(summary.chars_per_feedback_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chars_per_feedback_stats and summary.chars_per_feedback_stats.median %}{{ "%.0f"|format(summary.chars_per_feedback_stats.median) }}{% else %}—{% endif %}</td>
+        </tr>
+        <tr>
+            <td>Символов на батч</td>
+            <td class="text-end">{% if summary.chars_per_batch_stats and summary.chars_per_batch_stats.sum %}{{ "%.0f"|format(summary.chars_per_batch_stats.sum) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chars_per_batch_stats and summary.chars_per_batch_stats.min %}{{ "%.0f"|format(summary.chars_per_batch_stats.min) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chars_per_batch_stats and summary.chars_per_batch_stats.max %}{{ "%.0f"|format(summary.chars_per_batch_stats.max) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chars_per_batch_stats and summary.chars_per_batch_stats.avg %}{{ "%.0f"|format(summary.chars_per_batch_stats.avg) }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if summary.chars_per_batch_stats and summary.chars_per_batch_stats.median %}{{ "%.0f"|format(summary.chars_per_batch_stats.median) }}{% else %}—{% endif %}</td>
+        </tr>
     </tbody>
 </table>
 {% endif %}

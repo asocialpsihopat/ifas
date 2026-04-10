@@ -61,6 +61,7 @@ class BatchStatsRepository:
         total_tokens: int | None = None,
         cost: float | None = None,
         llm_request_id: str | None = None,
+        reasoning_text: str | None = None,
     ) -> FeedbackChunkingStats:
         """
         Создаёт новую запись статистики батча.
@@ -78,6 +79,7 @@ class BatchStatsRepository:
             total_tokens: Всего токенов.
             cost: Стоимость в USD.
             llm_request_id: ID запроса к LLM.
+            reasoning_text: Текст reasoning (для reasoning-моделей).
 
         Returns:
             FeedbackChunkingStats: Созданная запись.
@@ -99,6 +101,7 @@ class BatchStatsRepository:
                 total_tokens=total_tokens,
                 cost=cost,
                 llm_request_id=llm_request_id,
+                reasoning_text=reasoning_text,
             )
             self.session.add(stats)
             await self.session.flush()
@@ -222,6 +225,7 @@ class BatchStatsRepository:
                         created_at=stats.created_at,
                         stage=stats.stage,
                         feedback_ids=stats.feedback_ids,
+                        reasoning_text=stats.reasoning_text,
                     )
                 )
 
@@ -281,6 +285,7 @@ class BatchStatsRepository:
             completion_list = []
             cost_list = []
             duration_list = []
+            chunks_per_batch_list = []
 
             all_feedback_ids = set()
             for stats in rows:
@@ -298,6 +303,8 @@ class BatchStatsRepository:
                     cost_list.append(stats.cost)
                 if stats.duration_ms is not None:
                     duration_list.append(stats.duration_ms)
+                if stats.feedback_ids:
+                    chunks_per_batch_list.append(len(stats.feedback_ids))
 
             if all_feedback_ids:
                 chunks_count_query = select(func.count(Chunk.id)).where(
@@ -307,6 +314,42 @@ class BatchStatsRepository:
                 total_chunks = chunks_result.scalar() or 0
 
             total_feedbacks = sum(row.batch_count or 0 for row in rows)
+
+            chunks_per_feedback_list = []
+            chars_per_feedback_list = []
+            if all_feedback_ids:
+                from app.db.models import FeedbackAnswer
+
+                answers_query = (
+                    select(
+                        func.count(Chunk.id).label("chunks_count"),
+                        Chunk.feedback_id,
+                    )
+                    .where(Chunk.feedback_id.in_(all_feedback_ids))
+                    .group_by(Chunk.feedback_id)
+                )
+                answers_result = await self.session.execute(answers_query)
+                for row in answers_result.fetchall():
+                    if row.chunks_count:
+                        chunks_per_feedback_list.append(row.chunks_count)
+
+                chars_query = (
+                    select(
+                        func.length(
+                            func.concat(
+                                FeedbackAnswer.answer_text,
+                            )
+                        ).label("total_chars"),
+                        FeedbackAnswer.feedback_id,
+                    )
+                    .join(Feedback, FeedbackAnswer.feedback_id == Feedback.id)
+                    .where(FeedbackAnswer.feedback_id.in_(all_feedback_ids))
+                    .group_by(FeedbackAnswer.feedback_id)
+                )
+                chars_result = await self.session.execute(chars_query)
+                for row in chars_result.fetchall():
+                    if row.total_chars:
+                        chars_per_feedback_list.append(row.total_chars)
 
             return BatchSummaryDTO(
                 batches_count=len(rows),
@@ -318,6 +361,18 @@ class BatchStatsRepository:
                 completion_tokens_stats=_calc_stats(completion_list),
                 cost_stats=_calc_stats(cost_list),
                 duration_stats=_calc_stats(duration_list),
+                chunks_per_feedback_stats=_calc_stats(chunks_per_feedback_list),
+                chunks_per_batch_stats=_calc_stats(chunks_per_batch_list),
+                chars_per_feedback_stats=_calc_stats(chars_per_feedback_list),
+                chars_per_batch_stats=_calc_stats(
+                    [
+                        total_feedbacks * avg
+                        if (avg := _calc_stats(chars_per_feedback_list).get("avg"))
+                        else 0
+                    ]
+                    if chars_per_feedback_list
+                    else []
+                ),
             )
         except Exception as e:
             logger.error(
