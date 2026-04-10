@@ -1145,3 +1145,36 @@ New decisions should be added with date, context, decision, and consequences.
   - ⚠️ Требуется обновление `.env` при переходе на новый проект
   - ⚠️ Все embedding должны быть перегенерированы с новым dimension
 
+### AD-048: SQL-агрегация для batch statistics и markdown рендеринг
+
+- **Дата**: 2026-04-10
+- **Контекст**:
+  - SQL ошибка в batch_stats_repository.py: GROUP BY не работает без агрегатных функций для символов
+  - reasoning_textхранился как plain text, но для отладки удобнее markdown форматирование
+- **Решения**:
+  1. Исправлена SQL ошибка: заменён `func.concat()` на `func.sum(func.coalesce(func.length(...), 0))`
+  2. Добавлены type hints и dataclasses для промежуточных результатов (StatsInput, CharsStatsResult, ChunksCountResult)
+  3. Рефакторинг на Smaller Methods (отдельные методы для count/tokens/chars)
+  4. Добавлен filter 'markdown' в admin.py через mistune для рендеринга reasoning_text
+  5. Добавлена зависимость mistune>=3.0.0 в pyproject.toml
+- **Изменения**:
+  - `app/db/repositories/batch_stats_repository.py`: полный рефакторинг (403 строки изменено)
+  - `app/api/admin.py`: добавлен markdown filter (строка 60-68)
+  - `templates/feedbacks/batch_detail.html`: изменён рендеринг reasoning_text
+  - `pyproject.toml`: добавлен mistune>=3.0.0
+- **Причины решений**:
+  - GROUP BY требует агрегатные функции - иначе ошибка в PostgreSQL
+  - type hints улучшают читаемость и позволяют static analysis
+  - Smaller Methods - улучшает тестируемость и повторное использование
+  - mistune - лёгкий markdown рендерер без heavy dependencies
+- **Последствия**:
+  - ✅ Страницы /admin/batches и /admin/stats работают корректно
+  - ✅ reasoning_text отображается с markdown форматированием
+  - ⚠️ Требуется rebuild Docker для применения изменений
+
+---
+
+## Pending Decisions
+
+- [ ] Обсуждение: ошибки логики на страницах /admin/batches (отложено до уточнения)
+
