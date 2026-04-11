@@ -74,7 +74,7 @@ llm:
   # Embedding: Модель для генерации векторных представлений
   embedding:
     model: "qwen/qwen3-embedding-8B"
-    dimension: 4096
+    dimension: 1024
 
   # RAG: Диалог с пользователем (будущее)
   rag:

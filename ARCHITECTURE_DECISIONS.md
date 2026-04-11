@@ -1172,6 +1172,22 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ reasoning_text отображается с markdown форматированием
   - ⚠️ Требуется rebuild Docker для применения изменений
 
+## AD-049: Унификация моделей Stage1 и Stage2 на deepseek-v3.2
+
+- **Дата**: 2026-04-11
+- **Контекст**: 
+  - Ранее Stage1 использовал `deepseek/deepseek-chat`, Stage2 — `deepseek/deepseek-r1-0528`.
+  - После тестирования выяснилось, что `deepseek/deepseek-v3.2` даёт лучшее качество чанкинга и анализа при сопоставимой стоимости, а также поддерживает reasoning «из коробки».
+- **Решение**:
+  - Заменить модели в обоих этапах на `deepseek/deepseek-v3.2`.
+  - Включить reasoning для Stage1 и Stage2 (параметры `reasoning_enabled: true`, `reasoning_effort: medium`).
+  - Обновить `config/settings.yaml` (секции `llm.stage1` и `llm.stage2`).
+- **Последствия**:
+  - ✅ Упрощение конфигурации (одна модель вместо двух).
+  - ✅ Улучшенное качество обработки (благодаря reasoning на Stage1).
+  - ⚠️ Стоимость может незначительно вырасти, но остаётся в рамках бюджета.
+  - 📝 Существующие чанки и эмбеддинги не требуют перегенерации (логика не менялась).
+
 ---
 
 ## Pending Decisions

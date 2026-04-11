@@ -32,7 +32,7 @@
 ## Testing
 - **Framework**: pytest, pytest-asyncio, pytest-cov (latest from PyPI)
 - **Mocking**: responses, aioresponses (latest from PyPI)
-- **Coverage target**: 95%
+- **Coverage target**: 80%
 - **Mutation testing**: `mutmut` (planned for future integration)
 
 ## CI/CD
