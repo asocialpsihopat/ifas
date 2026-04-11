@@ -398,7 +398,7 @@ class TestChunkRepositoryVectorSearch:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        embedding = [0.1] * 4096
+        embedding = [0.1] * 1024
 
         results = await repo.search_by_embedding(embedding, top_k=10)
 
@@ -418,7 +418,7 @@ class TestChunkRepositoryVectorSearch:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        embedding = [0.1] * 4096
+        embedding = [0.1] * 1024
 
         results = await repo.search_by_embedding(embedding, top_k=10)
 
@@ -447,7 +447,7 @@ class TestChunkRepositoryVectorSearchWithScores:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        embedding = [0.1] * 4096
+        embedding = [0.1] * 1024
 
         results = await repo.search_by_embedding_with_scores(embedding, top_k=10)
 
@@ -467,7 +467,7 @@ class TestChunkRepositoryVectorSearchWithScores:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        embedding = [0.1] * 4096
+        embedding = [0.1] * 1024
 
         results = await repo.search_by_embedding_with_scores(embedding, top_k=10)
 
@@ -492,7 +492,7 @@ class TestChunkRepositoryVectorSearchWithScores:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        embedding = [0.1] * 4096
+        embedding = [0.1] * 1024
 
         results = await repo.search_by_embedding(embedding, top_k=10, sentiment_filter=0.8)
 
@@ -519,7 +519,7 @@ class TestChunkRepositoryVectorSearchWithScores:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        embedding = [0.1] * 4096
+        embedding = [0.1] * 1024
 
         results = await repo.search_by_embedding(embedding, top_k=10, sentiment_filter=-0.7)
 
@@ -546,7 +546,7 @@ class TestChunkRepositoryVectorSearchWithScores:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        embedding = [0.1] * 4096
+        embedding = [0.1] * 1024
 
         results = await repo.search_by_embedding(embedding, top_k=10, chunk_type_filter="praise")
 
@@ -574,7 +574,7 @@ class TestChunkRepositoryVectorSearchWithScores:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        embedding = [0.1] * 4096
+        embedding = [0.1] * 1024
 
         results = await repo.search_by_embedding(
             embedding, top_k=10, sentiment_filter=0.6, chunk_type_filter="praise"
@@ -603,7 +603,7 @@ class TestChunkRepositoryVectorSearchWithScores:
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
-        embedding = [0.1] * 4096
+        embedding = [0.1] * 1024
 
         results = await repo.search_by_embedding_with_scores(embedding, top_k=10)
 
@@ -624,7 +624,7 @@ class TestQuestionRepository:
         mock_question = MagicMock()
         mock_question.id = 1
         mock_question.text = "Какие проблемы были?"
-        mock_question.embedding = [0.1] * 4096
+        mock_question.embedding = [0.1] * 1024
         mock_question.cache_hits = 5
 
         mock_result = MagicMock()
@@ -639,7 +639,7 @@ class TestQuestionRepository:
         assert result is not None
         assert result.id == 1
         assert result.text == "Какие проблемы были?"
-        assert result.embedding == [0.1] * 4096
+        assert result.embedding == [0.1] * 1024
         mock_session.execute.assert_called_once()
 
     @pytest.mark.asyncio

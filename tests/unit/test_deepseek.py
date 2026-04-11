@@ -19,7 +19,7 @@ def _mock_llm_settings():
     mock_llm.stage2.model = "deepseek/deepseek-r1-0528"
     mock_llm.stage2.reasoning_effort = "medium"
     mock_llm.embedding.model = "qwen/qwen3-embedding-8B"
-    mock_llm.embedding.dimension = 4096
+    mock_llm.embedding.dimension = 1024
 
     mock_app_settings = MagicMock()
     mock_app_settings.llm = mock_llm

@@ -29,7 +29,7 @@ class LLMEmbeddingSettings(BaseModel):
     """
 
     model: str = "qwen/qwen3-embedding-8B"
-    dimension: int = 4096
+    dimension: int = 1024
 
 
 class LLMStageSettings(BaseModel):

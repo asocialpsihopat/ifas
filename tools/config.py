@@ -22,7 +22,7 @@ def get_vector_dimension() -> int:
     Возвращает размерность векторов из конфигурации.
 
     Returns:
-        int: Размерность вектора (по умолчанию 4096).
+        int: Размерность вектора (по умолчанию 1024).
     """
     return get_app_settings().vector_dimension
 

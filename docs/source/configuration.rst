@@ -155,7 +155,7 @@ config/settings.yaml
       echo: false          # Логирование SQL запросов
 
     vector:
-      dimension: 1024       # Размерность эмбеддингов (Qwen3-Embedding-8B)
+      dimension: 1024       # Размерность эмбеддингов
       index_type: "hnsw"    # Тип индекса
       hnsw:
         m: 16              # Количество связей

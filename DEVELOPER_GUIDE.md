@@ -129,7 +129,7 @@ ifas/
   - `provider.py` — `DeepSeekProvider` (основной класс)
   - `chat_executor.py` — выполнение LLM вызовов
   - `response_parser.py` — парсинг JSON ответов
-  - `embedding_handler.py` — генерация эмбеддингов (Qwen3-Embedding-8B, dim=4096)
+  - `embedding_handler.py` — генерация эмбеддингов (Qwen3-Embedding-8B, dim=1024)
   - `stats_persister.py` — сохранение статистики в БД
   - `debug_manager.py` — сохранение debug-файлов (prompts, responses)
   - `reasoning.py` — обработка reasoning текста
