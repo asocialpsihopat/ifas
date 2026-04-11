@@ -1,116 +1,130 @@
-# System Architecture (C4 Model)
+# Архитектура системы IFAS (C4 Model)
 
-## Context Diagram
+## Контекстная диаграмма (Context)
 
-```
-[Guest] --(fills)--> [Feedback Form] --(CSV)--> [Insomnia Analytics System]
-[Organizer] --(asks questions via Telegram)--> [Insomnia Analytics System]
-[Organizer] --(manages data via Web Admin)--> [Insomnia Analytics System]
-[Insomnia Analytics System] --(uses)--> [LLM Provider API (OpenRouter: DeepSeek R1 + Qwen)]
-```
-
-## Container Diagram
-
-```
-+-------------------+     +-------------------+     +-------------------+
-|   Telegram Bot    |     |     Web Admin     |     |    Background     |
-|    (aiogram)     |<---->| (FastAPI+Jinja2) |<---->|  Worker (Celery)  |
-+-------------------+     +-------------------+     +-------------------+
-        ^                         ^                         ^
-        |                         |                         |
-        v                         v                         v
-+-----------------------------------------------------------------------+
-|              PostgreSQL + pgvector (1024-dim embeddings)                |
-|           (feedbacks, chunks with JSONB answers)                       |
-+-----------------------------------------------------------------------+
-        ^                         ^                         ^
-        |                         |                         |
-        +-------------------------+-------------------------+
-                                  |
-                                  v
-                         +-------------------+
-                         |   Redis (broker)  |
-                         +-------------------+
+```mermaid
+graph LR
+    Guest[Гость фестиваля] -->|Заполняет форму| Form[Форма обратной связи]
+    Form -->|Экспорт CSV| CSV[CSV файл]
+    CSV -->|Загрузка| Admin[Веб-админка]
+    Organizer[Организатор] -->|Задаёт вопросы| Bot[Telegram бот]
+    Organizer -->|Управляет данными| Admin
+    Organizer -->|Загружает CSV| Admin
+    Admin -->|IFAS система| System[Insomnia Feedback Analysis System]
+    Bot -->|IFAS система| System
+    System -->|LLM API| OpenRouter[OpenRouter API]
+    OpenRouter -->|Модели| DeepSeek[deepseek/deepseek-v3.2]
+    OpenRouter -->|Эмбеддинги| Qwen[qwen/qwen3-embedding-8B]
 ```
 
-## Component Diagram (RAG Flow)
+## Контейнерная диаграмма (Container)
 
-```
-[User] -> [Telegram Bot] -> [RAG Engine]
-                          |
-                          v
-[Embedding Generator] -> [pgvector Search]
-                          |
-                          v
-[LLM Client] -> [OpenRouter API (DeepSeek)]
-                          |
-                          v
-[Response Formatter] -> [Bot] -> [User]
-```
+```mermaid
+graph TB
+    subgraph Клиенты
+        Guest[Гость]
+        Organizer[Организатор]
+    end
 
-## Data Flow (CSV Import & Processing)
+    subgraph IFAS Система
+        Bot[Telegram Bot\n(aiogram)]
+        Admin[Web Admin\n(FastAPI + Jinja2)]
+        Worker[Background Worker\n(Celery)]
+    end
 
-```
-1. Admin uploads CSV via Web Admin.
-2. FastAPI saves file and queues a Celery task.
-3. Celery task (process_csv_upload):
-   - Parses CSV, validates rows, inserts into raw_feedbacks + feedbacks.
-   - Groups feedbacks into batches (default: 5 per batch).
-4. Batch processing task (process_feedbacks_batch):
-   - Calls LLM (DeepSeek R1 with reasoning) to chunk multiple feedbacks at once.
-   - Generates embeddings with instruction prefixes (Qwen3-Embedding-8B).
-   - Stores chunks with 1024-dim L2-normalized embeddings.
-5. Prometheus metrics updated.
-```
+    subgraph Инфраструктура
+        DB[(PostgreSQL 17\n+ pgvector)]
+        Redis[(Redis\nброкер/кэш/буферы)]
+    end
 
-## Batch Processing Architecture
+    Organizer -->|HTTP| Admin
+    Organizer -->|Telegram| Bot
+    Guest -->|Форма| CSV[(CSV файл)]
+    CSV -.->|Загрузка| Admin
 
-```
-CSV Import Flow:
-+----------------+    +-------------------+    +---------------------+
-| process_csv_   | -> | Create feedback   | -> | Queue batch tasks   |
-| upload task    |    | records in DB     |    | (5 feedbacks each) |
-+----------------+    +-------------------+    +---------------------+
-                                                      |
-                                                      v
-                              +-----------------------------------+
-                              | process_feedbacks_batch task       |
-                              +-----------------------------------+
-                              | 1. Fetch feedbacks from DB        |
-                              | 2. Call LLM (R1 reasoning)       |
-                              |    - Parse multiple answers      |
-                              |    - Extract: text, sentiment,    |
-                              |      topics, chunk_type          |
-                              | 3. Generate embeddings          |
-                              |    - Add instruction prefixes    |
-                              |    - L2 normalize to 1024 dim  |
-                              | 4. Store chunks in DB          |
-                              +-----------------------------------+
+    Admin -->|HTTP API| Worker
+    Admin -->|SQL| DB
+    Admin -->|Кэш| Redis
+
+    Bot -->|AI messages| Admin
+    Bot -->|SQL| DB
+
+    Worker -->|SQL| DB
+    Worker -->|Брокер| Redis
+    Worker -->|LLM API| OpenRouter[OpenRouter]
+
+    Admin -.->|Healthcheck| Health[/health]
+    Admin -.->|Метрики| Metrics[/metrics]
 ```
 
-## Embedding Optimization (Qwen3-Embedding-8B)
+## Компонентная диаграмма RAG потока
 
+```mermaid
+graph LR
+    User[Пользователь] -->|Вопрос| Bot[Telegram Bot]
+    Bot -->|Текст вопроса| RAG[RAG Engine\n(app/services/rag.py)]
+    RAG -->|embed(question)| Embedding[Embedding Generator\n(app/llm/deepseek/embedding_handler.py)]
+    Embedding -->|1024-dim вектор| Search[pgvector Search\n(ChunkRepository.search_by_embedding)]
+    Search -->|Топ-K чанков| RAG
+    RAG -->|Промпт + контекст| LLM[LLM Client\n(DeepSeekProvider)]
+    LLM -->|OpenRouter API| OpenRouter[OpenRouter]
+    OpenRouter -->|Ответ| LLM
+    LLM -->|Ответ + источники| RAG
+    RAG -->|Форматированный ответ| Bot
+    Bot -->|Сообщение| User
 ```
-Instruction prefix format for chunks:
-Instruct: {type_instruction} Topics: {topics_list}
-Document: {chunk_text}
 
-Instruction prefix format for questions:
-{question_instruction}
-{question_text}
+## Диаграмма обработки CSV и чанкинга (Data Flow)
 
-Configuration (config/settings.yaml):
-- use_instruction_prefix: true/false
-- chunk_instructions: per-type english instructions
-- question_instruction: for RAG queries
+```mermaid
+graph TB
+    Admin[Организатор] -->|Загрузка CSV| Upload[POST /admin/upload-csv]
+    Upload -->|Файл| ParseCSV[process_csv_upload\nCelery task]
+    ParseCSV -->|Парсинг| SourceFB[Создание SourceFeedback\n(архив)]
+    ParseCSV -->|Нормализация| FB[Создание Feedback\n+ FeedbackAnswer]
+    ParseCSV -->|FFD-батчинг| Batches[Батчи отзывов\n(max_batch_tokens: 8000)]
+
+    Batches -->|Очередь| Stage1[process_feedbacks_batch\nstage=stage1]
+    Stage1 -->|LLM вызов| LLM1[deepseek/deepseek-v3.2\nreasoning: true, temp: 0.3]
+    LLM1 -->|Результат| Chunks[Создание Chunk\n(sentiment, topics, embedding)]
+    Chunks -->|emit| Event1[ChunkCreated event]
+    Event1 -->|async| EmbedGen[generate_embeddings_batch\nCelery task]
+    Stage1 -->|Обновление| Stage1Done[processing_stage = 'stage1']
+
+    Stage1Done -->|Авто-запуск| Stage2[process_feedbacks_batch\nstage=stage2]
+    Stage2 -->|LLM вызов| LLM2[deepseek/deepseek-v3.2\nreasoning: true, temp: 0.5]
+    LLM2 -->|Результат| UpdateFB[Обновление Feedback\n(headline, sentiment, topics)]
+    UpdateFB -->|Обновление| UpdateAnswers[Обновление FeedbackAnswer\n(headline, detailed_topics)]
+    UpdateAnswers -->|Завершение| Completed[processing_stage = 'completed'\nis_processed = True]
+
+    style LLM1 fill:#e1f5fe
+    style LLM2 fill:#e1f5fe
+    style Chunks fill:#fff3e0
+    style Completed fill:#e8f5e9
 ```
 
-## Deployment Diagram
+## Модели базы данных
 
-- Single VPS (2 vCPU, 4 GB RAM) running Docker containers:
-  - `app`: FastAPI + Telegram bot
-  - `db`: PostgreSQL 15+ with pgvector
-  - `redis`: Redis (broker)
-  - `worker`: Celery worker
-- All containers communicate via Docker network.
-- Prometheus metrics exposed on `/metrics` from `app` container.
+### Таблицы
+| Таблица | Описание |
+|---|---|
+| `source_feedbacks` | Архив исходных CSV данных (только для восстановления) |
+| `feedbacks` | Нормализованные данные отзывов (демография, метаданные, processing_stage) |
+| `feedback_answers` | Ответы на вопросы с метаданными (question_type, answer_text, sentiment, is_detailed, headline, detailed_topics) |
+| `chunks` | Смысловые чанки с эмбеддингами (pgvector, 1024-dim) |
+| `chunk_relations` | Связи между чанками (source → target, confidence) |
+| `questions` | Кэшированные вопросы пользователей с эмбеддингами |
+| `feedback_chunking_stats` | Статистика LLM вызовов (токены, стоимость, время, stage) |
+
+### Ключевые поля `feedbacks`
+- `processing_stage`: `null → stage1 → stage2 → completed`
+- `is_processed`: признак полной обработки
+- `stats_id`: ссылка на последний батч обработки
+
+## Развёртывание
+
+- **Docker**: Debian 13 slim, Python 3.13 (dist-packages), multi-stage build
+- **Сервисы**: `app`, `db`, `redis`, `worker`, `bot`
+- **Миграции**: Alembic (`alembic upgrade head`)
+- **Healthcheck**: `GET /health`
+- **Метрики**: `GET /metrics` (Prometheus)
