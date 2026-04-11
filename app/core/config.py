@@ -68,14 +68,15 @@ class LLMSettings(BaseModel):
     base_url: str = "https://openrouter.ai/v1"
     stage1: LLMStageSettings = Field(
         default_factory=lambda: LLMStageSettings(
-            model="deepseek/deepseek-chat",
-            reasoning_enabled=False,
+            model="deepseek/deepseek-v3.2",
+            reasoning_enabled=True,
+            reasoning_effort="medium",
             temperature=0.3,
         )
     )
     stage2: LLMStageSettings = Field(
         default_factory=lambda: LLMStageSettings(
-            model="deepseek/deepseek-r1-0528",
+            model="deepseek/deepseek-v3.2",
             reasoning_enabled=True,
             reasoning_effort="medium",
             temperature=0.5,
@@ -84,9 +85,9 @@ class LLMSettings(BaseModel):
     embedding: LLMEmbeddingSettings = Field(default_factory=LLMEmbeddingSettings)
     rag: LLMStageSettings = Field(
         default_factory=lambda: LLMStageSettings(
-            model="deepseek/deepseek-chat",
+            model="deepseek/deepseek-v3.2",
             reasoning_enabled=False,
-            temperature=0.3,
+            temperature=0.7,
         )
     )
 

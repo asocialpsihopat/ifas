@@ -13,7 +13,7 @@ from collections.abc import Callable
 from functools import wraps
 
 from fastapi import APIRouter, Response
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
 from app.core.config import get_app_settings
 
@@ -45,6 +45,17 @@ LLM_REQUESTS = Counter(
 RAG_REQUESTS = Counter(
     "ifas_rag_requests_total",
     "Total number of RAG requests",
+)
+
+# Gauge метрики
+TOPICS_TOTAL = Gauge(
+    "ifas_topics_total",
+    "Total unique topics in system",
+)
+
+AVG_CHUNKS_PER_FEEDBACK = Gauge(
+    "ifas_avg_chunks_per_feedback",
+    "Average chunks per processed feedback",
 )
 
 ERRORS = Counter(
@@ -123,7 +134,7 @@ LLM_COST = Counter(
 )
 
 # Info-метрика (версия приложения)
-from prometheus_client import Gauge, Info
+from prometheus_client import Info
 
 APP_INFO = Info(
     "ifas_app",
@@ -244,6 +255,41 @@ def increment_rag_requests() -> None:
     """Увеличивает счетчик RAG запросов."""
     if _is_metrics_enabled():
         RAG_REQUESTS.inc()
+
+
+def set_topics_total(count: int) -> None:
+    """
+    Устанавливает общее количество уникальных тем.
+
+    Args:
+        count: Количество уникальных тем.
+    """
+    if _is_metrics_enabled():
+        TOPICS_TOTAL.set(count)
+
+
+def set_avg_chunks_per_feedback(ratio: float) -> None:
+    """
+    Устанавливает среднее количество чанков на отзыв.
+
+    Args:
+        ratio: Среднее число чанков на отзыв.
+    """
+    if _is_metrics_enabled():
+        AVG_CHUNKS_PER_FEEDBACK.set(ratio)
+
+
+def update_avg_chunks_per_feedback(created_chunks: int, processed_feedbacks: int) -> None:
+    """
+    Вычисляет и устанавливает среднее количество чанков на отзыв.
+
+    Args:
+        created_chunks: Общее количество созданных чанков.
+        processed_feedbacks: Общее количество обработанных отзывов.
+    """
+    if _is_metrics_enabled() and processed_feedbacks > 0:
+        ratio = created_chunks / processed_feedbacks
+        AVG_CHUNKS_PER_FEEDBACK.set(ratio)
 
 
 def increment_errors(error_type: str) -> None:

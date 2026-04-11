@@ -93,14 +93,12 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
     from app.db.repositories import (
         FeedbackAnswerRepository,
         FeedbackRepository,
-        SourceFeedbackRepository,
     )
     from app.services.chunking import ChunkingService
 
     app_settings = get_app_settings()
     async with worker_session() as session:
         feedback_repo = FeedbackRepository(session)
-        source_feedback_repo = SourceFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
         feedback_answer_repo = FeedbackAnswerRepository(session)
 
@@ -109,9 +107,9 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             logger.error("feedback_not_found", feedback_id=feedback_id)
             return {"chunks_created": 0, "relations_created": 0}
 
-        source_feedback = await source_feedback_repo.get_by_id(feedback.source_id)
-        if not source_feedback:
-            logger.error("source_feedback_not_found", source_id=feedback.source_id)
+        feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback.id)
+        if not feedback_answers:
+            logger.error("feedback_answers_not_found", feedback_id=feedback_id)
             return {"chunks_created": 0, "relations_created": 0}
 
         # Update processing stage
@@ -124,20 +122,15 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
         chunking_service = ChunkingService()
         embedding_service = EmbeddingService()
 
-        for qtype, answer_text in (source_feedback.answers or {}).items():
-            if qtype in ["vibe", "praise", "problem", "solution", "proposal"]:
-                await feedback_answer_repo.create(
-                    feedback_id=feedback.id,
-                    question_type=qtype,
-                    answer_text=answer_text,
-                )
+        feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback.id)
+        answers_dict = {fa.question_type: fa.answer_text for fa in feedback_answers}
 
         feedbacks_for_llm = [
             {
                 "source_feedback_id": feedback.source_id,
                 "feedback_id": feedback.id,
                 "year": feedback.year,
-                "answers": source_feedback.answers or {},
+                "answers": answers_dict,
             }
         ]
 
@@ -554,12 +547,10 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
     from app.db.repositories import (
         FeedbackAnswerRepository,
         FeedbackRepository,
-        SourceFeedbackRepository,
     )
 
     async with worker_session() as session:
         feedback_repo = FeedbackRepository(session)
-        source_feedback_repo = SourceFeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
         feedback_answer_repo = FeedbackAnswerRepository(session)
 
@@ -573,30 +564,21 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                 logger.warning("feedback_not_found_in_batch", feedback_id=feedback_id)
                 continue
 
-            source_feedback = await source_feedback_repo.get_by_id(feedback.source_id)
-            if not source_feedback:
-                logger.warning("source_feedback_not_found", source_id=feedback.source_id)
+            feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback.id)
+            answers_dict = {fa.question_type: fa.answer_text for fa in feedback_answers}
+
+            if not answers_dict:
+                logger.warning("no_feedback_answers", feedback_id=feedback.id)
                 continue
-
-            await feedback_answer_repo.delete_by_feedback_id(feedback.id)
-
-            for qtype, answer_text in (source_feedback.answers or {}).items():
-                if qtype in ["vibe", "praise", "problem", "solution", "proposal"]:
-                    await feedback_answer_repo.create(
-                        feedback_id=feedback.id,
-                        question_type=qtype,
-                        answer_text=answer_text,
-                    )
 
             from app.db.dto import AnswerTexts
 
-            answers = source_feedback.answers or {}
             answer_texts = AnswerTexts(
-                vibe=answers.get("vibe", ""),
-                praise=answers.get("praise", ""),
-                problem=answers.get("problem", ""),
-                solution=answers.get("solution", ""),
-                proposal=answers.get("proposal", ""),
+                vibe=answers_dict.get("vibe", ""),
+                praise=answers_dict.get("praise", ""),
+                problem=answers_dict.get("problem", ""),
+                solution=answers_dict.get("solution", ""),
+                proposal=answers_dict.get("proposal", ""),
             )
 
             feedbacks_for_llm.append(
