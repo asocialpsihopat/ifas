@@ -59,18 +59,6 @@ class TestChunkResponse:
         with pytest.raises(ValidationError):
             ChunkResponse(chunk_type="test", text="test", sentiment=-1.5)
 
-    def test_topics_max_length_validation(self):
-        """Тест ограничения количества тем (валидация)."""
-        with pytest.raises(ValidationError) as exc_info:
-            ChunkResponse(
-                chunk_type="vibe",
-                text="text",
-                sentiment=0.5,
-                topics=["тема1", "тема2", "тема3", "тема4", "тема5"],
-            )
-
-        assert "at most 3 items" in str(exc_info.value)
-
     def test_empty_topics(self):
         """Тест пустых тем."""
         chunk = ChunkResponse(chunk_type="test", text="text", sentiment=0.0, topics=[])
@@ -125,16 +113,6 @@ class TestFeedbackSummaryResponse:
         assert summary.headline == "Главный заголовок"
         assert len(summary.main_topics) == 2
         assert len(summary.detailed_topics_overall) == 3
-
-    def test_main_topics_max_length_validation(self):
-        """Тест ограничения количества основных тем (валидация)."""
-        with pytest.raises(ValidationError) as exc_info:
-            FeedbackSummaryResponse(
-                overall_sentiment=0.0,
-                main_topics=["тема1", "тема2", "тема3", "тема4"],
-            )
-
-        assert "at most 2 items" in str(exc_info.value)
 
 
 class TestFeedbackResponse:

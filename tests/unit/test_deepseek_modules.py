@@ -272,7 +272,6 @@ class TestExecuteAndParse:
         mock_caller = MagicMock(spec=LLMCaller)
         mock_caller.call = AsyncMock(return_value=mock_response)
         mock_save_debug = AsyncMock()
-        mock_save_stats = AsyncMock()
 
         fb_input = FeedbackInput(
             feedback_id=1,
@@ -294,7 +293,6 @@ class TestExecuteAndParse:
             prompt_num=1,
             timestamp=1234567890,
             save_debug_fn=mock_save_debug,
-            save_stats_fn=mock_save_stats,
         )
 
         assert len(result) == 1
@@ -341,7 +339,6 @@ class TestExecuteAndParse:
             prompt_num=1,
             timestamp=1234567890,
             save_debug_fn=AsyncMock(),
-            save_stats_fn=AsyncMock(),
         )
 
         assert result == []

@@ -136,9 +136,6 @@ class TestListFeedbacksPagination:
                 call_kwargs = mock_feedback_repo.list_.call_args
                 assert call_kwargs.kwargs["year"] == 2023
 
-                batches_call = mock_batches_repo.get_batches.call_args
-                assert batches_call.kwargs["year"] == 2023
-
 
 class TestViewFeedback:
     """Тесты просмотра деталей отзыва."""

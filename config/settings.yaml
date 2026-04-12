@@ -16,9 +16,9 @@ database:
 vector:
   index_type: "hnsw"
   hnsw:
-    m: 16
-    ef_construction: 64
-    ef_search: 40
+    m: 32
+    ef_construction: 128
+    ef_search: 200
 
 rag:
   top_k: 10

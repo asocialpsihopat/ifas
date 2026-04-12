@@ -185,6 +185,12 @@ class TestProcessFeedbacksBatchAsync:
         mock_answer_repo.delete_by_feedback_id = AsyncMock()
         mock_answer_repo.create = AsyncMock()
         mock_answer_repo.update_by_feedback_and_type = AsyncMock()
+        mock_answer_repo.get_by_feedback_id = AsyncMock(
+            return_value=[
+                MagicMock(question_type="vibe", answer_text="Good vibe"),
+                MagicMock(question_type="praise", answer_text="Great event"),
+            ]
+        )
 
         mock_chunking_service = MagicMock()
         mock_chunking_service.analyze_feedbacks_batch = AsyncMock(return_value=[])
