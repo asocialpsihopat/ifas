@@ -35,7 +35,6 @@ from app.db.dto import FeedbackInput
 from app.db.models import Chunk, Feedback
 from app.services.batch_batcher import create_token_batches
 from app.services.chunking import ChunkingService
-
 from tools.common import create_tool_session_maker
 
 logger = get_logger(__name__)
@@ -165,16 +164,14 @@ async def fetch_feedbacks(
 
         if feedback_ids:
             query = select(Feedback).where(Feedback.id.in_(feedback_ids)).order_by(Feedback.id)
+        elif stage == "stage1":
+            query = query.where(
+                (Feedback.processing_stage.is_(None)) | (Feedback.processing_stage == "stage1")
+            )
         else:
-            if stage == "stage1":
-                query = query.where(
-                    (Feedback.processing_stage.is_(None)) | (Feedback.processing_stage == "stage1")
-                )
-            else:
-                query = query.where(
-                    (Feedback.processing_stage == "stage1")
-                    | (Feedback.processing_stage == "stage2")
-                )
+            query = query.where(
+                (Feedback.processing_stage == "stage1") | (Feedback.processing_stage == "stage2")
+            )
 
         if limit:
             query = query.limit(limit)
@@ -347,7 +344,7 @@ async def generate_prompts(
     if feedback_ids is None and first_id is not None and last_id is not None:
         feedback_ids = list(range(first_id, last_id + 1))
 
-    print(f"Загрузка feedbacks...")
+    print("Загрузка feedbacks...")
     feedbacks, loaded_ids = await fetch_feedbacks(session_maker, stage, feedback_ids, limit)
 
     if not feedbacks:
@@ -367,7 +364,7 @@ async def generate_prompts(
     elif batch_mode == "single":
         print(f"Режим single: {len(batches)} батчей")
     else:
-        print(f"Режим all: 1 батч")
+        print("Режим all: 1 батч")
 
     print()
 
@@ -479,7 +476,7 @@ async def main() -> None:
             print(f"Ошибка парсинга IDs: {e}", file=sys.stderr)
             sys.exit(1)
 
-    print(f"=== Генерация промптов ===")
+    print("=== Генерация промптов ===")
     print(f"Stage: {args.stage}")
     print(f"Режим: {mode}")
     print(f"Батчинг: {args.batch_mode}")

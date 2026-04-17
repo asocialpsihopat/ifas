@@ -4,9 +4,6 @@
 
 from datetime import datetime
 
-import pytest
-from pydantic import ValidationError
-
 from app.llm.deepseek.csv_schemas import CSVFeedbackRow
 
 

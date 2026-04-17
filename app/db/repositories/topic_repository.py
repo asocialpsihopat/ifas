@@ -113,22 +113,29 @@ class TopicRepository:
                 func.array_agg(unnested_topics.c.chunk_type).label("chunk_types"),
             ).group_by(unnested_topics.c.topic)
 
-            if sort_by == "topic":
-                count_stmt = count_stmt.order_by(
-                    sort_direction(func.lower(unnested_topics.c.topic))
-                )
-            elif sort_by == "count":
-                count_stmt = count_stmt.order_by(sort_direction(func.count(unnested_topics.c.id)))
-            elif sort_by == "median_sentiment":
-                count_stmt = count_stmt.order_by(
-                    sort_direction(func.avg(unnested_topics.c.sentiment))
-                )
-            elif sort_by in ("praise", "problem", "proposal", "solution", "vibe"):
-                count_stmt = count_stmt.order_by(
-                    sort_direction(
-                        func.sum(func.cast(unnested_topics.c.chunk_type == sort_by, Integer))
-                    )
-                )
+            ORDER_BY_FACTORIES = {
+                "topic": lambda: func.lower(unnested_topics.c.topic),
+                "count": lambda: func.count(unnested_topics.c.id),
+                "median_sentiment": lambda: func.avg(unnested_topics.c.sentiment),
+                "praise": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "praise", Integer)
+                ),
+                "problem": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "problem", Integer)
+                ),
+                "proposal": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "proposal", Integer)
+                ),
+                "solution": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "solution", Integer)
+                ),
+                "vibe": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "vibe", Integer)
+                ),
+            }
+
+            if sort_by in ORDER_BY_FACTORIES:
+                count_stmt = count_stmt.order_by(sort_direction(ORDER_BY_FACTORIES[sort_by]()))
 
             total_stmt = select(func.count()).select_from(
                 select(unnested_topics.c.topic).distinct().subquery()
@@ -142,28 +149,22 @@ class TopicRepository:
 
             topics = []
             for row in rows:
-                sentiments = []
+                sentiments: list[float] = []
                 chunk_types = row.chunk_types or []
                 raw_sentiments = row.sentiments or []
-                praise_s = []
-                problem_s = []
-                proposal_s = []
-                solution_s = []
-                vibe_s = []
+                sentiment_by_type: dict[str, list[float]] = {
+                    "praise": [],
+                    "problem": [],
+                    "proposal": [],
+                    "solution": [],
+                    "vibe": [],
+                }
                 for s, ct in zip(raw_sentiments, chunk_types):
                     if s is not None:
-                        s = float(s)
-                        sentiments.append(s)
-                        if ct == "praise":
-                            praise_s.append(s)
-                        elif ct == "problem":
-                            problem_s.append(s)
-                        elif ct == "proposal":
-                            proposal_s.append(s)
-                        elif ct == "solution":
-                            solution_s.append(s)
-                        elif ct == "vibe":
-                            vibe_s.append(s)
+                        sentiment = float(s)
+                        sentiments.append(sentiment)
+                        if ct in sentiment_by_type:
+                            sentiment_by_type[ct].append(sentiment)
                 topics.append(
                     {
                         "topic": row.topic,
@@ -174,11 +175,15 @@ class TopicRepository:
                         "solution": row.solution or 0,
                         "vibe": row.vibe or 0,
                         "total_median_sentiment": _calculate_median(sentiments),
-                        "praise_median_sentiment": _calculate_median(praise_s),
-                        "problem_median_sentiment": _calculate_median(problem_s),
-                        "proposal_median_sentiment": _calculate_median(proposal_s),
-                        "solution_median_sentiment": _calculate_median(solution_s),
-                        "vibe_median_sentiment": _calculate_median(vibe_s),
+                        "praise_median_sentiment": _calculate_median(sentiment_by_type["praise"]),
+                        "problem_median_sentiment": _calculate_median(sentiment_by_type["problem"]),
+                        "proposal_median_sentiment": _calculate_median(
+                            sentiment_by_type["proposal"]
+                        ),
+                        "solution_median_sentiment": _calculate_median(
+                            sentiment_by_type["solution"]
+                        ),
+                        "vibe_median_sentiment": _calculate_median(sentiment_by_type["vibe"]),
                     }
                 )
 
@@ -299,22 +304,29 @@ class TopicRepository:
                 func.array_agg(unnested_topics.c.feedback_id).label("feedback_ids"),
             ).group_by(unnested_topics.c.topic)
 
-            if sort_by == "topic":
-                count_stmt = count_stmt.order_by(
-                    sort_direction(func.lower(unnested_topics.c.topic))
-                )
-            elif sort_by == "count":
-                count_stmt = count_stmt.order_by(sort_direction(func.count(unnested_topics.c.id)))
-            elif sort_by == "median_sentiment":
-                count_stmt = count_stmt.order_by(
-                    sort_direction(func.avg(unnested_topics.c.sentiment))
-                )
-            elif sort_by in ("praise", "problem", "proposal", "solution", "vibe"):
-                count_stmt = count_stmt.order_by(
-                    sort_direction(
-                        func.sum(func.cast(unnested_topics.c.chunk_type == sort_by, Integer))
-                    )
-                )
+            ORDER_BY_FACTORIES = {
+                "topic": lambda: func.lower(unnested_topics.c.topic),
+                "count": lambda: func.count(unnested_topics.c.id),
+                "median_sentiment": lambda: func.avg(unnested_topics.c.sentiment),
+                "praise": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "praise", Integer)
+                ),
+                "problem": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "problem", Integer)
+                ),
+                "proposal": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "proposal", Integer)
+                ),
+                "solution": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "solution", Integer)
+                ),
+                "vibe": lambda: func.sum(
+                    func.cast(unnested_topics.c.chunk_type == "vibe", Integer)
+                ),
+            }
+
+            if sort_by in ORDER_BY_FACTORIES:
+                count_stmt = count_stmt.order_by(sort_direction(ORDER_BY_FACTORIES[sort_by]()))
 
             total_stmt = select(func.count()).select_from(
                 select(unnested_topics.c.topic).distinct().subquery()

@@ -41,7 +41,7 @@ class ErrorMessageLoader:
             Текст сообщения или пустая строка если не найдено.
         """
         messages = cls._load()
-        return messages.get(category, {}).get(key, "")
+        return str(messages.get(category, {}).get(key, ""))  # type: ignore[no-any-return]
 
 
 def get_error_message(category: str, key: str) -> str:

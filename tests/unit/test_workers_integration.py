@@ -4,9 +4,7 @@
 Тестируют бизнес-логику задач с мокированными зависимостями.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
-
-import pytest
+from unittest.mock import MagicMock, patch
 
 
 class TestParseCsvRow:
@@ -68,6 +66,101 @@ class TestParseCsvRow:
         assert answered_at is None
         assert metadata["age"] == "25—34"
         assert answers["vibe"] == "Друзья"
+
+    def test_parses_first_time_yes(self):
+        """Тест: first_time = 'да' преобразуется в True."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {
+            "Сколько вам лет?": "18—24",
+            "В какой сфере вы работаете?": "IT",
+            "Какая у вас позиция?": "Разработчик",
+            "Что такое «Бессонница» для вас?": "Вайб",
+            "Вы были первый раз на «Бессоннице»?": "Да",
+        }
+
+        _, metadata, _, first_time, _ = parse_csv_row(
+            row, {"Что такое «Бессонница» для вас?": "vibe"}
+        )
+
+        assert first_time is True
+
+    def test_parses_first_time_no(self):
+        """Тест: first_time = 'нет' преобразуется в False."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {
+            "Сколько вам лет?": "18—24",
+            "В какой сфере вы работаете?": "IT",
+            "Какая у вас позиция?": "Разработчик",
+            "Что такое «Бессонница» для вас?": "Вайб",
+            "Вы были первый раз на «Бессоннице»?": "Нет",
+        }
+
+        _, metadata, _, first_time, _ = parse_csv_row(
+            row, {"Что такое «Бессонница» для вас?": "vibe"}
+        )
+
+        assert first_time is False
+
+    def test_parses_first_time_empty(self):
+        """Тест: first_time пустой -> None."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {
+            "Сколько вам лет?": "18—24",
+            "В какой сфере вы работаете?": "IT",
+            "Какая у вас позиция?": "Разработчик",
+            "Что такое «Бессонница» для вас?": "Вайб",
+            "Вы были первый раз на «Бессоннице»?": "",
+        }
+
+        _, metadata, _, first_time, _ = parse_csv_row(
+            row, {"Что такое «Бессонница» для вас?": "vibe"}
+        )
+
+        assert first_time is None
+
+    def test_parses_willing_to_help_yes(self):
+        """Тест: willing_to_help = 'да' преобразуется в True."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {
+            "Сколько вам лет?": "18—24",
+            "В какой сфере вы работаете?": "IT",
+            "Какая у вас позиция?": "Разработчик",
+            "Что такое «Бессонница» для вас?": "Вайб",
+            "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?": "Да",
+        }
+
+        question_type = "Что такое «Бессонница» для вас?"
+        willing_key = "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?"
+
+        _, _, _, _, willing_to_help = parse_csv_row(
+            row, {question_type: "vibe", willing_key: "willing_to_help"}
+        )
+
+        assert willing_to_help is True
+
+    def test_handles_missing_optional_fields(self):
+        """Тест: отсутствующие опциональные поля не вызывают ошибку."""
+        from app.workers.tasks import parse_csv_row
+
+        row = {
+            "Что такое «Бессонница» для вас?": "Вайб",
+        }
+
+        answers, metadata, answered_at, first_time, willing_to_help = parse_csv_row(
+            row, {"Что такое «Бессонница» для вас?": "vibe"}
+        )
+
+        assert answers == {"vibe": "Вайб"}
+        assert metadata["age"] is None
+        assert metadata["occupation"] is None
+        assert metadata["position"] is None
+        assert answered_at is None
+        assert first_time is None
+        assert willing_to_help is None
 
 
 class TestFlushBatchBuffers:

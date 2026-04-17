@@ -619,10 +619,11 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                             for chunk in existing_chunks
                         }
                         if isinstance(fb, FeedbackInput):
-                            fb = replace(fb, answers_basics=answers_basics)
+                            fb_updated = replace(fb, answers_basics=answers_basics)
+                            updated_feedbacks.append(fb_updated)
                         else:
                             fb["answers_basics"] = answers_basics
-                updated_feedbacks.append(fb)
+                            updated_feedbacks.append(fb)
             feedbacks_for_llm = updated_feedbacks
 
         results = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)

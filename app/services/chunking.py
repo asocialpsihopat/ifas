@@ -179,13 +179,14 @@ class ChunkingService:
             # Extract answers_basics from stage1 results to pass to stage2
             if stage1_results:
                 stage1_answers_basics = self.extract_answers_basics_from_results(stage1_results)
-                # Создаём копии feedbacks для stage2, чтобы не мутировать входные данные
                 stage2_feedbacks = []
                 for fb in feedbacks:
                     fb_id = fb.feedback_id
                     if fb_id in stage1_answers_basics:
-                        fb = replace(fb, answers_basics=stage1_answers_basics[fb_id])
-                    stage2_feedbacks.append(fb)
+                        fb_updated = replace(fb, answers_basics=stage1_answers_basics[fb_id])
+                        stage2_feedbacks.append(fb_updated)
+                    else:
+                        stage2_feedbacks.append(fb)
             else:
                 stage2_feedbacks = feedbacks
 

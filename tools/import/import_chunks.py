@@ -20,12 +20,11 @@ from sqlalchemy import select
 
 from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
-from app.db.models import Chunk, Feedback
+from app.db.models import Feedback
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, FeedbackRepository
 from app.llm.base import FeedbackResult
 from app.llm.deepseek.response_parser import parse_feedbacks_results
 from app.services.chunking import EmbeddingService
-
 from tools.common import create_tool_session_maker
 
 logger = get_logger(__name__)
@@ -192,11 +191,11 @@ async def import_results(
     print(f"Найдено feedbacks в файле: {len(feedbacks_from_json)}")
 
     feedback_ids = feedback_ids_filter or feedback_ids_from_json
-    print(f"Загрузка feedbacks из БД...")
+    print("Загрузка feedbacks из БД...")
     feedbacks_input = await fetch_feedbacks_input(session_maker, feedback_ids)
     print(f"Загружено feedbacks: {len(feedbacks_input)}")
 
-    print(f"Парсинг и валидация...")
+    print("Парсинг и валидация...")
     results = parse_feedbacks_results(
         parsed_result=data,
         feedbacks_input=feedbacks_input,
@@ -388,7 +387,7 @@ async def main() -> None:
             print(f"Ошибка парсинга IDs: {e}", file=sys.stderr)
             sys.exit(1)
 
-    print(f"=== Импорт результатов LLM ===")
+    print("=== Импорт результатов LLM ===")
     print(f"Stage: {args.stage}")
     print(f"Dry-run: {args.dry_run}")
     print(f"Генерация эмбеддингов: {args.generate_embeddings}")

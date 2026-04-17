@@ -4,18 +4,21 @@
 Содержит функции для расчёта цветов на основе типа чанка и сентимента.
 """
 
+from __future__ import annotations
+
 from pathlib import Path
+from typing import Any
 
 import yaml
 
 
-def _load_colors() -> dict:
+def _load_colors() -> dict[str, Any]:
     """Загружает конфигурацию цветов из settings.yaml."""
     config_path = Path("config/settings.yaml")
     if config_path.exists():
         with open(config_path) as f:
-            config = yaml.safe_load(f) or {}
-            return config.get("colors", {}).get("chunks", {})
+            config: dict[str, Any] = yaml.safe_load(f) or {}
+            return config.get("colors", {}).get("chunks", {})  # type: ignore[no-any-return]
     return {}
 
 
@@ -101,15 +104,15 @@ def get_chunk_color(chunk_type: str, sentiment: float) -> str:
     Returns:
         HEX цвет фона для отображения.
     """
-    colors = _load_colors()
+    colors: dict[str, Any] = _load_colors()
 
     # Фиксированные цвета для типов
     if chunk_type == "proposal":
-        return colors.get("proposal", "#3b82f6")
+        return str(colors.get("proposal", "#3b82f6"))
     if chunk_type == "solution":
-        return colors.get("solution", "#14b8a6")
+        return str(colors.get("solution", "#14b8a6"))
     if chunk_type == "vibe":
-        return colors.get("vibe", "#f97316")
+        return str(colors.get("vibe", "#f97316"))
 
     # Для похвалы и проблем - интерполяция по сентименту
     sentiment = max(-1.0, min(1.0, sentiment))  # ограничиваем диапазон

@@ -73,24 +73,6 @@ _CHUNK_TYPE_MAP = {
     "vibe": "vibe",
 }
 
-# Маппинг названий типов чанков (рус/eng) → ключ для репозитория
-_CHUNK_TYPE_MAP = {
-    "похвала": "praises",
-    "praises": "praises",
-    "проблема": "problems",
-    "проблемы": "problems",
-    "problems": "problems",
-    "предложение": "proposals",
-    "предложения": "proposals",
-    "proposals": "proposals",
-    "решение": "solutions",
-    "решения": "solutions",
-    "solutions": "solutions",
-    "вайб": "vibe",
-    "вайбы": "vibe",
-    "vibe": "vibe",
-}
-
 # Формируем HELP_TEXT из шаблона
 HELP_TEXT = render_bot_template(
     "help.txt",

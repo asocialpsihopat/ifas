@@ -14,15 +14,15 @@ Requires:
     export OPENROUTER_API_KEY=your_key_here
 """
 
+import argparse
+import json
 import os
 import sys
-import json
-import argparse
 
 # Add current directory to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_deepseek import run_benchmark, regenerate_report, retry_failed_requests, MODELS, PROVIDERS
+from test_deepseek import MODELS, PROVIDERS, regenerate_report, retry_failed_requests, run_benchmark
 
 
 def main():
@@ -50,7 +50,7 @@ def main():
 
     # Load test data
     try:
-        with open("test_data.json", "r") as f:
+        with open("test_data.json") as f:
             test_feedbacks = json.load(f)
     except FileNotFoundError:
         print("Error: test_data.json not found")
@@ -62,7 +62,7 @@ def main():
         fb_id = fb.get("id", fb.get("feedback_id", "?"))
         print(f"  - Feedback #{fb_id}")
 
-    print(f"\nConfiguration:")
+    print("\nConfiguration:")
     print(f"  Models: {len(MODELS)}")
     print(f"  Providers: {len(PROVIDERS)}")
     print(f"  Total tests: {len(MODELS) * len(PROVIDERS) * len(test_feedbacks)}")
@@ -75,11 +75,12 @@ def main():
 
     # Handle modes
     if args.regenerate_report:
-        print(f"\nMode: REGENERATE REPORT (no API calls)")
+        print("\nMode: REGENERATE REPORT (no API calls)")
         print("Loading cache...")
 
-        from test_deepseek import load_cache
         from pathlib import Path
+
+        from test_deepseek import load_cache
 
         cache = load_cache(Path(cache_path))
 
@@ -95,15 +96,16 @@ def main():
             output_path,
         )
 
-        print(f"\nReport regenerated!")
+        print("\nReport regenerated!")
         print(f"Report: {output_path}")
         return
 
     if args.retry_failed:
-        print(f"\nMode: RETRY FAILED (only failed requests from cache)")
+        print("\nMode: RETRY FAILED (only failed requests from cache)")
+
+        from pathlib import Path
 
         from test_deepseek import load_cache
-        from pathlib import Path
 
         cache = load_cache(Path(cache_path))
 
@@ -130,14 +132,14 @@ def main():
             retry_delay=5,
         )
 
-        print(f"\nRetry complete!")
+        print("\nRetry complete!")
         print(f"Report: {output_path}")
         return
 
     if args.force:
-        print(f"  Mode: FORCE (cache ignored)")
+        print("  Mode: FORCE (cache ignored)")
     else:
-        print(f"  Mode: RESUME (using cache)")
+        print("  Mode: RESUME (using cache)")
     print()
 
     # Normal run
@@ -152,7 +154,7 @@ def main():
         force=args.force,
     )
 
-    print(f"\nBenchmark complete!")
+    print("\nBenchmark complete!")
     print(f"Report: {output_path}")
 
 

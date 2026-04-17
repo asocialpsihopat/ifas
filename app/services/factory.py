@@ -7,8 +7,7 @@
 
 from app.llm.base import LLMProvider
 from app.llm.deepseek import get_llm_provider
-from app.services.chunking import ChunkingService
-from app.services.embeddings import EmbeddingService
+from app.services.chunking import ChunkingService, EmbeddingService
 from app.services.prompt_builder import PromptBuilder
 from app.services.rag import RagService
 

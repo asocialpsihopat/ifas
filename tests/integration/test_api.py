@@ -5,7 +5,7 @@
 но без HTTP-слоя и без реальной БД.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -99,8 +99,9 @@ class TestEventEmitter:
 
     def test_emit_calls_registered_handlers(self):
         """Тест: emit вызывает обработчики для зарегистрированного типа события."""
-        from app.events import EventEmitter, ChunkCreated
         from datetime import datetime
+
+        from app.events import ChunkCreated, EventEmitter
 
         emitter = EventEmitter()
         received_events = []
@@ -124,8 +125,9 @@ class TestEventEmitter:
 
     def test_emit_ignores_unregistered_events(self):
         """Тест: emit без обработчиков не вызывает ошибок."""
-        from app.events import EventEmitter, ChunkCreated
         from datetime import datetime
+
+        from app.events import ChunkCreated, EventEmitter
 
         emitter = EventEmitter()
 

@@ -1,7 +1,5 @@
 """Тесты модуля исключений базы данных."""
 
-import pytest
-
 from app.db.exceptions import DatabaseOperationError
 
 

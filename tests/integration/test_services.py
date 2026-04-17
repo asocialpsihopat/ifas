@@ -5,14 +5,13 @@
 внешними зависимостями (LLM, БД).
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from app.db.dto import AnswerTexts, FeedbackInput
 from app.llm.base import (
     AnswerDetail,
-    ChatResult,
     ChunkResult,
     EmbeddingResult,
     FeedbackResult,
@@ -267,8 +266,9 @@ class TestEventSystemIntegration:
 
     def test_emit_calls_all_registered_handlers(self):
         """Тест: emit вызывает все зарегистрированные обработчики."""
-        from app.events import EventEmitter, ChunkCreated
         from datetime import datetime
+
+        from app.events import ChunkCreated, EventEmitter
 
         emitter = EventEmitter()
         received = []
@@ -297,8 +297,8 @@ class TestEventSystemIntegration:
 
     def test_emit_ignores_unregistered_event_types(self):
         """Тест: emit игнорирует незарегистрированные типы событий."""
-        from app.events import EventEmitter, ChunkCreated
-        from datetime import datetime
+
+        from app.events import ChunkCreated, EventEmitter
 
         emitter = EventEmitter()
         call_count = 0
@@ -318,8 +318,9 @@ class TestEventSystemIntegration:
 
     def test_handler_exception_does_not_break_others(self):
         """Тест: исключение в одном обработчике не ломает другие."""
-        from app.events import EventEmitter, ChunkCreated
         from datetime import datetime
+
+        from app.events import ChunkCreated, EventEmitter
 
         emitter = EventEmitter()
         received = []

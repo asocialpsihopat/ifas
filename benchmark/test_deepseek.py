@@ -6,14 +6,13 @@ DeepSeek Chunking Benchmark
 """
 
 import json
+import os
 import subprocess
 import time
-import os
-from dataclasses import dataclass, asdict
-from typing import Optional, TextIO
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-
+from typing import TextIO
 
 # Глобальные настройки
 LOG_FILE: TextIO | None = None
@@ -58,7 +57,7 @@ class TestResult:
     """Результат тестирования одной комбинации."""
 
     model: str
-    provider: Optional[str]
+    provider: str | None
     feedback_id: int
     chunks: list[dict]
     chunk_count: int
@@ -69,9 +68,9 @@ class TestResult:
     cost_per_1k: float
     duration_ms: float = 0.0
     retries: int = 0
-    error: Optional[str] = None
-    request_log_path: Optional[str] = None
-    response_log_path: Optional[str] = None
+    error: str | None = None
+    request_log_path: str | None = None
+    response_log_path: str | None = None
     status: str = "new"  # new, cached, success, error
 
 
@@ -100,16 +99,16 @@ def load_cache(cache_path: Path) -> dict:
         return {"version": CACHE_VERSION, "results": []}
 
     try:
-        with open(cache_path, "r", encoding="utf-8") as f:
+        with open(cache_path, encoding="utf-8") as f:
             cache = json.load(f)
 
         if cache.get("version") != CACHE_VERSION:
-            log(f"  [CACHE] Version mismatch, starting fresh cache")
+            log("  [CACHE] Version mismatch, starting fresh cache")
             return {"version": CACHE_VERSION, "results": []}
 
         log(f"  [CACHE] Loaded {len(cache.get('results', []))} cached results")
         return cache
-    except (json.JSONDecodeError, IOError) as e:
+    except (OSError, json.JSONDecodeError) as e:
         log(f"  [CACHE] Error loading cache: {e}, starting fresh")
         return {"version": CACHE_VERSION, "results": []}
 
@@ -119,13 +118,13 @@ def save_cache(cache_path: Path, cache: dict):
     try:
         with open(cache_path, "w", encoding="utf-8") as f:
             json.dump(cache, f, ensure_ascii=False, indent=2)
-    except IOError as e:
+    except OSError as e:
         log(f"  [CACHE] Error saving cache: {e}")
 
 
 def get_cached_result(
-    cache: dict, model: str, provider: Optional[str], feedback_id: int
-) -> Optional[TestResult]:
+    cache: dict, model: str, provider: str | None, feedback_id: int
+) -> TestResult | None:
     """Находит результат в кэше."""
     provider_name = provider or "auto"
     for r in cache.get("results", []):
@@ -295,7 +294,7 @@ def get_tool_schema():
 def make_api_request(
     model: str,
     messages: list,
-    provider: Optional[str] = None,
+    provider: str | None = None,
     temperature: float = 0.3,
     timeout: int = DEFAULT_TIMEOUT,
     request_id: str = "",
@@ -377,7 +376,7 @@ def make_api_request(
 
 def run_single_test(
     model: ModelInfo,
-    provider: Optional[str],
+    provider: str | None,
     feedback: dict,
     timeout: int = DEFAULT_TIMEOUT,
     request_id: str = "",
@@ -428,7 +427,7 @@ def run_single_test(
 
             # Timeout требует retry
             if "timeout" in last_error.lower() and attempt < retry_attempts - 1:
-                log(f"  [TIMEOUT] Will retry...")
+                log("  [TIMEOUT] Will retry...")
                 continue
 
             # Другие ошибки тоже retry если есть попытки
@@ -465,7 +464,7 @@ def run_single_test(
             # Проверяем на 0 chunks - это тоже требует retry
             if len(chunks) == 0 and attempt < retry_attempts - 1:
                 last_error = "0 chunks returned"
-                log(f"  [ZERO CHUNKS] Retrying...")
+                log("  [ZERO CHUNKS] Retrying...")
                 continue
 
             request_log = f"/tmp/benchmark_req_{request_id}_attempt{attempt + 1}.json"
@@ -654,7 +653,7 @@ def run_benchmark(
         total_errors = len(failed_requests)
 
         log(f"\n{'=' * 60}")
-        log(f"Benchmark complete!")
+        log("Benchmark complete!")
         log(f"Total tests: {total_tests}")
         log(f"Skipped from cache: {skipped_from_cache}")
         log(f"Total time: {total_duration:.2f}s ({total_duration / 60:.1f} min)")
@@ -754,7 +753,7 @@ def retry_failed_requests(
     # Инициализируем логирование
     if log_path:
         set_log_file(log_path)
-        log(f"Retrying failed requests from cache")
+        log("Retrying failed requests from cache")
 
     logs_dir = os.path.join(os.path.dirname(output_path) or "output", "logs")
     os.makedirs(logs_dir, exist_ok=True)
@@ -1103,7 +1102,7 @@ def generate_html_report(
                     html += f"""                <td class="chunks-cell {chunks_class}">{r.chunk_count}</td>
 """
                 else:
-                    html += f"""                <td>-</td>
+                    html += """                <td>-</td>
 """
 
             cost_str = f"${total_cost:.6f}"
@@ -1248,7 +1247,7 @@ def generate_html_report(
 
 if __name__ == "__main__":
     # Загрузка тестовых данных
-    with open("test_data.json", "r") as f:
+    with open("test_data.json") as f:
         test_feedbacks = json.load(f)
 
     print(f"Loaded {len(test_feedbacks)} test feedbacks")

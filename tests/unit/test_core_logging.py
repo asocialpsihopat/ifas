@@ -2,8 +2,6 @@
 
 from unittest.mock import patch
 
-import structlog
-
 
 class TestGetLogger:
     """Тесты функции get_logger."""

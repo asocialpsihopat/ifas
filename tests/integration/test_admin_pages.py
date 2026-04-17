@@ -14,8 +14,6 @@ import subprocess
 import sys
 import tempfile
 
-import pytest
-
 # Все GET-эндпоинты для проверки
 GET_ENDPOINTS = [
     "/admin/feedbacks",

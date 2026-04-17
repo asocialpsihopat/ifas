@@ -11,8 +11,11 @@ Classes:
     LLMSettings: Настройки LLM для всех этапов.
 """
 
+from __future__ import annotations
+
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, Field
@@ -206,59 +209,59 @@ class AppSettings:
                 self._data = yaml.safe_load(f) or {}
 
     @property
-    def app(self) -> dict:
+    def app(self) -> dict[str, Any]:
         """Возвращает настройки приложения."""
-        return self._data.get("app", {})
+        return self._data.get("app", {})  # type: ignore[no-any-return]
 
     @property
-    def database(self) -> dict:
+    def database(self) -> dict[str, Any]:
         """Возвращает настройки базы данных."""
-        return self._data.get("database", {})
+        return self._data.get("database", {})  # type: ignore[no-any-return]
 
     @property
-    def vector(self) -> dict:
+    def vector(self) -> dict[str, Any]:
         """Возвращает настройки векторного поиска."""
-        return self._data.get("vector", {})
+        return self._data.get("vector", {})  # type: ignore[no-any-return]
 
     @property
-    def rag(self) -> dict:
+    def rag(self) -> dict[str, Any]:
         """Возвращает настройки RAG."""
-        return self._data.get("rag", {})
+        return self._data.get("rag", {})  # type: ignore[no-any-return]
 
     @property
-    def telegram(self) -> dict:
+    def telegram(self) -> dict[str, Any]:
         """Возвращает настройки Telegram."""
-        return self._data.get("telegram", {})
+        return self._data.get("telegram", {})  # type: ignore[no-any-return]
 
     @property
     def csv(self) -> dict:
         """Возвращает настройки CSV."""
-        return self._data.get("csv", {})
+        return self._data.get("csv", {})  # type: ignore[no-any-return]
 
     @property
-    def processing(self) -> dict:
+    def processing(self) -> dict[str, Any]:
         """Возвращает настройки обработки."""
-        return self._data.get("processing", {})
+        return self._data.get("processing", {})  # type: ignore[no-any-return]
 
     @property
-    def metrics(self) -> dict:
+    def metrics(self) -> dict[str, Any]:
         """Возвращает настройки метрик."""
-        return self._data.get("metrics", {})
+        return self._data.get("metrics", {})  # type: ignore[no-any-return]
 
     @property
-    def logging(self) -> dict:
+    def logging(self) -> dict[str, Any]:
         """Возвращает настройки логирования."""
-        return self._data.get("logging", {})
+        return self._data.get("logging", {})  # type: ignore[no-any-return]
 
     @property
-    def emojis(self) -> dict:
+    def emojis(self) -> dict[str, Any]:
         """Возвращает маппинг emoji для типов чанков и метаданных."""
-        return self._data.get("emojis", {})
+        return self._data.get("emojis", {})  # type: ignore[no-any-return]
 
     @property
-    def chunk_type_names(self) -> dict:
+    def chunk_type_names(self) -> dict[str, Any]:
         """Возвращает маппинг русских названий для типов чанков."""
-        return self._data.get("chunk_type_names", {})
+        return self._data.get("chunk_type_names", {})  # type: ignore[no-any-return]
 
     @property
     def llm(self) -> LLMSettings:
@@ -284,22 +287,22 @@ class AppSettings:
     @property
     def chunk_batch_size(self) -> int:
         """Возвращает размер батча для обработки отзывов."""
-        return self.processing.get("chunk_batch_size", 5)
+        return int(self.processing.get("chunk_batch_size", 5))  # type: ignore[return-value]
 
     @property
     def embedding_batch_size(self) -> int:
         """Возвращает размер батча для генерации эмбеддингов."""
-        return self.processing.get("embedding_batch_size", 1)
+        return int(self.processing.get("embedding_batch_size", 1))  # type: ignore[return-value]
 
     @property
     def embedding(self) -> dict:
         """Возвращает настройки эмбеддингов."""
-        return self._data.get("embedding", {})
+        return self._data.get("embedding", {})  # type: ignore[no-any-return]
 
     @property
-    def batch_processing(self) -> dict:
+    def batch_processing(self) -> dict[str, Any]:
         """Возвращает настройки динамического батчинга."""
-        return self._data.get("batch_processing", {})
+        return self._data.get("batch_processing", {})  # type: ignore[no-any-return]
 
     @property
     def max_batch_tokens(self) -> int:
@@ -329,12 +332,12 @@ class AppSettings:
         - "tiktoken": точный подсчёт с помощью tiktoken (рекомендуется)
         - "chars": приблизительный подсчёт по количеству символов (для отладки)
         """
-        return self.batch_processing.get("token_estimation_method", "tiktoken")
+        return str(self.batch_processing.get("token_estimation_method", "tiktoken"))
 
     @property
     def celery(self) -> dict:
         """Возвращает настройки Celery."""
-        return self._data.get("celery", {})
+        return self._data.get("celery", {})  # type: ignore[no-any-return]
 
     @property
     def celery_worker_concurrency(self) -> int:

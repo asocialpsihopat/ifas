@@ -82,7 +82,6 @@ def mock_session():
 
 def _create_test_app(mock_settings, mock_app_settings, mock_session):
     """Создаёт FastAPI приложение с мокированными зависимостями."""
-    import sys
 
     # Очищаем registry prometheus_client чтобы избежать дубликатов
     from prometheus_client import REGISTRY
@@ -158,8 +157,9 @@ class TestAdminAuth:
 
     def test_verify_credentials_accepts_correct(self, mock_settings):
         """Тест: правильные учётные данные принимаются."""
-        from app.api.admin import verify_credentials
         from fastapi.security import HTTPBasicCredentials
+
+        from app.api.admin import verify_credentials
 
         with patch("app.api.admin.settings", mock_settings):
             creds = HTTPBasicCredentials(username="admin", password="password")
@@ -167,9 +167,10 @@ class TestAdminAuth:
 
     def test_verify_credentials_rejects_wrong_password(self, mock_settings):
         """Тест: неправильный пароль отклоняется."""
-        from app.api.admin import verify_credentials
         from fastapi import HTTPException
         from fastapi.security import HTTPBasicCredentials
+
+        from app.api.admin import verify_credentials
 
         with patch("app.api.admin.settings", mock_settings):
             creds = HTTPBasicCredentials(username="admin", password="wrong")
@@ -179,9 +180,10 @@ class TestAdminAuth:
 
     def test_verify_credentials_rejects_wrong_username(self, mock_settings):
         """Тест: неправильное имя пользователя отклоняется."""
-        from app.api.admin import verify_credentials
         from fastapi import HTTPException
         from fastapi.security import HTTPBasicCredentials
+
+        from app.api.admin import verify_credentials
 
         with patch("app.api.admin.settings", mock_settings):
             creds = HTTPBasicCredentials(username="wrong", password="password")

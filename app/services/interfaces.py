@@ -9,13 +9,6 @@
 
 from typing import Protocol, runtime_checkable
 
-from app.llm.base import (
-    ChatResult,
-    EmbeddingResult,
-    FeedbackResult,
-    LLMProvider,
-)
-
 
 @runtime_checkable
 class SessionMakerProtocol(Protocol):

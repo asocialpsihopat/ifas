@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 if TYPE_CHECKING:
-    from app.core.config import Settings
+    pass
 
 
 def create_tool_session_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:

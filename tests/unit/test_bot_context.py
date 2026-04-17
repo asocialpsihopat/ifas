@@ -1,7 +1,7 @@
 """Тесты ConversationContext."""
 
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
