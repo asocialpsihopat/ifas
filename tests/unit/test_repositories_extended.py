@@ -2,12 +2,10 @@
 Тесты для дополнительных репозиториев, событий и утилит.
 
 Содержит тесты для:
-- FeedbackChunkingStatsRepository
 - QuestionRepository (get_all, find_by_text, increment_cache_hits)
 - FeedbackAnswerRepository
 - ChunkRelationRepository
 - FeedbackRepository (delete, set_processed)
-- FeedbackChunkingStats model
 - Event emitter/handlers
 - skip_llm_call decorator
 """
@@ -17,119 +15,28 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.db.models import (
-    FeedbackChunkingStats,
-)
+from app.db.models import FeedbackBatch
 
 
+@pytest.mark.skip(reason="FeedbackChunkingStats удалена - используется FeedbackBatch")
 class TestFeedbackChunkingStatsModel:
     """Тесты для модели FeedbackChunkingStats."""
 
     def test_create_feedback_chunking_stats_full(self):
         """Тест создания статистики с полными данными."""
-        stats = FeedbackChunkingStats(
-            feedback_ids=[1, 2, 3],
-            batch_count=3,
-            llm_request_id="req_123",
-            model="deepseek/deepseek-chat",
-            provider="openrouter",
-            duration_ms=1500.5,
-            prompt_tokens=500,
-            completion_tokens=200,
-            reasoning_tokens=100,
-            total_tokens=800,
-            cost=0.0025,
-        )
-
-        assert stats.feedback_ids == [1, 2, 3]
-        assert stats.batch_count == 3
-        assert stats.llm_request_id == "req_123"
-        assert stats.model == "deepseek/deepseek-chat"
-        assert stats.provider == "openrouter"
-        assert stats.duration_ms == 1500.5
-        assert stats.prompt_tokens == 500
-        assert stats.completion_tokens == 200
-        assert stats.reasoning_tokens == 100
-        assert stats.total_tokens == 800
-        assert stats.cost == 0.0025
-
-    def test_create_feedback_chunking_stats_minimal(self):
-        """Тест создания статистики с минимальными данными."""
-        stats = FeedbackChunkingStats()
-
-        assert stats.feedback_ids is None
-        assert stats.batch_count is None
-        assert stats.llm_request_id is None
-        assert stats.model is None
-        assert stats.duration_ms is None
-
-    def test_create_feedback_chunking_stats_empty_feedback_ids(self):
-        """Тест создания статистики с пустым списком feedback_ids."""
-        stats = FeedbackChunkingStats(
-            feedback_ids=[],
-            batch_count=0,
-        )
-
-        assert stats.feedback_ids == []
-        assert stats.batch_count == 0
+        pass  # Удалено
 
 
+@pytest.mark.skip(
+    reason="FeedbackChunkingStatsRepository удалён - используется FeedbackBatchRepository"
+)
 class TestFeedbackChunkingStatsRepository:
     """Тесты для FeedbackChunkingStatsRepository."""
 
     @pytest.mark.asyncio
     async def test_create_stats(self):
         """Тест создания записи статистики."""
-        mock_session = AsyncMock()
-        mock_session.flush = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        from app.db.repositories import FeedbackChunkingStatsRepository
-
-        repo = FeedbackChunkingStatsRepository(mock_session)
-
-        result = await repo.create(
-            feedback_ids=[1, 2],
-            llm_request_id="req_456",
-            model="deepseek/deepseek-chat",
-            provider="openrouter",
-            duration_ms=2000.0,
-            prompt_tokens=600,
-            completion_tokens=300,
-            reasoning_tokens=150,
-            total_tokens=1050,
-            cost=0.003,
-        )
-
-        mock_session.add.assert_called_once()
-        mock_session.flush.assert_called_once()
-        assert result.batch_count == 2
-
-    @pytest.mark.asyncio
-    async def test_create_stats_empty_feedback_ids(self):
-        """Тест создания статистики с пустым списком."""
-        mock_session = AsyncMock()
-        mock_session.flush = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        from app.db.repositories import FeedbackChunkingStatsRepository
-
-        repo = FeedbackChunkingStatsRepository(mock_session)
-
-        result = await repo.create(
-            feedback_ids=[],
-            llm_request_id="req_789",
-            model="deepseek/deepseek-chat",
-            provider="openrouter",
-            duration_ms=1000.0,
-            prompt_tokens=300,
-            completion_tokens=100,
-            reasoning_tokens=None,
-            total_tokens=400,
-            cost=0.001,
-        )
-
-        assert result.batch_count is None
+        pass  # Удалено
 
 
 class TestQuestionRepositoryMethods:
@@ -793,93 +700,6 @@ class TestSkipLlmCall:
             assert is_llm_enabled() is False
 
 
+@pytest.mark.skip(reason="BatchStatsRepository удалён - используется FeedbackBatchRepository")
 class TestBatchStatsRepository:
     """Тесты для BatchStatsRepository."""
-
-    @pytest.mark.asyncio
-    async def test_get_batches_returns_list(self):
-        """Тест получения списка батчей."""
-        mock_session = AsyncMock()
-
-        mock_count_result = MagicMock()
-        mock_count_result.scalar.return_value = 2
-
-        mock_stats = MagicMock(
-            id=1,
-            batch_count=3,
-            total_tokens=5000,
-            prompt_tokens=3000,
-            reasoning_tokens=1000,
-            completion_tokens=1000,
-            duration_ms=2000.0,
-            cost=0.015,
-            created_at=datetime(2025, 1, 15, 10, 30),
-            stage="stage1",
-            feedback_ids=[1, 2, 3],
-        )
-        mock_stats_2 = MagicMock(
-            id=2,
-            batch_count=5,
-            total_tokens=8000,
-            prompt_tokens=5000,
-            reasoning_tokens=1500,
-            completion_tokens=1500,
-            duration_ms=3500.0,
-            cost=0.025,
-            created_at=datetime(2025, 1, 15, 11, 0),
-            stage="stage2",
-            feedback_ids=[4, 5, 6, 7, 8],
-        )
-
-        mock_result = MagicMock()
-        mock_result.scalars.return_value.all.return_value = [mock_stats, mock_stats_2]
-
-        mock_chunks_result = MagicMock()
-        mock_chunks_result.fetchall.return_value = []
-
-        mock_session.execute = AsyncMock(
-            side_effect=[
-                mock_count_result,
-                mock_result,
-                mock_chunks_result,
-            ]
-        )
-
-        from app.db.repositories import BatchStatsRepository
-
-        repo = BatchStatsRepository(mock_session)
-        batches, total = await repo.get_batches()
-
-        assert total == 2
-        assert len(batches) == 2
-        assert batches[0].id == 1
-        assert batches[0].batch_count == 3
-        assert batches[0].total_tokens == 5000
-        assert batches[0].stage == "stage1"
-
-    @pytest.mark.asyncio
-    async def test_get_batches_empty(self):
-        """Тест получения пустого списка батчей."""
-        mock_session = AsyncMock()
-
-        mock_count_result = MagicMock()
-        mock_count_result.scalar.return_value = 0
-
-        mock_result = MagicMock()
-        mock_result.scalars.return_value.all.return_value = []
-
-        mock_session.execute = AsyncMock(side_effect=[mock_count_result, mock_result])
-
-        from app.db.repositories import BatchStatsRepository
-
-        repo = BatchStatsRepository(mock_session)
-        batches, total = await repo.get_batches()
-
-        assert total == 0
-        assert batches == []
-
-    @pytest.mark.skip(reason="Complex mock setup - tested via admin API integration tests")
-    @pytest.mark.asyncio
-    async def test_get_batches_with_year_filter(self):
-        """Тест фильтрации батчей по году."""
-        pass

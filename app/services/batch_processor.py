@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
-from app.db.dto import FeedbackInput, FeedbackResult
+from app.db.dto import FeedbackInput
+from app.llm.base import FeedbackResult
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, FeedbackRepository
 
 logger = get_logger(__name__)
