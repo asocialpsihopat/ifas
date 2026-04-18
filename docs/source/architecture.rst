@@ -70,12 +70,13 @@ C4 модель - это иерархическая система для виз
 
 3. **Celery workers**
    - Обработка CSV загрузок
-   - Разбиение отзывов на чанки (многоэтапное)
+   - Многоэтапный чанкинг (Stage 1 и Stage 2)
+   - Динамическая аккумуляция батчей в Redis
    - Генерация эмбеддингов
 
 4. **PostgreSQL + pgvector**
-   - Хранение отзывов и чанков
-   - Векторный поиск (HNSW индекс)
+   - Хранение отзывов, ответов и семантических чанков
+   - Векторный поиск с использованием HNSW индексов
 
 Уровень 3: Компонент (Component)
 --------------------------------
@@ -181,162 +182,52 @@ C4 модель - это иерархическая система для виз
             int cache_hits
             datetime created_at
         }
-        
-        FeedbackChunkingStats {
-            int id PK
-            array feedback_ids
-            int batch_count
-            string llm_request_id
-            string model
-            string provider
-            float duration_ms
-            int prompt_tokens
-            int completion_tokens
-            int reasoning_tokens
-            int total_tokens
-            float cost
-            string stage
-            datetime created_at
-        }
 
- PromptBuilder - разделение логики
- ================================
+Многоэтапная обработка отзывов
+==============================
 
- Для обеспечения чистой архитектуры и возможности ручных workflows,
- построение промптов отделено от выполнения LLM запросов:
-
- .. mermaid::
-
-     graph LR
-         A[ChunkingService] -->|build_batch_prompt| B[LlmPrompt]
-         B -->|execute_prompt| C[DeepSeekProvider]
-         C --> D[Результаты]
-
-         style A fill:#9f9,stroke:#333
-         style B fill:#ff9,stroke:#333
-         style C fill:#9f9,stroke:#333
-
- **Компоненты:**
-
- - **LlmPrompt** — dataclass с готовым промптом:
-   - ``messages``: список сообщений для LLM
-   - ``tool_schema``: JSON схема для function calling
-   - ``metadata``: feedback_ids, stage, feedback_count
-
- - **PromptBuilder** — строит промпты без выполнения:
-   - Используется в ``ChunkingService.build_batch_prompt()``
-   - Тестируется без мока LLM
-
- - **DeepSeekProvider.execute_prompt()** — выполняет готовый промпт:
-   - Принимает ``LlmPrompt``
-   - Возвращает ``list[FeedbackResult]``
-
- **Преимущества:**
- - Построение промптов можно тестировать изолированно
- - Ручные workflows получают промпт и обрабатывают внешне
- - Централизованная логика для утилит разработки
-
- Многоэтапная обработка отзывов
- ==============================
-
-Система использует двухэтапную архитектуру обработки отзывов для повышения качества анализа:
+Система использует конвейерную архитектуру для обеспечения высокого качества анализа при оптимальных затратах.
 
 .. mermaid::
 
     graph LR
-        A[Отзыв] -->|Этап 1| B[Базовое разбиение<br/>deepseek-chat]
-        B -->|Этап 2| C[Детальный анализ<br/>deepseek-r1]
-        C --> D[Чанки]
+        A[Отзыв] -->|Stage 1: Extract| B[Чанки и сентимент<br/>deepseek-v3.2]
+        B -->|Stage 2: Analyze| C[Сводка и заголовки<br/>deepseek-v3.2]
+        C --> D[База знаний RAG]
 
         style B fill:#9ff,stroke:#333
         style C fill:#9ff,stroke:#333
 
-**Batch-обработка:**
-Система поддерживает batch-обработку, где несколько отзывов обрабатываются за один LLM вызов.
-Это позволяет LLM видеть связи между отзывами. Размер батча настраивается в ``config/settings.yaml``.
+**Динамический батчинг:**
+Для снижения количества API-запросов отзывы группируются в батчи на основе количества токенов (алгоритм First Fit Decreasing). При потоковой загрузке используется Redis-буфер с flush по таймауту.
 
-**Этап 1 (Stage 1):**
-- Модель: ``stage1_model`` (по умолчанию ``deepseek/deepseek-chat``)
-- Tool schema: ``stage1_chunking``
-- Задачи: разбиение текста на смысловые чанки, определение типа, сентимента, уровень детализации
-- Температура: ``stage1_temperature`` (по умолчанию 0.3)
-- Reasoning effort: ``stage1_reasoning_effort`` (по умолчанию "low")
-- Выходные данные:
-  - ``chunks[]``: массив чанков (chunk_type, text, sentiment, topics)
-  - ``answers_basics{}``: базовые характеристики ответов (sentiment, is_detailed)
+**Этап 1 (Stage 1 - Извлечение):**
+*   **Задачи:** Разбиение текста на смысловые чанки, определение их типа, первичный сентимент.
+*   **Модель:** ``deepseek/deepseek-v3.2`` (reasoning effort: medium).
 
-**Этап 2 (Stage 2):**
-- Модель: ``stage2_model`` (по умолчанию ``deepseek/deepseek-r1``)
-- Tool schema: ``stage2_analysis``
-- Задачи: генерация заголовков, ключевых тем, детального summary
-- Температура: ``stage2_temperature`` (по умолчанию 0.5)
-- Reasoning effort: ``stage2_reasoning_effort`` (по умолчанию "high")
-- Входные данные: получает ``answers_basics`` из результатов stage1 для контекста
-- Выходные данные:
-  - ``answers_details{}``: заголовки и детальные темы для развёрнутых ответов
-  - ``feedback_summary``: сводка по всему отзыву (headline, main_topics, writing_style, overall_sentiment)
+**Этап 2 (Stage 2 - Анализ):**
+*   **Задачи:** Генерация эмоциональных заголовков, выделение детальных тем, суммаризация всего отзыва.
+*   **Входные данные:** Получает результаты Stage 1 для обеспечения контекста.
 
-**Автоматический запуск stage2:**
-После успешного завершения stage1 автоматически запускается stage2 для тех же feedback_ids.
-Stage2 обновляет существующие записи (headlines, detailed_topics), не создаёт новые чанки.
+Потоки данных (Data Flow)
+========================
 
-**Отладка:**
-Логи отладки сохраняются в директории ``debug/`` с поддиректориями:
-
-- ``debug/stage1/`` - промпты и ответы этапа 1 (prompt_*.json, response_*.json, reasoning_*.json, full_*.json, stats_*.json)
-- ``debug/stage2/`` - промпты и ответы этапа 2
-
-Debug файлы содержат:
-- ``prompt_*.json`` - отправленный запрос к LLM
-- ``response_*.json`` - ответ LLM (включая tool_calls)
-- ``reasoning_*.json`` - reasoning модельки (если есть)
-- ``full_*.json`` - полный ответ с parsed_json
-- ``stats_*.json`` - статистика (токены, стоимость, время)
-
-Блок-схема потока данных
-=======================
-
-.. mermaid::
-
-    sequenceDiagram
-        participant User as Пользователь
-        participant Bot as Telegram бот
-        participant RAG as RAG сервис
-        participant LLM as DeepSeek API
-        participant DB as PostgreSQL
-        
-        User->>Bot: Вопрос о отзывах
-        Bot->>RAG: Передать вопрос
-        RAG->>LLM: Получить эмбеддинг вопроса
-        LLM-->>RAG: Вектор вопроса
-        RAG->>DB: Векторный поиск (top-K)
-        DB-->>RAG: Релевантные чанки
-        RAG->>LLM: Запрос с контекстом
-        LLM-->>RAG: Сгенерированный ответ
-        RAG-->>Bot: Ответ
-        Bot-->>User: Отправить ответ
-
-Поток данных при загрузке CSV
-=============================
+Архитектура хранения данных разделена на архивную и активную части.
 
 .. mermaid::
 
     flowchart TD
-        A[CSV файл] -->|upload| B[Веб-админка]
-        B -->|async| C[Celery задача]
-        C -->|parse| D[Парсинг CSV]
-        D -->|save| E[(source_feedbacks<br/>архив)]
-        D -->|save| F[(feedbacks<br/>нормализация)]
-        F -->|trigger| G[Чанкинг задача]
-        G -->|Stage 1| H[Базовое разбиение]
-        H -->|Stage 2| I[Детальный анализ]
-        I -->|save| J[(chunks)]
-        J -->|trigger| K[Эмбеддинги задача]
-        K -->|save| J
-        
-        style E fill:#f9f,stroke:#333
-        style F fill:#f9f,stroke:#333
-        style J fill:#f9f,stroke:#333
+        CSV[CSV файл] -->|Парсинг| SF[SourceFeedback<br/>Архив ответов]
+        SF -->|Нормализация| FB[Feedback<br/>Основная запись]
+        FB -->|LLM Stage 1| FA[FeedbackAnswer<br/>Метаданные ответов]
+        FA -->|LLM Stage 1| CH[Chunks<br/>Семантические фрагменты]
+        CH -->|Embedding| VP[Vector Search<br/>pgvector]
+
+**Роли компонентов:**
+*   **SourceFeedback:** Неизменяемый архив сырых данных из CSV. Единственный источник правды при инициализации.
+*   **Feedback:** Основная сущность отзыва с агрегированными данными.
+*   **FeedbackAnswer:** Результаты анализа конкретных ответов респондента.
+*   **Chunks:** Атомарные фрагменты текста с векторами, используемые в RAG.
 
 Стек технологий
 ================
@@ -344,55 +235,10 @@ Debug файлы содержат:
 - **Python 3.13** - основной язык разработки
 - **FastAPI** - веб-фреймворк и админка
 - **aiogram 3.x** - Telegram бот
-- **SQLAlchemy 2.0** - ORM с async поддержкой
+- **SQLAlchemy 2.0** - асинхронная ORM
 - **PostgreSQL + pgvector** - база данных и векторный поиск
 - **Celery** - асинхронные задачи
 - **Redis** - кэш и брокер сообщений
-- **DeepSeek** - LLM для анализа и генерации (chat и reasoning модели)
-- **Qwen** - модель для эмбеддингов
-- **Prometheus** - метрики
-- **structlog** - структурированное логирование
-
-Структура проекта
-=================
-
-::
-
-    app/
-    ├── api/              # API эндпоинты (admin, metrics, health)
-    ├── bot/              # Telegram бот
-    ├── core/             # Конфигурация, логирование, безопасность
-    ├── db/               # Модели SQLAlchemy, репозитории, миграции
-    ├── llm/              # Интеграция с LLM (DeepSeek, OpenAI compatible)
-    ├── services/         # Бизнес-логика (chunking, embeddings, RAG)
-    ├── workers/          # Celery задачи
-    └── utils/            # Утилиты (цвета, форматирование)
-
-    config/
-    ├── settings.yaml    # Основные настройки приложения
-    └── prompts.yaml      # Промпты для LLM (multi-stage)
-
-    templates/            # Jinja2 шаблоны для админки
-    alembic_migrations/   # Миграции базы данных
-    tools/                # Утилиты разработки (ручные workflows)
-
- Утилиты разработки
- ==================
-
- Утилиты в ``tools/`` предназначены для ручной обработки отзывов через LLM
- (разработка, отладка, тестирование промптов). Production workflow использует
- Celery tasks.
-
- **Основные утилиты:**
-
- - ``tools/prompts/generate_chunk_prompt.py`` — генерация промптов для LLM
- - ``tools/import/import_chunks.py`` — импорт результатов из LLM в БД
-
- **Принципы:**
-
- - Используют ``ChunkingService`` из основной кодовой базы
- - Не дублируют бизнес-логику
- - Обновляют ``processing_stage`` для синхронизации с production
- - Могут быть удалены при деплое
-
- Подробнее см. в ``DEVELOPER_GUIDE.md``.
+- **DeepSeek V3.2** - LLM для анализа и генерации
+- **Qwen3-Embedding** - модель для эмбеддингов (dim=1024)
+- **Prometheus** - мониторинг метрик

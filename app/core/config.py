@@ -68,7 +68,7 @@ class LLMSettings(BaseModel):
         rag: Настройки для RAG-диалога (будущее).
     """
 
-    base_url: str = "https://openrouter.ai/v1"
+    base_url: str = "https://openrouter.ai/api/v1"
     stage1: LLMStageSettings = Field(
         default_factory=lambda: LLMStageSettings(
             model="deepseek/deepseek-v3.2",
