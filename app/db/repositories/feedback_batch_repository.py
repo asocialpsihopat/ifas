@@ -158,106 +158,6 @@ class FeedbackBatchRepository:
                 original_error=e,
             ) from e
 
-    async def list_batches(
-        self,
-        year: int | None = None,
-        stage: str | None = None,
-        status: str | None = None,
-        limit: int = 100,
-        offset: int = 0,
-    ) -> tuple[list[FeedbackBatchDTO], int]:
-        """
-        Получает список батчей с пагинацией и фильтрацией.
-
-        Args:
-            year: Год для фильтрации (опционально).
-            stage: Фильтр по этапу обработки (опционально).
-            status: Фильтр по статусу (опционально).
-            limit: Количество записей на странице.
-            offset: Смещение для пагинации.
-
-        Returns:
-            tuple[list[FeedbackBatchDTO], int]: Список батчей и общее количество.
-        """
-        try:
-            query = select(FeedbackBatch)
-
-            # Фильтрация по году через feedback_ids
-            if year is not None:
-                feedback_ids_subquery = select(Feedback.id).where(Feedback.year == year).subquery()
-                query = query.where(
-                    FeedbackBatch.feedback_ids.overlap(
-                        select(func.unnest(feedback_ids_subquery.c.id))
-                    )
-                )
-
-            if stage is not None:
-                query = query.where(FeedbackBatch.stage == stage)
-
-            if status is not None:
-                query = query.where(FeedbackBatch.status == status)
-
-            # Подсчёт общего количества
-            count_query = select(func.count(FeedbackBatch.id))
-            if year is not None:
-                feedback_ids_subquery = select(Feedback.id).where(Feedback.year == year).subquery()
-                count_query = count_query.where(
-                    FeedbackBatch.feedback_ids.overlap(
-                        select(func.unnest(feedback_ids_subquery.c.id))
-                    )
-                )
-            if stage is not None:
-                count_query = count_query.where(FeedbackBatch.stage == stage)
-            if status is not None:
-                count_query = count_query.where(FeedbackBatch.status == status)
-
-            total_result = await self._session.execute(count_query)
-            total = total_result.scalar() or 0
-
-            # Получение записей
-            query = query.order_by(FeedbackBatch.created_at.desc()).limit(limit).offset(offset)
-            result = await self._session.execute(query)
-            batches = result.scalars().all()
-
-            # Получаем количество чанков для каждого батча
-            all_feedback_ids = set()
-            for batch in batches:
-                if batch.feedback_ids:
-                    all_feedback_ids.update(batch.feedback_ids)
-
-            chunks_per_feedback: dict[int, int] = {}
-            if all_feedback_ids:
-                chunks_query = (
-                    select(Chunk.feedback_id, func.count(Chunk.id).label("chunks_count"))
-                    .where(Chunk.feedback_id.in_(all_feedback_ids))
-                    .group_by(Chunk.feedback_id)
-                )
-                chunks_result = await self._session.execute(chunks_query)
-                chunks_per_feedback = {
-                    row.feedback_id: row.chunks_count for row in chunks_result.fetchall()
-                }
-
-            # Формируем DTO с подсчётом чанков для каждого батча
-            result_batches = []
-            for batch in batches:
-                batch_chunks = sum(
-                    chunks_per_feedback.get(fid, 0) for fid in (batch.feedback_ids or [])
-                )
-                result_batches.append(self._batch_to_dto(batch, batch_chunks))
-
-            return result_batches, total
-        except Exception as e:
-            logger.error(
-                "feedback_batch_list_failed",
-                operation="list_batches",
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить список батчей",
-                operation="list_batches",
-                original_error=e,
-            ) from e
-
     async def update_status(self, batch_id: int, status: str) -> bool:
         """
         Обновляет статус батча.
@@ -557,3 +457,88 @@ class FeedbackBatchRepository:
             created_at=batch.created_at,
             completed_at=batch.completed_at,
         )
+
+    async def get_batches(
+        self,
+        year: int | None = None,
+        stage: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[FeedbackBatchDTO], int]:
+        """
+        Получает список батчей с пагинацией.
+
+        Args:
+            year: Год для фильтрации (опционально).
+            stage: Фильтр по этапу обработки (опционально).
+            limit: Максимальное количество записей.
+            offset: Смещение для пагинации.
+
+        Returns:
+            tuple: (список батчей, общее количество).
+        """
+        try:
+            query = select(FeedbackBatch).order_by(FeedbackBatch.created_at.desc())
+
+            if year is not None:
+                feedback_ids_subquery = select(Feedback.id).where(Feedback.year == year).subquery()
+                query = query.where(
+                    FeedbackBatch.feedback_ids.overlap(
+                        select(func.unnest(feedback_ids_subquery.c.id))
+                    )
+                )
+
+            if stage is not None:
+                query = query.where(FeedbackBatch.stage == stage)
+
+            count_query = select(func.count()).select_from(query.subquery())
+            total_result = await self._session.execute(count_query)
+            total = total_result.scalar() or 0
+
+            query = query.limit(limit).offset(offset)
+            result = await self._session.execute(query)
+            batches = result.scalars().all()
+
+            batch_dtos = []
+            for batch in batches:
+                chunks_count = 0
+                if batch.feedback_ids:
+                    chunks_result = await self._session.execute(
+                        select(func.count(Chunk.id)).where(
+                            Chunk.feedback_id.in_(batch.feedback_ids)
+                        )
+                    )
+                    chunks_count = chunks_result.scalar() or 0
+
+                batch_dtos.append(self._batch_to_dto(batch, chunks_count))
+
+            return batch_dtos, total
+        except Exception as e:
+            logger.error(
+                "feedback_batch_list_failed",
+                operation="get_batches",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить список батчей",
+                operation="get_batches",
+                original_error=e,
+            ) from e
+
+    async def get_batches_summary(
+        self,
+        year: int | None = None,
+        stage: str | None = None,
+    ) -> BatchSummaryDTO | None:
+        """Алиас для get_summary для совместимости."""
+        return await self.get_summary(year=year, stage=stage)
+
+    async def list_batches(
+        self,
+        year: int | None = None,
+        stage: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[FeedbackBatchDTO], int]:
+        """Алиас для get_batches для совместимости."""
+        return await self.get_batches(year=year, stage=stage, limit=limit, offset=offset)
