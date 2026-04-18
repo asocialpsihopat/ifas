@@ -85,7 +85,7 @@ class AnswerDetailResponse(BaseModel):
         detailed_topics: Подробные темы.
     """
 
-    headline: str = Field(..., description="Заголовок")
+    headline: str | None = Field(default=None, description="Заголовок")
     sentiment: float = Field(default=0.0, ge=-1.0, le=1.0, description="Тональность")
     is_detailed: bool = Field(default=True, description="Развёрнутость")
     detailed_topics: list[str] = Field(default_factory=list, description="Подробные темы")
@@ -124,7 +124,7 @@ class FeedbackSummaryResponse(BaseModel):
     """
 
     overall_sentiment: float = Field(default=0.0, ge=-1.0, le=1.0, description="Тональность")
-    headline: str = Field(..., description="Заголовок")
+    headline: str | None = Field(default=None, description="Заголовок")
     is_detailed: bool = Field(default=True, description="Развёрнутость")
     main_topics: list[str] = Field(default_factory=list, description="Темы")
     writing_style: str | None = Field(default=None, description="Стиль")
