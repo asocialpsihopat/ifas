@@ -15,8 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
-from app.llm.base import FeedbackResult
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, FeedbackRepository
+from app.llm.base import FeedbackResult
 
 logger = get_logger(__name__)
 

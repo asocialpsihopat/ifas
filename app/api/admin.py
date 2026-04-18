@@ -12,7 +12,6 @@ from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import (
-    ChunkRelationRepository,
     ChunkRepository,
     FeedbackAnswerRepository,
     FeedbackBatchRepository,
@@ -220,7 +219,6 @@ async def view_feedback(
     async with get_session_maker()() as session:
         feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
-        chunk_relation_repo = ChunkRelationRepository(session)
         feedback_answer_repo = FeedbackAnswerRepository(session)
 
         feedback = await feedback_repo.get_by_id(feedback_id)
@@ -228,7 +226,6 @@ async def view_feedback(
             raise HTTPException(status_code=404, detail="Отзыв не найден")
 
         chunks = await chunk_repo.get_by_feedback_id(feedback_id)
-        chunk_relations = await chunk_relation_repo.get_by_feedback_id(feedback_id)
         feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback_id)
         answers = {fa.question_type: fa.answer_text for fa in feedback_answers}
         answers_by_type = {fa.question_type: fa for fa in feedback_answers}
@@ -244,7 +241,6 @@ async def view_feedback(
             "answers_by_type": answers_by_type,
             "feedback_answers": feedback_answers,
             "chunks": chunks,
-            "chunk_relations": chunk_relations,
             "chunk_map": chunk_map,
             "title": f"Отзыв #{feedback_id}",
             "emojis": get_app_settings().emojis,

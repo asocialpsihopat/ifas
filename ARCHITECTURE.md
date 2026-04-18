@@ -112,7 +112,6 @@ graph TB
 | `feedbacks` | Нормализованные данные отзывов (демография, метаданные, processing_stage) |
 | `feedback_answers` | Ответы на вопросы с метаданными (question_type, answer_text, sentiment, is_detailed, headline, detailed_topics) |
 | `chunks` | Смысловые чанки с эмбеддингами (pgvector, 1024-dim) |
-| `chunk_relations` | Связи между чанками (source → target, confidence) |
 | `questions` | Кэшированные вопросы пользователей с эмбеддингами |
 | `feedback_batches` | Батчи отзывов с полной статистикой LLM (токены, стоимость, время, stage, status) |
 

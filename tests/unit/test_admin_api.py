@@ -156,7 +156,6 @@ class TestViewFeedback:
             with (
                 patch("app.api.admin.FeedbackRepository", side_effect=lambda s: mock_feedback_repo),
                 patch("app.api.admin.ChunkRepository", side_effect=lambda s: AsyncMock()),
-                patch("app.api.admin.ChunkRelationRepository", side_effect=lambda s: AsyncMock()),
                 patch("app.api.admin.FeedbackAnswerRepository", side_effect=lambda s: AsyncMock()),
             ):
                 mock_request = MagicMock()
@@ -244,10 +243,6 @@ class TestViewFeedback:
             with (
                 patch("app.api.admin.FeedbackRepository", side_effect=lambda s: mock_feedback_repo),
                 patch("app.api.admin.ChunkRepository", side_effect=lambda s: mock_chunk_repo),
-                patch(
-                    "app.api.admin.ChunkRelationRepository",
-                    side_effect=lambda s: mock_relation_repo,
-                ),
                 patch(
                     "app.api.admin.FeedbackAnswerRepository", side_effect=lambda s: mock_answer_repo
                 ),

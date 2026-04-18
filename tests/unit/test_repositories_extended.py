@@ -15,8 +15,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.db.models import FeedbackBatch
-
 
 @pytest.mark.skip(reason="FeedbackChunkingStats удалена - используется FeedbackBatch")
 class TestFeedbackChunkingStatsModel:
@@ -318,6 +316,9 @@ class TestFeedbackAnswerRepository:
         assert count == 3
 
 
+@pytest.mark.skip(
+    reason="ChunkRelationRepository отключён - таблица chunk_relations не используется"
+)
 class TestChunkRelationRepository:
     """Тесты для ChunkRelationRepository."""
 

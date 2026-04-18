@@ -224,48 +224,6 @@
         <p class="text-muted">Чанки ещё не сгенерированы</p>
         {% endif %}
         
-        {% if chunk_relations %}
-        <h4>Связи между чанками</h4>
-        <table class="table table-sm table-bordered">
-            <thead>
-                <tr>
-                    <th style="width: 35%">Источник</th>
-                    <th style="width: 10%">Confidence</th>
-                    <th style="width: 35%">Цель</th>
-                    <th style="width: 20%">Тип связи</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for rel in chunk_relations %}
-                {% set source_chunk = chunk_map.get(rel.source_chunk_id) %}
-                {% set target_chunk = chunk_map.get(rel.target_chunk_id) %}
-                {% if source_chunk and target_chunk %}
-                <tr>
-                    <td class="preserve-whitespace">
-                        <span class="badge" style="background-color: #6b7280; margin-right: 0.5rem;">
-                            {{ emojis.get(source_chunk.chunk_type, '') }}
-                        </span>
-                        {{ source_chunk.text }}
-                    </td>
-                    <td>
-                        <span class="badge bg-secondary">{{ "%.2f"|format(rel.confidence) if rel.confidence else '—' }}</span>
-                    </td>
-                    <td class="preserve-whitespace">
-                        <span class="badge" style="background-color: #6b7280; margin-right: 0.5rem;">
-                            {{ emojis.get(target_chunk.chunk_type, '') }}
-                        </span>
-                        {{ target_chunk.text }}
-                    </td>
-                    <td>
-                        {{ source_chunk.chunk_type }} → {{ target_chunk.chunk_type }}
-                    </td>
-                </tr>
-                {% endif %}
-                {% endfor %}
-            </tbody>
-        </table>
-        {% endif %}
-        
         <hr>
         
         <form method="post" action="/admin/feedbacks/{{ feedback.id }}/delete" style="display: inline;">
