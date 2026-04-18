@@ -344,54 +344,6 @@ class Chunk(Base):
     )
 
 
-class ChunkRelation(Base):
-    """
-    Модель для связи чанков.
-
-    Позволяет сопоставить чанки между собой (например, проблема - решение).
-    Связи устанавливаются LLM при анализе отзыва.
-
-    Attributes:
-        id: Уникальный идентификатор.
-        source_chunk_id: ID чанка-источника связи.
-        target_chunk_id: ID чанка-цели (который адресуется).
-        confidence: Уверенность в связи (0-1).
-        created_at: Дата создания записи.
-    """
-
-    __tablename__ = "chunk_relations"
-
-    id: Mapped[int] = mapped_column(
-        Integer, primary_key=True, autoincrement=True, doc="Уникальный идентификатор"
-    )
-    source_chunk_id: Mapped[int] = mapped_column(
-        Integer,
-        ForeignKey("chunks.id", ondelete="CASCADE"),
-        nullable=False,
-        doc="ID чанка-источника связи",
-    )
-    target_chunk_id: Mapped[int] = mapped_column(
-        Integer,
-        ForeignKey("chunks.id", ondelete="CASCADE"),
-        nullable=False,
-        doc="ID чанка, который адресуется (цель связи)",
-    )
-    confidence: Mapped[float | None] = mapped_column(
-        Float, nullable=True, doc="Уверенность в связи (0-1)"
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False,
-        default=lambda: datetime.now(UTC),
-        doc="Дата создания записи",
-    )
-
-    __table_args__ = (
-        Index("ix_chunk_relations_source", "source_chunk_id"),
-        Index("ix_chunk_relations_target", "target_chunk_id"),
-    )
-
-
 class Question(Base):
     """
     Модель для хранения вопросов пользователей.

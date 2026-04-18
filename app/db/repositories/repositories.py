@@ -2,20 +2,19 @@
 Репозитории для работы с базой данных.
 
 Содержит классы для выполнения CRUD операций над моделями
-SourceFeedback, Feedback, FeedbackAnswer, Chunk, ChunkRelation и Question.
+SourceFeedback, Feedback, FeedbackAnswer, Chunk и Question.
 Использует асинхронный SQLAlchemy.
 
 Структура пакета:
-- repositories.py: Основные репозитории (SourceFeedback, Feedback, FeedbackAnswer, Chunk, ChunkRelation, Question)
+- repositories.py: Основные репозитории (SourceFeedback, Feedback, FeedbackAnswer, Chunk, Question)
 - topic_repository.py: Репозиторий для работы с темами чанков
-- batch_stats_repository.py: Репозиторий для работы со статистикой батчей
+- feedback_batch_repository.py: Репозиторий для работы с батчами отзывов
 
 Classes:
     SourceFeedbackRepository: Репозиторий для работы с сырыми отзывами (архив).
     FeedbackRepository: Репозиторий для работы с нормализованными отзывами.
     FeedbackAnswerRepository: Репозиторий для работы с ответами на вопросы.
     ChunkRepository: Репозиторий для работы с чанками.
-    ChunkRelationRepository: Репозиторий для работы со связями чанков.
     QuestionRepository: Репозиторий для работы с вопросами.
 """
 
@@ -28,7 +27,6 @@ from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
 from app.db.models import (
     Chunk,
-    ChunkRelation,
     Feedback,
     FeedbackAnswer,
     FeedbackChunkingStats,
@@ -1465,294 +1463,6 @@ class FeedbackAnswerRepository:
             raise DatabaseOperationError(
                 "Не удалось удалить ответы на вопросы",
                 operation="delete_feedback_answers_by_feedback",
-                original_error=e,
-            ) from e
-
-
-class ChunkRelationRepository:
-    """
-    Репозиторий для работы со связями чанков.
-
-    Предоставляет методы для создания, чтения и управления
-    записями в таблице chunk_relations.
-
-    Attributes:
-        session: Асинхронная сессия SQLAlchemy.
-    """
-
-    def __init__(self, session: AsyncSession) -> None:
-        """
-        Инициализирует репозиторий.
-
-        Args:
-            session: Асинхронная сессия базы данных.
-        """
-        self.session = session
-
-    async def create(
-        self,
-        source_chunk_id: int,
-        target_chunk_id: int,
-        confidence: float | None = None,
-    ) -> ChunkRelation:
-        """
-        Создает новую связь между чанками.
-
-        Args:
-            source_chunk_id: ID чанка-источника связи.
-            target_chunk_id: ID чанка-цели.
-            confidence: Уверенность в связи (0-1).
-
-        Returns:
-            ChunkRelation: Созданная связь с заполненным id.
-
-        Raises:
-            DatabaseOperationError: При ошибке создания записи.
-        """
-        try:
-            relation = ChunkRelation(
-                source_chunk_id=source_chunk_id,
-                target_chunk_id=target_chunk_id,
-                confidence=confidence,
-                created_at=datetime.now(UTC),
-            )
-            self.session.add(relation)
-            await self.session.flush()
-            await self.session.refresh(relation)
-            logger.debug(
-                "chunk_relation_created",
-                relation_id=relation.id,
-                source_chunk_id=source_chunk_id,
-                target_chunk_id=target_chunk_id,
-            )
-            return relation
-        except Exception as e:
-            logger.error(
-                "chunk_relation_creation_failed",
-                operation="create_chunk_relation",
-                source_chunk_id=source_chunk_id,
-                target_chunk_id=target_chunk_id,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось создать связь между чанками",
-                operation="create_chunk_relation",
-                original_error=e,
-            ) from e
-
-    async def create_batch(
-        self,
-        relations_data: list[dict],
-    ) -> list[ChunkRelation]:
-        """
-        Создает несколько связей между чанками за один запрос.
-
-        Args:
-            relations_data: Список словарей с данными связей.
-
-        Returns:
-            list[ChunkRelation]: Созданные связи.
-        """
-        try:
-            relations = []
-            for data in relations_data:
-                relation = ChunkRelation(
-                    source_chunk_id=data["source_chunk_id"],
-                    target_chunk_id=data["target_chunk_id"],
-                    confidence=data.get("confidence"),
-                    created_at=datetime.now(UTC),
-                )
-                relations.append(relation)
-            self.session.add_all(relations)
-            await self.session.flush()
-            for relation in relations:
-                await self.session.refresh(relation)
-            logger.info("chunk_relations_batch_created", count=len(relations))
-            return relations
-        except Exception as e:
-            logger.error(
-                "chunk_relations_batch_creation_failed",
-                operation="create_chunk_relations_batch",
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось создать связи между чанками",
-                operation="create_chunk_relations_batch",
-                original_error=e,
-            ) from e
-
-    async def get_by_id(self, relation_id: int) -> ChunkRelation | None:
-        """
-        Получает связь по ID.
-
-        Args:
-            relation_id: ID связи.
-
-        Returns:
-            ChunkRelation | None: Найденная связь или None.
-        """
-        try:
-            result = await self.session.execute(
-                select(ChunkRelation).where(ChunkRelation.id == relation_id)
-            )
-            return result.scalar_one_or_none()
-        except Exception as e:
-            logger.error(
-                "chunk_relation_get_failed",
-                operation="get_chunk_relation_by_id",
-                relation_id=relation_id,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить связь между чанками",
-                operation="get_chunk_relation_by_id",
-                original_error=e,
-            ) from e
-
-    async def get_by_source_chunk_id(self, source_chunk_id: int) -> list[ChunkRelation]:
-        """
-        Получает все связи где чанк является источником.
-
-        Args:
-            source_chunk_id: ID чанка-источника.
-
-        Returns:
-            list[ChunkRelation]: Список связей.
-        """
-        try:
-            result = await self.session.execute(
-                select(ChunkRelation)
-                .where(ChunkRelation.source_chunk_id == source_chunk_id)
-                .order_by(ChunkRelation.confidence.desc())
-            )
-            return list(result.scalars().all())
-        except Exception as e:
-            logger.error(
-                "chunk_relations_get_by_source_failed",
-                operation="get_chunk_relations_by_source",
-                source_chunk_id=source_chunk_id,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить связи чанка",
-                operation="get_chunk_relations_by_source",
-                original_error=e,
-            ) from e
-
-    async def get_by_target_chunk_id(self, target_chunk_id: int) -> list[ChunkRelation]:
-        """
-        Получает все связи где чанк является целью.
-
-        Args:
-            target_chunk_id: ID чанка-цели.
-
-        Returns:
-            list[ChunkRelation]: Список связей.
-        """
-        try:
-            result = await self.session.execute(
-                select(ChunkRelation)
-                .where(ChunkRelation.target_chunk_id == target_chunk_id)
-                .order_by(ChunkRelation.confidence.desc())
-            )
-            return list(result.scalars().all())
-        except Exception as e:
-            logger.error(
-                "chunk_relations_get_by_target_failed",
-                operation="get_chunk_relations_by_target",
-                target_chunk_id=target_chunk_id,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить связи чанка",
-                operation="get_chunk_relations_by_target",
-                original_error=e,
-            ) from e
-
-    async def get_by_feedback_id(self, feedback_id: int) -> list[ChunkRelation]:
-        """
-        Получает все связи для чанков данного отзыва.
-
-        Args:
-            feedback_id: ID отзыва.
-
-        Returns:
-            list[ChunkRelation]: Список связей.
-        """
-        try:
-            from sqlalchemy import or_
-
-            result = await self.session.execute(
-                select(ChunkRelation)
-                .where(
-                    or_(
-                        ChunkRelation.source_chunk_id.in_(
-                            select(Chunk.id).where(Chunk.feedback_id == feedback_id)
-                        ),
-                        ChunkRelation.target_chunk_id.in_(
-                            select(Chunk.id).where(Chunk.feedback_id == feedback_id)
-                        ),
-                    )
-                )
-                .order_by(ChunkRelation.confidence.desc())
-            )
-            return list(result.scalars().all())
-        except Exception as e:
-            logger.error(
-                "chunk_relations_get_by_feedback_failed",
-                operation="get_chunk_relations_by_feedback",
-                feedback_id=feedback_id,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить связи чанков отзыва",
-                operation="get_chunk_relations_by_feedback",
-                original_error=e,
-            ) from e
-
-    async def delete_by_feedback_id(self, feedback_id: int) -> int:
-        """
-        Удаляет все связи связанные с отзывом через чанки.
-
-        Args:
-            feedback_id: ID отзыва.
-
-        Returns:
-            int: Количество удаленных связей.
-        """
-        try:
-            from sqlalchemy import or_
-
-            result = await self.session.execute(
-                delete(ChunkRelation).where(
-                    or_(
-                        ChunkRelation.source_chunk_id.in_(
-                            select(Chunk.id).where(Chunk.feedback_id == feedback_id)
-                        ),
-                        ChunkRelation.target_chunk_id.in_(
-                            select(Chunk.id).where(Chunk.feedback_id == feedback_id)
-                        ),
-                    )
-                )
-            )
-            await self.session.flush()
-            deleted_count = result.rowcount  # type: ignore[attr-defined,no-any-return]
-            logger.info(
-                "chunk_relations_deleted_by_feedback",
-                feedback_id=feedback_id,
-                count=deleted_count,
-            )
-            return deleted_count
-        except Exception as e:
-            logger.error(
-                "chunk_relations_delete_by_feedback_failed",
-                operation="delete_chunk_relations_by_feedback",
-                feedback_id=feedback_id,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось удалить связи между чанками",
-                operation="delete_chunk_relations_by_feedback",
                 original_error=e,
             ) from e
 

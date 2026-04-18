@@ -1,4 +1,4 @@
-from app.db.models import Chunk, ChunkRelation, Feedback, FeedbackAnswer, SourceFeedback
+from app.db.models import Chunk, Feedback, FeedbackAnswer, SourceFeedback
 
 
 class TestSourceFeedbackModel:
@@ -143,24 +143,3 @@ class TestChunkModel:
                 chunk_type=chunk_type,
             )
             assert chunk.chunk_type == chunk_type
-
-
-class TestChunkRelationModel:
-    def test_create_chunk_relation(self):
-        relation = ChunkRelation(
-            source_chunk_id=1,
-            target_chunk_id=2,
-            confidence=0.8,
-        )
-
-        assert relation.source_chunk_id == 1
-        assert relation.target_chunk_id == 2
-        assert relation.confidence == 0.8
-
-    def test_default_values(self):
-        relation = ChunkRelation(
-            source_chunk_id=1,
-            target_chunk_id=2,
-        )
-
-        assert relation.confidence is None
