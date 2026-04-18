@@ -9,6 +9,7 @@
 import json
 import re
 
+import json_repair
 from pydantic import ValidationError
 
 from app.core.logging import get_logger
@@ -50,46 +51,34 @@ def parse_json_from_response(message, content: str | None = None) -> dict | None
     # Стратегия 1: tool_call arguments
     tool_calls = getattr(message, "tool_calls", None) or []
     if tool_calls:
-        try:
-            args = tool_calls[0].function.arguments
-            if args:
-                return json.loads(args)
-            logger.info("parsed_json_from_tool_call")
+        args = tool_calls[0].function.arguments
+        if not args:
             return None
-        except json.JSONDecodeError as e:
-            # Попытка восстановить обрезанный JSON
-            args = tool_calls[0].function.arguments or ""
-            try:
-                last_brace = args.rfind("}")
-                if last_brace > 0:
-                    truncated = args[: last_brace + 1]
-                    result = json.loads(truncated)
-                    logger.info("parsed_json_from_truncated", original_error=str(e))
-                    return result
-            except json.JSONDecodeError:
-                pass
+            
+        try:
+            # Используем json_repair для "мягкого" исправления
+            return json_repair.loads(args)
+        except Exception as e:
             logger.error(
                 "feedback_parsing_failed",
                 source="tool_call",
                 error=str(e),
-                raw_arguments=args[:500] if args else None,
-            )
-        except (AttributeError, TypeError) as e:
-            logger.error(
-                "feedback_parsing_failed",
-                source="tool_call",
-                error=str(e),
+                raw_arguments=args[:500],
             )
         return None
 
     # Стратегия 2: JSON в content
     if content:
-        json_match = re.search(r"\[.*\]|\{.*\}", content, re.DOTALL)
-        if json_match:
-            try:
-                return json.loads(json_match.group())
-            except json.JSONDecodeError:
-                pass
+        try:
+            return json_repair.loads(content)
+        except Exception:
+            # Если json_repair не справился со всем контентом, ищем блок JSON
+            json_match = re.search(r"\[.*\]|\{.*\}", content, re.DOTALL)
+            if json_match:
+                try:
+                    return json_repair.loads(json_match.group())
+                except Exception:
+                    pass
 
     # Стратегия 3: JSON в reasoning
     reasoning = getattr(message, "reasoning", "") or ""
@@ -217,134 +206,73 @@ def build_feedback_result_from_validated(
     )
 
 
-def build_feedback_result(
-    feedback_id: int,
-    fb_result: dict,
-    fb_input: FeedbackInput | dict,
-) -> FeedbackResult:
-    """
-    Строит FeedbackResult из сырого JSON ответа LLM (fallback без Pydantic).
-
-    Args:
-        feedback_id: ID отзыва.
-        fb_result: Сырой JSON результат для одного отзыва.
-        fb_input: Входные данные отзыва (для answers_basics).
-
-    Returns:
-        FeedbackResult: Результат анализа.
-    """
-    chunks_data = fb_result.get("chunks", [])
-    chunks = [
-        ChunkResult(
-            chunk_id=chunk.get("chunk_id", ""),
-            text=chunk.get("text", ""),
-            sentiment=float(chunk.get("sentiment", 0)),
-            topics=chunk.get("topics", [])[:3],
-            chunk_type=chunk.get("chunk_type", "общее"),
-            related_chunk_ids=chunk.get("related_chunk_ids", []),
-        )
-        for chunk in chunks_data
-    ]
-
-    answers_details_raw = fb_result.get("answers_details", {})
-    answers_details = {}
-    for qt, detail in answers_details_raw.items():
-        headline = detail.get("headline")
-        answers_details[qt] = AnswerDetail(
-            chunk_type=qt,
-            headline=headline,
-            sentiment=float(detail.get("sentiment", 0)),
-            is_detailed=bool(detail.get("is_detailed", True)),
-            detailed_topics=detail.get("detailed_topics", []),
-        )
-
-    summary_raw = fb_result.get("feedback_summary", {})
-    feedback_summary = FeedbackSummary(
-        overall_sentiment=float(summary_raw.get("overall_sentiment", 0)),
-        headline=summary_raw.get("headline", ""),
-        is_detailed=bool(summary_raw.get("is_detailed", True)),
-        main_topics=summary_raw.get("main_topics", [])[:2],
-        writing_style=summary_raw.get("writing_style"),
-        detailed_topics_overall=summary_raw.get("detailed_topics_overall", []),
-    )
-
-    if isinstance(fb_input, FeedbackInput):
-        answers_basics_input = fb_input.answers_basics or {}
-    else:
-        answers_basics_input = fb_input.get("answers_basics", {})
-
-    return FeedbackResult(
-        feedback_id=int(feedback_id),
-        chunks=chunks,
-        answers_basics=answers_basics_input,
-        answers_details=answers_details,
-        feedback_summary=feedback_summary,
-    )
-
-
 def parse_feedbacks_results(
     parsed_result: dict | None,
     feedbacks_input: list[FeedbackInput],
     use_pydantic_validation: bool = True,
 ) -> list[FeedbackResult]:
     """
-    Парсит результаты LLM в список FeedbackResult.
+    Устаревшая обертка для обратной совместимости.
+    Возвращает только успешные результаты.
+    """
+    success, _ = parse_feedbacks_results_v2(parsed_result, feedbacks_input)
+    return success
+
+
+def parse_feedbacks_results_v2(
+    parsed_result: dict | None,
+    feedbacks_input: list[FeedbackInput],
+) -> tuple[list[FeedbackResult], list[int]]:
+    """
+    Парсит результаты LLM с пообъектной валидацией и поддержкой частичных сбоев.
 
     Args:
         parsed_result: Распарсенный JSON от LLM.
-        feedbacks_input: Входные данные отзывов (для answers_basics).
-        use_pydantic_validation: Использовать ли Pydantic валидацию.
+        feedbacks_input: Входные данные отзывов.
 
     Returns:
-        list[FeedbackResult]: Список результатов.
+        tuple: (список успешных FeedbackResult, список ID отзывов, не прошедших валидацию).
     """
     if not parsed_result:
-        return []
+        return [], [fb.feedback_id for fb in feedbacks_input]
 
-    feedbacks_results = parsed_result.get("feedbacks", [])
-    if not isinstance(feedbacks_results, list):
-        logger.error(
-            "feedbacks_not_array",
-            feedbacks_type=type(feedbacks_results).__name__,
-            feedbacks_preview=str(feedbacks_results)[:500] if feedbacks_results else None,
-        )
-        return []
+    raw_feedbacks = parsed_result.get("feedbacks", [])
+    if not isinstance(raw_feedbacks, list):
+        logger.error("feedbacks_not_array", type=type(raw_feedbacks).__name__)
+        return [], [fb.feedback_id for fb in feedbacks_input]
 
     # Индекс входных данных по feedback_id
-    input_by_id = {}
-    for fb in feedbacks_input:
-        if isinstance(fb, FeedbackInput):
-            input_by_id[fb.feedback_id] = fb
-        else:
-            fid = fb.get("feedback_id") or fb.get("id")
-            if fid is not None:
-                input_by_id[fid] = fb
-
-    results = []
-
-    # Попытка Pydantic валидации
-    if use_pydantic_validation:
-        validated = validate_batch_response(parsed_result)
-        if validated:
-            logger.info(
-                "pydantic_validation_success",
-                feedbacks_count=len(validated.feedbacks),
-            )
-            for validated_fb in validated.feedbacks:
-                fb_input = input_by_id.get(validated_fb.feedback_id, {})
-                result = build_feedback_result_from_validated(validated_fb, fb_input)
-                results.append(result)
-            return results
-
-    # Fallback: парсинг без валидации
-    logger.warning("pydantic_validation_fallback_to_raw_parsing")
-    for fb_result in feedbacks_results:
-        feedback_id = fb_result.get("feedback_id")
+    input_by_id = {fb.feedback_id: fb for fb in feedbacks_input}
+    
+    success_results = []
+    failed_ids = []
+    
+    # Пытаемся валидировать каждый отзыв отдельно
+    for fb_data in raw_feedbacks:
+        feedback_id = fb_data.get("feedback_id")
         if feedback_id is None:
+            logger.warning("feedback_id_missing_in_llm_response", data=str(fb_data)[:200])
             continue
+            
+        try:
+            validated_fb = FeedbackResponse.model_validate(fb_data)
+            fb_input = input_by_id.get(validated_fb.feedback_id, {})
+            result = build_feedback_result_from_validated(validated_fb, fb_input)
+            success_results.append(result)
+        except ValidationError as e:
+            logger.error(
+                "feedback_validation_failed",
+                feedback_id=feedback_id,
+                error=str(e),
+                data_preview=str(fb_data)[:500]
+            )
+            failed_ids.append(feedback_id)
 
-        fb_input = input_by_id.get(feedback_id, {})
-        result = build_feedback_result(int(feedback_id), fb_result, fb_input)
-        results.append(result)
+    # Добавляем в failed те ID, которые LLM вообще не вернула
+    returned_ids = {fb.feedback_id for fb in success_results} | set(failed_ids)
+    for fb in feedbacks_input:
+        if fb.feedback_id not in returned_ids:
+            logger.warning("feedback_missing_in_llm_response", feedback_id=fb.feedback_id)
+            failed_ids.append(fb.feedback_id)
 
-    return results
+    return success_results, list(set(failed_ids))

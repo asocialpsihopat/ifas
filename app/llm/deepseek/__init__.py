@@ -7,15 +7,15 @@ Provides:
 
 from app.llm.deepseek.provider import DeepSeekProvider, get_llm_provider
 from app.llm.deepseek.response_parser import (
-    build_feedback_result,
     parse_feedbacks_results,
+    parse_feedbacks_results_v2,
     parse_json_from_response,
 )
 
 __all__ = [
     "DeepSeekProvider",
-    "build_feedback_result",
     "get_llm_provider",
     "parse_feedbacks_results",
+    "parse_feedbacks_results_v2",
     "parse_json_from_response",
 ]

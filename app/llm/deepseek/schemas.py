@@ -16,6 +16,25 @@ Classes:
 from pydantic import BaseModel, Field, field_validator
 
 
+from typing import Any
+
+from pydantic import BaseModel, Field, field_validator, validator
+
+
+def _ensure_list_of_strings(v: Any) -> list[str]:
+    """Вспомогательная функция для приведения данных к списку строк."""
+    if isinstance(v, str):
+        # Если пришла строка, пробуем разделить по запятой
+        if "," in v:
+            return [i.strip() for i in v.split(",") if i.strip()]
+        return [v.strip()] if v.strip() else []
+    if isinstance(v, list):
+        return [str(i).strip() for i in v if i and str(i).strip()]
+    if v is None:
+        return []
+    return [str(v).strip()]
+
+
 class ChunkResponse(BaseModel):
     """
     Модель для валидации чанка в ответе LLM.
@@ -36,12 +55,22 @@ class ChunkResponse(BaseModel):
     chunk_id: str | None = Field(default=None, description="Идентификатор чанка")
     related_chunk_ids: list[str] = Field(default_factory=list, description="Связанные чанки")
 
+    @validator("topics", pre=True)
+    @classmethod
+    def ensure_topics_list(cls, v: Any) -> list[str]:
+        """Обеспечивает, что темы всегда являются списком строк."""
+        return _ensure_list_of_strings(v)
+
+    @validator("related_chunk_ids", pre=True)
+    @classmethod
+    def ensure_related_ids_list(cls, v: Any) -> list[str]:
+        """Обеспечивает, что IDs всегда являются списком строк."""
+        return _ensure_list_of_strings(v)
+
     @field_validator("topics")
     @classmethod
     def validate_topics(cls, v: list[str]) -> list[str]:
         """Валидирует список тем: не пустые строки."""
-        if not v:
-            return []
         return [topic.strip() for topic in v if topic and topic.strip()]
 
 
@@ -56,10 +85,16 @@ class AnswerDetailResponse(BaseModel):
         detailed_topics: Подробные темы.
     """
 
-    headline: str | None = Field(default=None, description="Заголовок")
+    headline: str = Field(..., description="Заголовок")
     sentiment: float = Field(default=0.0, ge=-1.0, le=1.0, description="Тональность")
     is_detailed: bool = Field(default=True, description="Развёрнутость")
     detailed_topics: list[str] = Field(default_factory=list, description="Подробные темы")
+
+    @validator("detailed_topics", pre=True)
+    @classmethod
+    def ensure_detailed_topics_list(cls, v: Any) -> list[str]:
+        """Обеспечивает, что темы всегда являются списком строк."""
+        return _ensure_list_of_strings(v)
 
 
 class AnswerBasicResponse(BaseModel):
@@ -89,7 +124,7 @@ class FeedbackSummaryResponse(BaseModel):
     """
 
     overall_sentiment: float = Field(default=0.0, ge=-1.0, le=1.0, description="Тональность")
-    headline: str | None = Field(default=None, description="Заголовок")
+    headline: str = Field(..., description="Заголовок")
     is_detailed: bool = Field(default=True, description="Развёрнутость")
     main_topics: list[str] = Field(default_factory=list, description="Темы")
     writing_style: str | None = Field(default=None, description="Стиль")
@@ -97,20 +132,28 @@ class FeedbackSummaryResponse(BaseModel):
         default_factory=list, description="Подробные темы по всему отзыву"
     )
 
+    @validator("main_topics", pre=True)
+    @classmethod
+    def ensure_main_topics_list(cls, v: Any) -> list[str]:
+        """Обеспечивает, что темы всегда являются списком строк."""
+        return _ensure_list_of_strings(v)
+
+    @validator("detailed_topics_overall", pre=True)
+    @classmethod
+    def ensure_detailed_overall_list(cls, v: Any) -> list[str]:
+        """Обеспечивает, что темы всегда являются списком строк."""
+        return _ensure_list_of_strings(v)
+
     @field_validator("main_topics")
     @classmethod
     def validate_main_topics(cls, v: list[str]) -> list[str]:
         """Валидирует основные темы: не пустые строки."""
-        if not v:
-            return []
         return [topic.strip() for topic in v if topic and topic.strip()]
 
     @field_validator("detailed_topics_overall")
     @classmethod
     def validate_detailed_topics_overall(cls, v: list[str]) -> list[str]:
         """Валидирует подробные темы: не пустые строки."""
-        if not v:
-            return []
         return [topic.strip() for topic in v if topic and topic.strip()]
 
 

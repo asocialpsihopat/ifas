@@ -135,8 +135,14 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             }
         ]
 
-        # Multi-stage processing
         multistage_result = await chunking_service.process_feedbacks_multistage(feedbacks_for_llm)
+
+        # Process Stage 1 failed IDs (retry separately)
+        if multistage_result.stage1_failed_ids:
+            for failed_id in multistage_result.stage1_failed_ids:
+                logger.warning("stage1_validation_failed_retrying_singly", feedback_id=failed_id)
+                # Отправляем на повторную обработку по одному (больше шансов на успех без батча)
+                process_feedback_chunking.delay(failed_id)
 
         # Process Stage 1 results (chunks, sentiment, is_detailed)
         if app_settings.stage1_enabled and multistage_result.stage1_results:
@@ -204,6 +210,13 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                         count=len(chunks_to_create),
                         feedback_id=feedback_id,
                     )
+
+        # Process Stage 2 failed IDs
+        if multistage_result.stage2_failed_ids:
+            for failed_id in multistage_result.stage2_failed_ids:
+                logger.warning("stage2_validation_failed", feedback_id=failed_id)
+                # Для stage2 просто логируем, так как база уже имеет данные из stage1
+                # Можно добавить retry именно для stage2 если критично
 
         # Process Stage 2 results (headlines, detailed_topics, summary)
         if app_settings.stage2_enabled and multistage_result.stage2_results:

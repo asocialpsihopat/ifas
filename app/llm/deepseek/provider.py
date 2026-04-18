@@ -39,7 +39,7 @@ from app.llm.deepseek.chat_executor import (
 )
 from app.llm.deepseek.llm_caller import LLMCaller
 from app.llm.deepseek.response_parser import (
-    parse_feedbacks_results,
+    parse_feedbacks_results_v2,
 )
 from app.llm.exceptions import (
     LLMAuthenticationError,
@@ -425,7 +425,7 @@ class DeepSeekProvider(LLMProvider):
         max_completion_tokens: int | None = None,
         reasoning_effort: str = "high",
         reasoning_exclude: bool = False,
-    ) -> list[FeedbackResult]:
+    ) -> tuple[list[FeedbackResult], list[int]]:
         """
         Анализирует массив отзывов за один LLM вызов.
 
@@ -443,7 +443,7 @@ class DeepSeekProvider(LLMProvider):
             reasoning_exclude: Исключить reasoning из ответа.
 
         Returns:
-            list[FeedbackResult]: Список результатов анализа отзывов.
+            tuple: (список успешных результатов, список ID не прошедших валидацию).
         """
         settings = get_settings()
         stage_settings = resolve_stage_settings(
@@ -474,7 +474,7 @@ class DeepSeekProvider(LLMProvider):
             if stage_settings["max_completion_tokens"]:
                 extra_body["max_completion_tokens"] = stage_settings["max_completion_tokens"]
 
-            return await execute_and_parse(
+            response_message = await execute_and_parse(
                 caller=self._llm_caller,
                 messages=messages,
                 tool_schema=tool_schema,
@@ -482,7 +482,6 @@ class DeepSeekProvider(LLMProvider):
                 model=stage_settings["model"],
                 temperature=stage_settings["temperature"],
                 max_tokens=stage_settings["max_tokens"],
-                max_completion_tokens=stage_settings["max_completion_tokens"],
                 extra_body=extra_body,
                 feedbacks=feedbacks,
                 settings=settings,
@@ -490,12 +489,19 @@ class DeepSeekProvider(LLMProvider):
                 timestamp=int(time.time() * 1000),
                 save_debug_fn=self._save_debug_full_and_stats,
             )
+            
+            # Извлекаем JSON
+            parsed_json = parse_json_from_response(response_message)
+
+            # Парсим результаты с пообъектной валидацией
+            return parse_feedbacks_results_v2(parsed_json, feedbacks)
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
+            return [], [fb.feedback_id for fb in feedbacks]
         except (KeyError, TypeError, ValueError) as e:
             logger.error("feedback_processing_failed", error=str(e))
-            return []
+            return [], [fb.feedback_id for fb in feedbacks]
 
     async def execute_prompt(
         self,

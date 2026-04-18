@@ -70,6 +70,8 @@ class MultistageResult:
 
     stage1_results: list[FeedbackResult] | None = None
     stage2_results: list[FeedbackResult] | None = None
+    stage1_failed_ids: list[int] = field(default_factory=list)
+    stage2_failed_ids: list[int] = field(default_factory=list)
     stage1_stats: StageStats = field(default_factory=StageStats)
     stage2_stats: StageStats = field(default_factory=StageStats)
     total_stats: StageStats = field(default_factory=StageStats)
@@ -167,7 +169,7 @@ class ChunkingService:
 
             from app.llm.base import TOOL_STAGE1_CHUNKING
 
-            stage1_results = await self._provider.analyze_feedbacks(
+            stage1_results, stage1_failed = await self._provider.analyze_feedbacks(
                 feedbacks=feedbacks,
                 system_prompt=system,
                 user_template=user_template,
@@ -175,12 +177,17 @@ class ChunkingService:
                 tool_schema=TOOL_STAGE1_CHUNKING,
             )
             result.stage1_results = stage1_results
+            result.stage1_failed_ids = stage1_failed
 
             # Extract answers_basics from stage1 results to pass to stage2
             if stage1_results:
                 stage1_answers_basics = self.extract_answers_basics_from_results(stage1_results)
                 stage2_feedbacks = []
                 for fb in feedbacks:
+                    # Пропускаем те, что провалились на stage1
+                    if fb.feedback_id in stage1_failed:
+                        continue
+                        
                     fb_id = fb.feedback_id
                     if fb_id in stage1_answers_basics:
                         fb_updated = replace(fb, answers_basics=stage1_answers_basics[fb_id])
@@ -188,7 +195,8 @@ class ChunkingService:
                     else:
                         stage2_feedbacks.append(fb)
             else:
-                stage2_feedbacks = feedbacks
+                # Если все провалились
+                stage2_feedbacks = []
 
         # Stage 2
         if app_settings.stage2_enabled and stage2_feedbacks:
@@ -198,7 +206,7 @@ class ChunkingService:
 
             from app.llm.base import TOOL_STAGE2_ANALYSIS
 
-            stage2_results = await self._provider.analyze_feedbacks(
+            stage2_results, stage2_failed = await self._provider.analyze_feedbacks(
                 feedbacks=stage2_feedbacks,
                 system_prompt=system,
                 user_template=user_template,
@@ -206,6 +214,7 @@ class ChunkingService:
                 tool_schema=TOOL_STAGE2_ANALYSIS,
             )
             result.stage2_results = stage2_results
+            result.stage2_failed_ids = stage2_failed
 
         return result
 
