@@ -21,7 +21,7 @@ from app.llm.base import (
     FeedbackSummary,
 )
 
-from .schemas import (
+from app.llm.schemas import (
     BatchResponse,
     FeedbackResponse,
 )
@@ -188,14 +188,24 @@ def build_feedback_result_from_validated(
         )
 
     summary = validated_fb.feedback_summary
-    feedback_summary = FeedbackSummary(
-        overall_sentiment=summary.overall_sentiment,
-        headline=summary.headline,
-        is_detailed=summary.is_detailed,
-        main_topics=summary.main_topics,
-        writing_style=summary.writing_style,
-        detailed_topics_overall=summary.detailed_topics_overall,
-    )
+    if summary:
+        feedback_summary = FeedbackSummary(
+            overall_sentiment=summary.overall_sentiment,
+            headline=summary.headline,
+            is_detailed=summary.is_detailed,
+            main_topics=summary.main_topics,
+            writing_style=summary.writing_style,
+            detailed_topics_overall=summary.detailed_topics_overall,
+        )
+    else:
+        feedback_summary = FeedbackSummary(
+            overall_sentiment=0.0,
+            headline=None,
+            is_detailed=False,
+            main_topics=[],
+            writing_style=None,
+            detailed_topics_overall=[],
+        )
 
     return FeedbackResult(
         feedback_id=validated_fb.feedback_id,

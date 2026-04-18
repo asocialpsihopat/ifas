@@ -656,11 +656,21 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                             updated_feedbacks.append(fb)
             feedbacks_for_llm = updated_feedbacks
 
-        results = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)
+        results, failed_ids = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)
+
+        # Process failed IDs (retry separately)
+        if failed_ids:
+            for failed_id in failed_ids:
+                logger.warning("batch_validation_failed_retrying_singly", feedback_id=failed_id, stage=stage)
+                # Отправляем на повторную обработку по одному (больше шансов на успех без батча)
+                if stage == "stage1":
+                    process_feedback_chunking.delay(failed_id)
+                # Для stage2 можно тоже добавить retry если нужно
 
         if not results:
-            logger.warning("no_results_from_llm_batch")
-            await batch_repo.mark_failed(batch_id=batch_id, error_message="No results from LLM")
+            logger.warning("no_successful_results_from_llm_batch")
+            if not failed_ids: # Если и не провалились и не вернулись - значит пустой ответ
+                await batch_repo.mark_failed(batch_id=batch_id, error_message="No results from LLM")
             return {
                 "feedbacks_processed": len(valid_feedback_ids),
                 "chunks_created": 0,

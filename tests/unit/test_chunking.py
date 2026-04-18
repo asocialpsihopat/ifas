@@ -82,7 +82,7 @@ class TestChunkingService:
         with patch.object(service, "_load_prompts", return_value={}):
             result = await service.analyze_feedbacks_batch([])
 
-        assert result == []
+        assert result == ([], [])
         mock_provider.execute_prompt.assert_not_called()
 
     @pytest.mark.asyncio
@@ -251,7 +251,7 @@ class TestChunkingService:
 
         mock_provider = AsyncMock()
         mock_results = [MagicMock(feedback_id=1)]
-        mock_provider.execute_prompt = AsyncMock(return_value=mock_results)
+        mock_provider.execute_prompt = AsyncMock(return_value=(mock_results, []))
 
         service = ChunkingService(provider=mock_provider)
 
@@ -263,7 +263,7 @@ class TestChunkingService:
 
         result = await service.execute_prompt(prompt)
 
-        assert result == mock_results
+        assert result == (mock_results, [])
         mock_provider.execute_prompt.assert_called_once_with(
             prompt=prompt,
             stage="stage1",
@@ -278,7 +278,7 @@ class TestChunkingService:
         from app.services.prompt_builder import LlmPrompt
 
         mock_provider = AsyncMock()
-        mock_provider.execute_prompt = AsyncMock(return_value=[])
+        mock_provider.execute_prompt = AsyncMock(return_value=([], []))
 
         service = ChunkingService(provider=mock_provider)
 

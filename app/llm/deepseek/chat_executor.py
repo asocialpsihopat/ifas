@@ -88,15 +88,14 @@ async def execute_and_parse(
     prompt_num: int,
     timestamp: int,
     save_debug_fn,
-) -> list[FeedbackResult]:
+) -> Any:
     """
-    Выполняет LLM-запрос и парсит результаты.
+    Выполняет LLM-запрос и сохраняет debug/статистику.
 
     Порядок операций:
     1. Вызов LLM (с retry)
     2. Сохранение debug и статистики (внутри save_debug_fn)
-    3. Парсинг JSON
-    4. Построение FeedbackResult
+    3. Возвращает сообщение от LLM для дальнейшего парсинга
 
     Args:
         caller: Исполнитель LLM-запросов (с retry).
@@ -114,7 +113,7 @@ async def execute_and_parse(
         save_debug_fn: Async callable для сохранения debug и статистики.
 
     Returns:
-        list[FeedbackResult]: Результаты анализа.
+        ChatMessage: Сообщение от LLM.
     """
     start_time = time.time()
 
@@ -144,11 +143,5 @@ async def execute_and_parse(
         messages=messages,
     )
 
-    # 3. Парсинг JSON
-    message = raw_response.choices[0].message if raw_response.choices else None
-    parsed_result = parse_json_from_response(message) if message else None
-
-    # 4. Построение FeedbackResult
-    results = parse_feedbacks_results(parsed_result, feedbacks)
-
-    return results
+    # 3. Возвращаем сообщение для парсинга
+    return raw_response.choices[0].message if raw_response.choices else None

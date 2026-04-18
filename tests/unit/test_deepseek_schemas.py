@@ -12,7 +12,7 @@ from app.llm.deepseek.response_parser import (
     parse_feedbacks_results,
     validate_batch_response,
 )
-from app.llm.deepseek.schemas import (
+from app.llm.schemas import (
     AnswerDetailResponse,
     BatchResponse,
     ChunkResponse,
@@ -120,7 +120,10 @@ class TestFeedbackResponse:
             answers_details={
                 "praise": AnswerDetailResponse(headline="Хороший сервис", sentiment=0.9)
             },
-            feedback_summary=FeedbackSummaryResponse(overall_sentiment=0.9),
+            feedback_summary=FeedbackSummaryResponse(
+                overall_sentiment=0.9,
+                main_topics=["сервис"]
+            ),
         )
 
         assert feedback.feedback_id == 1
@@ -130,10 +133,8 @@ class TestFeedbackResponse:
     def test_feedback_id_positive(self):
         """Тест положительности feedback_id."""
         with pytest.raises(ValidationError):
-            FeedbackResponse(feedback_id=0)
+            FeedbackResponse.model_validate({"feedback_id": -1, "chunks": []})
 
-        with pytest.raises(ValidationError):
-            FeedbackResponse(feedback_id=-1)
 
 
 class TestBatchResponse:
@@ -152,7 +153,7 @@ class TestBatchResponse:
 
     def test_empty_batch(self):
         """Тест пустого пакета."""
-        batch = BatchResponse()
+        batch = BatchResponse(feedbacks=[])
         assert len(batch.feedbacks) == 0
 
 

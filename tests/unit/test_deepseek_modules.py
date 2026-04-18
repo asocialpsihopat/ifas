@@ -143,8 +143,7 @@ class TestExecuteAndParse:
             save_debug_fn=mock_save_debug,
         )
 
-        assert len(result) == 1
-        assert result[0].feedback_id == 1
+        assert result == mock_message
         mock_save_debug.assert_called_once()
 
     @pytest.mark.asyncio
@@ -189,4 +188,4 @@ class TestExecuteAndParse:
             save_debug_fn=AsyncMock(),
         )
 
-        assert result == []
+        assert result == mock_message

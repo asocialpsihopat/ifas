@@ -76,7 +76,7 @@ class TestChunkingServiceIntegration:
                 detailed_topics_overall=["атмосфера"],
             ),
         )
-        mock_provider.analyze_feedbacks = AsyncMock(return_value=[stage1_result])
+        mock_provider.analyze_feedbacks = AsyncMock(return_value=([stage1_result], []))
 
         feedbacks = [
             FeedbackInput(

@@ -236,12 +236,12 @@ class ChunkingService:
             basics_by_feedback[result.feedback_id] = result.answers_basics
         return basics_by_feedback
 
-    @skip_llm_call(default_return=[])
+    @skip_llm_call(default_return=([], []))
     async def analyze_feedbacks_batch(
         self,
         feedbacks: list[FeedbackInput],
         stage: str = "stage1",
-    ) -> list[FeedbackResult]:
+    ) -> tuple[list[FeedbackResult], list[int]]:
         """
         Анализирует несколько отзывов за один LLM вызов.
 
@@ -250,10 +250,10 @@ class ChunkingService:
             stage: Этап обработки (stage1 или stage2).
 
         Returns:
-            list[FeedbackResult]: Список результатов анализа отзывов.
+            tuple: (список результатов анализа отзывов, список ID проваленных).
         """
         if not feedbacks:
-            return []
+            return [], []
 
         prompt = self.build_batch_prompt(feedbacks, stage)
         return await self.execute_prompt(prompt)
@@ -293,7 +293,7 @@ class ChunkingService:
         prompt: LlmPrompt,
         model: str | None = None,
         temperature: float | None = None,
-    ) -> list[FeedbackResult]:
+    ) -> tuple[list[FeedbackResult], list[int]]:
         """
         Выполняет предварительно построенный промпт с LLM.
 
@@ -303,7 +303,7 @@ class ChunkingService:
             temperature: Температура генерации (опционально).
 
         Returns:
-            list[FeedbackResult]: Результаты анализа отзывов.
+            tuple: (список результатов анализа отзывов, список ID проваленных).
         """
         stage = prompt.metadata.get("stage", "stage1")
         return await self._provider.execute_prompt(

@@ -85,6 +85,7 @@ class PromptBuilder:
             tool_schema=tool_schema,
             metadata={
                 "feedback_ids": feedback_ids,
+                "feedbacks": feedbacks,
                 "stage": stage,
                 "feedback_count": len(feedbacks),
             },
