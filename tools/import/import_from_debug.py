@@ -4,7 +4,7 @@
 Использует существующую кодовую базу для парсинга и сохранения данных.
 Предполагается, что CSV уже загружен в БД с LLM_ENABLED=false.
 
-Использование:
+Usage:
     python -m tools.import.import_from_debug --stage stage1
     python -m tools.import.import_from_debug --stage stage2
     python -m tools.import.import_from_debug --stage stage1 --db-host localhost
@@ -22,11 +22,12 @@ from app.db.repositories import (
     FeedbackAnswerRepository,
     FeedbackRepository,
 )
-from app.db.repositories.batch_stats_repository import BatchStatsRepository
+from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
 from app.llm.deepseek.response_parser import (
     parse_feedbacks_results,
     validate_batch_response,
 )
+from app.services.batch_processor import process_llm_results
 from app.services.chunking import ChunkingService
 from tools.common import create_tool_session_maker
 
@@ -392,7 +393,7 @@ async def import_stage1(
             chunk_repo = ChunkRepository(session)
             answer_repo = FeedbackAnswerRepository(session)
             feedback_repo = FeedbackRepository(session)
-            batches_repo = BatchStatsRepository(session)
+            batches_repo = FeedbackBatchRepository(session)
 
             # Создаём запись статистики батча
             stats_id = None
@@ -401,22 +402,31 @@ async def import_stage1(
                 stats_data = load_stats_file(debug_dir, stage, prompt_num, timestamp)
                 reasoning_text = extract_reasoning_from_full(full_data)
 
-                stats = await batches_repo.create(
+                batch = await batches_repo.create(
                     feedback_ids=feedback_ids,
-                    batch_count=len(feedback_ids),
-                    stage="stage1",
-                    model=usage_data.get("model"),
-                    provider=usage_data.get("provider"),
-                    prompt_tokens=usage_data.get("prompt_tokens"),
-                    completion_tokens=usage_data.get("completion_tokens"),
-                    reasoning_tokens=usage_data.get("reasoning_tokens"),
-                    total_tokens=usage_data.get("total_tokens"),
-                    llm_request_id=full_data.get("id"),
-                    duration_ms=stats_data.get("duration_ms") if stats_data else None,
-                    cost=stats_data.get("cost") if stats_data else None,
-                    reasoning_text=reasoning_text,
+                    stage=stage,
+                    status="COMPLETED",
                 )
-                stats_id = stats.id
+
+                # Сохраняем метрики
+                from app.db.dto import LLMMetrics
+
+                await batches_repo.mark_completed(
+                    batch_id=batch.id,
+                    metrics=LLMMetrics(
+                        prompt_tokens=usage_data.get("prompt_tokens"),
+                        completion_tokens=usage_data.get("completion_tokens"),
+                        reasoning_tokens=usage_data.get("reasoning_tokens"),
+                        total_tokens=usage_data.get("total_tokens"),
+                        llm_request_id=full_data.get("id"),
+                        model=usage_data.get("model"),
+                        provider=usage_data.get("provider"),
+                        duration_ms=stats_data.get("duration_ms") if stats_data else None,
+                        cost=stats_data.get("cost") if stats_data else None,
+                        reasoning_text=reasoning_text,
+                    ),
+                )
+                stats_id = batch.id
 
             for result in results:
                 total_feedbacks += 1
@@ -536,7 +546,7 @@ async def import_stage2(
         async with session_maker() as session:
             answer_repo = FeedbackAnswerRepository(session)
             feedback_repo = FeedbackRepository(session)
-            batches_repo = BatchStatsRepository(session)
+            batches_repo = FeedbackBatchRepository(session)
 
             # Создаём запись статистики батча
             stats_id = None
@@ -545,22 +555,29 @@ async def import_stage2(
                 stats_data = load_stats_file(debug_dir, stage, prompt_num, timestamp)
                 reasoning_text = extract_reasoning_from_full(full_data)
 
-                stats = await batches_repo.create(
+                batch = await batches_repo.create(
                     feedback_ids=feedback_ids,
-                    batch_count=len(feedback_ids),
-                    stage="stage2",
-                    model=usage_data.get("model"),
-                    provider=usage_data.get("provider"),
-                    prompt_tokens=usage_data.get("prompt_tokens"),
-                    completion_tokens=usage_data.get("completion_tokens"),
-                    reasoning_tokens=usage_data.get("reasoning_tokens"),
-                    total_tokens=usage_data.get("total_tokens"),
-                    llm_request_id=full_data.get("id"),
-                    duration_ms=stats_data.get("duration_ms") if stats_data else None,
-                    cost=stats_data.get("cost") if stats_data else None,
-                    reasoning_text=reasoning_text,
+                    stage=stage,
+                    status="COMPLETED",
                 )
-                stats_id = stats.id
+
+                from app.db.dto import LLMMetrics
+
+                await batches_repo.mark_completed(
+                    batch_id=batch.id,
+                    metrics=LLMMetrics(
+                        prompt_tokens=usage_data.get("prompt_tokens"),
+                        completion_tokens=usage_data.get("completion_tokens"),
+                        reasoning_tokens=usage_data.get("reasoning_tokens"),
+                        total_tokens=usage_data.get("total_tokens"),
+                        llm_request_id=full_data.get("id"),
+                        model=usage_data.get("model"),
+                        provider=usage_data.get("provider"),
+                        duration_ms=stats_data.get("duration_ms") if stats_data else None,
+                        cost=stats_data.get("cost") if stats_data else None,
+                    ),
+                )
+                stats_id = batch.id
 
             for result in results:
                 total_feedbacks += 1

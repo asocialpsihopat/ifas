@@ -56,7 +56,6 @@ async def save_debug_full_and_stats(
     prompt_num: int,
     timestamp: int,
     stage: str | None = None,
-    save_stats_db=None,
     messages: list[dict] | None = None,
 ) -> None:
     """
@@ -71,7 +70,6 @@ async def save_debug_full_and_stats(
         parsed_result: Распарсенный JSON из tool_call.
         prompt_num: Номер промпта для имени файла.
         timestamp: Временная метка.
-        save_stats_db: Async callable для сохранения статистики в БД.
         messages: Список сообщений (system + user) для сохранения prompt.
     """
     usage = raw_response.usage if raw_response else None
@@ -195,14 +193,3 @@ async def save_debug_full_and_stats(
         }
         stats_file.write_text(json.dumps(stats_data, ensure_ascii=False, indent=2))
         logger.info("llm_debug_stats_saved", path=str(stats_file))
-
-    # Сохраняем в БД
-    await save_stats_db(
-        feedbacks=feedbacks,
-        feedbacks_results=feedbacks_results,
-        raw_response=raw_response,
-        duration=duration,
-        reasoning_tokens=reasoning_tokens,
-        cost=cost,
-        stage=stage,
-    )

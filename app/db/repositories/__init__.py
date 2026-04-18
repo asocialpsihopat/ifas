@@ -1,10 +1,10 @@
 """Database repositories.
 
 Re-exports all repository classes from repositories.py, TopicRepository from topic_repository.py,
-and BatchStatsRepository from batch_stats_repository.py.
+and FeedbackBatchRepository from feedback_batch_repository.py.
 """
 
-from app.db.repositories.batch_stats_repository import BatchStatsRepository
+from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
 from app.db.repositories.repositories import (
     ChunkRelationRepository,
     ChunkRepository,
@@ -17,10 +17,10 @@ from app.db.repositories.repositories import (
 from app.db.repositories.topic_repository import TopicRepository
 
 __all__ = [
-    "BatchStatsRepository",
     "ChunkRelationRepository",
     "ChunkRepository",
     "FeedbackAnswerRepository",
+    "FeedbackBatchRepository",
     "FeedbackChunkingStatsRepository",
     "FeedbackRepository",
     "QuestionRepository",

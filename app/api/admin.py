@@ -12,7 +12,7 @@ from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import (
-    BatchStatsRepository,
+    FeedbackBatchRepository,
     ChunkRelationRepository,
     ChunkRepository,
     FeedbackAnswerRepository,
@@ -139,7 +139,7 @@ async def list_batches(
     authenticated: bool = Depends(verify_credentials),
 ):
     async with get_session_maker()() as session:
-        batches_repo = BatchStatsRepository(session)
+        batches_repo = FeedbackBatchRepository(session)
         batches, total = await batches_repo.get_batches(year=year)
         summary = await batches_repo.get_batches_summary(year=year)
 
@@ -162,7 +162,7 @@ async def view_batch(
     authenticated: bool = Depends(verify_credentials),
 ):
     async with get_session_maker()() as session:
-        batches_repo = BatchStatsRepository(session)
+        batches_repo = FeedbackBatchRepository(session)
         feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
 
@@ -196,7 +196,7 @@ async def view_stats(
     authenticated: bool = Depends(verify_credentials),
 ):
     async with get_session_maker()() as session:
-        batches_repo = BatchStatsRepository(session)
+        batches_repo = FeedbackBatchRepository(session)
         summary_all = await batches_repo.get_batches_summary(year=year)
         summary_stage1 = await batches_repo.get_batches_summary(year=year, stage="stage1")
         summary_stage2 = await batches_repo.get_batches_summary(year=year, stage="stage2")

@@ -97,7 +97,51 @@ async with worker_session() as session:
 - **MyPy**: базовая конфигурация
   - `mypy app/`
 - **Pre-commit**: `.pre-commit-config.yaml`, установить через `pre-commit install`
-- **Отложено**: MyPy strict mode (`disallow_untyped_defs = true`) — требует ~25 исправлений
+
+### MyPy и # type: ignore (КРИТИЧНО)
+
+**ЗАПРЕЩЕНО** использовать `# type: ignore` для сокрытия ошибок типизации без системного решения.
+
+Правила использования:
+
+1. **НЕЛЬЗЯ** скрывать ошибки `# type: ignore[no-any-return]` просто так
+2. **МОЖНО** использовать `# type: ignore` только если:
+   - Ошибка требует серьёзного рефакторинга (вынесено в отдельную задачу)
+   - Это временное решение с явным TODO комментарием
+   - Проблема в сторонней библиотеке (redis, openai, sqlalchemy)
+
+3. **ПРИОРИТЕТ**: исправлять root cause, а не скрывать ошибку
+
+4. При добавлении `# type: ignore` обязательно добавлять пояснение:
+   ```python
+   return value  # type: ignore[no-any-return]  # TODO: типизировать _data как dict[str, Any] на уровне класса
+   ```
+
+### Примеры правильного подхода
+
+**Плохо** (было у меня):
+```python
+return self._data.get("app", {})  # type: ignore[no-any-return]
+```
+
+**Правильно** (нужно делать):
+```python
+# Добавить в начало класса:
+# _data: dict[str, Any] = {}
+# Или оставить как есть с комментарием TODO
+return self._data.get("app", {})  # type: ignore[no-any-return]  # TODO: типизировать AppSettings
+```
+
+### Ошибки требующие рефакторинга
+
+Сложные ошибки MyPy, которые не решаются через `# type: ignore`:
+
+- `batch_accumulator.py`: синхронный Redis используется как async → нужен async wrapper
+- `workers/tasks.py`: Chunk vs ChunkResult путаница → пересмотреть модель данных
+- `provider.py`: OpenAI SDK типизация → обновить до актуальных типов
+- `chunking.py`: LLMProvider интерфейс не соответствует реализации → рефакторинг сервисов
+
+Эти ошибки задокументированы и исправляются ПОЗЖЕ, а не скрываются.
 
 ## 6. Миграции БД (Alembic)
 

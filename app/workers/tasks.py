@@ -36,8 +36,9 @@ from app.api import metrics as app_metrics
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import worker_session
-from app.db.dto import FeedbackInput
+from app.db.dto import FeedbackInput, LLMMetrics
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, SourceFeedbackRepository
+from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
 from app.llm.base import ChunkResult
 from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
 from app.workers.celery import celery_app
@@ -598,6 +599,22 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             logger.info("no_feedbacks_to_process_in_batch", feedback_count=len(feedback_ids))
             return {"feedbacks_processed": 0, "chunks_created": 0, "relations_created": 0}
 
+        batch_repo = FeedbackBatchRepository(session)
+
+        batch = await batch_repo.create(
+            feedback_ids=valid_feedback_ids,
+            stage=stage,
+            status="PROCESSING",
+        )
+        batch_id = batch.id
+
+        logger.info(
+            "batch_created_for_processing",
+            batch_id=batch_id,
+            feedback_count=len(valid_feedback_ids),
+            stage=stage,
+        )
+
         chunking_service = ChunkingService()
         embedding_service = EmbeddingService()
 
@@ -630,6 +647,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
 
         if not results:
             logger.warning("no_results_from_llm_batch")
+            await batch_repo.mark_failed(batch_id=batch_id, error_message="No results from LLM")
             return {
                 "feedbacks_processed": len(valid_feedback_ids),
                 "chunks_created": 0,
@@ -746,6 +764,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
 
         if not embeddings:
             logger.warning("no_embeddings_generated_in_batch")
+            await batch_repo.mark_failed(batch_id=batch_id, error_message="No embeddings generated")
             return {
                 "feedbacks_processed": len(valid_feedback_ids),
                 "chunks_created": 0,
@@ -799,6 +818,20 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             chunks_created=len(chunks_created),
             relations_created=relations_created_count,
             stage=stage,
+            batch_id=batch_id,
+        )
+
+        await batch_repo.mark_completed(
+            batch_id=batch_id,
+            metrics=LLMMetrics(
+                llm_request_id=f"batch_{batch_id}",
+                model="deepseek-chat",
+                prompt_tokens=None,
+                completion_tokens=None,
+                total_tokens=None,
+                cost=None,
+                duration_ms=None,
+            ),
         )
 
         return {

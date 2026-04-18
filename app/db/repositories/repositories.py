@@ -914,35 +914,10 @@ class FeedbackRepository:
                 .subquery()
             )
 
-            unnested_stats = select(
-                func.unnest(FeedbackChunkingStats.feedback_ids).label("fb_id"),
-                FeedbackChunkingStats.id.label("stats_id"),
-                FeedbackChunkingStats.created_at.label("created_at"),
-            ).subquery()
-
-            latest_stats_per_feedback = select(
-                unnested_stats.c.fb_id,
-                unnested_stats.c.stats_id,
-                func.row_number()
-                .over(
-                    partition_by=unnested_stats.c.fb_id, order_by=unnested_stats.c.created_at.desc()
-                )
-                .label("rn"),
-            ).subquery()
-
-            stmt = (
-                select(
-                    Feedback,
-                    func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
-                    latest_stats_per_feedback.c.stats_id,
-                )
-                .outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
-                .outerjoin(
-                    latest_stats_per_feedback,
-                    (Feedback.id == latest_stats_per_feedback.c.fb_id)
-                    & (latest_stats_per_feedback.c.rn == 1),
-                )
-            )
+            stmt = select(
+                Feedback,
+                func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
+            ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
 
             sort_order_lower = sort_order.lower()
             sort_func = desc if sort_order_lower == "desc" else asc
@@ -982,7 +957,6 @@ class FeedbackRepository:
             for row in rows:
                 feedback = row[0]
                 chunks_count = row[1]
-                stats_id = row[2]
                 feedbacks.append(
                     {
                         "id": feedback.id,
@@ -996,7 +970,6 @@ class FeedbackRepository:
                         "detailed_topics_overall": feedback.detailed_topics_overall or [],
                         "response_length": feedback.response_length,
                         "chunks_count": chunks_count,
-                        "stats_id": stats_id,
                     }
                 )
 

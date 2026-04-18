@@ -26,6 +26,7 @@ from app.db.models import (  # noqa: F401
     ChunkRelation,
     Feedback,
     FeedbackAnswer,
+    FeedbackBatch,
     Question,
     SourceFeedback,
 )

@@ -7,7 +7,7 @@
 - feedback_answers: Ответы на вопросы с метаданными
 - chunks: Разбитые на смысловые части отзывы с эмбеддингами
 - chunk_relations: Связи между чанками
-- feedback_chunking_stats: Статистика обработки отзывов через LLM
+- feedback_batches: Батчи отзывов для LLM обработки
 - questions: Кэш вопросов пользователей для RAG
 
 Classes:
@@ -16,7 +16,7 @@ Classes:
     FeedbackAnswer: Модель для хранения ответов с метаданными.
     Chunk: Модель для хранения обработанных чанков с векторами.
     ChunkRelation: Модель для связи чанков.
-    FeedbackChunkingStats: Модель для статистики обработки отзывов.
+    FeedbackBatch: Модель для хранения батчей отзывов.
     Question: Модель для кэширования вопросов.
 """
 
@@ -164,12 +164,6 @@ class Feedback(Base):
         String(20),
         nullable=True,
         doc="Текущий этап обработки: stage1, stage2, completed, или null если не обрабатывается",
-    )
-    stats_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("feedback_chunking_stats.id", ondelete="SET NULL"),
-        nullable=True,
-        doc="Ссылка на последний батч обработки этого отзыва",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -439,6 +433,107 @@ class Question(Base):
     __table_args__ = (
         Index("ix_questions_created_at", "created_at"),
         Index("ix_questions_cache_hits", "cache_hits"),
+    )
+
+
+class FeedbackBatch(Base):
+    """
+    Модель для хранения батчей отзывов, отправленных на обработку в LLM.
+
+    Представляет собой единицу обработки — группу отзывов, которая
+    отправляется в LLM за один запрос. Содержит как состав батча,
+    так и метрики LLM взаимодействия.
+
+    Attributes:
+        id: Уникальный идентификатор батча.
+        feedback_ids: Список ID отзывов в батче.
+        batch_count: Количество отзывов в батче.
+        stage: Этап обработки (stage1, stage2).
+        status: Статус обработки (NEW, PROCESSING, COMPLETED, FAILED).
+        llm_request_id: ID запроса к LLM.
+        model: Название модели LLM.
+        provider: Провайдер LLM.
+        duration_ms: Время выполнения в миллисекундах.
+        prompt_tokens: Токены в запросе.
+        completion_tokens: Токены в ответе.
+        reasoning_tokens: Токены в reasoning.
+        total_tokens: Всего токенов.
+        cost: Стоимость в USD.
+        reasoning_text: Текст reasoning от LLM.
+        created_at: Дата создания.
+        completed_at: Дата завершения обработки.
+    """
+
+    __tablename__ = "feedback_batches"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, doc="Уникальный идентификатор"
+    )
+    feedback_ids: Mapped[list[int] | None] = mapped_column(
+        ARRAY(Integer),
+        nullable=True,
+        doc="Список ID отзывов в батче",
+    )
+    batch_count: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+        doc="Количество отзывов в батче",
+    )
+    stage: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+        doc="Этап обработки: stage1, stage2",
+    )
+    status: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+        doc="Статус: NEW, PROCESSING, COMPLETED, FAILED",
+    )
+    llm_request_id: Mapped[str | None] = mapped_column(
+        String(100), nullable=True, doc="ID запроса к LLM"
+    )
+    model: Mapped[str | None] = mapped_column(String(100), nullable=True, doc="Название модели LLM")
+    provider: Mapped[str | None] = mapped_column(String(100), nullable=True, doc="Провайдер LLM")
+    duration_ms: Mapped[float | None] = mapped_column(
+        Float, nullable=True, doc="Время выполнения в миллисекундах"
+    )
+    prompt_tokens: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, doc="Токены в запросе"
+    )
+    completion_tokens: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, doc="Токены в ответе"
+    )
+    reasoning_tokens: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, doc="Токены в reasoning"
+    )
+    total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True, doc="Всего токенов")
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True, doc="Стоимость в USD")
+    reasoning_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        doc="Текст reasoning от LLM",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        doc="Дата создания",
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        doc="Дата завершения обработки",
+    )
+
+    __table_args__ = (
+        Index("ix_feedback_batches_stage", "stage"),
+        Index("ix_feedback_batches_status", "status"),
+        Index("ix_feedback_batches_created_at", "created_at"),
+        Index(
+            "ix_feedback_batches_feedback_ids",
+            "feedback_ids",
+            postgresql_using="gin",
+        ),
     )
 
 

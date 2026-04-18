@@ -172,3 +172,85 @@ class BatchSummaryDTO:
     chunks_per_batch_stats: dict
     chars_per_feedback_stats: dict
     chars_per_batch_stats: dict
+
+
+@dataclass(frozen=True)
+class LLMMetrics:
+    """
+    Метрики LLM взаимодействия.
+
+    Упаковывает все метрики, связанные с LLM вызовом, в один объект
+    для удобства передачи между слоями приложения.
+
+    Attributes:
+        prompt_tokens: Токены в запросе.
+        completion_tokens: Токены в ответе.
+        reasoning_tokens: Токены в reasoning (если есть).
+        total_tokens: Всего токенов.
+        cost: Стоимость в USD.
+        duration_ms: Время выполнения в миллисекундах.
+        llm_request_id: ID запроса к LLM.
+        model: Название модели LLM.
+        provider: Провайдер LLM.
+        reasoning_text: Текст reasoning от LLM.
+    """
+
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    total_tokens: int | None = None
+    cost: float | None = None
+    duration_ms: float | None = None
+    llm_request_id: str | None = None
+    model: str | None = None
+    provider: str | None = None
+    reasoning_text: str | None = None
+
+
+@dataclass
+class FeedbackBatchDTO:
+    """
+    DTO для представления батча отзывов.
+
+    Содержит полную информацию о батче: состав, статус,
+    метрики LLM и временные метки.
+
+    Attributes:
+        id: ID батча.
+        feedback_ids: Список ID отзывов в батче.
+        batch_count: Количество отзывов в батче.
+        total_chunks: Общее количество чанков в батче.
+        stage: Этап обработки (stage1, stage2).
+        status: Статус (NEW, PROCESSING, COMPLETED, FAILED).
+        llm_request_id: ID запроса к LLM.
+        model: Название модели LLM.
+        provider: Провайдер LLM.
+        prompt_tokens: Токены в запросе.
+        completion_tokens: Токены в ответе.
+        reasoning_tokens: Токены в reasoning.
+        total_tokens: Всего токенов.
+        cost: Стоимость в USD.
+        duration_ms: Время выполнения в миллисекундах.
+        reasoning_text: Текст reasoning.
+        created_at: Дата создания.
+        completed_at: Дата завершения.
+    """
+
+    id: int
+    feedback_ids: list[int] | None
+    batch_count: int | None
+    total_chunks: int
+    stage: str | None
+    status: str | None
+    llm_request_id: str | None
+    model: str | None
+    provider: str | None
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    reasoning_tokens: int | None
+    total_tokens: int | None
+    cost: float | None
+    duration_ms: float | None
+    reasoning_text: str | None
+    created_at: datetime
+    completed_at: datetime | None
