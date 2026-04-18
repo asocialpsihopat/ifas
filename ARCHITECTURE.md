@@ -114,12 +114,11 @@ graph TB
 | `chunks` | Смысловые чанки с эмбеддингами (pgvector, 1024-dim) |
 | `chunk_relations` | Связи между чанками (source → target, confidence) |
 | `questions` | Кэшированные вопросы пользователей с эмбеддингами |
-| `feedback_chunking_stats` | Статистика LLM вызовов (токены, стоимость, время, stage) |
+| `feedback_batches` | Батчи отзывов с полной статистикой LLM (токены, стоимость, время, stage, status) |
 
 ### Ключевые поля `feedbacks`
 - `processing_stage`: `null → stage1 → stage2 → completed`
 - `is_processed`: признак полной обработки
-- `stats_id`: ссылка на последний батч обработки
 
 ## Развёртывание
 

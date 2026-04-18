@@ -12,10 +12,10 @@ from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import (
-    FeedbackBatchRepository,
     ChunkRelationRepository,
     ChunkRepository,
     FeedbackAnswerRepository,
+    FeedbackBatchRepository,
     FeedbackRepository,
     QuestionRepository,
 )

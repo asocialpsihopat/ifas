@@ -62,7 +62,7 @@ class TestListFeedbacksPagination:
             with (
                 patch("app.api.admin.FeedbackRepository", side_effect=lambda s: mock_feedback_repo),
                 patch(
-                    "app.api.admin.BatchStatsRepository", side_effect=lambda s: mock_batches_repo
+                    "app.api.admin.FeedbackBatchRepository", side_effect=lambda s: mock_batches_repo
                 ),
                 patch("app.api.admin.get_current_year", return_value=2025),
                 patch("app.api.admin.templates.TemplateResponse", side_effect=capture_context),
@@ -116,7 +116,7 @@ class TestListFeedbacksPagination:
             with (
                 patch("app.api.admin.FeedbackRepository", side_effect=lambda s: mock_feedback_repo),
                 patch(
-                    "app.api.admin.BatchStatsRepository", side_effect=lambda s: mock_batches_repo
+                    "app.api.admin.FeedbackBatchRepository", side_effect=lambda s: mock_batches_repo
                 ),
                 patch("app.api.admin.get_current_year", return_value=2025),
                 patch("app.api.admin.templates.TemplateResponse", side_effect=lambda t, c: c),

@@ -1194,3 +1194,22 @@ New decisions should be added with date, context, decision, and consequences.
 
 - [ ] Обсуждение: ошибки логики на страницах /admin/batches (отложено до уточнения)
 
+---
+
+### AD-049: Замена FeedbackChunkingStats на FeedbackBatch
+
+- **Дата**: 2026-04-18
+- **Контекст**:
+  - Старая таблица `feedback_chunking_stats` имела проблемы с дизайном: связь 1:1 с Feedback через `stats_id`, отсутствие полноценного CRUD, дублирование логики с `batch_stats_repository`.
+  - Админка `/admin/batches` не работала из-за устаревшего кода.
+- **Решение**:
+  - Создать новую таблицу `feedback_batches` с полем `feedback_ids` (array), полным CRUD через `FeedbackBatchRepository`.
+  - Удалить связь `stats_id` из модели `Feedback`.
+  - Добавить методы-алиасы `get_batches()`, `get_batches_summary()`, `list_batches()` для совместимости с админкой.
+  - Интегрировать создание батчей в `tasks.py`, удалить вызовы `stats_persister` из `provider.py`.
+- **Последствия**:
+  - ✅ Работающая админка `/admin/batches` с полной статистикой.
+  - ✅ Единый репозиторий вместо трёх файлов (stats_persister, batch_stats_repository, FeedbackChunkingStatsRepository).
+  - ⚠️ Требуется удалить старые файлы и обновить тесты (в работе).
+  - 📝 Миграция данных из старых таблиц не требуется (таблица была пустой).
+
