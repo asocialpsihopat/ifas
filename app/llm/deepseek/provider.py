@@ -26,7 +26,7 @@ from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
 from app.llm.base import (
-    TOOL_ANALYZE_FEEDBACKS,
+    TOOL_STAGE1_CHUNKING,
     ChatMessage,
     ChatResult,
     EmbeddingResult,
@@ -347,7 +347,7 @@ class DeepSeekProvider(LLMProvider):
             response = await self._client.chat.completions.create(
                 model=model,
                 messages=messages_dict,
-                tools=[TOOL_ANALYZE_FEEDBACKS],
+                tools=[TOOL_STAGE1_CHUNKING],
                 temperature=temperature,
                 extra_body={
                     "reasoning": {

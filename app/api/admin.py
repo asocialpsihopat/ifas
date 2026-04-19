@@ -165,7 +165,7 @@ async def view_batch(
         feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
 
-        batch = await batches_repo.get_batch_by_id(stats_id)
+        batch = await batches_repo.get_by_id(stats_id)
         if not batch:
             raise HTTPException(status_code=404, detail="Батч не найден")
 

@@ -23,7 +23,6 @@ class TestChunkingService:
                 sentiment=0.8,
                 topics=["атмосфера"],
                 chunk_type="praise",
-                related_chunk_ids=["s1"],
             )
         ]
         mock_result.answers_details = {

@@ -6,7 +6,7 @@ Pydantic v2 модели для валидации LLM-ответов.
 """
 
 from typing import Any
-from pydantic import BaseModel, Field, field_validator, validator
+from pydantic import BaseModel, Field, validator
 
 
 def _ensure_list_of_strings(v: Any) -> list[str]:
@@ -29,9 +29,8 @@ class ChunkResponse(BaseModel):
     sentiment: float = Field(..., ge=-1.0, le=1.0, description="Тональность от -1 до 1")
     topics: list[str] = Field(default_factory=list, description="Темы чанка (до 3)")
     chunk_id: str | None = Field(default=None, description="Опциональный ID")
-    related_chunk_ids: list[str] = Field(default_factory=list, description="Связанные чанки")
 
-    @validator("topics", "related_chunk_ids", pre=True)
+    @validator("topics", pre=True)
     @classmethod
     def ensure_list(cls, v: Any) -> list[str]:
         return _ensure_list_of_strings(v)
@@ -77,7 +76,7 @@ class Stage1FeedbackResponse(BaseModel):
     """Результат Stage 1 для одного отзыва."""
     feedback_id: int = Field(..., gt=0)
     chunks: list[ChunkResponse] = Field(..., description="Список семантических чанков")
-    answers_basics: dict[str, AnswerBasicResponse] = Field(..., description="Базовая инфо по вопросам")
+    answers_basics: dict[str, AnswerBasicResponse] = Field(default_factory=dict, description="Базовая инфо по вопросам")
 
 
 class Stage1BatchResponse(BaseModel):
@@ -97,18 +96,3 @@ class Stage2FeedbackResponse(BaseModel):
 class Stage2BatchResponse(BaseModel):
     """Батч для Stage 2."""
     feedbacks: list[Stage2FeedbackResponse]
-
-
-# Для обратной совместимости парсера
-class FeedbackResponse(BaseModel):
-    """Универсальная модель для парсинга (используется в build_feedback_result)."""
-    feedback_id: int = Field(..., gt=0)
-    chunks: list[ChunkResponse] = Field(default_factory=list)
-    answers_basics: dict[str, AnswerBasicResponse] = Field(default_factory=dict)
-    answers_details: dict[str, AnswerDetailResponse] = Field(default_factory=dict)
-    feedback_summary: FeedbackSummaryResponse | None = None
-
-
-class BatchResponse(BaseModel):
-    """Универсальный батч для парсера."""
-    feedbacks: list[FeedbackResponse]

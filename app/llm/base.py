@@ -32,9 +32,6 @@ TOOL_STAGE2_ANALYSIS = {
     },
 }
 
-# Оставляем для совместимости, если где-то используется в коде
-TOOL_ANALYZE_FEEDBACKS = TOOL_STAGE1_CHUNKING
-
 
 @dataclass
 class ChunkResult:
@@ -43,7 +40,6 @@ class ChunkResult:
     sentiment: float
     topics: list[str]
     chunk_type: str
-    related_chunk_ids: list[str] = field(default_factory=list)
 
 
 @dataclass

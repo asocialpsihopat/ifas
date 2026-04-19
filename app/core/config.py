@@ -211,57 +211,57 @@ class AppSettings:
     @property
     def app(self) -> dict[str, Any]:
         """Возвращает настройки приложения."""
-        return self._data.get("app", {})  # type: ignore[no-any-return]
+        return self._data.get("app", {})  # type: ignore[no-any-return]  # TODO: типизировать AppSettings dataclass
 
     @property
     def database(self) -> dict[str, Any]:
         """Возвращает настройки базы данных."""
-        return self._data.get("database", {})  # type: ignore[no-any-return]
+        return self._data.get("database", {})  # type: ignore[no-any-return]  # TODO: типизировать DatabaseSettings
 
     @property
     def vector(self) -> dict[str, Any]:
         """Возвращает настройки векторного поиска."""
-        return self._data.get("vector", {})  # type: ignore[no-any-return]
+        return self._data.get("vector", {})  # type: ignore[no-any-return]  # TODO: типизировать VectorSettings
 
     @property
     def rag(self) -> dict[str, Any]:
         """Возвращает настройки RAG."""
-        return self._data.get("rag", {})  # type: ignore[no-any-return]
+        return self._data.get("rag", {})  # type: ignore[no-any-return]  # TODO: типизировать RagSettings
 
     @property
     def telegram(self) -> dict[str, Any]:
         """Возвращает настройки Telegram."""
-        return self._data.get("telegram", {})  # type: ignore[no-any-return]
+        return self._data.get("telegram", {})  # type: ignore[no-any-return]  # TODO: типизировать TelegramSettings
 
     @property
     def csv(self) -> dict:
         """Возвращает настройки CSV."""
-        return self._data.get("csv", {})  # type: ignore[no-any-return]
+        return self._data.get("csv", {})  # type: ignore[no-any-return]  # TODO: типизировать CsvSettings
 
     @property
     def processing(self) -> dict[str, Any]:
         """Возвращает настройки обработки."""
-        return self._data.get("processing", {})  # type: ignore[no-any-return]
+        return self._data.get("processing", {})  # type: ignore[no-any-return]  # TODO: типизировать ProcessingSettings
 
     @property
     def metrics(self) -> dict[str, Any]:
         """Возвращает настройки метрик."""
-        return self._data.get("metrics", {})  # type: ignore[no-any-return]
+        return self._data.get("metrics", {})  # type: ignore[no-any-return]  # TODO: типизировать MetricsSettings
 
     @property
     def logging(self) -> dict[str, Any]:
         """Возвращает настройки логирования."""
-        return self._data.get("logging", {})  # type: ignore[no-any-return]
+        return self._data.get("logging", {})  # type: ignore[no-any-return]  # TODO: типизировать LoggingSettings
 
     @property
     def emojis(self) -> dict[str, Any]:
         """Возвращает маппинг emoji для типов чанков и метаданных."""
-        return self._data.get("emojis", {})  # type: ignore[no-any-return]
+        return self._data.get("emojis", {})  # type: ignore[no-any-return]  # TODO: типизировать EmojisSettings
 
     @property
     def chunk_type_names(self) -> dict[str, Any]:
         """Возвращает маппинг русских названий для типов чанков."""
-        return self._data.get("chunk_type_names", {})  # type: ignore[no-any-return]
+        return self._data.get("chunk_type_names", {})  # type: ignore[no-any-return]  # TODO: типизировать ChunkTypeNames
 
     @property
     def llm(self) -> LLMSettings:
@@ -287,17 +287,17 @@ class AppSettings:
     @property
     def chunk_batch_size(self) -> int:
         """Возвращает размер батча для обработки отзывов."""
-        return int(self.processing.get("chunk_batch_size", 5))  # type: ignore[return-value]
+        return int(self.processing.get("chunk_batch_size", 5))  # type: ignore[return-value]  # TODO: типизировать на уровне processing
 
     @property
     def embedding_batch_size(self) -> int:
         """Возвращает размер батча для генерации эмбеддингов."""
-        return int(self.processing.get("embedding_batch_size", 1))  # type: ignore[return-value]
+        return int(self.processing.get("embedding_batch_size", 1))  # type: ignore[return-value]  # TODO: типизировать на уровне processing
 
     @property
     def embedding(self) -> dict:
         """Возвращает настройки эмбеддингов."""
-        return self._data.get("embedding", {})  # type: ignore[no-any-return]
+        return self._data.get("embedding", {})  # type: ignore[no-any-return]  # TODO: типизировать EmbeddingSettings
 
     @property
     def batch_processing(self) -> dict[str, Any]:

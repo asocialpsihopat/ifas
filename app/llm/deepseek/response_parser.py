@@ -20,11 +20,7 @@ from app.llm.base import (
     FeedbackResult,
     FeedbackSummary,
 )
-
-from app.llm.schemas import (
-    BatchResponse,
-    FeedbackResponse,
-)
+from app.llm.schemas import Stage1FeedbackResponse
 
 logger = get_logger(__name__)
 
@@ -108,44 +104,15 @@ def parse_json_from_response(message, content: str | None = None) -> dict | None
     return None
 
 
-def validate_batch_response(raw_data: dict) -> BatchResponse | None:
-    """
-    Валидирует сырой JSON через Pydantic модели.
-
-    Args:
-        raw_data: Сырой JSON от LLM.
-
-    Returns:
-        BatchResponse | None: Валидированный ответ или None при ошибке.
-    """
-    # Fallback: LLM может вернуть feedbacks как строку вместо массива
-    if isinstance(raw_data.get("feedbacks"), str):
-        try:
-            raw_data["feedbacks"] = json.loads(raw_data["feedbacks"])
-            logger.warning("feedbacks_string_parsed_in_validation")
-        except json.JSONDecodeError:
-            pass
-
-    try:
-        return BatchResponse.model_validate(raw_data)
-    except ValidationError as e:
-        logger.error(
-            "pydantic_validation_failed",
-            error=str(e),
-            raw_data_preview=str(raw_data)[:500] if raw_data else None,
-        )
-        return None
-
-
 def build_feedback_result_from_validated(
-    validated_fb: FeedbackResponse,
+    validated_fb: Stage1FeedbackResponse,
     fb_input: FeedbackInput | dict,
 ) -> FeedbackResult:
     """
-    Строит FeedbackResult из валидированной Pydantic модели.
+    Строит FeedbackResult из валидированной Pydantic модели Stage1.
 
     Args:
-        validated_fb: Валидированная модель FeedbackResponse.
+        validated_fb: Валидированная модель Stage1FeedbackResponse.
         fb_input: Входные данные отзыва (fallback для answers_basics).
 
     Returns:
@@ -158,12 +125,10 @@ def build_feedback_result_from_validated(
             sentiment=chunk.sentiment,
             topics=chunk.topics,
             chunk_type=chunk.chunk_type,
-            related_chunk_ids=chunk.related_chunk_ids,
         )
         for chunk in validated_fb.chunks
     ]
 
-    # Parse answers_basics from LLM response if present
     answers_basics = {}
     if validated_fb.answers_basics:
         for qt, basic in validated_fb.answers_basics.items():
@@ -171,48 +136,24 @@ def build_feedback_result_from_validated(
                 "sentiment": basic.sentiment,
                 "is_detailed": basic.is_detailed,
             }
-    # Fallback to input data if not in LLM response
     elif isinstance(fb_input, FeedbackInput):
         answers_basics = fb_input.answers_basics or {}
     elif isinstance(fb_input, dict):
         answers_basics = fb_input.get("answers_basics", {})
 
-    answers_details = {}
-    for qt, detail in validated_fb.answers_details.items():
-        answers_details[qt] = AnswerDetail(
-            chunk_type=qt,
-            headline=detail.headline,
-            sentiment=detail.sentiment,
-            is_detailed=detail.is_detailed,
-            detailed_topics=detail.detailed_topics,
-        )
-
-    summary = validated_fb.feedback_summary
-    if summary:
-        feedback_summary = FeedbackSummary(
-            overall_sentiment=summary.overall_sentiment,
-            headline=summary.headline,
-            is_detailed=summary.is_detailed,
-            main_topics=summary.main_topics,
-            writing_style=summary.writing_style,
-            detailed_topics_overall=summary.detailed_topics_overall,
-        )
-    else:
-        feedback_summary = FeedbackSummary(
+    return FeedbackResult(
+        feedback_id=validated_fb.feedback_id,
+        chunks=chunks,
+        answers_basics=answers_basics,
+        answers_details={},
+        feedback_summary=FeedbackSummary(
             overall_sentiment=0.0,
             headline=None,
             is_detailed=False,
             main_topics=[],
             writing_style=None,
             detailed_topics_overall=[],
-        )
-
-    return FeedbackResult(
-        feedback_id=validated_fb.feedback_id,
-        chunks=chunks,
-        answers_basics=answers_basics,
-        answers_details=answers_details,
-        feedback_summary=feedback_summary,
+        ),
     )
 
 
@@ -265,7 +206,7 @@ def parse_feedbacks_results_v2(
             continue
             
         try:
-            validated_fb = FeedbackResponse.model_validate(fb_data)
+            validated_fb = Stage1FeedbackResponse.model_validate(fb_data)
             fb_input = input_by_id.get(validated_fb.feedback_id, {})
             result = build_feedback_result_from_validated(validated_fb, fb_input)
             success_results.append(result)

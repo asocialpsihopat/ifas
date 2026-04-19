@@ -54,7 +54,6 @@ class MockLLMProvider(LLMProvider):
                         sentiment=0.5,
                         topics=["test"],
                         chunk_type="praise",
-                        related_chunk_ids=["s1"],
                     )
                 ],
                 answers_details={

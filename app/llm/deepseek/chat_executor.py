@@ -16,14 +16,10 @@ from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
 from app.llm.base import (
-    TOOL_ANALYZE_FEEDBACKS,
-    FeedbackResult,
+    TOOL_STAGE1_CHUNKING,
 )
 from app.llm.deepseek.llm_caller import LLMCaller
-from app.llm.deepseek.response_parser import (
-    parse_feedbacks_results,
-    parse_json_from_response,
-)
+
 
 logger = get_logger(__name__)
 
@@ -121,7 +117,7 @@ async def execute_and_parse(
     raw_response = await caller.call(
         model=model,
         messages=messages,
-        tools=[tool_schema or TOOL_ANALYZE_FEEDBACKS],
+        tools=[tool_schema or TOOL_STAGE1_CHUNKING],
         temperature=temperature,
         max_tokens=max_tokens,
         extra_body=extra_body,
