@@ -26,6 +26,7 @@ def skip_llm_call(default_return: Any = None) -> Callable:
     Args:
         default_return: Значение, возвращаемое при пропуске вызова.
                        По умолчанию None.
+                       Может быть tuple: (results, failed_ids, usage)
 
     Returns:
         Декоратор для async функций.

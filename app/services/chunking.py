@@ -236,12 +236,12 @@ class ChunkingService:
             basics_by_feedback[result.feedback_id] = result.answers_basics
         return basics_by_feedback
 
-    @skip_llm_call(default_return=([], []))
+    @skip_llm_call(default_return=([], [], None))
     async def analyze_feedbacks_batch(
         self,
         feedbacks: list[FeedbackInput],
         stage: str = "stage1",
-    ) -> tuple[list[FeedbackResult], list[int]]:
+    ) -> tuple[list[FeedbackResult], list[int], dict | None]:
         """
         Анализирует несколько отзывов за один LLM вызов.
 
@@ -250,10 +250,10 @@ class ChunkingService:
             stage: Этап обработки (stage1 или stage2).
 
         Returns:
-            tuple: (список результатов анализа отзывов, список ID проваленных).
+            tuple: (список результатов анализа отзывов, список ID проваленных, usage dict).
         """
         if not feedbacks:
-            return [], []
+            return [], [], None
 
         prompt = self.build_batch_prompt(feedbacks, stage)
         return await self.execute_prompt(prompt)

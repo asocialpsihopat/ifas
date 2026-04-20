@@ -27,7 +27,6 @@ from app.llm.deepseek.response_parser import (
     parse_feedbacks_results,
     validate_batch_response,
 )
-from app.services.batch_processor import process_llm_results
 from app.services.chunking import ChunkingService
 from tools.common import create_tool_session_maker
 
@@ -104,7 +103,7 @@ def extract_usage_from_full(full_data: dict) -> dict | None:
         full_data: Данные из full_*.json файла.
 
     Returns:
-        dict | None: Словарь с prompt_tokens, completion_tokens, total_tokens, reasoning_tokens, model, provider.
+        dict | None: Словарь с prompt_tokens, completion_tokens, total_tokens, reasoning_tokens, model, provider, cost.
     """
     usage = full_data.get("usage")
     if not usage:
@@ -117,9 +116,23 @@ def extract_usage_from_full(full_data: dict) -> dict | None:
         "reasoning_tokens": usage.get("reasoning_tokens"),
         "model": full_data.get("model"),
         "provider": usage.get("provider"),
+        "cost": usage.get("cost"),
     }
 
     return result
+
+
+def extract_measured_duration(full_data: dict) -> float | None:
+    """
+    Извлекает измеренное время выполнения из full_*.json файла.
+
+    Args:
+        full_data: Данные из full_*.json файла.
+
+    Returns:
+        float | None: Время в миллисекундах или None.
+    """
+    return full_data.get("measured_duration_ms")
 
 
 def extract_reasoning_from_full(full_data: dict) -> str | None:
@@ -398,9 +411,8 @@ async def import_stage1(
             # Создаём запись статистики батча
             stats_id = None
             if not dry_run and usage_data:
-                # Загружаем stats файл для получения duration_ms и cost
-                stats_data = load_stats_file(debug_dir, stage, prompt_num, timestamp)
                 reasoning_text = extract_reasoning_from_full(full_data)
+                measured_duration = extract_measured_duration(full_data)
 
                 batch = await batches_repo.create(
                     feedback_ids=feedback_ids,
@@ -421,8 +433,8 @@ async def import_stage1(
                         llm_request_id=full_data.get("id"),
                         model=usage_data.get("model"),
                         provider=usage_data.get("provider"),
-                        duration_ms=stats_data.get("duration_ms") if stats_data else None,
-                        cost=stats_data.get("cost") if stats_data else None,
+                        duration_ms=measured_duration,
+                        cost=usage_data.get("cost"),
                         reasoning_text=reasoning_text,
                     ),
                 )
@@ -551,9 +563,8 @@ async def import_stage2(
             # Создаём запись статистики батча
             stats_id = None
             if not dry_run and usage_data:
-                # Загружаем stats файл для получения duration_ms и cost
-                stats_data = load_stats_file(debug_dir, stage, prompt_num, timestamp)
                 reasoning_text = extract_reasoning_from_full(full_data)
+                measured_duration = extract_measured_duration(full_data)
 
                 batch = await batches_repo.create(
                     feedback_ids=feedback_ids,
@@ -573,8 +584,8 @@ async def import_stage2(
                         llm_request_id=full_data.get("id"),
                         model=usage_data.get("model"),
                         provider=usage_data.get("provider"),
-                        duration_ms=stats_data.get("duration_ms") if stats_data else None,
-                        cost=stats_data.get("cost") if stats_data else None,
+                        duration_ms=measured_duration,
+                        cost=usage_data.get("cost"),
                     ),
                 )
                 stats_id = batch.id

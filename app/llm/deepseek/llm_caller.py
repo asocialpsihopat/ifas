@@ -95,7 +95,8 @@ class LLMCaller:
                 app_metrics.increment_llm_requests("chunking")
                 app_metrics.observe_llm_duration("chunking", duration)
 
-                return response
+                # Извлекаем usage для возврата
+                return response, usage
 
             except RateLimitError as e:
                 last_error = e

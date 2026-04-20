@@ -9,7 +9,6 @@
 """
 
 import time
-
 from typing import Any
 
 from app.core.config import get_app_settings
@@ -19,7 +18,6 @@ from app.llm.base import (
     TOOL_STAGE1_CHUNKING,
 )
 from app.llm.deepseek.llm_caller import LLMCaller
-
 
 logger = get_logger(__name__)
 
@@ -114,7 +112,7 @@ async def execute_and_parse(
     start_time = time.time()
 
     # 1. Вызов LLM (с retry при 429)
-    raw_response = await caller.call(
+    raw_response, usage = await caller.call(
         model=model,
         messages=messages,
         tools=[tool_schema or TOOL_STAGE1_CHUNKING],
@@ -124,6 +122,7 @@ async def execute_and_parse(
     )
 
     duration = time.time() - start_time
+    measured_duration_ms = duration * 1000
 
     # 2. Сохранение debug и статистики — raw ответ всегда доступен для отладки
     await save_debug_fn(
@@ -132,6 +131,7 @@ async def execute_and_parse(
         feedbacks=feedbacks,
         feedbacks_results=[],
         duration=duration,
+        measured_duration_ms=measured_duration_ms,
         parsed_result=None,
         prompt_num=prompt_num,
         timestamp=timestamp,
@@ -139,5 +139,5 @@ async def execute_and_parse(
         messages=messages,
     )
 
-    # 3. Возвращаем сообщение для парсинга
-    return raw_response.choices[0].message if raw_response.choices else None
+    # 3. Возвращаем сообщение и usage для сохранения метрик
+    return raw_response.choices[0].message if raw_response.choices else None, usage

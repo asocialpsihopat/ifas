@@ -39,7 +39,9 @@ from app.llm.deepseek.chat_executor import (
 )
 from app.llm.deepseek.llm_caller import LLMCaller
 from app.llm.deepseek.response_parser import (
+    parse_feedbacks_results,
     parse_feedbacks_results_v2,
+    parse_json_from_response,
 )
 from app.llm.exceptions import (
     LLMAuthenticationError,
@@ -509,7 +511,7 @@ class DeepSeekProvider(LLMProvider):
         stage: str = "stage1",
         model: str | None = None,
         temperature: float | None = None,
-    ) -> tuple[list[FeedbackResult], list[int]]:
+    ) -> tuple[list[FeedbackResult], list[int], dict | None]:
         """
         Выполняет предварительно построенный промпт с LLM.
 
@@ -524,7 +526,7 @@ class DeepSeekProvider(LLMProvider):
             temperature: Температура генерации.
 
         Returns:
-            tuple: (список успешных результатов, список ID не прошедших валидацию).
+            tuple: (список успешных результатов, список ID не прошедших валидацию, usage dict).
         """
         if not isinstance(prompt, LlmPrompt):
             raise TypeError("prompt must be an LlmPrompt instance")
@@ -581,7 +583,7 @@ class DeepSeekProvider(LLMProvider):
             if max_completion_tokens:
                 extra_body["max_completion_tokens"] = max_completion_tokens
 
-            response_message = await execute_and_parse(
+            response_message, usage = await execute_and_parse(
                 caller=self._llm_caller,
                 messages=[{"role": m.role, "content": m.content} for m in messages],
                 tool_schema=tool_schema,
@@ -596,20 +598,22 @@ class DeepSeekProvider(LLMProvider):
                 timestamp=int(time.time() * 1000),
                 save_debug_fn=self._save_debug_full_and_stats,
             )
-            
+
             # Извлекаем JSON
             parsed_json = parse_json_from_response(response_message)
 
             # Парсим результаты с пообъектной валидацией
             feedbacks_input = metadata.get("feedbacks", []) if metadata else []
-            return parse_feedbacks_results_v2(parsed_json, feedbacks_input)
+            results = parse_feedbacks_results_v2(parsed_json, feedbacks_input)
+
+            return results, feedback_ids, usage
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
-            return [], feedback_ids
+            return [], feedback_ids, None
         except (KeyError, TypeError, ValueError) as e:
             logger.error("feedback_processing_failed", error=str(e))
-            return [], feedback_ids
+            return [], feedback_ids, None
 
     async def process_saved_response(
         self,

@@ -57,6 +57,7 @@ async def save_debug_full_and_stats(
     timestamp: int,
     stage: str | None = None,
     messages: list[dict] | None = None,
+    measured_duration_ms: float | None = None,
 ) -> None:
     """
     Сохраняет полный ответ LLM и статистику в debug файлы.
@@ -67,6 +68,7 @@ async def save_debug_full_and_stats(
         feedbacks: Исходные данные отзывов.
         feedbacks_results: Результаты парсинга от LLM.
         duration: Время выполнения запроса в секундах.
+        measured_duration_ms: Измеренное время выполнения в миллисекундах.
         parsed_result: Распарсенный JSON из tool_call.
         prompt_num: Номер промпта для имени файла.
         timestamp: Временная метка.
@@ -87,7 +89,7 @@ async def save_debug_full_and_stats(
 
     # Сохраняем prompt (messages)
     if messages:
-        prompt_file = debug_dir / f"prompt_{prompt_num}_{timestamp}.json"
+        prompt_file = debug_dir / f"prompt_{prompt_num:03d}_{timestamp}.json"
         prompt_data = {
             "messages": messages,
             "feedbacks_count": len(feedbacks),
@@ -96,7 +98,7 @@ async def save_debug_full_and_stats(
         logger.info("llm_debug_prompt_saved", path=str(prompt_file))
 
     # Сохраняем response (raw response)
-    response_file = debug_dir / f"response_{prompt_num}_{timestamp}.json"
+    response_file = debug_dir / f"response_{prompt_num:03d}_{timestamp}.json"
     response_data = {
         "id": raw_response.id,
         "model": raw_response.model,
@@ -111,7 +113,7 @@ async def save_debug_full_and_stats(
         first_choice = raw_response.choices[0]
         reasoning_text = getattr(first_choice.message, "reasoning", None)
         if reasoning_text:
-            reasoning_file = debug_dir / f"reasoning_{prompt_num}_{timestamp}.json"
+            reasoning_file = debug_dir / f"reasoning_{prompt_num:03d}_{timestamp}.json"
             reasoning_data = {
                 "reasoning": reasoning_text,
                 "feedbacks_count": len(feedbacks),
@@ -121,12 +123,12 @@ async def save_debug_full_and_stats(
 
     # Сохраняем parsed result
     if parsed_result:
-        parse_file = debug_dir / f"parse_{prompt_num}_{timestamp}.json"
+        parse_file = debug_dir / f"parse_{prompt_num:03d}_{timestamp}.json"
         parse_file.write_text(json.dumps(parsed_result, ensure_ascii=False, indent=2))
         logger.info("llm_debug_parse_saved", path=str(parse_file))
 
     # Сохраняем полный ответ
-    full_file = debug_dir / f"full_{prompt_num}_{timestamp}.json"
+    full_file = debug_dir / f"full_{prompt_num:03d}_{timestamp}.json"
     full_data = {
         "id": raw_response.id,
         "model": raw_response.model,
@@ -163,15 +165,18 @@ async def save_debug_full_and_stats(
             "completion_tokens": usage.completion_tokens,
             "prompt_tokens": usage.prompt_tokens,
             "total_tokens": usage.total_tokens,
+            "reasoning_tokens": reasoning_tokens,
+            "cost": cost,
             "provider": provider,
         }
+    full_data["measured_duration_ms"] = measured_duration_ms
     full_data["parsed_json"] = parsed_result
     full_file.write_text(json.dumps(full_data, ensure_ascii=False, indent=2))
     logger.info("llm_debug_full_saved", path=str(full_file))
 
     # Сохраняем статистику
-    if feedbacks_results:
-        stats_file = debug_dir / f"stats_{prompt_num}_{timestamp}.json"
+    if usage:
+        stats_file = debug_dir / f"stats_{prompt_num:03d}_{timestamp}.json"
         stats_data = {
             "timestamp": timestamp,
             "feedback_ids": [
@@ -179,10 +184,10 @@ async def save_debug_full_and_stats(
                 for fb in feedbacks_results
                 if fb.get("feedback_id")
             ],
-            "batch_count": len(feedbacks_results),
+            "batch_count": len(feedbacks_results) if feedbacks_results else len(feedbacks),
             "model": raw_response.model,
             "provider": provider,
-            "duration_ms": duration * 1000,
+            "measured_duration_ms": measured_duration_ms,
             "usage": {
                 "prompt_tokens": usage.prompt_tokens if usage else None,
                 "completion_tokens": usage.completion_tokens if usage else None,

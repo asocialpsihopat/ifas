@@ -656,7 +656,10 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                             updated_feedbacks.append(fb)
             feedbacks_for_llm = updated_feedbacks
 
-        results, failed_ids = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)
+        # Измеряем время выполнения LLM
+        start_time = time.time()
+        results, failed_ids, usage = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)
+        measured_duration_ms = (time.time() - start_time) * 1000
 
         # Process failed IDs (retry separately)
         if failed_ids:
@@ -844,16 +847,23 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             batch_id=batch_id,
         )
 
+        # Извлекаем метрики из usage
+        reasoning_tokens = None
+        if usage and hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
+            reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)
+
         await batch_repo.mark_completed(
             batch_id=batch_id,
             metrics=LLMMetrics(
                 llm_request_id=f"batch_{batch_id}",
-                model="deepseek-chat",
-                prompt_tokens=None,
-                completion_tokens=None,
-                total_tokens=None,
-                cost=None,
-                duration_ms=None,
+                model="deepseek/deepseek-v3.2",
+                prompt_tokens=usage.prompt_tokens if usage else None,
+                completion_tokens=usage.completion_tokens if usage else None,
+                reasoning_tokens=reasoning_tokens,
+                total_tokens=usage.total_tokens if usage else None,
+                cost=usage.cost if usage else None,
+                duration_ms=measured_duration_ms if 'measured_duration_ms' in dir() else None,
+                provider=str(usage.provider) if usage and hasattr(usage, 'provider') and usage.provider else None,
             ),
         )
 
