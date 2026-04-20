@@ -1268,3 +1268,27 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Упрощена поддержка кода.
   - 📝 При необходимости возврата - реализовать заново с учётом текущих требований.
 
+---
+
+### AD-051: Сохранение LLM метрик (cost, tokens, duration) в БД и debug файлы
+
+- **Дата**: 2026-04-20
+- **Контекст**:
+  - При обработке батчей отзывов метрики LLM (cost, tokens, duration) не сохранялись в БД.
+  - В debug файлах (full_X.json) отсутствовали поля cost и reasoning_tokens.
+  - Stats файлы создавались только при наличии parsed results, а не при наличии usage.
+- **Решение**:
+  - llm_caller: возвращать tuple (response, usage) вместо только response.
+  - provider/chunking: возвращать tuple (results, failed_ids, usage) для передачи usage по цепочке.
+  - tasks.py: измерять время выполнения LLM, извлекать usage и передавать в mark_completed().
+  - debug_manager:
+    - full: добавить cost и reasoning_tokens в usage; добавить measured_duration_ms.
+    - stats: создавать при наличии usage (не parsed results); добавить measured_duration_ms.
+    - нумерация: использовать 3 digits (001, 002...).
+  - import_from_debug: читать cost и duration из full (без зависимости от stats).
+- **Последствия**:
+  - ✅ В админке (страница батчей) теперь видны реальные cost, tokens, duration.
+  - ✅ Debug файлы содержат полную информацию о метриках.
+  - ✅ Скрипт импорта работает только с full файлами.
+  - ⚠️ Требуется перезапуск LLM обработки для заполнения метрик в БД.
+
