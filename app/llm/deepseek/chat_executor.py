@@ -28,6 +28,7 @@ def resolve_stage_settings(
     model: str | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
+    max_completion_tokens: int | None = None,
     reasoning_effort: str | None = None,
     provider: str | None = None,
 ) -> dict:
@@ -39,6 +40,7 @@ def resolve_stage_settings(
         model: Модель (переопределение).
         temperature: Температура (переопределение).
         max_tokens: Макс. токены (переопределение).
+        max_completion_tokens: Макс. токены для completion (переопределение).
         reasoning_effort: Уровень reasoning (переопределение).
         provider: Провайдер (переопределение).
 
@@ -54,6 +56,7 @@ def resolve_stage_settings(
             "provider": provider or llm.stage1.provider,
             "temperature": temperature or llm.stage1.temperature,
             "max_tokens": max_tokens or llm.stage1.max_completion_tokens,
+            "max_completion_tokens": max_completion_tokens or llm.stage1.max_completion_tokens,
             "reasoning_effort": reasoning_effort or llm.stage1.reasoning_effort,
         }
     elif stage == "stage2":
@@ -62,6 +65,7 @@ def resolve_stage_settings(
             "provider": provider or llm.stage2.provider,
             "temperature": temperature or llm.stage2.temperature,
             "max_tokens": max_tokens or llm.stage2.max_completion_tokens,
+            "max_completion_tokens": max_completion_tokens or llm.stage2.max_completion_tokens,
             "reasoning_effort": reasoning_effort or llm.stage2.reasoning_effort,
         }
     else:
@@ -70,6 +74,7 @@ def resolve_stage_settings(
             "provider": provider or llm.stage1.provider,
             "temperature": temperature or llm.stage1.temperature,
             "max_tokens": max_tokens or llm.stage1.max_completion_tokens,
+            "max_completion_tokens": max_completion_tokens or llm.stage1.max_completion_tokens,
             "reasoning_effort": reasoning_effort or llm.stage1.reasoning_effort,
         }
 
