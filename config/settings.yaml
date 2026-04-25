@@ -89,22 +89,19 @@ processing:
   embedding_batch_size: 32
 
 batch_processing:
-  # Максимальное количество токенов в одном батче для Stage1 чанкинга
-  # Включает: overhead (system + template + schema) + тексты ответов
+  # Batch конфиг с учётом специфики stage1/stage2:
+  # Stage1: input = тексты ответов, output = чанки (дублируют input + metadata)
+  # Stage2: input = тексты + basics, output = детальный анализ
   # deepseek-v4-flash: 1M context, 384K max output
-  # stage1: 500K input + 128K reserve = ~628K от общего контекста
-  max_batch_tokens: 500000
-  # Резерв токенов для ответа LLM (completion tokens)
-  # stage1: 128K достаточно для анализа 50+ отзывов
-  reserve_tokens_for_response: 128000
-  # Таймаут в секундах для flush буфера при потоковой обработке
+  #
+  # Stage1: 256K input + 256K output = 512K от 1M (резерв ~512K)
+  max_batch_tokens: 256000
+  reserve_tokens_for_response: 256000
   batch_timeout_seconds: 30
 
-  # Stage2 батчинг
-  # Stage2 требует большего output для детального анализа
-  # 500K input + 256K reserve = ~756K от 1M контекста
-  stage2_max_batch_tokens: 500000
-  stage2_reserve_tokens: 256000
+  # Stage2: 256K input + 384K output = 640K от 1M (резерв ~408K)
+  stage2_max_batch_tokens: 256000
+  stage2_reserve_tokens: 384000
   # Метод оценки токенов: "tiktoken" (точный) или "chars" (для отладки)
   token_estimation_method: "tiktoken"
 
