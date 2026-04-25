@@ -140,16 +140,25 @@ def estimate_available_tokens(
     """
     Рассчитывает количество токенов доступных для ответов в батче.
 
-    Формула:
-    available = max_batch_tokens - overhead - reserve_for_response
+    ВАЖНО: reserve_tokens - это ограничение на output (max_completion_tokens),
+    а не резерв, который нужно вычесть из input.
+
+    Формула для проверки при группировке:
+    - input + output ≤ max_completion_tokens (384K для deepseek-v4-flash)
+    - output ≈ 2 × input (для stage1: чанки дублируют input)
+    - Значит: input + 2*input = 3*input ≤ reserve_tokens
+    - input ≤ reserve_tokens / 3
+
+    FFD алгоритм использует эту функцию для определения
+    сколько токенов feedback может поместиться в батч.
 
     Args:
         stage: Этап обработки.
         max_batch_tokens: Максимальный размер батча (без указания берётся из конфига).
-        reserve_tokens: Резерв для ответа LLM (без указания берётся из конфига).
+        reserve_tokens: Ограничение на output LLM (max_completion_tokens).
 
     Returns:
-        int: Количество токенов доступных для текстов ответов.
+        int: Количество токенов доступных для текстов ответов (input).
     """
     from app.core.config import get_app_settings
 
@@ -158,9 +167,25 @@ def estimate_available_tokens(
     if max_batch_tokens is None:
         max_batch_tokens = app_settings.max_batch_tokens
     if reserve_tokens is None:
-        reserve_tokens = app_settings.reserve_tokens_for_response
+        # Для stage2 используем stage2_reserve_tokens если доступно
+        if stage == "stage2":
+            reserve_tokens = getattr(app_settings, "stage2_reserve_tokens", app_settings.reserve_tokens_for_response)
+        else:
+            reserve_tokens = app_settings.reserve_tokens_for_response
 
     overhead = estimate_batch_overhead(stage)
-    available = max_batch_tokens - overhead - reserve_tokens
+
+    # Доступно для input = max_batch_tokens (контекстное окно минус overhead)
+    available = max_batch_tokens - overhead
+
+    # Дополнительная проверка: input * 3 ≤ reserve_tokens (для stage1)
+    # Это гарантирует что output поместится в reserve_tokens
+    if stage == "stage1":
+        max_input_by_output = reserve_tokens // 3
+        available = min(available, max_input_by_output)
+    elif stage == "stage2":
+        # Stage2: output меньше (обобщение), больше reasoning
+        max_input_by_output = reserve_tokens // 2
+        available = min(available, max_input_by_output)
 
     return max(available, 1000)
