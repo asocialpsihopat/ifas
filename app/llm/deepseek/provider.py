@@ -388,6 +388,7 @@ class DeepSeekProvider(LLMProvider):
         timestamp: int,
         stage: str | None = None,
         messages: list[dict] | None = None,
+        measured_duration_ms: float | None = None,
     ) -> None:
         """Делегирует сохранение debug и статистики в debug_manager."""
         from app.llm.deepseek.debug_manager import save_debug_full_and_stats

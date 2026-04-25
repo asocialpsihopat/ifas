@@ -99,11 +99,23 @@ async def save_debug_full_and_stats(
 
     # Сохраняем response (raw response)
     response_file = debug_dir / f"response_{prompt_num:03d}_{timestamp}.json"
+    
+    #手动 converting since OpenAI objects aren't directly JSON serializable
+    choices_data = []
+    for c in raw_response.choices:
+        choice_dict = {"index": c.index, "finish_reason": c.finish_reason}
+        if hasattr(c, "message"):
+            choice_dict["message"] = {
+                "role": c.message.role,
+                "content": c.message.content,
+            }
+        choices_data.append(choice_dict)
+    
     response_data = {
         "id": raw_response.id,
         "model": raw_response.model,
         "created": raw_response.created,
-        "choices": raw_response.choices,
+        "choices": choices_data,
     }
     response_file.write_text(json.dumps(response_data, ensure_ascii=False, indent=2))
     logger.info("llm_debug_response_saved", path=str(response_file))
