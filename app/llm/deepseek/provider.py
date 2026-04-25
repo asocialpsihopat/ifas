@@ -203,6 +203,31 @@ class DeepSeekProvider(LLMProvider):
         logger.error("llm_unexpected_error", error=str(error))
         raise error
 
+    @staticmethod
+    def _extract_feedback_ids(feedbacks) -> list[int]:
+        """
+        Извлекает feedback_id из списка feedbacks.
+
+        Поддерживает как объекты FeedbackInput, так и словари.
+
+        Args:
+            feedbacks: Список FeedbackInput или словарей с feedback_id.
+
+        Returns:
+            Список feedback_id.
+        """
+        if not feedbacks:
+            return []
+        failed_ids = []
+        for fb in feedbacks:
+            if isinstance(fb, dict):
+                fb_id = fb.get("feedback_id")
+                if fb_id is not None:
+                    failed_ids.append(fb_id)
+            elif hasattr(fb, "feedback_id"):
+                failed_ids.append(fb.feedback_id)
+        return failed_ids
+
     async def chat(
         self,
         messages: list[ChatMessage],
@@ -503,10 +528,10 @@ class DeepSeekProvider(LLMProvider):
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
-            return [], [fb.feedback_id for fb in feedbacks]
+            return [], self._extract_feedback_ids(feedbacks)
         except (KeyError, TypeError, ValueError) as e:
             logger.error("feedback_processing_failed", error=str(e))
-            return [], [fb.feedback_id for fb in feedbacks]
+            return [], self._extract_feedback_ids(feedbacks)
 
     async def execute_prompt(
         self,

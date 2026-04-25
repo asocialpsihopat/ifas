@@ -241,11 +241,12 @@ async def save_debug_full_and_stats(
         stats_data = {
             "timestamp": timestamp,
             "feedback_ids": [
-                str(int(fb.get("feedback_id", 0)))
-                for fb in feedbacks_results
-                if fb.get("feedback_id")
+                str(int(fb.get("feedback_id", 0))) if isinstance(fb, dict)
+                else str(int(fb.feedback_id)) if hasattr(fb, "feedback_id")
+                else "0"
+                for fb in feedbacks
             ],
-            "batch_count": len(feedbacks_results) if feedbacks_results else len(feedbacks),
+            "batch_count": len(feedbacks) if feedbacks else 0,
             "model": raw_response.model,
             "provider": provider,
             "measured_duration_ms": measured_duration_ms,
