@@ -3,12 +3,13 @@
 Отвечает за:
 - Разрешение настроек stage1/stage2
 - Вызов LLM через LLMCaller (с retry)
-- Сохранение debug ДО парсинга (чтобы raw ответ всегда был доступен)
+- Сохранение debug ДО вызова LLM (prompt)
+- Сохранение debug ПОСЛЕ вызова LLM (response, stats)
 - Парсинг результатов
-- Сохранение статистики
 """
 
 import time
+from pathlib import Path
 from typing import Any
 
 from app.core.config import get_app_settings
@@ -116,7 +117,25 @@ async def execute_and_parse(
     """
     start_time = time.time()
 
-    # 1. Вызов LLM (с retry при 429)
+    # 1. Сохраняем prompt в debug ДО вызова LLM
+    debug_dir = Path(settings.llm_debug_dir)
+    if stage:
+        debug_dir = debug_dir / stage
+
+    if settings.llm_debug:
+        debug_dir.mkdir(parents=True, exist_ok=True)
+        from app.llm.deepseek.debug_manager import save_debug_prompt
+
+        await save_debug_prompt(
+            debug_dir=debug_dir,
+            messages=messages,
+            feedbacks=feedbacks,
+            prompt_num=prompt_num,
+            timestamp=timestamp,
+            stage=stage,
+        )
+
+    # 2. Вызов LLM (с retry при 429)
     raw_response, usage = await caller.call(
         model=model,
         messages=messages,
@@ -129,7 +148,7 @@ async def execute_and_parse(
     duration = time.time() - start_time
     measured_duration_ms = duration * 1000
 
-    # 2. Сохранение debug и статистики — raw ответ всегда доступен для отладки
+    # 3. Сохранение debug и статистики ПОСЛЕ вызова LLM
     await save_debug_fn(
         settings=settings,
         raw_response=raw_response,
@@ -144,5 +163,5 @@ async def execute_and_parse(
         messages=messages,
     )
 
-    # 3. Возвращаем сообщение и usage для сохранения метрик
+    # 4. Возвращаем сообщение и usage для сохранения метрик
     return raw_response.choices[0].message if raw_response.choices else None, usage

@@ -46,6 +46,42 @@ def save_prompt_counter(counter: int) -> None:
     counter_file.write_text(str(counter))
 
 
+async def save_debug_prompt(
+    debug_dir: Path,
+    messages: list[dict],
+    feedbacks: list[FeedbackInput],
+    prompt_num: int,
+    timestamp: int,
+    stage: str | None = None,
+) -> None:
+    """
+    Сохраняет prompt (messages) в debug директорию ДО вызова LLM.
+
+    Вызывается перед LLM запросом для сохранения входных данных.
+    Позволяет отлаживать причины проблем, если LLM вернёт ошибку.
+
+    Args:
+        debug_dir: Директория для debug файлов.
+        messages: Список сообщений (system + user) для сохранения prompt.
+        feedbacks: Исходные данные отзывов.
+        prompt_num: Номер промпта для имени файла.
+        timestamp: Временная метка.
+        stage: Этап обработки (stage1, stage2).
+    """
+    from app.core.logging import get_logger
+
+    logger = get_logger(__name__)
+
+    if messages:
+        prompt_file = debug_dir / f"prompt_{prompt_num:03d}_{timestamp}.json"
+        prompt_data = {
+            "messages": messages,
+            "feedbacks_count": len(feedbacks),
+        }
+        prompt_file.write_text(json.dumps(prompt_data, ensure_ascii=False, indent=2))
+        logger.info("llm_debug_prompt_saved", path=str(prompt_file))
+
+
 async def save_debug_full_and_stats(
     debug_dir: Path,
     raw_response,
