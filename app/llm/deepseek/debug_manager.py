@@ -135,16 +135,29 @@ async def save_debug_full_and_stats(
 
     # Сохраняем response (raw response)
     response_file = debug_dir / f"response_{prompt_num:03d}_{timestamp}.json"
-    
-    #手动 converting since OpenAI objects aren't directly JSON serializable
+
     choices_data = []
     for c in raw_response.choices:
         choice_dict = {"index": c.index, "finish_reason": c.finish_reason}
-        if hasattr(c, "message"):
-            choice_dict["message"] = {
+        if hasattr(c, "message") and c.message:
+            msg_dict = {
                 "role": c.message.role,
                 "content": c.message.content,
             }
+            # Сохраняем tool_calls если есть
+            if hasattr(c.message, "tool_calls") and c.message.tool_calls:
+                msg_dict["tool_calls"] = [
+                    {
+                        "id": tc.id,
+                        "type": tc.type,
+                        "function": {
+                            "name": tc.function.name,
+                            "arguments": tc.function.arguments,
+                        },
+                    }
+                    for tc in c.message.tool_calls
+                ]
+            choice_dict["message"] = msg_dict
         choices_data.append(choice_dict)
     
     response_data = {
