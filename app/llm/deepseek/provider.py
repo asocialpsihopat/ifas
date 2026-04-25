@@ -475,6 +475,8 @@ class DeepSeekProvider(LLMProvider):
             }
             if stage_settings["max_completion_tokens"]:
                 extra_body["max_completion_tokens"] = stage_settings["max_completion_tokens"]
+            if stage_settings.get("provider"):
+                extra_body["provider"] = stage_settings["provider"]
 
             response_message = await execute_and_parse(
                 caller=self._llm_caller,
@@ -582,6 +584,8 @@ class DeepSeekProvider(LLMProvider):
             }
             if max_completion_tokens:
                 extra_body["max_completion_tokens"] = max_completion_tokens
+            if stage_settings.get("provider"):
+                extra_body["provider"] = stage_settings["provider"]
 
             response_message, usage = await execute_and_parse(
                 caller=self._llm_caller,

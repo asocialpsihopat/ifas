@@ -42,6 +42,7 @@ class LLMStageSettings(BaseModel):
     Attributes:
         enabled: Включён ли этап обработки.
         model: Название модели (например, deepseek/deepseek-v4-flash).
+        provider: Провайдер в OpenRouter (опционально, для форсинга конкретного провайдера).
         reasoning_enabled: Включить ли reasoning.
         reasoning_effort: Уровень reasoning (medium, high, low).
         temperature: Температура генерации.
@@ -50,6 +51,7 @@ class LLMStageSettings(BaseModel):
 
     enabled: bool = True
     model: str
+    provider: str | None = None
     reasoning_enabled: bool = False
     reasoning_effort: str = "low"
     temperature: float = 0.7
