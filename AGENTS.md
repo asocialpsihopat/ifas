@@ -176,7 +176,7 @@ alembic current
 | `SourceFeedback` как источник данных | Это архив | `FeedbackAnswer`, `Chunk` |
 | Прямые вызовы DeepSeek API | Используется OpenRouter | `app/llm/deepseek/provider.py` |
 | Размерность эмбеддингов 4096 | Сейчас 1024 | `qwen/qwen3-embedding-8B`, dim=1024 |
-| `deepseek/deepseek-chat` для stage1 | Сейчас `deepseek-v3.2` | `deepseek/deepseek-v3.2` |
+| `deepseek/deepseek-chat` для stage1 | Сейчас `deepseek-v4-flash` | `deepseek/deepseek-v4-flash` |
 | Одноэтапный чанкинг | Многоэтапная обработка | Stage 1 → Stage 2 |
 | `app/utils/generate_chunk_prompt.py` | Перемещён | `tools/prompts/generate_chunk_prompt.py` |
 

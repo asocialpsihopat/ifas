@@ -41,7 +41,7 @@ class LLMStageSettings(BaseModel):
 
     Attributes:
         enabled: Включён ли этап обработки.
-        model: Название модели (например, deepseek/deepseek-v3.2).
+        model: Название модели (например, deepseek/deepseek-v4-flash).
         reasoning_enabled: Включить ли reasoning.
         reasoning_effort: Уровень reasoning (medium, high, low).
         temperature: Температура генерации.
@@ -71,7 +71,7 @@ class LLMSettings(BaseModel):
     base_url: str = "https://openrouter.ai/api/v1"
     stage1: LLMStageSettings = Field(
         default_factory=lambda: LLMStageSettings(
-            model="deepseek/deepseek-v3.2",
+            model="deepseek/deepseek-v4-flash",
             reasoning_enabled=True,
             reasoning_effort="medium",
             temperature=0.3,
@@ -79,7 +79,7 @@ class LLMSettings(BaseModel):
     )
     stage2: LLMStageSettings = Field(
         default_factory=lambda: LLMStageSettings(
-            model="deepseek/deepseek-v3.2",
+            model="deepseek/deepseek-v4-flash",
             reasoning_enabled=True,
             reasoning_effort="medium",
             temperature=0.5,
@@ -88,7 +88,7 @@ class LLMSettings(BaseModel):
     embedding: LLMEmbeddingSettings = Field(default_factory=LLMEmbeddingSettings)
     rag: LLMStageSettings = Field(
         default_factory=lambda: LLMStageSettings(
-            model="deepseek/deepseek-v3.2",
+            model="deepseek/deepseek-v4-flash",
             reasoning_enabled=False,
             temperature=0.7,
         )

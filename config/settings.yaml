@@ -56,7 +56,7 @@ llm:
   # Stage 1: Базовая обработка отзывов (chunking)
   stage1:
     enabled: true
-    model: "deepseek/deepseek-v3.2"
+    model: "deepseek/deepseek-v4-flash"
     reasoning_enabled: true
     reasoning_effort: "medium"
     temperature: 0.3
@@ -65,7 +65,7 @@ llm:
   # Stage 2: Детальный анализ
   stage2:
     enabled: true
-    model: "deepseek/deepseek-v3.2"
+    model: "deepseek/deepseek-v4-flash"
     reasoning_enabled: true
     reasoning_effort: "medium"
     temperature: 0.5

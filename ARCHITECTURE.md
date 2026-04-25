@@ -13,7 +13,7 @@ graph LR
     Admin -->|IFAS система| System[Insomnia Feedback Analysis System]
     Bot -->|IFAS система| System
     System -->|LLM API| OpenRouter[OpenRouter API]
-    OpenRouter -->|Модели| DeepSeek[deepseek/deepseek-v3.2]
+    OpenRouter -->|Модели| DeepSeek[deepseek/deepseek-v4-flash]
     OpenRouter -->|Эмбеддинги| Qwen[qwen/qwen3-embedding-8B]
 ```
 
@@ -85,14 +85,14 @@ graph TB
     ParseCSV -->|FFD-батчинг| Batches[Батчи отзывов\n(max_batch_tokens: 8000)]
 
     Batches -->|Очередь| Stage1[process_feedbacks_batch\nstage=stage1]
-    Stage1 -->|LLM вызов| LLM1[deepseek/deepseek-v3.2\nreasoning: true, temp: 0.3]
+    Stage1 -->|LLM вызов| LLM1[deepseek/deepseek-v4-flash\nreasoning: true, temp: 0.3]
     LLM1 -->|Результат| Chunks[Создание Chunk\n(sentiment, topics, embedding)]
     Chunks -->|emit| Event1[ChunkCreated event]
     Event1 -->|async| EmbedGen[generate_embeddings_batch\nCelery task]
     Stage1 -->|Обновление| Stage1Done[processing_stage = 'stage1']
 
     Stage1Done -->|Авто-запуск| Stage2[process_feedbacks_batch\nstage=stage2]
-    Stage2 -->|LLM вызов| LLM2[deepseek/deepseek-v3.2\nreasoning: true, temp: 0.5]
+    Stage2 -->|LLM вызов| LLM2[deepseek/deepseek-v4-flash\nreasoning: true, temp: 0.5]
     LLM2 -->|Результат| UpdateFB[Обновление Feedback\n(headline, sentiment, topics)]
     UpdateFB -->|Обновление| UpdateAnswers[Обновление FeedbackAnswer\n(headline, detailed_topics)]
     UpdateAnswers -->|Завершение| Completed[processing_stage = 'completed'\nis_processed = True]

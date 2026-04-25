@@ -209,12 +209,12 @@ pre-commit run --all-files
 ## Многоэтапная обработка
 
 ### Stage 1 — Базовое чанкирование
-- Модель: `deepseek/deepseek-v3.2` (reasoning: true, temp: 0.3)
+- Модель: `deepseek/deepseek-v4-flash` (reasoning: true, temp: 0.3)
 - Результат: чанки, sentiment, is_detailed, topics
 - Обновление: `processing_stage = "stage1"`
 
 ### Stage 2 — Детальный анализ
-- Модель: `deepseek/deepseek-v3.2` (reasoning: true, temp: 0.5)
+- Модель: `deepseek/deepseek-v4-flash` (reasoning: true, temp: 0.5)
 - Результат: headlines, detailed_topics, feedback summary
 - Обновление: `processing_stage = "completed"`, `is_processed = True`
 - Запускается автоматически после Stage 1
