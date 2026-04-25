@@ -90,18 +90,19 @@ processing:
 
 batch_processing:
   # Batch конфиг с учётом специфики stage1/stage2:
-  # Stage1: input = тексты ответов, output = чанки (дублируют input + metadata)
-  # Stage2: input = тексты + basics, output = детальный анализ
   # deepseek-v4-flash: 1M context, 384K max output
   #
-  # Stage1: 256K input + 256K output = 512K от 1M (резерв ~512K)
-  max_batch_tokens: 256000
-  reserve_tokens_for_response: 256000
+  # Stage1: input → чанки = input + metadata ≈ 2x input
+  # input + output ≤ 384K (max_completion_tokens)
+  # 3 * input ≤ 384K → input ≤ 128K (консервативно)
+  max_batch_tokens: 128000
+  reserve_tokens_for_response: 256000  # 2x input на выход
   batch_timeout_seconds: 30
 
-  # Stage2: 256K input + 384K output = 640K от 1M (резерв ~408K)
-  stage2_max_batch_tokens: 256000
-  stage2_reserve_tokens: 384000
+  # Stage2: input + вывод с деталями ≈ 1.5x input
+  # 2.5 * input ≤ 384K → input ≤ 153K
+  stage2_max_batch_tokens: 150000
+  stage2_reserve_tokens: 256000  # 2x input на выход
   # Метод оценки токенов: "tiktoken" (точный) или "chars" (для отладки)
   token_estimation_method: "tiktoken"
 
