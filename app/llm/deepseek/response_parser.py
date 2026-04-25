@@ -20,7 +20,11 @@ from app.llm.base import (
     FeedbackResult,
     FeedbackSummary,
 )
-from app.llm.schemas import Stage1FeedbackResponse
+from app.llm.schemas import (
+    Stage1BatchResponse,
+    Stage1FeedbackResponse,
+    Stage2BatchResponse,
+)
 
 logger = get_logger(__name__)
 
@@ -155,6 +159,34 @@ def build_feedback_result_from_validated(
             detailed_topics_overall=[],
         ),
     )
+
+
+def validate_batch_response(
+    parsed: dict,
+    stage: str = "stage1",
+) -> "Stage1BatchResponse | Stage2BatchResponse | None":
+    """
+    Валидирует распарсенный dict через Pydantic модели Stage1 или Stage2.
+
+    Args:
+        parsed: Распарсенный dict (из tool_calls.arguments).
+        stage: Этап обработки (stage1 или stage2).
+
+    Returns:
+        Stage1BatchResponse | Stage2BatchResponse или None при ошибке валидации.
+    """
+    if stage == "stage1":
+        try:
+            return Stage1BatchResponse.model_validate(parsed)
+        except ValidationError as e:
+            logger.error("pydantic_validation_failed_stage1", error=str(e))
+            return None
+    else:
+        try:
+            return Stage2BatchResponse.model_validate(parsed)
+        except ValidationError as e:
+            logger.error("pydantic_validation_failed_stage2", error=str(e))
+            return None
 
 
 def parse_feedbacks_results(

@@ -373,7 +373,7 @@ async def import_stage1(
             logger.warning("no_parsed_json", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
-        validated = validate_batch_response(parsed)
+        validated = validate_batch_response(parsed, stage=stage)
         if not validated:
             logger.warning("validation_failed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
@@ -527,7 +527,7 @@ async def import_stage2(
             logger.warning("no_parsed_json", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
-        validated = validate_batch_response(parsed)
+        validated = validate_batch_response(parsed, stage=stage)
         if not validated:
             logger.warning("validation_failed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
