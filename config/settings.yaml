@@ -90,14 +90,21 @@ processing:
 
 batch_processing:
   # Максимальное количество токенов в одном батче для Stage1 чанкинга
-  # Включает: overhead (system + template + schema) + тексты ответов + reserve
-  # Модель qwen3.6-plus имеет контекст 1M токенов, 100K — разумный лимит
-  max_batch_tokens: 100000
+  # Включает: overhead (system + template + schema) + тексты ответов
+  # deepseek-v4-flash: 1M context, 384K max output
+  # stage1: 500K input + 128K reserve = ~628K от общего контекста
+  max_batch_tokens: 500000
   # Резерв токенов для ответа LLM (completion tokens)
-  # 64K достаточно для детального анализа 10+ отзывов
-  reserve_tokens_for_response: 64000
+  # stage1: 128K достаточно для анализа 50+ отзывов
+  reserve_tokens_for_response: 128000
   # Таймаут в секундах для flush буфера при потоковой обработке
   batch_timeout_seconds: 30
+
+  # Stage2 батчинг
+  # Stage2 требует большего output для детального анализа
+  # 500K input + 256K reserve = ~756K от 1M контекста
+  stage2_max_batch_tokens: 500000
+  stage2_reserve_tokens: 256000
   # Метод оценки токенов: "tiktoken" (точный) или "chars" (для отладки)
   token_estimation_method: "tiktoken"
 

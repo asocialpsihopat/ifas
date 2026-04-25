@@ -321,6 +321,16 @@ class AppSettings:
         return int(self.batch_processing.get("reserve_tokens_for_response", 4000))
 
     @property
+    def stage2_max_batch_tokens(self) -> int:
+        """Возвращает максимальное количество токенов для stage2 батча."""
+        return int(self.batch_processing.get("stage2_max_batch_tokens", self.max_batch_tokens))
+
+    @property
+    def stage2_reserve_tokens(self) -> int:
+        """Возвращает резерв токенов для stage2 ответа LLM."""
+        return int(self.batch_processing.get("stage2_reserve_tokens", self.reserve_tokens_for_response))
+
+    @property
     def batch_timeout_seconds(self) -> int:
         """Возвращает таймаут в секундах для flush буфера."""
         return int(self.batch_processing.get("batch_timeout_seconds", 30))
