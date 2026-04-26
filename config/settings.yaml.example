@@ -1,0 +1,55 @@
+# Пример конфигурации с provider для OpenRouter
+
+app:
+  name: "Ifas Feedback Analysis"
+  version: "0.1.0"
+  debug: false
+  host: "127.0.0.1"
+  port: 9000
+
+database:
+  pool_size: 5
+  max_overflow: 10
+
+vector:
+  dimension: 1024
+  index_type: "hnsw"
+  hnsw:
+    m: 32
+    ef_construction: 128
+    ef_search: 64
+
+llm:
+  base_url: "https://openrouter.ai/api/v1"
+  
+  # Stage 1: Базовая обработка отзывов (chunking)
+  stage1:
+    enabled: true
+    model: "deepseek/deepseek-v4-flash"
+    provider: "deepseek"              # Опционально: форсировать провайдера
+    reasoning_enabled: true
+    reasoning_effort: "medium"
+    temperature: 0.3
+    max_completion_tokens: 380000
+  
+  # Stage 2: Детальный анализ
+  stage2:
+    enabled: true
+    model: "deepseek/deepseek-v4-flash"
+    provider: "deepseek"              # Опционально: форсировать провайдера
+    reasoning_enabled: true
+    reasoning_effort: "medium"
+    temperature: 0.5
+    max_completion_tokens: 380000
+  
+  # Embedding: Модель для генерации векторных представлений
+  embedding:
+    model: "qwen/qwen3-embedding-8B"
+    dimension: 1024
+    # provider не требуется для эмбеддингов
+
+rag:
+  top_k: 20
+  conversation_history_limit: 10
+
+# Остальные секции конфигурации...

@@ -118,7 +118,7 @@ async def execute_and_parse(
         save_debug_fn: Async callable для сохранения debug и статистики.
 
     Returns:
-        ChatMessage: Сообщение от LLM.
+        tuple[ChatMessage | None, dict | None]: Сообщение от LLM и usage для метрик.
     """
     start_time = time.time()
 
@@ -169,4 +169,5 @@ async def execute_and_parse(
     )
 
     # 4. Возвращаем сообщение и usage для сохранения метрик
+    # Note: возвращаем tuple, т.к. вызывающий код ожидает (message, usage)
     return raw_response.choices[0].message if raw_response.choices else None, usage

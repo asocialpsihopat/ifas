@@ -29,10 +29,13 @@ class LLMEmbeddingSettings(BaseModel):
     Attributes:
         model: Название модели эмбеддингов.
         dimension: Размерность векторов (количество измерений).
+        provider: Опционально: провайдер для эмбеддингов (например, "qwen").
     """
 
     model: str = "qwen/qwen3-embedding-8B"
     dimension: int = 1024
+    provider: str | None = None
+
 
 
 class LLMStageSettings(BaseModel):

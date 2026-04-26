@@ -88,10 +88,6 @@ csv:
   delimiter: ";"
   batch_size: 100
 
-processing:
-  chunk_batch_size: 50
-  embedding_batch_size: 100
-
 metrics:
   enabled: false
   endpoint: "/metrics"
@@ -111,6 +107,8 @@ logging:
         assert app_settings.database["pool_size"] == 5
         assert app_settings.vector["dimension"] == 2048
         assert app_settings.vector["hnsw"]["m"] == 32
+        assert app_settings.vector["hnsw"]["ef_construction"] == 128
+        assert app_settings.vector["hnsw"]["ef_search"] == 64
         assert app_settings.rag["top_k"] == 20
         assert app_settings.telegram["commands"]["help"] == "Помощь"
         assert app_settings.csv["encoding"] == "utf-16"
@@ -147,39 +145,11 @@ app:
             AppSettings(str(config_file))
 
 
-class TestAppSettingsEmbedding:
-    """Tests for embedding-related settings."""
+class TestAppSettingsLLM:
+    """Тесты для настроек LLM."""
 
-    def test_embedding_config(self, tmp_path):
-        """Тест: настройки эмбеддингов."""
-        yaml_content = """
-app:
-  name: Test
-
-embedding:
-  use_instruction_prefix: true
-  chunk_instructions:
-    praise: "This is praise."
-    problem: "This is problem."
-  question_instruction: "Find relevant."
-
-processing:
-  stage1_model: "deepseek/deepseek-r1"
-  stage1_reasoning_effort: "high"
-  chunk_batch_size: 10
-  embedding_batch_size: 32
-"""
-        config_file = tmp_path / "settings.yaml"
-        config_file.write_text(yaml_content)
-
-        app_settings = AppSettings(str(config_file))
-
-        assert app_settings.embedding["use_instruction_prefix"] is True
-        assert app_settings.embedding["chunk_instructions"]["praise"] == "This is praise."
-        assert app_settings.embedding["question_instruction"] == "Find relevant."
-
-    def test_chunking_model_defaults(self, tmp_path):
-        """Тест: значения по умолчанию для stage1 модели."""
+    def test_llm_defaults(self, tmp_path):
+        """Тест: значения по умолчанию для LLM."""
         yaml_content = """
 app:
   name: Test
@@ -189,32 +159,75 @@ app:
 
         app_settings = AppSettings(str(config_file))
 
-        assert app_settings.llm.stage1.model == "deepseek/deepseek-v3.2"
+        assert app_settings.llm.stage1.model == "deepseek/deepseek-v4-flash"
         assert app_settings.llm.stage1.reasoning_effort == "medium"
-        assert app_settings.chunk_batch_size == 5
-        assert app_settings.embedding_batch_size == 1
+        assert app_settings.llm.stage1.temperature == 0.3
+        assert app_settings.llm.stage1.max_completion_tokens is None
+        assert app_settings.llm.stage2.model == "deepseek/deepseek-v4-flash"
+        assert app_settings.llm.stage2.reasoning_effort == "medium"
+        assert app_settings.llm.stage2.temperature == 0.5
+        assert app_settings.llm.stage2.max_completion_tokens is None
 
-    def test_chunking_model_configured(self, tmp_path):
-        """Тест: настроенная stage1 модель через llm секцию."""
+    def test_llm_override(self, tmp_path):
+        """Тест: переопределение настроек LLM."""
         yaml_content = """
 app:
   name: Test
 
 llm:
   stage1:
-    model: "deepseek/deepseek-r1"
+    model: "deepseek/deepseek-v4-flash"
     reasoning_effort: "low"
-
-processing:
-  chunk_batch_size: 10
-  embedding_batch_size: 64
+    temperature: 0.2
+    max_completion_tokens: 32000
+  stage2:
+    model: "deepseek/deepseek-v4-flash"
+    reasoning_effort: "high"
+    temperature: 0.7
+    max_completion_tokens: 64000
+  embedding:
+    model: "qwen/qwen3-embedding-8B"
+    dimension: 1024
 """
         config_file = tmp_path / "settings.yaml"
         config_file.write_text(yaml_content)
 
         app_settings = AppSettings(str(config_file))
 
-        assert app_settings.llm.stage1.model == "deepseek/deepseek-r1"
+        assert app_settings.llm.stage1.model == "deepseek/deepseek-v4-flash"
         assert app_settings.llm.stage1.reasoning_effort == "low"
-        assert app_settings.chunk_batch_size == 10
-        assert app_settings.embedding_batch_size == 64
+        assert app_settings.llm.stage1.temperature == 0.2
+        assert app_settings.llm.stage1.max_completion_tokens == 32000
+        assert app_settings.llm.stage2.model == "deepseek/deepseek-v4-flash"
+        assert app_settings.llm.stage2.reasoning_effort == "high"
+        assert app_settings.llm.stage2.temperature == 0.7
+        assert app_settings.llm.stage2.max_completion_tokens == 64000
+        assert app_settings.llm.embedding.model == "qwen/qwen3-embedding-8B"
+        assert app_settings.llm.embedding.dimension == 1024
+
+    def test_provider_config(self, tmp_path):
+        """Тест: опциональный provider в stage1 и stage2."""
+        yaml_content = """
+app:
+  name: Test
+
+llm:
+  stage1:
+    model: "deepseek/deepseek-v4-flash"
+    provider: "deepseek"
+  stage2:
+    model: "deepseek/deepseek-v4-flash"
+    provider: "deepseek"
+  embedding:
+    model: "qwen/qwen3-embedding-8B"
+"""
+        config_file = tmp_path / "settings.yaml"
+        config_file.write_text(yaml_content)
+
+        app_settings = AppSettings(str(config_file))
+
+        assert app_settings.llm.stage1.model == "deepseek/deepseek-v4-flash"
+        assert app_settings.llm.stage1.provider == "deepseek"
+        assert app_settings.llm.stage2.provider == "deepseek"
+        assert app_settings.llm.embedding.model == "qwen/qwen3-embedding-8B"
+        assert app_settings.llm.embedding.provider is None

@@ -67,20 +67,24 @@ def _get_next_prompt_number() -> int:
     Returns:
         int: Следующий порядковый номер.
     """
-    DEBUG_COUNTER_FILE.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        DEBUG_COUNTER_FILE.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(DEBUG_COUNTER_FILE, "a+") as f:
-        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-        try:
-            f.seek(0)
-            content = f.read().strip()
-            counter = int(content) + 1 if content else 1
-            f.seek(0)
-            f.truncate()
-            f.write(str(counter))
-            return counter
-        finally:
-            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        with open(DEBUG_COUNTER_FILE, "a+") as f:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            try:
+                f.seek(0)
+                content = f.read().strip()
+                counter = int(content) + 1 if content else 1
+                f.seek(0)
+                f.truncate()
+                f.write(str(counter))
+                return counter
+            finally:
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    except PermissionError:
+        logger.warning("prompt_counter_permission_denied")
+        return int(time.time() * 1000) % 100000
 
 
 class DeepSeekProvider(LLMProvider):
@@ -504,7 +508,7 @@ class DeepSeekProvider(LLMProvider):
             if stage_settings.get("provider"):
                 extra_body["provider"] = {"only": [stage_settings["provider"]]}
 
-            response_message = await execute_and_parse(
+            response_message, usage = await execute_and_parse(
                 caller=self._llm_caller,
                 messages=messages,
                 tool_schema=tool_schema,
@@ -519,7 +523,7 @@ class DeepSeekProvider(LLMProvider):
                 timestamp=int(time.time() * 1000),
                 save_debug_fn=self._save_debug_full_and_stats,
             )
-            
+
             # Извлекаем JSON
             parsed_json = parse_json_from_response(response_message)
 
@@ -613,9 +617,9 @@ class DeepSeekProvider(LLMProvider):
             if stage_settings.get("provider"):
                 extra_body["provider"] = {"only": [stage_settings["provider"]]}
 
-            response_message, usage = await execute_and_parse(
+            response_message_result, usage = await execute_and_parse(
                 caller=self._llm_caller,
-                messages=[{"role": m.role, "content": m.content} for m in messages],
+                messages=messages,
                 tool_schema=tool_schema,
                 stage=stage,
                 model=stage_settings["model"],
@@ -630,7 +634,7 @@ class DeepSeekProvider(LLMProvider):
             )
 
             # Извлекаем JSON
-            parsed_json = parse_json_from_response(response_message)
+            parsed_json = parse_json_from_response(response_message_result)
 
             # Парсим результаты с пообъектной валидацией
             feedbacks_input = metadata.get("feedbacks", []) if metadata else []

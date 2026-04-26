@@ -15,7 +15,6 @@ from pydantic import ValidationError
 from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
 from app.llm.base import (
-    AnswerDetail,
     ChunkResult,
     FeedbackResult,
     FeedbackSummary,
@@ -27,6 +26,31 @@ from app.llm.schemas import (
 )
 
 logger = get_logger(__name__)
+
+
+def _extract_feedback_ids_safe(feedbacks) -> list[int]:
+    """
+    Извлекает feedback_id из списка feedbacks.
+
+    Поддерживает как объекты FeedbackInput, так и словари.
+
+    Args:
+        feedbacks: Список FeedbackInput или словарей с feedback_id.
+
+    Returns:
+        Список feedback_id.
+    """
+    if not feedbacks:
+        return []
+    failed_ids = []
+    for fb in feedbacks:
+        if isinstance(fb, dict):
+            fb_id = fb.get("feedback_id")
+            if fb_id is not None:
+                failed_ids.append(fb_id)
+        elif hasattr(fb, "feedback_id"):
+            failed_ids.append(fb.feedback_id)
+    return failed_ids
 
 
 def parse_json_from_response(message, content: str | None = None) -> dict | None:
@@ -45,13 +69,22 @@ def parse_json_from_response(message, content: str | None = None) -> dict | None
     Returns:
         dict | None: Распарсенный JSON или None.
     """
+    # Всегда извлекаем tool_calls, независимо от content
+    if isinstance(message, dict):
+        tool_calls = message.get("tool_calls") or []
+    else:
+        tool_calls = getattr(message, "tool_calls", None) or []
+
     if content is None:
         content = getattr(message, "content", "") or ""
 
-    # Стратегия 1: tool_call arguments
-    tool_calls = getattr(message, "tool_calls", None) or []
     if tool_calls:
-        args = tool_calls[0].function.arguments
+        # Поддержка как object, так и dict
+        first_call = tool_calls[0]
+        if isinstance(first_call, dict):
+            args = first_call.get("function", {}).get("arguments") or ""
+        else:
+            args = first_call.function.arguments or ""
         if not args:
             return None
             
@@ -217,15 +250,22 @@ def parse_feedbacks_results_v2(
         tuple: (список успешных FeedbackResult, список ID отзывов, не прошедших валидацию).
     """
     if not parsed_result:
-        return [], [fb.feedback_id for fb in feedbacks_input]
+        return [], _extract_feedback_ids_safe(feedbacks_input)
 
     raw_feedbacks = parsed_result.get("feedbacks", [])
     if not isinstance(raw_feedbacks, list):
         logger.error("feedbacks_not_array", type=type(raw_feedbacks).__name__)
-        return [], [fb.feedback_id for fb in feedbacks_input]
+        return [], _extract_feedback_ids_safe(feedbacks_input)
 
-    # Индекс входных данных по feedback_id
-    input_by_id = {fb.feedback_id: fb for fb in feedbacks_input}
+    # Индекс входных данных по feedback_id с поддержкой dict
+    input_by_id = {}
+    for fb in feedbacks_input:
+        if isinstance(fb, dict):
+            fb_id = fb.get("feedback_id")
+            if fb_id is not None:
+                input_by_id[fb_id] = fb
+        elif hasattr(fb, "feedback_id"):
+            input_by_id[fb.feedback_id] = fb
     
     success_results = []
     failed_ids = []
@@ -252,10 +292,11 @@ def parse_feedbacks_results_v2(
             failed_ids.append(feedback_id)
 
     # Добавляем в failed те ID, которые LLM вообще не вернула
-    returned_ids = {fb.feedback_id for fb in success_results} | set(failed_ids)
+    returned_ids = {fb.get("feedback_id") if isinstance(fb, dict) else fb.feedback_id for fb in success_results} | set(failed_ids)
     for fb in feedbacks_input:
-        if fb.feedback_id not in returned_ids:
-            logger.warning("feedback_missing_in_llm_response", feedback_id=fb.feedback_id)
-            failed_ids.append(fb.feedback_id)
+        fb_id = fb.get("feedback_id") if isinstance(fb, dict) else fb.feedback_id
+        if fb_id not in returned_ids:
+            logger.warning("feedback_missing_in_llm_response", feedback_id=fb_id)
+            failed_ids.append(fb_id)
 
     return success_results, list(set(failed_ids))

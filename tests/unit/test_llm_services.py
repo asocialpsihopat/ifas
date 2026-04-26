@@ -269,3 +269,40 @@ class TestRagService:
         )
 
         assert len(chunk_ids) > 0
+
+
+
+    async def test_resolve_stage_settings_with_provider(self):
+        """Тест: resolve_stage_settings возвращает настройки с provider."""
+        from unittest.mock import patch, MagicMock
+        from app.core.config import get_app_settings
+
+        mock_settings = MagicMock()
+        # Setup nested structure properly
+        mock_llm = MagicMock()
+        mock_stage1 = MagicMock()
+        mock_stage1.model = "deepseek/deepseek-v4-flash"
+        mock_stage1.provider = "deepseek"
+        mock_stage1.temperature = 0.3
+        mock_llm.stage1 = mock_stage1
+        mock_llm.stage2 = MagicMock()
+        mock_llm.stage2.provider = "deepseek"
+        mock_llm.stage2.temperature = 0.5
+        mock_settings.llm = mock_llm
+
+        with patch.object(get_app_settings, "__call__", return_value=mock_settings):
+            from app.llm.deepseek.chat_executor import resolve_stage_settings
+            
+            settings = resolve_stage_settings(
+                stage="stage1",
+                model="deepseek/deepseek-v4-flash",
+                provider="deepseek"
+            )
+            assert settings["provider"] == "deepseek"
+            
+            settings2 = resolve_stage_settings(
+                stage="stage2",
+                model="deepseek/deepseek-v4-flash",
+                provider="anthropic"
+            )
+            assert settings2["provider"] == "anthropic"

@@ -119,11 +119,11 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             await session.commit()
 
         await feedback_answer_repo.delete_by_feedback_id(feedback.id)
+        logger.info("feedback_answers_deleted", count=len(feedback_answers), feedback_id=feedback_id)
 
         chunking_service = ChunkingService()
         embedding_service = EmbeddingService()
 
-        feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback.id)
         answers_dict = {fa.question_type: fa.answer_text for fa in feedback_answers}
 
         feedbacks_for_llm = [
@@ -135,6 +135,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             }
         ]
 
+        logger.info("calling_multistage", feedback_id=feedback_id)
         multistage_result = await chunking_service.process_feedbacks_multistage(feedbacks_for_llm)
 
         # Process Stage 1 failed IDs (retry separately)
@@ -193,16 +194,21 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
 
                 created_chunks = await chunk_repo.get_by_feedback_id(feedback.id)
                 for chunk in created_chunks:
+                    logger.debug("emit_chunk_created", has_embedding=bool(chunk.embedding), chunk_text=chunk.text[:50] if chunk.text else None)
                     if chunk.embedding:  # только что созданные чанки
-                        emit(
-                            ChunkCreated(
-                                chunk_id=chunk.id,
-                                text=chunk.text,
-                                feedback_id=chunk.feedback_id,
-                                chunk_type=chunk.chunk_type,
-                                timestamp=chunk.created_at,
+                        try:
+                            emit(
+                                ChunkCreated(
+                                    chunk_id=chunk.id,
+                                    text=chunk.text,
+                                    feedback_id=chunk.feedback_id,
+                                    chunk_type=chunk.chunk_type,
+                                    timestamp=chunk.created_at,
+                                )
                             )
-                        )
+                        except Exception as emit_err:
+                            logger.error("emit_failed", error=str(emit_err), chunk_text=chunk.text[:50] if chunk.text else None)
+                            raise
 
                 if not embeddings:
                     logger.warning(
