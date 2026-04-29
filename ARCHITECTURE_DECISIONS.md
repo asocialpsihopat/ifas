@@ -23,6 +23,17 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Гибкость для разработчика — можно работать с любой БД, указав порт
   - ✅ Соответствие принципу: tools — для разработки, app — для production
 
+### AD-XXX: Single Source of Truth для answers_basics
+
+- **Дата**: 2026-04-29
+- **Контекст**: Ранее `answers_basics` для stage2 формировались "на лету" из результатов LLM в памяти. При перезапуске контейнеров после stage1 данные терялись, и stage2 не мог корректно выполниться.
+- **Решение**: Сделать БД единственным источником истины (Single Source of Truth) для `answers_basics`. Добавлен метод `get_answers_basics_for_stage2` в `FeedbackAnswerRepository`, который читает `sentiment` и `is_detailed` из БД. Утилиты `tools/` также используют этот метод.
+- **Последствия**:
+  - ✅ Stage2 корректно работает после перезапуска (читает из БД)
+  - ✅ Синхронизация: `tools/` использует тот же production-код
+  - ✅ Удалено дублирование логики сборки `answers_basics`
+  - ⚠️ Требуется рефакторинг тестов `test_chunking.py` (mock'и устарели)
+
 ---
 
 ## Decisions Log
