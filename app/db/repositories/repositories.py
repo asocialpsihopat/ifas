@@ -1240,19 +1240,6 @@ class FeedbackAnswerRepository:
                 original_error=e,
             ) from e
 
-    async def get_all_texts_for_feedback(self, feedback_id: int) -> dict[str, str]:
-        """
-        Получает тексты всех ответов для отзыва в формате словаря.
-
-        Args:
-            feedback_id: ID отзыва.
-
-        Returns:
-            dict[str, str]: Словарь {question_type: answer_text}.
-        """
-        answers = await self.get_by_feedback_id(feedback_id)
-        return {answer.question_type: answer.answer_text or "" for answer in answers}
-
     async def get_by_feedback_and_type(
         self, feedback_id: int, question_type: str
     ) -> FeedbackAnswer | None:

@@ -184,8 +184,7 @@ async def fetch_feedbacks(
 
         feedback_ids = [fb.id for fb in feedbacks]
         chunks_stmt = select(Chunk.feedback_id, func.count(Chunk.id)).group_by(Chunk.feedback_id)
-        chunks_result = await session.execute(chunks_stmt)
-        chunk_counts = {row[0]: row[1] for row in chunks_result}
+        await session.execute(chunks_stmt)
 
         from app.db.repositories import FeedbackAnswerRepository
 
@@ -194,7 +193,8 @@ async def fetch_feedbacks(
         skipped = 0
 
         for fb in feedbacks:
-            answers_data = await feedback_answer_repo.get_all_texts_for_feedback(fb.id)
+            answers = await feedback_answer_repo.get_by_feedback_id(fb.id)
+            answers_data = {answer.question_type: answer.answer_text or "" for answer in answers}
 
             if not any(answers_data.values()):
                 skipped += 1
