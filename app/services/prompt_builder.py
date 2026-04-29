@@ -86,10 +86,42 @@ class PromptBuilder:
             metadata={
                 "feedback_ids": feedback_ids,
                 "feedbacks": feedbacks,
+                "prompt_feedbacks": self._serialize_for_prompt(feedbacks),
                 "stage": stage,
                 "feedback_count": len(feedbacks),
             },
         )
+
+    def _serialize_for_prompt(self, feedbacks: list[FeedbackInput]) -> list[dict]:
+        """
+        Сериализует список FeedbackInput в формат для промпта.
+
+        Подготавливает данные в том же формате, что и в _build_user_content.
+        Используется для сохранения промптов в tools/.
+
+        Args:
+            feedbacks: Список FeedbackInput.
+
+        Returns:
+            list[dict]: Список словарей с данными для промпта.
+        """
+        result = []
+        for fb in feedbacks:
+            fb_data = {
+                "id": fb.feedback_id,
+                "year": fb.year,
+                "answers": {
+                    "vibe": fb.answers.vibe,
+                    "praise": fb.answers.praise,
+                    "problem": fb.answers.problem,
+                    "solution": fb.answers.solution,
+                    "proposal": fb.answers.proposal,
+                },
+            }
+            if fb.answers_basics is not None:
+                fb_data["answers_basics"] = fb.answers_basics
+            result.append(fb_data)
+        return result
 
     def _build_user_content(
         self,
@@ -106,22 +138,6 @@ class PromptBuilder:
         Returns:
             Отформатированная строка с данными отзывов.
         """
-        feedbacks_json = []
-        for fb in feedbacks:
-            fb_data = {
-                "id": fb.feedback_id,
-                "year": fb.year,
-                "answers": {
-                    "vibe": fb.answers.vibe,
-                    "praise": fb.answers.praise,
-                    "problem": fb.answers.problem,
-                    "solution": fb.answers.solution,
-                    "proposal": fb.answers.proposal,
-                },
-            }
-            if fb.answers_basics is not None:
-                fb_data["answers_basics"] = fb.answers_basics
-            feedbacks_json.append(fb_data)
-
+        feedbacks_json = self._serialize_for_prompt(feedbacks)
         feedbacks_block = json.dumps(feedbacks_json, ensure_ascii=False, indent=2)
         return template.format(feedbacks=feedbacks_block)

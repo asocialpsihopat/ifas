@@ -305,7 +305,7 @@ def build_prompt(
             (m["content"] for m in llm_prompt.messages if m["role"] == "user"), ""
         ),
         "function_schema": llm_prompt.tool_schema,
-        "feedbacks": [fi.to_dict() for fi in feedbacks],
+        "feedbacks": llm_prompt.metadata.get("prompt_feedbacks", []),
     }
 
 
