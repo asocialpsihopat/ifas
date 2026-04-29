@@ -202,13 +202,17 @@ async def fetch_feedbacks(
 
             from app.db.dto import AnswerTexts
 
+            # For stage2, get answers_basics from DB using production method
+            answers_basics = None
+            if stage == "stage2":
+                answers_basics = await feedback_answer_repo.get_answers_basics_for_stage2(fb.id)
+
             feedback_inputs.append(
                 FeedbackInput(
                     feedback_id=fb.id,
                     year=fb.year,
-                    age=fb.age,
-                    occupation=fb.occupation,
                     answers=AnswerTexts(**answers_data),
+                    answers_basics=answers_basics,
                 )
             )
 

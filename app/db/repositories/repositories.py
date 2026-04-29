@@ -1240,6 +1240,31 @@ class FeedbackAnswerRepository:
                 original_error=e,
             ) from e
 
+    async def get_answers_basics_for_stage2(self, feedback_id: int) -> dict | None:
+        """
+        Читает answers_basics из БД для подготовки к stage2.
+
+        Использует поля sentiment и is_detailed из FeedbackAnswer,
+        которые заполняются после stage1.
+        Является Single Source of Truth для answers_basics.
+
+        Args:
+            feedback_id: ID отзыва.
+
+        Returns:
+            dict | None: {question_type: {"sentiment": ..., "is_detailed": ...}}
+                            или None, если данных нет.
+        """
+        answers = await self.get_by_feedback_id(feedback_id)
+        basics = {}
+        for answer in answers:
+            if answer.sentiment is not None or answer.is_detailed is not None:
+                basics[answer.question_type] = {
+                    "sentiment": answer.sentiment,
+                    "is_detailed": answer.is_detailed,
+                }
+        return basics if basics else None
+
     async def get_by_feedback_and_type(
         self, feedback_id: int, question_type: str
     ) -> FeedbackAnswer | None:
