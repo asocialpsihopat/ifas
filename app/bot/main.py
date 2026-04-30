@@ -41,7 +41,7 @@ async def main() -> None:
     dp.include_router(get_router())
 
     # Shutdown handler для закрытия соединений
-    async def on_shutdown(dp: Dispatcher) -> None:
+    async def on_shutdown(**kwargs) -> None:
         from app.bot.handlers import conversation_context
 
         await conversation_context.close()

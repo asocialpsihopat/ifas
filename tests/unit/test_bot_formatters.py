@@ -1,10 +1,51 @@
-"""Tests for bot formatters (render_scale, format_topics_message)."""
+"""Tests for bot formatters (render_scale, format_topics_message, escape_html)."""
 
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.bot.handlers import format_topics_message, render_scale
+from app.bot.handlers import escape_html, format_topics_message, format_topic_details_message, render_scale
+
+
+class TestEscapeHtml:
+    """Tests for escape_html function."""
+
+    def test_escape_less_than(self):
+        """Escape < character."""
+        assert escape_html("<3") == "&lt;3"
+        assert escape_html("a < b") == "a &lt; b"
+
+    def test_escape_greater_than(self):
+        """Escape > character."""
+        assert escape_html("a > b") == "a &gt; b"
+        assert escape_html("100>90") == "100&gt;90"
+
+    def test_escape_ampersand(self):
+        """Escape & character."""
+        assert escape_html("Tom & Jerry") == "Tom &amp; Jerry"
+        assert escape_html("a & b & c") == "a &amp; b &amp; c"
+
+    def test_escape_all_combined(self):
+        """Escape all special characters."""
+        assert escape_html("<div>Hello & World</div>") == "&lt;div&gt;Hello &amp; World&lt;/div&gt;"
+
+    def test_no_escape_needed(self):
+        """Text without special characters."""
+        assert escape_html("Hello World") == "Hello World"
+        assert escape_html("12345") == "12345"
+
+    def test_empty_string(self):
+        """Empty string handling."""
+        assert escape_html("") == ""
+
+    def test_telegram_html_tags_preserved(self):
+        """Our own HTML tags should not be double-escaped - we apply escape_html only to user text."""
+        # This test ensures we understand the design: escape_html is applied to user text only
+        # System HTML tags like <b>, </b> are added after escaping
+        user_text = "Hello <3"
+        escaped = escape_html(user_text)
+        system_message = f"<b>{escaped}</b>"
+        assert system_message == "<b>Hello &lt;3</b>"
 
 
 class TestRenderScale:
@@ -231,3 +272,97 @@ class TestFormatTopicsMessage:
         assert "Идея" in result
         assert "<b>3</b>" in result
         assert "med=" not in result
+
+    async def test_format_topics_escapes_html_in_topic_name(self, mock_settings):
+        """HTML-символы в названии темы экранируются."""
+        topics = [
+            {"topic": "Test <3", "total": 1, "median_sentiment": 0.0},
+        ]
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message(topics, include_sentiment=True)
+        assert "&lt;3" in result
+        assert "<3" not in result
+
+    async def test_format_topics_escapes_html_in_topic_name_no_scale(self, mock_settings):
+        """Экранирование HTML в названии темы без шкалы."""
+        topics = [
+            {
+                "topic": "a > b",
+                "total": 2,
+                "praise": 2,
+                "problem": 0,
+                "proposal": 0,
+                "solution": 0,
+                "vibe": 0,
+            },
+        ]
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topics_message(topics, show_scale=False)
+        assert "&gt;" in result
+        assert "a > b" not in result
+
+
+@pytest.mark.asyncio
+class TestFormatTopicDetailsMessage:
+    """Tests for format_topic_details_message function."""
+
+    async def test_escapes_html_in_chunk_text(self, mock_settings):
+        """HTML в тексте чанка экранируется."""
+        chunks = [
+            {
+                "chunk_type": "praise",
+                "sentiment": 0.5,
+                "feedback_id": "123",
+                "text": "Love <3 this festival",
+            },
+        ]
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topic_details_message(
+                topic_name="Test", chunks=chunks, total_count=1, unique_feedbacks=1
+            )
+        assert "&lt;3" in result
+        assert "<3" not in result
+
+    async def test_escapes_html_in_topic_name(self, mock_settings):
+        """HTML в названии темы экранируется."""
+        chunks = [
+            {
+                "chunk_type": "problem",
+                "sentiment": -0.5,
+                "feedback_id": "456",
+                "text": "Some problem",
+            },
+        ]
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topic_details_message(
+                topic_name="Bug <script>", chunks=chunks, total_count=1, unique_feedbacks=1
+            )
+        assert "&lt;script&gt;" in result
+        assert "<script>" not in result
+
+    async def test_shows_chunk_details(self, mock_settings):
+        """Показывает детали чанков с эмодзи и шкалой."""
+        chunks = [
+            {
+                "chunk_type": "praise",
+                "sentiment": 0.8,
+                "feedback_id": "789",
+                "text": "Great job!",
+            },
+        ]
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topic_details_message(
+                topic_name="Praise", chunks=chunks, total_count=1, unique_feedbacks=1
+            )
+        assert "🟢" in result  # positive sentiment
+        assert "👏" in result  # praise emoji
+        assert "/feedback_789" in result
+        assert "Great job!" in result
+
+    async def test_empty_chunks(self, mock_settings):
+        """Пустой список чанков."""
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topic_details_message(
+                topic_name="Empty", chunks=[], total_count=0, unique_feedbacks=0
+            )
+        assert "Тема «Empty» не найдена." in result

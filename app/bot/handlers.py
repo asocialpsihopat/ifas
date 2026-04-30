@@ -28,6 +28,14 @@ from app.db.repositories import ChunkRepository
 from app.db.repositories.topic_repository import TopicRepository
 from app.llm.exceptions import (
     LLMAuthenticationError,
+    LLMBalanceError,
+    LLMConnectionError,
+    LLMRateLimitError,
+    LLMServerError,
+)
+from app.services.rag import RagService
+from app.utils.error_messages import get_error_message
+from app.utils.translit import to_cyrillic, to_latin
 
 
 def escape_html(text: str) -> str:
@@ -40,14 +48,7 @@ def escape_html(text: str) -> str:
         Текст с экранированными символами <, >, &.
     """
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    LLMBalanceError,
-    LLMConnectionError,
-    LLMRateLimitError,
-    LLMServerError,
-)
-from app.services.rag import RagService
-from app.utils.error_messages import get_error_message
-from app.utils.translit import to_cyrillic, to_latin
+
 
 logger = get_logger(__name__)
 
@@ -217,7 +218,7 @@ async def cmd_feedback(message: Message) -> None:
         answer = answers.get(answer_type)
         if answer:
             response += f"<i><b>{questions_map[answer_type]}</b></i>\n"
-            response += f"{answer}\n\n"
+            response += f"{escape_html(answer)}\n\n"
 
     await send_long_message(message, response)
 
@@ -255,12 +256,12 @@ async def send_long_message(message: Message, text: str) -> None:
 
     Args:
         message: Объект сообщения для ответа.
-        text: Текст для отправки.
+        text: Текст для отправки (уже должен быть корректно экранирован).
     """
     settings = get_app_settings()
     max_length = settings.telegram.get("max_message_length", 4000)
 
-    has_html = "<" in text and ">" in text
+    has_html = bool(re.search(r"<[a-zA-Z/]", text))
 
     if len(text) <= max_length:
         await message.answer(text, parse_mode=ParseMode.HTML if has_html else None)
