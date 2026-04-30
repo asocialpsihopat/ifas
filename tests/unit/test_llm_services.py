@@ -274,7 +274,8 @@ class TestRagService:
 
     async def test_resolve_stage_settings_with_provider(self):
         """Тест: resolve_stage_settings возвращает настройки с provider."""
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import MagicMock, patch
+
         from app.core.config import get_app_settings
 
         mock_settings = MagicMock()

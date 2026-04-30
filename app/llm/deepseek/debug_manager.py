@@ -12,9 +12,11 @@
 
 import json
 from pathlib import Path
+from typing import Union
 
 from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
+from app.llm.base import ChatMessage
 
 logger = get_logger(__name__)
 
@@ -48,11 +50,12 @@ def save_prompt_counter(counter: int) -> None:
 
 async def save_debug_prompt(
     debug_dir: Path,
-    messages: list[dict],
+    messages: list[Union[dict, ChatMessage]],
     feedbacks: list[FeedbackInput],
     prompt_num: int,
     timestamp: int,
     stage: str | None = None,
+    tool_name: str | None = None,
 ) -> None:
     """
     Сохраняет prompt (messages) в debug директорию ДО вызова LLM.
@@ -74,9 +77,17 @@ async def save_debug_prompt(
 
     if messages:
         prompt_file = debug_dir / f"prompt_{prompt_num:03d}_{timestamp}.json"
+        messages_serialized = []
+        for m in messages:
+            if isinstance(m, dict):
+                messages_serialized.append({"role": m.get("role"), "content": m.get("content")})
+            else:
+                messages_serialized.append({"role": m.role, "content": m.content})
+        tool_name_val = f"VALUE[{tool_name}]" if tool_name else "none"
         prompt_data = {
-            "messages": messages,
+            "messages": messages_serialized,
             "feedbacks_count": len(feedbacks),
+            "tool_name_XYZ": tool_name_val,
         }
         prompt_file.write_text(json.dumps(prompt_data, ensure_ascii=False, indent=2))
         logger.info("llm_debug_prompt_saved", path=str(prompt_file))
@@ -94,6 +105,7 @@ async def save_debug_full_and_stats(
     stage: str | None = None,
     messages: list[dict] | None = None,
     measured_duration_ms: float | None = None,
+    tool_name: str | None = None,
 ) -> None:
     """
     Сохраняет полный ответ LLM и статистику в debug файлы.
@@ -126,8 +138,14 @@ async def save_debug_full_and_stats(
     # Сохраняем prompt (messages)
     if messages:
         prompt_file = debug_dir / f"prompt_{prompt_num:03d}_{timestamp}.json"
+        messages_serialized = []
+        for m in messages:
+            if isinstance(m, dict):
+                messages_serialized.append({"role": m.get("role"), "content": m.get("content")})
+            else:
+                messages_serialized.append({"role": m.role, "content": m.content})
         prompt_data = {
-            "messages": messages,
+            "messages": messages_serialized,
             "feedbacks_count": len(feedbacks),
         }
         prompt_file.write_text(json.dumps(prompt_data, ensure_ascii=False, indent=2))
@@ -250,6 +268,7 @@ async def save_debug_full_and_stats(
             "model": raw_response.model,
             "provider": provider,
             "measured_duration_ms": measured_duration_ms,
+            "tool_name": tool_name,
             "usage": {
                 "prompt_tokens": usage.prompt_tokens if usage else None,
                 "completion_tokens": usage.completion_tokens if usage else None,

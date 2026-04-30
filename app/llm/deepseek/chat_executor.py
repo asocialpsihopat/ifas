@@ -93,6 +93,7 @@ async def execute_and_parse(
     prompt_num: int,
     timestamp: int,
     save_debug_fn,
+    tool_name: str | None = None,
 ) -> Any:
     """
     Выполняет LLM-запрос и сохраняет debug/статистику.
@@ -131,6 +132,10 @@ async def execute_and_parse(
         debug_dir.mkdir(parents=True, exist_ok=True)
         from app.llm.deepseek.debug_manager import save_debug_prompt
 
+        tool_name = None
+        if tool_schema and "function" in tool_schema:
+            tool_name = tool_schema["function"].get("name")
+
         await save_debug_prompt(
             debug_dir=debug_dir,
             messages=messages,
@@ -138,6 +143,7 @@ async def execute_and_parse(
             prompt_num=prompt_num,
             timestamp=timestamp,
             stage=stage,
+            tool_name=tool_name,
         )
 
     # 2. Вызов LLM (с retry при 429)
@@ -150,10 +156,20 @@ async def execute_and_parse(
         extra_body=extra_body,
     )
 
+    # 2b. Extract response message for parsing
+    response_message = raw_response.choices[0].message if raw_response.choices else None
+
+    # 3. Parse JSON from response for debug save
+    from app.llm.deepseek.response_parser import parse_json_from_response
+
+    parsed_json = None
+    if response_message:
+        parsed_json = parse_json_from_response(response_message)
+
     duration = time.time() - start_time
     measured_duration_ms = duration * 1000
 
-    # 3. Сохранение debug и статистики ПОСЛЕ вызова LLM
+    # 4. Сохранение debug и статистики ПОСЛЕ вызова LLM
     await save_debug_fn(
         settings=settings,
         raw_response=raw_response,
@@ -161,13 +177,13 @@ async def execute_and_parse(
         feedbacks_results=[],
         duration=duration,
         measured_duration_ms=measured_duration_ms,
-        parsed_result=None,
+        parsed_result=parsed_json,
         prompt_num=prompt_num,
         timestamp=timestamp,
         stage=stage,
         messages=messages,
+        tool_name=tool_name,
     )
 
-    # 4. Возвращаем сообщение и usage для сохранения метрик
-    # Note: возвращаем tuple, т.к. вызывающий код ожидает (message, usage)
-    return raw_response.choices[0].message if raw_response.choices else None, usage
+    # 5. Возвращаем сообщение и usage для сохранения метрик
+    return response_message, usage

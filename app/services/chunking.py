@@ -185,12 +185,16 @@ class ChunkingService:
                 stage2_feedbacks = []
                 for fb in feedbacks:
                     # Пропускаем те, что провалились на stage1
-                    if fb.feedback_id in stage1_failed:
+                    fb_id = fb.get("feedback_id") if isinstance(fb, dict) else fb.feedback_id
+                    if fb_id in stage1_failed:
                         continue
-                        
-                    fb_id = fb.feedback_id
+
                     if fb_id in stage1_answers_basics:
-                        fb_updated = replace(fb, answers_basics=stage1_answers_basics[fb_id])
+                        # Handle both dict and FeedbackInput
+                        if isinstance(fb, dict):
+                            fb_updated = {**fb, "answers_basics": stage1_answers_basics[fb_id]}
+                        else:
+                            fb_updated = replace(fb, answers_basics=stage1_answers_basics[fb_id])
                         stage2_feedbacks.append(fb_updated)
                     else:
                         stage2_feedbacks.append(fb)
@@ -293,7 +297,7 @@ class ChunkingService:
         prompt: LlmPrompt,
         model: str | None = None,
         temperature: float | None = None,
-    ) -> tuple[list[FeedbackResult], list[int]]:
+    ) -> tuple[list[FeedbackResult], list[int], dict | None]:
         """
         Выполняет предварительно построенный промпт с LLM.
 
@@ -303,7 +307,7 @@ class ChunkingService:
             temperature: Температура генерации (опционально).
 
         Returns:
-            tuple: (список результатов анализа отзывов, список ID проваленных).
+            tuple: (список результатов анализа отзывов, список ID проваленных, usage dict).
         """
         stage = prompt.metadata.get("stage", "stage1")
         return await self._provider.execute_prompt(

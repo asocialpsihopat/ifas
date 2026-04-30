@@ -14,11 +14,12 @@ from app.llm.deepseek.response_parser import (
 from app.llm.schemas import (
     AnswerBasicResponse,
     AnswerDetailResponse,
-    Stage1BatchResponse,
-    Stage1FeedbackResponse,
     ChunkResponse,
     FeedbackSummaryResponse,
+    Stage1BatchResponse,
+    Stage1FeedbackResponse,
 )
+
 
 def validate_batch_response(raw_data):
     try:

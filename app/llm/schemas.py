@@ -6,6 +6,7 @@ Pydantic v2 модели для валидации LLM-ответов.
 """
 
 from typing import Any
+
 from pydantic import BaseModel, Field, validator
 
 

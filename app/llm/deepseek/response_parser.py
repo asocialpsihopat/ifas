@@ -23,6 +23,7 @@ from app.llm.schemas import (
     Stage1BatchResponse,
     Stage1FeedbackResponse,
     Stage2BatchResponse,
+    Stage2FeedbackResponse,
 )
 
 logger = get_logger(__name__)
@@ -194,6 +195,55 @@ def build_feedback_result_from_validated(
     )
 
 
+def build_feedback_result_from_stage2(
+    validated_fb: Stage2FeedbackResponse,
+    fb_input: FeedbackInput | dict,
+) -> FeedbackResult:
+    """
+    Строит FeedbackResult из валидированной Pydantic модели Stage2.
+
+    Args:
+        validated_fb: Валидированная модель Stage2FeedbackResponse.
+        fb_input: Входные данные отзыва (fallback для answers_basics).
+
+    Returns:
+        FeedbackResult: Результат анализа.
+    """
+    answers_details = {}
+    for qt, detail in validated_fb.answers_details.items():
+        answers_details[qt] = {
+            "headline": detail.headline,
+            "sentiment": detail.sentiment,
+            "is_detailed": detail.is_detailed,
+            "detailed_topics": detail.detailed_topics,
+        }
+
+    summary = validated_fb.feedback_summary
+    feedback_summary = FeedbackSummary(
+        overall_sentiment=summary.overall_sentiment,
+        headline=summary.headline,
+        is_detailed=summary.is_detailed,
+        main_topics=summary.main_topics,
+        writing_style=summary.writing_style,
+        detailed_topics_overall=summary.detailed_topics_overall,
+    )
+
+    # Fallback для answers_basics
+    answers_basics = {}
+    if isinstance(fb_input, FeedbackInput):
+        answers_basics = fb_input.answers_basics or {}
+    elif isinstance(fb_input, dict):
+        answers_basics = fb_input.get("answers_basics", {})
+
+    return FeedbackResult(
+        feedback_id=validated_fb.feedback_id,
+        chunks=[],  # Stage2 не возвращает chunks
+        answers_basics=answers_basics,
+        answers_details=answers_details,
+        feedback_summary=feedback_summary,
+    )
+
+
 def validate_batch_response(
     parsed: dict,
     stage: str = "stage1",
@@ -238,6 +288,7 @@ def parse_feedbacks_results(
 def parse_feedbacks_results_v2(
     parsed_result: dict | None,
     feedbacks_input: list[FeedbackInput],
+    stage: str = "stage1",
 ) -> tuple[list[FeedbackResult], list[int]]:
     """
     Парсит результаты LLM с пообъектной валидацией и поддержкой частичных сбоев.
@@ -245,6 +296,7 @@ def parse_feedbacks_results_v2(
     Args:
         parsed_result: Распарсенный JSON от LLM.
         feedbacks_input: Входные данные отзывов.
+        stage: Этап обработки (stage1 или stage2).
 
     Returns:
         tuple: (список успешных FeedbackResult, список ID отзывов, не прошедших валидацию).
@@ -266,33 +318,47 @@ def parse_feedbacks_results_v2(
                 input_by_id[fb_id] = fb
         elif hasattr(fb, "feedback_id"):
             input_by_id[fb.feedback_id] = fb
-    
+
     success_results = []
     failed_ids = []
-    
+
+    # Выбираем модель валидации в зависимости от этапа
+    if stage == "stage2":
+        validation_model = Stage2FeedbackResponse
+        logger.debug("using_stage2_validation_model")
+    else:
+        validation_model = Stage1FeedbackResponse
+        logger.debug("using_stage1_validation_model")
+
     # Пытаемся валидировать каждый отзыв отдельно
     for fb_data in raw_feedbacks:
         feedback_id = fb_data.get("feedback_id")
         if feedback_id is None:
             logger.warning("feedback_id_missing_in_llm_response", data=str(fb_data)[:200])
             continue
-            
+
         try:
-            validated_fb = Stage1FeedbackResponse.model_validate(fb_data)
+            validated_fb = validation_model.model_validate(fb_data)
             fb_input = input_by_id.get(validated_fb.feedback_id, {})
-            result = build_feedback_result_from_validated(validated_fb, fb_input)
+
+            if stage == "stage2":
+                result = build_feedback_result_from_stage2(validated_fb, fb_input)
+            else:
+                result = build_feedback_result_from_validated(validated_fb, fb_input)
+
             success_results.append(result)
         except ValidationError as e:
             logger.error(
                 "feedback_validation_failed",
                 feedback_id=feedback_id,
+                stage=stage,
                 error=str(e),
                 data_preview=str(fb_data)[:500]
             )
             failed_ids.append(feedback_id)
 
     # Добавляем в failed те ID, которые LLM вообще не вернула
-    returned_ids = {fb.get("feedback_id") if isinstance(fb, dict) else fb.feedback_id for fb in success_results} | set(failed_ids)
+    returned_ids = {fb.feedback_id for fb in success_results} | set(failed_ids)
     for fb in feedbacks_input:
         fb_id = fb.get("feedback_id") if isinstance(fb, dict) else fb.feedback_id
         if fb_id not in returned_ids:

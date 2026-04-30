@@ -363,7 +363,25 @@ class FeedbackBatchRepository:
                 chunks_result = await self._session.execute(chunks_count_query)
                 total_chunks = chunks_result.scalar() or 0
 
-            chunks_per_batch_list = [batch.batch_count for batch in batches if batch.batch_count]
+            # chunks_per_batch: реальное количество чанков, а не batch_count
+            # Считаем чанки для каждого батча отдельно
+            chunks_per_batch_list = []
+            if all_feedback_ids:
+                chunks_per_batch_query = (
+                    select(Chunk.feedback_id, func.count(Chunk.id).label("chunks_count"))
+                    .where(Chunk.feedback_id.in_(all_feedback_ids))
+                    .group_by(Chunk.feedback_id)
+                )
+                chunks_per_batch_result = await self._session.execute(chunks_per_batch_query)
+                chunks_per_feedback = {row.feedback_id: row.chunks_count for row in chunks_per_batch_result}
+
+                # Группируем по батчам
+                for batch in batches:
+                    if batch.feedback_ids:
+                        batch_chunks = sum(chunks_per_feedback.get(fb_id, 0) for fb_id in batch.feedback_ids)
+                        chunks_per_batch_list.append(batch_chunks)
+                    else:
+                        chunks_per_batch_list.append(0)
 
             # Чанки на отзыв
             chunks_per_feedback: dict[int, int] = {}
@@ -399,8 +417,17 @@ class FeedbackBatchRepository:
                     row.feedback_id: row.total_chars for row in chars_result.fetchall()
                 }
 
+            # Символы на батч (сумма символов всех отзывов в батче)
+            chars_per_batch_list = []
+            for batch in batches:
+                if batch.feedback_ids:
+                    batch_chars = sum(chars_per_feedback.get(fb_id, 0) for fb_id in batch.feedback_ids)
+                    chars_per_batch_list.append(batch_chars)
+                else:
+                    chars_per_batch_list.append(0)
+
             total_feedbacks = sum(batch.batch_count or 0 for batch in batches)
-            total_chars = sum(chars_per_feedback.values())
+            total_chars = sum(chars_per_batch_list)
 
             return BatchSummaryDTO(
                 batches_count=len(batches),
@@ -415,13 +442,7 @@ class FeedbackBatchRepository:
                 chunks_per_feedback_stats=_calc_stats(list(chunks_per_feedback.values())),
                 chunks_per_batch_stats=_calc_stats(chunks_per_batch_list),
                 chars_per_feedback_stats=_calc_stats(list(chars_per_feedback.values())),
-                chars_per_batch_stats={
-                    "sum": total_chars,
-                    "avg": total_chars / len(chars_per_feedback) if chars_per_feedback else 0,
-                    "median": None,
-                    "min": None,
-                    "max": None,
-                },
+                chars_per_batch_stats=_calc_stats(chars_per_batch_list),
             )
         except Exception as e:
             logger.error(

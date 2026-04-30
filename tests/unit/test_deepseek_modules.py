@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.db.dto import AnswerTexts, FeedbackInput
+
 
 def _mock_llm_settings(stage1_model="model1", stage2_model="model2"):
     """Создаёт мок для LLM настроек."""
@@ -84,9 +86,9 @@ class TestResolveStageSettings:
         with patch(
             "app.llm.deepseek.chat_executor.get_app_settings", return_value=mock_app_settings
         ):
-            result = resolve_stage_settings(None)
+            result = resolve_stage_settings("unknown")
 
-        assert result["model"] == "model1"
+        assert result["model"] == "model1"  # stage1 model
 
 
 class TestExecuteAndParse:
@@ -94,31 +96,24 @@ class TestExecuteAndParse:
 
     @pytest.mark.asyncio
     async def test_returns_results(self):
-        """Тест: execute_and_parse возвращает результаты."""
-        from app.db.dto import AnswerTexts, FeedbackInput
+        """Тест: возвращает response_message и usage."""
         from app.llm.deepseek.chat_executor import execute_and_parse
         from app.llm.deepseek.llm_caller import LLMCaller
 
         mock_message = MagicMock()
-        mock_message.content = '{"feedbacks": [{"feedback_id": 1, "chunks": [], "answers_details": {}, "feedback_summary": {"overall_sentiment": 0.5, "headline": "Test", "is_detailed": false, "main_topics": [], "writing_style": null, "detailed_topics_overall": []}}]}'
+        mock_message.content = "test"
         mock_message.tool_calls = []
         mock_message.reasoning = ""
 
-        mock_choice = MagicMock()
-        mock_choice.message = mock_message
-
-        mock_usage = MagicMock()
-        mock_usage.prompt_tokens = 100
-        mock_usage.completion_tokens = 50
-        mock_usage.completion_tokens_details = None
-        mock_usage.cost = None
+        mock_usage = {"prompt_tokens": 100, "completion_tokens": 50}
 
         mock_response = MagicMock()
-        mock_response.choices = [mock_choice]
+        mock_response.choices = [MagicMock(message=mock_message)]
         mock_response.usage = mock_usage
 
         mock_caller = MagicMock(spec=LLMCaller)
-        mock_caller.call = AsyncMock(return_value=mock_response)
+        mock_caller.call = AsyncMock(return_value=(mock_response, mock_usage))
+
         mock_save_debug = AsyncMock()
 
         fb_input = FeedbackInput(
@@ -143,7 +138,7 @@ class TestExecuteAndParse:
             save_debug_fn=mock_save_debug,
         )
 
-        assert result == mock_message
+        assert result == (mock_message, mock_usage)
         mock_save_debug.assert_called_once()
 
     @pytest.mark.asyncio
@@ -157,11 +152,8 @@ class TestExecuteAndParse:
         mock_message.tool_calls = []
         mock_message.reasoning = ""
 
-        mock_choice = MagicMock()
-        mock_choice.message = mock_message
-
         mock_response = MagicMock()
-        mock_response.choices = [mock_choice]
+        mock_response.choices = [MagicMock(message=mock_message)]
         mock_response.usage = MagicMock(
             prompt_tokens=100,
             completion_tokens=50,
@@ -170,7 +162,7 @@ class TestExecuteAndParse:
         )
 
         mock_caller = MagicMock(spec=LLMCaller)
-        mock_caller.call = AsyncMock(return_value=mock_response)
+        mock_caller.call = AsyncMock(return_value=(mock_response, None))
 
         result = await execute_and_parse(
             caller=mock_caller,
@@ -188,4 +180,4 @@ class TestExecuteAndParse:
             save_debug_fn=AsyncMock(),
         )
 
-        assert result == mock_message
+        assert result == (mock_message, None)

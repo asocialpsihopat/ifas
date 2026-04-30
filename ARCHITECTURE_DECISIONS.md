@@ -95,6 +95,25 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
+### AD-042: Исправление валидации Stage2 и ссылок на батчи
+
+- **Дата**: 2026-04-30
+- **Контекст**: Система использовала `parse_feedbacks_results_v2()` только с Stage1 валидацией. Stage2 ответы (с `answers_details` и `feedback_summary`) не проходили валидацию. Также ссылки на батчи в списке отзывов (`feedback.list.html`) использовали несуществующее поле `stats_id`.
+- **Решение**:
+  1. Добавлен параметр `stage` в `parse_feedbacks_results_v2()` для выбора валидации (Stage1/Stage2).
+  2. Добавлена функция `build_feedback_result_from_stage2()` для конвертации `Stage2FeedbackResponse` в `FeedbackResult`.
+  3. Исправлена функция `validate_batch_response()` — уже поддерживала оба этапа, используем её.
+  4. В `FeedbackRepository.list_()` добавлен подзапрос для вычисления `batch_id` через `feedback_batches.feedback_ids @> ARRAY[feedback.id]`.
+  5. В шаблоне `list.html` заменено `stats_id` на `batch_id`.
+  6. Исправлена статистика в `FeedbackBatchRepository`: `chunks_per_batch` теперь реально считает чанки, а не использует `batch_count`.
+  7. Добавлен рендеринг `reasoning_text` как markdown в `batch_detail.html` (уже настроено).
+- **Последствия**:
+  - ✅ Stage2 ответы корректно валидируются и сохраняются
+  - ✅ Ссылки на батчи в списке отзывов работают (без изменения схемы БД)
+  - ✅ Статистика чанков и символов теперь точная
+  - ✅ Добавлены тесты для `parse_feedbacks_results_v2()` с обоими этапами
+  - ⚠️ Требуется обновить документацию API
+
 ### AD-041: Строгая Pydantic-валидация и частичное сохранение
 
 - **Дата**: 2026-04-18

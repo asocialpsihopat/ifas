@@ -911,9 +911,22 @@ class FeedbackRepository:
                 .subquery()
             )
 
+            # Подзапрос для определения batch_id по наличию feedback_id в массиве feedback_ids
+            batch_id_stmt = (
+                select(FeedbackBatch.id.label("batch_id"), FeedbackBatch.feedback_ids)
+                .subquery()
+            )
+
             stmt = select(
                 Feedback,
                 func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
+                # Вычисляем batch_id как id батча, содержащего данный feedback_id в массиве
+                (
+                    select(batch_id_stmt.c.batch_id)
+                    .where(batch_id_stmt.c.feedback_ids.any(Feedback.id))
+                    .limit(1)
+                    .scalar_subquery()
+                ).label("batch_id"),
             ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
 
             sort_order_lower = sort_order.lower()
@@ -954,6 +967,7 @@ class FeedbackRepository:
             for row in rows:
                 feedback = row[0]
                 chunks_count = row[1]
+                batch_id = row[2]  # batch_id from subquery
                 feedbacks.append(
                     {
                         "id": feedback.id,
@@ -967,6 +981,7 @@ class FeedbackRepository:
                         "detailed_topics_overall": feedback.detailed_topics_overall or [],
                         "response_length": feedback.response_length,
                         "chunks_count": chunks_count,
+                        "batch_id": batch_id,
                     }
                 )
 

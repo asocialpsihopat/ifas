@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "test"
+    }
+  ],
+  "feedbacks_count": 0,
+  "tool_name_XYZ": "none"
+}

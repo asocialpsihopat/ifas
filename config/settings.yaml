@@ -61,7 +61,7 @@ llm:
     reasoning_enabled: true
     reasoning_effort: "medium"
     temperature: 0.3
-    max_completion_tokens: 380000
+    max_completion_tokens: 190000
 
   # Stage 2: Детальный анализ
   stage2:
@@ -71,7 +71,7 @@ llm:
     reasoning_enabled: true
     reasoning_effort: "medium"
     temperature: 0.5
-    max_completion_tokens: 380000
+    max_completion_tokens: 190000
 
   # Embedding: Модель для генерации векторных представлений
   embedding:
@@ -95,15 +95,15 @@ batch_processing:
   # Stage1: input → чанки = input + metadata ≈ 2x input
   # input + output ≤ 384K (max_completion_tokens)
   # 3 * input ≤ 384K → input ≤ 128K (консервативно)
-  max_batch_tokens: 128000
-  reserve_tokens_for_response: 256000  # 2x input на выход
+  imax_batch_tokens: 32000
+  reserve_tokens_for_response: 128000  # 2x input на выход
   batch_timeout_seconds: 30
 
   # Stage2: обобщение (回答 короче), но больше reasoning
   # input + output ≤ 384K - 128K (reasoning) ≈ 256K
   # 2 * input ≤ 256K → input ≤ 128K, оставляем 100K с запасом
-  stage2_max_batch_tokens: 100000
-  stage2_reserve_tokens: 200000  # 2x input + reasoning запас
+  stage2_max_batch_tokens: 50000
+  stage2_reserve_tokens: 100000  # 2x input + reasoning запас
   # Метод оценки токенов: "tiktoken" (точный) или "chars" (для отладки)
   token_estimation_method: "tiktoken"
 

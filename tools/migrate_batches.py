@@ -17,7 +17,6 @@ Usage:
 
 import argparse
 import asyncio
-from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import create_async_engine

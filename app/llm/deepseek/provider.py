@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import fcntl
 import json
+import traceback
 import time
 from pathlib import Path
 
+import httpx
 import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
@@ -85,6 +87,9 @@ def _get_next_prompt_number() -> int:
     except PermissionError:
         logger.warning("prompt_counter_permission_denied")
         return int(time.time() * 1000) % 100000
+    except PermissionError:
+        logger.warning("prompt_counter_permission_denied")
+        return int(time.time() * 1000) % 100000
 
 
 class DeepSeekProvider(LLMProvider):
@@ -125,6 +130,7 @@ class DeepSeekProvider(LLMProvider):
         self._client = openai.AsyncOpenAI(
             api_key=api_key or settings.openai_api_key,
             base_url=base_url or app_settings.llm.base_url,
+            timeout=httpx.Timeout(60.0, connect=10.0),  # 60s timeout for reading response
         )
 
         self._embedding_model = embedding_model or app_settings.llm.embedding.model
@@ -418,6 +424,7 @@ class DeepSeekProvider(LLMProvider):
         stage: str | None = None,
         messages: list[dict] | None = None,
         measured_duration_ms: float | None = None,
+        tool_name: str | None = None,
     ) -> None:
         """Делегирует сохранение debug и статистики в debug_manager."""
         from app.llm.deepseek.debug_manager import save_debug_full_and_stats
@@ -442,6 +449,8 @@ class DeepSeekProvider(LLMProvider):
             timestamp=timestamp,
             stage=stage,
             messages=messages,
+            measured_duration_ms=measured_duration_ms,
+            tool_name=tool_name,
         )
 
     async def analyze_feedbacks(
@@ -508,27 +517,36 @@ class DeepSeekProvider(LLMProvider):
             if stage_settings.get("provider"):
                 extra_body["provider"] = {"only": [stage_settings["provider"]]}
 
+            # Convert ChatMessage objects to dicts
+            messages_dicts = [
+                {"role": m.role, "content": m.content}
+                if hasattr(m, "role")
+                else m
+                for m in messages
+            ]
+
             response_message, usage = await execute_and_parse(
                 caller=self._llm_caller,
-                messages=messages,
+                messages=messages_dicts,
                 tool_schema=tool_schema,
                 stage=stage,
                 model=stage_settings["model"],
-                temperature=stage_settings["temperature"],
-                max_tokens=stage_settings["max_tokens"],
+                temperature=stage_settings.get("temperature"),
+                max_tokens=stage_settings.get("max_tokens"),
                 extra_body=extra_body,
                 feedbacks=feedbacks,
                 settings=settings,
                 prompt_num=_get_next_prompt_number(),
                 timestamp=int(time.time() * 1000),
                 save_debug_fn=self._save_debug_full_and_stats,
+                tool_name=tool_schema.get("function", {}).get("name") if tool_schema else None,
             )
 
             # Извлекаем JSON
             parsed_json = parse_json_from_response(response_message)
 
             # Парсим результаты с пообъектной валидацией
-            return parse_feedbacks_results_v2(parsed_json, feedbacks)
+            return parse_feedbacks_results_v2(parsed_json, feedbacks, stage=stage or "stage1")
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
@@ -617,9 +635,17 @@ class DeepSeekProvider(LLMProvider):
             if stage_settings.get("provider"):
                 extra_body["provider"] = {"only": [stage_settings["provider"]]}
 
+            # Convert ChatMessage objects to dicts
+            messages_dicts = [
+                {"role": m.role, "content": m.content}
+                if hasattr(m, "role")
+                else m
+                for m in messages
+            ]
+
             response_message_result, usage = await execute_and_parse(
                 caller=self._llm_caller,
-                messages=messages,
+                messages=messages_dicts,
                 tool_schema=tool_schema,
                 stage=stage,
                 model=stage_settings["model"],
@@ -631,6 +657,7 @@ class DeepSeekProvider(LLMProvider):
                 prompt_num=_get_next_prompt_number(),
                 timestamp=int(time.time() * 1000),
                 save_debug_fn=self._save_debug_full_and_stats,
+                tool_name=tool_schema.get("function", {}).get("name") if tool_schema else None,
             )
 
             # Извлекаем JSON
@@ -638,15 +665,22 @@ class DeepSeekProvider(LLMProvider):
 
             # Парсим результаты с пообъектной валидацией
             feedbacks_input = metadata.get("feedbacks", []) if metadata else []
-            results = parse_feedbacks_results_v2(parsed_json, feedbacks_input)
+            success_results, parse_failed_ids = parse_feedbacks_results_v2(
+                parsed_json, feedbacks_input, stage=stage or "stage1"
+            )
 
-            return results, feedback_ids, usage
+            return success_results, parse_failed_ids, usage
+
+
+
+
+
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
             return [], feedback_ids, None
         except (KeyError, TypeError, ValueError) as e:
-            logger.error("feedback_processing_failed", error=str(e))
+            logger.error("feedback_processing_failed", error=str(e), traceback=traceback.format_exc())
             return [], feedback_ids, None
 
     async def process_saved_response(
