@@ -1,10 +1,12 @@
-"""Tests for bot formatters (render_scale, format_topics_message, escape_html)."""
+"""Tests for bot formatters (render_scale, format_topics_message, escape_html, send_long_message)."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.bot.handlers import escape_html, format_topics_message, format_topic_details_message, render_scale
+from aiogram.enums import ParseMode
+from aiogram.types import Message
+from app.bot.handlers import escape_html, format_topics_message, format_topic_details_message, render_scale, send_long_message
 
 
 class TestEscapeHtml:
@@ -366,3 +368,163 @@ class TestFormatTopicDetailsMessage:
                 topic_name="Empty", chunks=[], total_count=0, unique_feedbacks=0
             )
         assert "Тема «Empty» не найдена." in result
+
+
+@pytest.mark.asyncio
+class TestSendLongMessage:
+    """Tests for send_long_message function."""
+
+    async def test_short_message_no_split(self, mock_settings):
+        """Короткое сообщение не разбивается."""
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            await send_long_message(message, "Short message")
+
+        message.answer.assert_called_once()
+        assert "Short message" in message.answer.call_args[0][0]
+
+    async def test_long_message_splits(self, mock_settings):
+        """Длинное сообщение разбивается на части."""
+        mock_settings.telegram = {"max_message_length": 20}
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+
+        long_text = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5"
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            await send_long_message(message, long_text)
+
+        assert message.answer.call_count > 1
+
+    async def test_html_detection_no_tags(self, mock_settings):
+        """Без HTML-тегов parse_mode=None."""
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            await send_long_message(message, "No tags here")
+
+        assert message.answer.call_args[1].get("parse_mode") is None
+
+    async def test_html_detection_with_tags(self, mock_settings):
+        """С HTML-тегами parse_mode=HTML."""
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            await send_long_message(message, "<b>Bold</b> text")
+
+        assert message.answer.call_args[1].get("parse_mode") == ParseMode.HTML
+
+    async def test_html_detection_false_positive(self, mock_settings):
+        """Символы < > без тегов не включают HTML."""
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            await send_long_message(message, "3 < 5 and 5 > 3")
+
+        assert message.answer.call_args[1].get("parse_mode") is None
+
+
+@pytest.mark.asyncio
+class TestCommandHandlers:
+    """Tests for command handlers (cmd_topics, cmd_topic_praises, etc.)."""
+
+    async def test_cmd_topics(self, mock_settings):
+        """Команда /topics вызывает format_topics_message."""
+        from app.bot.handlers import cmd_topics
+
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "/topics"
+
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings), \
+             patch("app.bot.handlers.get_session_maker") as mock_get_session:
+            mock_session = AsyncMock()
+            mock_repo = MagicMock()
+            mock_repo.get_topics_summary = AsyncMock(return_value=([], 0))
+            mock_session().__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session().__aexit__ = AsyncMock(return_value=False)
+            mock_get_session.return_value = mock_session
+            with patch("app.bot.handlers.TopicRepository", return_value=mock_repo):
+                await cmd_topics(message)
+
+        message.answer.assert_called_once()
+
+    async def test_cmd_topic_praises(self, mock_settings):
+        """Команда /topic_praises вызывает format_topics_message."""
+        from app.bot.handlers import cmd_topic_praises
+
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "/topic_praises"
+
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings), \
+             patch("app.bot.handlers.get_session_maker") as mock_get_session:
+            mock_session = AsyncMock()
+            mock_repo = MagicMock()
+            mock_repo.get_topics_by_chunk_type = AsyncMock(return_value=([], 0))
+            mock_session().__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session().__aexit__ = AsyncMock(return_value=False)
+            mock_get_session.return_value = mock_session
+            with patch("app.bot.handlers.TopicRepository", return_value=mock_repo):
+                await cmd_topic_praises(message)
+
+        message.answer.assert_called_once()
+
+    async def test_cmd_feedback_found(self, mock_settings):
+        """Команда /feedback_123 находит отзыв."""
+        from app.bot.handlers import cmd_feedback
+
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "/feedback_123"
+        message.from_user = MagicMock()
+        message.from_user.id = 123
+
+        mock_feedback = MagicMock()
+        mock_feedback.id = 123
+        mock_feedback.year = 2025
+        mock_feedback.age = "25"
+        mock_feedback.occupation = "IT"
+        mock_feedback.position = "Dev"
+        mock_feedback.first_time = True
+        mock_feedback.willing_to_help = True
+
+        with patch("app.bot.handlers.get_session_maker") as mock_get_session:
+            mock_session = AsyncMock()
+            mock_feedback_repo = MagicMock()
+            mock_feedback_repo.get_by_id = AsyncMock(return_value=mock_feedback)
+            mock_feedback_answer_repo = MagicMock()
+            mock_feedback_answer_repo.get_by_feedback_id = AsyncMock(return_value=[])
+            mock_session().__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session().__aexit__ = AsyncMock(return_value=False)
+            mock_get_session.return_value = mock_session
+            with patch("app.bot.handlers.FeedbackRepository", return_value=mock_feedback_repo), \
+                 patch("app.bot.handlers.FeedbackAnswerRepository", return_value=mock_feedback_answer_repo):
+                await cmd_feedback(message)
+
+        message.answer.assert_called_once()
+
+    async def test_cmd_feedback_not_found(self, mock_settings):
+        """Команда /feedback_999 не находит отзыв."""
+        from app.bot.handlers import cmd_feedback
+
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "/feedback_999"
+
+        with patch("app.bot.handlers.get_session_maker") as mock_get_session:
+            mock_session = AsyncMock()
+            mock_feedback_repo = MagicMock()
+            mock_feedback_repo.get_by_id = AsyncMock(return_value=None)
+            mock_session().__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session().__aexit__ = AsyncMock(return_value=False)
+            mock_get_session.return_value = mock_session
+            with patch("app.bot.handlers.FeedbackRepository", return_value=mock_feedback_repo):
+                await cmd_feedback(message)
+
+        message.answer.assert_called_once()
+        assert "не найден" in message.answer.call_args[0][0]

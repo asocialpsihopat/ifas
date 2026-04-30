@@ -408,6 +408,7 @@ async def import_stage1(
         async with session_maker() as session:
             answer_repo = FeedbackAnswerRepository(session)
             feedback_repo = FeedbackRepository(session)
+            chunk_repo = ChunkRepository(session)
             batches_repo = FeedbackBatchRepository(session)
 
             # Создаём запись статистики батча
@@ -563,6 +564,7 @@ async def import_stage2(
         async with session_maker() as session:
             answer_repo = FeedbackAnswerRepository(session)
             feedback_repo = FeedbackRepository(session)
+            chunk_repo = ChunkRepository(session)
             batches_repo = FeedbackBatchRepository(session)
 
             # Создаём запись статистики батча
