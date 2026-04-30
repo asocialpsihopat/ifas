@@ -6,7 +6,7 @@ from app.llm.deepseek.response_parser import (
     parse_feedbacks_results_v2,
     build_feedback_result_from_stage2,
 )
-from app.llm.deepseek.schemas import Stage2FeedbackResponse
+from app.llm.schemas import Stage2FeedbackResponse
 
 
 class TestParseFeedbacksResultsV2Stage1:
