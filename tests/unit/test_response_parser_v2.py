@@ -1,122 +1,87 @@
 """
 Тесты для parse_feedbacks_results_v2 с поддержкой Stage1 и Stage2.
-
-Проверяют:
-- Валидацию Stage1 ответов (с chunks)
-- Валидацию Stage2 ответов (с answers_details и feedback_summary)
-- Корректное построение FeedbackResult
-- Обработку ошибок валидации
 """
-
 import pytest
-from pydantic import ValidationError
-
 from app.llm.deepseek.response_parser import (
     parse_feedbacks_results_v2,
     build_feedback_result_from_stage2,
 )
-from app.llm.schemas import Stage1FeedbackResponse, Stage2FeedbackResponse
+from app.llm.deepseek.schemas import Stage2FeedbackResponse
 
 
 class TestParseFeedbacksResultsV2Stage1:
-    """Тесты для Stage1 (chunking)."""
+    """Тесты для parse_feedbacks_results_v2 с stage1."""
 
     def test_valid_stage1_response(self):
-        """Успешный парсинг Stage1 ответа с chunks."""
+        """Успешный парсинг корректного Stage1 ответа."""
         parsed = {
             "feedbacks": [
                 {
                     "feedback_id": 1,
                     "chunks": [
-                        {
-                            "chunk_type": "praise",
-                            "text": "Отлично!",
-                            "sentiment": 0.8,
-                            "topics": ["атмосфера"],
-                        }
-                    ],
-                    "answers_basics": {
-                        "praise": {"sentiment": 0.8, "is_detailed": True}
-                    },
+                        {"chunk_id": "c1", "text": "Текст", "sentiment": 0.5, "topics": ["тема1"], "chunk_type": "vibe"}
+                    ]
                 }
             ]
         }
-        feedbacks_input = [{"feedback_id": 1, "answers_basics": {}}]
+        feedbacks_input = [{"feedback_id": 1}]
 
         success, failed = parse_feedbacks_results_v2(parsed, feedbacks_input, stage="stage1")
 
         assert len(success) == 1
         assert success[0].feedback_id == 1
         assert len(success[0].chunks) == 1
-        assert success[0].chunks[0].chunk_type == "praise"
         assert len(failed) == 0
 
     def test_stage1_validation_error(self):
-        """Обработка невалидных данных Stage1."""
+        """Ошибка валидации Stage1 пропускает проблемный отзыв."""
         parsed = {
             "feedbacks": [
                 {
                     "feedback_id": 1,
+                    "chunks": []
+                },
+                {
+                    "feedback_id": 2,
                     # Нет обязательного поля chunks
+                    "title": "Без чанков"
                 }
             ]
         }
-        feedbacks_input = [{"feedback_id": 1}]
+        feedbacks_input = [{"feedback_id": 1}, {"feedback_id": 2}]
 
         success, failed = parse_feedbacks_results_v2(parsed, feedbacks_input, stage="stage1")
 
-        assert len(success) == 0
-        assert 1 in failed
+        assert len(success) == 1
+        assert success[0].feedback_id == 1
+        assert 2 in failed
 
 
 class TestParseFeedbacksResultsV2Stage2:
-    """Тесты для Stage2 (aggregation)."""
+    """Тесты для parse_feedbacks_results_v2 с stage2."""
 
     def test_valid_stage2_response(self):
-        """Успешный парсинг Stage2 ответа с answers_details и feedback_summary."""
+        """Успешный парсинг корректного Stage2 ответа."""
         parsed = {
             "feedbacks": [
                 {
                     "feedback_id": 1,
                     "answers_details": {
-                        "praise": {
-                            "headline": "Отличный опыт",
-                            "sentiment": 0.8,
-                            "is_detailed": True,
+                        "vibe": {
+                            "headline": "Хорошо",
                             "detailed_topics": ["атмосфера"],
+                            "is_detailed": True,
+                            "sentiment": 0.8,
                         }
                     },
                     "feedback_summary": {
-                        "overall_sentiment": 0.7,
-                        "headline": "Хороший отзыв",
+                        "overall_sentiment": 0.8,
+                        "headline": "Отлично",
                         "is_detailed": True,
                         "main_topics": ["атмосфера"],
-                        "writing_style": "описательный",
-                        "detailed_topics_overall": ["атмосфера"],
-                    },
-                }
-            ]
-        }
-        feedbacks_input = [{"feedback_id": 1, "answers_basics": {}}]
-
-        success, failed = parse_feedbacks_results_v2(parsed, feedbacks_input, stage="stage2")
-
-        assert len(success) == 1
-        assert success[0].feedback_id == 1
-        assert len(success[0].chunks) == 0  # Stage2 не возвращает chunks
-        assert "praise" in success[0].answers_details
-        assert success[0].answers_details["praise"]["headline"] == "Отличный опыт"
-        assert success[0].feedback_summary.overall_sentiment == 0.7
-        assert success[0].feedback_summary.headline == "Хороший отзыв"
-        assert len(failed) == 0
-
-    def test_stage2_validation_error(self):
-        """Обработка невалидных данных Stage2."""
-        parsed = {
-            "feedbacks": [
-                {
-                    "feedback_id": 1,
-                    # Нет обязательного поля answers_details
+                        "writing_style": "позитивный",
+                        "detailed_topics_overall": ["атмосфера"]
+                    }
                 }
             ]
         }
@@ -124,30 +89,64 @@ class TestParseFeedbacksResultsV2Stage2:
 
         success, failed = parse_feedbacks_results_v2(parsed, feedbacks_input, stage="stage2")
 
-        assert len(success) == 0
-        assert 1 in failed
+        assert len(success) == 1
+        assert success[0].feedback_id == 1
+        assert len(success[0].chunks) == 0
+        assert "vibe" in success[0].answers_details
+        assert success[0].answers_details["vibe"].headline == "Хорошо"
+        assert len(failed) == 0
+
+    def test_stage2_validation_error(self):
+        """Ошибка валидации Stage2 пропускает проблемный отзыв."""
+        parsed = {
+            "feedbacks": [
+                {
+                    "feedback_id": 1,
+                    "answers_details": {},
+                    "feedback_summary": {
+                        "overall_sentiment": 0.5,
+                        "headline": "Нормально",
+                        "is_detailed": False,
+                        "main_topics": [],
+                        "writing_style": None,
+                        "detailed_topics_overall": []
+                    }
+                },
+                {
+                    "feedback_id": 2,
+                    # Нет обязательного поля feedback_summary
+                    "answers_details": {}
+                }
+            ]
+        }
+        feedbacks_input = [{"feedback_id": 1}, {"feedback_id": 2}]
+
+        success, failed = parse_feedbacks_results_v2(parsed, feedbacks_input, stage="stage2")
+
+        assert len(success) == 1
+        assert success[0].feedback_id == 1
+        assert 2 in failed
 
 
 class TestBuildFeedbackResultFromStage2:
     """Тесты для build_feedback_result_from_stage2."""
 
     def test_build_from_valid_stage2(self):
-        """Корректное построение FeedbackResult из Stage2FeedbackResponse."""
+        """Тест build_feedback_result_from_stage2 создаёт правильный объект."""
         stage2_data = {
             "feedback_id": 42,
             "answers_details": {
                 "problem": {
                     "headline": "Проблема с парковкой",
-                    "sentiment": -0.5,
+                    "detailed_topics": ["парковка", "пробки"],
                     "is_detailed": True,
-                    "detailed_topics": ["инфраструктура"],
+                    "sentiment": -0.5,
                 }
             },
             "feedback_summary": {
                 "overall_sentiment": -0.3,
-                "headline": "Есть проблемы",
-                "is_detailed": True,
-                "main_topics": ["инфраструктура"],
+                "headline": "Проблемы с инфраструктурой",
+                "main_topics": ["парковка"],
                 "writing_style": "критический",
                 "detailed_topics_overall": ["инфраструктура"],
             },
@@ -160,9 +159,19 @@ class TestBuildFeedbackResultFromStage2:
         assert result.feedback_id == 42
         assert len(result.chunks) == 0
         assert "problem" in result.answers_details
-        assert result.answers_details["problem"]["headline"] == "Проблема с парковкой"
+        # Теперь answers_details содержит объекты AnswerDetail
+        problem_detail = result.answers_details["problem"]
+        assert problem_detail.headline == "Проблема с парковкой"
+        assert problem_detail.sentiment == -0.5
+        assert problem_detail.is_detailed is True
+        assert problem_detail.detailed_topics == ["парковка", "пробки"]
+
+        # Проверяем feedback_summary
         assert result.feedback_summary.overall_sentiment == -0.3
-        assert result.answers_basics == {"problem": {"sentiment": -0.5, "is_detailed": True}}
+        assert result.feedback_summary.headline == "Проблемы с инфраструктурой"
+        assert result.feedback_summary.main_topics == ["парковка"]
+        assert result.feedback_summary.writing_style == "критический"
+        assert result.feedback_summary.detailed_topics_overall == ["инфраструктура"]
 
 
 class TestStageCompatibility:
@@ -194,18 +203,18 @@ class TestStageCompatibility:
                     "answers_details": {},
                     "feedback_summary": {
                         "overall_sentiment": 0.5,
-                        "headline": "Test",
-                        "is_detailed": True,
+                        "headline": "Тест",
+                        "is_detailed": False,
                         "main_topics": [],
                         "writing_style": None,
-                        "detailed_topics_overall": [],
-                    },
+                        "detailed_topics_overall": []
+                    }
                 }
             ]
         }
         feedbacks_input = [{"feedback_id": 1}]
 
-        # При stage1 валидация должна упасть (нет chunks)
+        # При stage1 должна быть ошибка валидации
         success, failed = parse_feedbacks_results_v2(parsed, feedbacks_input, stage="stage1")
 
         assert len(success) == 0

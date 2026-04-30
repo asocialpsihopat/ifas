@@ -24,7 +24,7 @@ from app.db.repositories import (
 )
 from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
 from app.llm.deepseek.response_parser import (
-    parse_feedbacks_results,
+    parse_feedbacks_results_v2,
     validate_batch_response,
 )
 from app.services.chunking import ChunkingService
@@ -395,15 +395,17 @@ async def import_stage1(
                 )
             )
 
-        results = parse_feedbacks_results(parsed, feedbacks_input)
-        if not results:
+        success_results, failed_ids = parse_feedbacks_results_v2(
+            parsed, feedbacks_input, stage=stage
+        )
+        if not success_results:
             logger.warning("no_results_parsed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
+        results = success_results
         feedback_ids = [fb.feedback_id for fb in validated.feedbacks]
 
         async with session_maker() as session:
-            chunk_repo = ChunkRepository(session)
             answer_repo = FeedbackAnswerRepository(session)
             feedback_repo = FeedbackRepository(session)
             batches_repo = FeedbackBatchRepository(session)
@@ -548,11 +550,14 @@ async def import_stage2(
                 )
             )
 
-        results = parse_feedbacks_results(parsed, feedbacks_input)
-        if not results:
+        success_results, failed_ids = parse_feedbacks_results_v2(
+            parsed, feedbacks_input, stage=stage
+        )
+        if not success_results:
             logger.warning("no_results_parsed", path=f"full_{prompt_num}_{timestamp}.json")
             continue
 
+        results = success_results
         feedback_ids = [fb.feedback_id for fb in validated.feedbacks]
 
         async with session_maker() as session:
@@ -593,83 +598,40 @@ async def import_stage2(
             for result in results:
                 total_feedbacks += 1
 
-                # Получаем данные для проверки
-                answers_basics = chunking_service.extract_answers_basics_from_results([result])
-                answers_details = chunking_service.extract_answers_details_from_results([result])
-                summaries = chunking_service.extract_summaries_from_results([result])
+                # Используем данные напрямую из результата
+                answers_details = result.answers_details  # dict[str, AnswerDetail]
+                feedback_summary = result.feedback_summary
 
-                # Проверяем несовпадения и обновляем answers
-                if result.feedback_id in answers_details:
-                    for qtype, detail in answers_details[result.feedback_id].items():
-                        stage1_basics = answers_basics.get(result.feedback_id, {}).get(qtype, {})
-
-                        # Проверка is_detailed
-                        if stage1_basics:
-                            stage1_is_detailed = stage1_basics.get("is_detailed", True)
-                            stage2_is_detailed = detail.is_detailed
-
-                            if stage1_is_detailed != stage2_is_detailed:
-                                msg = f"is_detailed_mismatch: feedback_id={result.feedback_id}, question_type={qtype}, stage1={stage1_is_detailed}, stage2={stage2_is_detailed}"
-                                warnings_log.append(msg)
-                                logger.warning(
-                                    "is_detailed_mismatch",
-                                    feedback_id=result.feedback_id,
-                                    question_type=qtype,
-                                    stage1_is_detailed=stage1_is_detailed,
-                                    stage2_is_detailed=stage2_is_detailed,
-                                )
-
-                        # Проверка sentiment
-                        if stage1_basics:
-                            stage1_sentiment = stage1_basics.get("sentiment", 0)
-                            stage2_sentiment = detail.sentiment
-
-                            if stage1_sentiment != stage2_sentiment:
-                                msg = f"sentiment_mismatch: feedback_id={result.feedback_id}, question_type={qtype}, stage1={stage1_sentiment}, stage2={stage2_sentiment}, using_stage2"
-                                warnings_log.append(msg)
-                                logger.warning(
-                                    "sentiment_mismatch",
-                                    feedback_id=result.feedback_id,
-                                    question_type=qtype,
-                                    stage1_sentiment=stage1_sentiment,
-                                    stage2_sentiment=stage2_sentiment,
-                                    used="stage2",
-                                )
-
-                        # Обновляем answer
-                        if not dry_run:
-                            await answer_repo.update_by_feedback_and_type(
-                                feedback_id=result.feedback_id,
-                                question_type=qtype,
-                                headline=detail.headline if detail.headline else None,
-                                sentiment=detail.sentiment,
-                                is_detailed=detail.is_detailed,
-                                detailed_topics=detail.detailed_topics
-                                if detail.detailed_topics
-                                else None,
-                            )
+                # Обновляем answers с деталями
+                for qtype, detail in answers_details.items():
+                    if not dry_run:
+                        await answer_repo.update_by_feedback_and_type(
+                            feedback_id=result.feedback_id,
+                            question_type=qtype,
+                            headline=detail.headline if detail.headline else None,
+                            sentiment=detail.sentiment,
+                            is_detailed=detail.is_detailed,
+                            detailed_topics=detail.detailed_topics
+                            if detail.detailed_topics
+                            else None,
+                        )
 
                 # Вычисляем is_detailed для отзыва
-                is_detailed = any(
-                    detail.is_detailed
-                    for detail in answers_details.get(result.feedback_id, {}).values()
-                )
+                is_detailed = any(detail.is_detailed for detail in answers_details.values())
 
                 # Обновляем feedback напрямую
-                if result.feedback_id in summaries:
-                    summary = summaries[result.feedback_id]
-                    feedback = await feedback_repo.get_by_id(result.feedback_id)
-                    if feedback and not dry_run:
-                        feedback.processing_stage = "completed"
-                        feedback.is_processed = True
-                        feedback.headline = summary.headline
-                        feedback.overall_sentiment = summary.overall_sentiment
-                        feedback.is_detailed = is_detailed
-                        feedback.main_topics = summary.main_topics
-                        feedback.writing_style = summary.writing_style
-                        feedback.detailed_topics_overall = summary.detailed_topics_overall
-                        if stats_id:
-                            feedback.stats_id = stats_id
+                feedback = await feedback_repo.get_by_id(result.feedback_id)
+                if feedback and not dry_run:
+                    feedback.processing_stage = "completed"
+                    feedback.is_processed = True
+                    feedback.headline = feedback_summary.headline
+                    feedback.overall_sentiment = feedback_summary.overall_sentiment
+                    feedback.is_detailed = is_detailed
+                    feedback.main_topics = feedback_summary.main_topics
+                    feedback.writing_style = feedback_summary.writing_style
+                    feedback.detailed_topics_overall = feedback_summary.detailed_topics_overall
+                    if stats_id:
+                        feedback.stats_id = stats_id
 
                 await session.commit()
 

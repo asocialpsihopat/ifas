@@ -23,7 +23,7 @@ from app.db.dto import FeedbackInput
 from app.db.models import Feedback
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, FeedbackRepository
 from app.llm.base import FeedbackResult
-from app.llm.deepseek.response_parser import parse_feedbacks_results
+from app.llm.deepseek.response_parser import parse_feedbacks_results_v2
 from app.services.chunking import EmbeddingService
 from tools.common import create_tool_session_maker
 
@@ -196,16 +196,18 @@ async def import_results(
     print(f"Загружено feedbacks: {len(feedbacks_input)}")
 
     print("Парсинг и валидация...")
-    results = parse_feedbacks_results(
+    success_results, failed_ids = parse_feedbacks_results_v2(
         parsed_result=data,
         feedbacks_input=feedbacks_input,
-        use_pydantic_validation=True,
+        stage=stage,
     )
-    print(f"Распарсено результатов: {len(results)}")
+    print(f"Распарсено результатов: {len(success_results)}, failed: {len(failed_ids)}")
 
-    if not results:
+    if not success_results:
         print("Предупреждение: не удалось распарсить результаты")
         return {"chunks_created": 0, "feedbacks_updated": 0, "errors": 1}
+
+    results = success_results
 
     stats = {
         "chunks_created": 0,

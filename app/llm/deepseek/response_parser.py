@@ -15,6 +15,8 @@ from pydantic import ValidationError
 from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
 from app.llm.base import (
+    AnswerDetail,
+    ChatMessage,
     ChunkResult,
     FeedbackResult,
     FeedbackSummary,
@@ -209,14 +211,15 @@ def build_feedback_result_from_stage2(
     Returns:
         FeedbackResult: Результат анализа.
     """
-    answers_details = {}
+    answers_details: dict[str, AnswerDetail] = {}
     for qt, detail in validated_fb.answers_details.items():
-        answers_details[qt] = {
-            "headline": detail.headline,
-            "sentiment": detail.sentiment,
-            "is_detailed": detail.is_detailed,
-            "detailed_topics": detail.detailed_topics,
-        }
+        answers_details[qt] = AnswerDetail(
+            chunk_type=qt,
+            headline=detail.headline,
+            sentiment=detail.sentiment,
+            is_detailed=detail.is_detailed,
+            detailed_topics=detail.detailed_topics,
+        )
 
     summary = validated_fb.feedback_summary
     feedback_summary = FeedbackSummary(

@@ -29,6 +29,7 @@ from app.db.models import (
     Chunk,
     Feedback,
     FeedbackAnswer,
+    FeedbackBatch,
     Question,
     SourceFeedback,
 )
