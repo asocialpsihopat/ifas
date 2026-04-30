@@ -119,7 +119,7 @@ async def execute_and_parse(
         save_debug_fn: Async callable для сохранения debug и статистики.
 
     Returns:
-        tuple[ChatMessage | None, dict | None]: Сообщение от LLM и usage для метрик.
+        tuple[ChatMessage | None, dict | None, str | None]: Сообщение от LLM, usage и reasoning_text.
     """
     start_time = time.time()
 
@@ -159,6 +159,11 @@ async def execute_and_parse(
     # 2b. Extract response message for parsing
     response_message = raw_response.choices[0].message if raw_response.choices else None
 
+    # 2c. Extract reasoning_text from response message (independent of debug mode)
+    reasoning_text = None
+    if response_message and hasattr(response_message, "reasoning"):
+        reasoning_text = response_message.reasoning
+
     # 3. Parse JSON from response for debug save
     from app.llm.deepseek.response_parser import parse_json_from_response
 
@@ -185,5 +190,5 @@ async def execute_and_parse(
         tool_name=tool_name,
     )
 
-    # 5. Возвращаем сообщение и usage для сохранения метрик
-    return response_message, usage
+    # 5. Возвращаем сообщение, usage и reasoning_text для сохранения метрик
+    return response_message, usage, reasoning_text

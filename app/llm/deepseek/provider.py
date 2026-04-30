@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import fcntl
 import json
-import traceback
 import time
+import traceback
 from pathlib import Path
 
 import httpx
@@ -561,7 +561,7 @@ class DeepSeekProvider(LLMProvider):
         stage: str = "stage1",
         model: str | None = None,
         temperature: float | None = None,
-    ) -> tuple[list[FeedbackResult], list[int], dict | None]:
+    ) -> tuple[list[FeedbackResult], list[int], dict | None, str | None]:
         """
         Выполняет предварительно построенный промпт с LLM.
 
@@ -576,7 +576,7 @@ class DeepSeekProvider(LLMProvider):
             temperature: Температура генерации.
 
         Returns:
-            tuple: (список успешных результатов, список ID не прошедших валидацию, usage dict).
+            tuple: (список успешных результатов, список ID не прошедших валидацию, usage dict, reasoning_text).
         """
         if not isinstance(prompt, LlmPrompt):
             raise TypeError("prompt must be an LlmPrompt instance")
@@ -608,7 +608,7 @@ class DeepSeekProvider(LLMProvider):
         reasoning_effort: str = "high",
         reasoning_exclude: bool = False,
         metadata: dict | None = None,
-    ) -> tuple[list[FeedbackResult], list[int]]:
+    ) -> tuple[list[FeedbackResult], list[int], dict | None, str | None]:
         """Делегирует выполнение LLM-запроса в chat_executor."""
         settings = get_settings()
         app_settings = get_app_settings()
@@ -643,7 +643,7 @@ class DeepSeekProvider(LLMProvider):
                 for m in messages
             ]
 
-            response_message_result, usage = await execute_and_parse(
+            response_message_result, usage, reasoning_text = await execute_and_parse(
                 caller=self._llm_caller,
                 messages=messages_dicts,
                 tool_schema=tool_schema,
@@ -669,7 +669,7 @@ class DeepSeekProvider(LLMProvider):
                 parsed_json, feedbacks_input, stage=stage or "stage1"
             )
 
-            return success_results, parse_failed_ids, usage
+            return success_results, parse_failed_ids, usage, reasoning_text
 
 
 
@@ -678,10 +678,10 @@ class DeepSeekProvider(LLMProvider):
 
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
-            return [], feedback_ids, None
+            return [], feedback_ids, None, None
         except (KeyError, TypeError, ValueError) as e:
             logger.error("feedback_processing_failed", error=str(e), traceback=traceback.format_exc())
-            return [], feedback_ids, None
+            return [], feedback_ids, None, None
 
     async def process_saved_response(
         self,

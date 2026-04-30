@@ -677,16 +677,16 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         logger.info("batch_raw_result", result=str(batch_result)[:500])
         logger.info("batch_result_structure", result_type=type(batch_result).__name__, result_len=len(batch_result) if hasattr(batch_result, '__len__') else "no-len")
         
-        # Unpack 3-tuple: (results, failed_ids, usage)
-        if isinstance(batch_result, tuple) and len(batch_result) == 3:
-            results, failed_ids, usage = batch_result
+        # Unpack 4-tuple: (results, failed_ids, usage, reasoning_text)
+        if isinstance(batch_result, tuple) and len(batch_result) == 4:
+            results, failed_ids, usage, reasoning_text = batch_result
         else:
             logger.error(
                 "unexpected_batch_result_structure",
                 result_type=type(batch_result).__name__,
                 result_len=len(batch_result) if hasattr(batch_result, '__len__') else "no-len",
             )
-            results, failed_ids, usage = [], [], None
+            results, failed_ids, usage, reasoning_text = [], [], None, None
             
         first_result = results[0] if results else None
         logger.info("batch_results_unpacked", results_type=type(results).__name__, results_len=len(results) if results else 0, first_type=type(first_result).__name__ if first_result else "None")
@@ -793,6 +793,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     cost=usage.cost if usage else None,
                     duration_ms=measured_duration_ms if 'measured_duration_ms' in dir() else None,
                     provider=str(usage.provider) if usage and hasattr(usage, 'provider') and usage.provider else None,
+                    reasoning_text=reasoning_text,
                 ),
             )
             await session.commit()
@@ -904,6 +905,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     cost=usage.cost if usage else None,
                     duration_ms=measured_duration_ms if 'measured_duration_ms' in dir() else None,
                     provider=str(usage.provider) if usage and hasattr(usage, 'provider') and usage.provider else None,
+                    reasoning_text=reasoning_text,
                 ),
             )
             await session.commit()
