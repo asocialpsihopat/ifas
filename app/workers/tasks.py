@@ -780,6 +780,11 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             await session.commit()
             logger.info("stage2_feedback_updated", feedback_ids=feedback_ids)
 
+            # Извлекаем reasoning_tokens для stage2
+            reasoning_tokens = None
+            if usage and hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
+                reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)
+
             # Mark batch as completed for stage2
             await batch_repo.mark_completed(
                 batch_id=batch_id,
@@ -788,7 +793,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     model="deepseek/deepseek-v4-flash",
                     prompt_tokens=usage.prompt_tokens if usage else None,
                     completion_tokens=usage.completion_tokens if usage else None,
-                    reasoning_tokens=usage.reasoning_tokens if usage and hasattr(usage, "reasoning_tokens") else None,
+                    reasoning_tokens=reasoning_tokens,
                     total_tokens=usage.total_tokens if usage else None,
                     cost=usage.cost if usage else None,
                     duration_ms=measured_duration_ms if 'measured_duration_ms' in dir() else None,
