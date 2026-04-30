@@ -440,16 +440,21 @@ class TestCommandHandlers:
         message.answer = AsyncMock()
         message.text = "/topics"
 
+        mock_session = AsyncMock()
+        mock_repo = MagicMock()
+        mock_repo.get_topics_summary = AsyncMock(return_value=([], 0))
+
+        # Mock get_session_maker()() to return context manager
+        mock_session_ctx = MagicMock()
+        mock_session_ctx.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
+
+        mock_get_session_maker = MagicMock(return_value=lambda: mock_session_ctx)
+
         with patch("app.bot.handlers.get_app_settings", return_value=mock_settings), \
-             patch("app.bot.handlers.get_session_maker") as mock_get_session:
-            mock_session = AsyncMock()
-            mock_repo = MagicMock()
-            mock_repo.get_topics_summary = AsyncMock(return_value=([], 0))
-            mock_session().__aenter__ = AsyncMock(return_value=mock_session)
-            mock_session().__aexit__ = AsyncMock(return_value=False)
-            mock_get_session.return_value = mock_session
-            with patch("app.bot.handlers.TopicRepository", return_value=mock_repo):
-                await cmd_topics(message)
+             patch("app.bot.handlers.get_session_maker", mock_get_session_maker), \
+             patch("app.bot.handlers.TopicRepository", return_value=mock_repo):
+            await cmd_topics(message)
 
         message.answer.assert_called_once()
 
@@ -461,16 +466,20 @@ class TestCommandHandlers:
         message.answer = AsyncMock()
         message.text = "/topic_praises"
 
+        mock_session = AsyncMock()
+        mock_repo = MagicMock()
+        mock_repo.get_topics_by_chunk_type = AsyncMock(return_value=([], 0))
+
+        mock_session_ctx = MagicMock()
+        mock_session_ctx.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
+
+        mock_get_session_maker = MagicMock(return_value=lambda: mock_session_ctx)
+
         with patch("app.bot.handlers.get_app_settings", return_value=mock_settings), \
-             patch("app.bot.handlers.get_session_maker") as mock_get_session:
-            mock_session = AsyncMock()
-            mock_repo = MagicMock()
-            mock_repo.get_topics_by_chunk_type = AsyncMock(return_value=([], 0))
-            mock_session().__aenter__ = AsyncMock(return_value=mock_session)
-            mock_session().__aexit__ = AsyncMock(return_value=False)
-            mock_get_session.return_value = mock_session
-            with patch("app.bot.handlers.TopicRepository", return_value=mock_repo):
-                await cmd_topic_praises(message)
+             patch("app.bot.handlers.get_session_maker", mock_get_session_maker), \
+             patch("app.bot.handlers.TopicRepository", return_value=mock_repo):
+            await cmd_topic_praises(message)
 
         message.answer.assert_called_once()
 
@@ -493,18 +502,22 @@ class TestCommandHandlers:
         mock_feedback.first_time = True
         mock_feedback.willing_to_help = True
 
-        with patch("app.bot.handlers.get_session_maker") as mock_get_session:
-            mock_session = AsyncMock()
-            mock_feedback_repo = MagicMock()
-            mock_feedback_repo.get_by_id = AsyncMock(return_value=mock_feedback)
-            mock_feedback_answer_repo = MagicMock()
-            mock_feedback_answer_repo.get_by_feedback_id = AsyncMock(return_value=[])
-            mock_session().__aenter__ = AsyncMock(return_value=mock_session)
-            mock_session().__aexit__ = AsyncMock(return_value=False)
-            mock_get_session.return_value = mock_session
-            with patch("app.bot.handlers.FeedbackRepository", return_value=mock_feedback_repo), \
-                 patch("app.bot.handlers.FeedbackAnswerRepository", return_value=mock_feedback_answer_repo):
-                await cmd_feedback(message)
+        mock_session = AsyncMock()
+        mock_feedback_repo = MagicMock()
+        mock_feedback_repo.get_by_id = AsyncMock(return_value=mock_feedback)
+        mock_feedback_answer_repo = MagicMock()
+        mock_feedback_answer_repo.get_by_feedback_id = AsyncMock(return_value=[])
+
+        mock_session_ctx = MagicMock()
+        mock_session_ctx.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
+
+        mock_get_session_maker = MagicMock(return_value=lambda: mock_session_ctx)
+
+        with patch("app.bot.handlers.get_session_maker", mock_get_session_maker), \
+             patch("app.db.repositories.FeedbackRepository", return_value=mock_feedback_repo), \
+             patch("app.db.repositories.FeedbackAnswerRepository", return_value=mock_feedback_answer_repo):
+            await cmd_feedback(message)
 
         message.answer.assert_called_once()
 
@@ -516,15 +529,19 @@ class TestCommandHandlers:
         message.answer = AsyncMock()
         message.text = "/feedback_999"
 
-        with patch("app.bot.handlers.get_session_maker") as mock_get_session:
-            mock_session = AsyncMock()
-            mock_feedback_repo = MagicMock()
-            mock_feedback_repo.get_by_id = AsyncMock(return_value=None)
-            mock_session().__aenter__ = AsyncMock(return_value=mock_session)
-            mock_session().__aexit__ = AsyncMock(return_value=False)
-            mock_get_session.return_value = mock_session
-            with patch("app.bot.handlers.FeedbackRepository", return_value=mock_feedback_repo):
-                await cmd_feedback(message)
+        mock_session = AsyncMock()
+        mock_feedback_repo = MagicMock()
+        mock_feedback_repo.get_by_id = AsyncMock(return_value=None)
+
+        mock_session_ctx = MagicMock()
+        mock_session_ctx.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
+
+        mock_get_session_maker = MagicMock(return_value=lambda: mock_session_ctx)
+
+        with patch("app.bot.handlers.get_session_maker", mock_get_session_maker), \
+             patch("app.db.repositories.FeedbackRepository", return_value=mock_feedback_repo):
+            await cmd_feedback(message)
 
         message.answer.assert_called_once()
         assert "не найден" in message.answer.call_args[0][0]
