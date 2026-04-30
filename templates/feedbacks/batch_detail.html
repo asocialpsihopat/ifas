@@ -115,6 +115,7 @@
                     <th>Сводка</th>
                     <th>Чанков</th>
                     <th>Символов</th>
+                    <th>Детали</th>
                 </tr>
             </thead>
             <tbody>
@@ -142,6 +143,38 @@
                     <td>{{ fb.headline or '—' }}</td>
                     <td>{{ feedback_chunk_data[fb.id][0] if feedback_chunk_data[fb.id] else 0 }}</td>
                     <td>{{ feedback_chunk_data[fb.id][1] if feedback_chunk_data[fb.id] else 0 }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#chunks-{{ fb.id }}">
+                            Показать чанки
+                        </button>
+                    </td>
+                </tr>
+                <tr class="collapse" id="chunks-{{ fb.id }}">
+                    <td colspan="11">
+                        {% if feedback_chunks.get(fb.id) %}
+                            {% for chunk in feedback_chunks[fb.id] %}
+                            <div class="card mb-2">
+                                <div class="card-body">
+                                    <h6 class="card-subtitle mb-2 text-muted">
+                                        Чанк #{{ chunk.id }} — {{ chunk.chunk_type }}
+                                        {% if chunk.topic %}— {{ chunk.topic }}{% endif %}
+                                    </h6>
+                                    <p class="card-text">{{ chunk.content }}</p>
+                                    {% if chunk.reasoning_text %}
+                                    <div class="mt-2">
+                                        <strong>Reasoning:</strong>
+                                        <div class="reasoning-text" style="max-height: 200px; overflow-y: auto; background: #f5f5f5; padding: 10px; font-size: 0.9em;">
+                                            {{ chunk.reasoning_text }}
+                                        </div>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <p class="text-muted">Нет чанков для этого отзыва</p>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

@@ -172,9 +172,14 @@ async def view_batch(
         feedbacks = await feedback_repo.get_by_ids(batch.feedback_ids) if batch.feedback_ids else []
 
         feedback_chunk_data = {}
+        feedback_chunks = {}
         if feedbacks:
             feedback_ids = [fb.id for fb in feedbacks]
             feedback_chunk_data = await chunk_repo.get_counts_by_feedback_ids(feedback_ids)
+            # Получаем чанки с reasoning для каждого фидбека
+            for fb_id in feedback_ids:
+                chunks = await chunk_repo.get_by_feedback_id(fb_id)
+                feedback_chunks[fb_id] = chunks
 
     return templates.TemplateResponse(
         "feedbacks/batch_detail.html",
@@ -183,6 +188,7 @@ async def view_batch(
             "batch": batch,
             "feedbacks": feedbacks,
             "feedback_chunk_data": feedback_chunk_data,
+            "feedback_chunks": feedback_chunks,
             "title": f"Батч #{stats_id}",
         },
     )
