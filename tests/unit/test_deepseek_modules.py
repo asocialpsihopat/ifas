@@ -96,14 +96,14 @@ class TestExecuteAndParse:
 
     @pytest.mark.asyncio
     async def test_returns_results(self):
-        """Тест: возвращает response_message и usage."""
+        """Тест: возвращает response_message, usage и reasoning_text."""
         from app.llm.deepseek.chat_executor import execute_and_parse
         from app.llm.deepseek.llm_caller import LLMCaller
 
         mock_message = MagicMock()
         mock_message.content = "test"
         mock_message.tool_calls = []
-        mock_message.reasoning = ""
+        mock_message.reasoning = "test reasoning"
 
         mock_usage = {"prompt_tokens": 100, "completion_tokens": 50}
 
@@ -138,19 +138,22 @@ class TestExecuteAndParse:
             save_debug_fn=mock_save_debug,
         )
 
-        assert result == (mock_message, mock_usage)
+        assert len(result) == 3
+        assert result[0] == mock_message
+        assert result[1] == mock_usage
+        assert result[2] == "test reasoning"
         mock_save_debug.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_handles_empty_response(self):
-        """Тест: пустой ответ LLM возвращает пустой список."""
+        """Тест: пустой ответ LLM возвращает (message, None, None)."""
         from app.llm.deepseek.chat_executor import execute_and_parse
         from app.llm.deepseek.llm_caller import LLMCaller
 
         mock_message = MagicMock()
         mock_message.content = ""
         mock_message.tool_calls = []
-        mock_message.reasoning = ""
+        mock_message.reasoning = None
 
         mock_response = MagicMock()
         mock_response.choices = [MagicMock(message=mock_message)]
@@ -180,4 +183,7 @@ class TestExecuteAndParse:
             save_debug_fn=AsyncMock(),
         )
 
-        assert result == (mock_message, None)
+        assert len(result) == 3
+        assert result[0] == mock_message
+        assert result[1] is None
+        assert result[2] is None

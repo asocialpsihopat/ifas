@@ -86,16 +86,22 @@ graph TB
 
     Batches -->|Очередь| Stage1[process_feedbacks_batch\nstage=stage1]
     Stage1 -->|LLM вызов| LLM1[deepseek/deepseek-v4-flash\nreasoning: true, temp: 0.3]
-    LLM1 -->|Результат| Chunks[Создание Chunk\n(sentiment, topics, embedding)]
+    LLM1 -->|Результат + reasoning_text| Chunks[Создание Chunk\n(sentiment, topics, embedding)]
     Chunks -->|emit| Event1[ChunkCreated event]
     Event1 -->|async| EmbedGen[generate_embeddings_batch\nCelery task]
     Stage1 -->|Обновление| Stage1Done[processing_stage = 'stage1']
-
+    
     Stage1Done -->|Авто-запуск| Stage2[process_feedbacks_batch\nstage=stage2]
     Stage2 -->|LLM вызов| LLM2[deepseek/deepseek-v4-flash\nreasoning: true, temp: 0.5]
-    LLM2 -->|Результат| UpdateFB[Обновление Feedback\n(headline, sentiment, topics)]
+    LLM2 -->|Результат + reasoning_text| UpdateFB[Обновление Feedback\n(headline, sentiment, topics)]
     UpdateFB -->|Обновление| UpdateAnswers[Обновление FeedbackAnswer\n(headline, detailed_topics)]
     UpdateAnswers -->|Завершение| Completed[processing_stage = 'completed'\nis_processed = True]
+    
+    %% reasoning_text flow (independent of debug mode)
+    LLM1 -->|reasoning_text| Metrics1[LLMMetrics\n(reasoning_text)]
+    LLM2 -->|reasoning_text| Metrics2[LLMMetrics\n(reasoning_text)]
+    Metrics1 -->|save| DB[(feedback_batches\nreasoning_text)]
+    Metrics2 -->|save| DB
 
     style LLM1 fill:#e1f5fe
     style LLM2 fill:#e1f5fe

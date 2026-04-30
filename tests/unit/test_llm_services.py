@@ -40,8 +40,8 @@ class MockLLMProvider(LLMProvider):
     ) -> list[FeedbackResult]:
         return self._get_mock_results()
 
-    async def execute_prompt(self, prompt, stage=None, **kwargs) -> list[FeedbackResult]:
-        return self._get_mock_results()
+    async def execute_prompt(self, prompt, stage=None, **kwargs) -> tuple[list[FeedbackResult], list[int], dict | None, str | None]:
+        return self._get_mock_results(), [], None, None
 
     def _get_mock_results(self) -> list[FeedbackResult]:
         return [
@@ -94,12 +94,15 @@ class TestChunkingService:
                 ),
             )
         ]
-        results = await service.analyze_feedbacks_batch(feedbacks)
+        results, failed_ids, usage, reasoning_text = await service.analyze_feedbacks_batch(feedbacks)
 
         assert len(results) > 0
         assert results[0].feedback_id == 1
         assert len(results[0].chunks) > 0
         assert results[0].chunks[0].text == "Test chunk"
+        assert failed_ids == []
+        assert usage is None
+        assert reasoning_text is None
 
     @pytest.mark.asyncio
     async def test_extract_chunks_from_results(self):
@@ -114,7 +117,7 @@ class TestChunkingService:
                 answers=AnswerTexts(praise="Отлично!"),
             )
         ]
-        results = await service.analyze_feedbacks_batch(feedbacks)
+        results, _, _, _ = await service.analyze_feedbacks_batch(feedbacks)
         chunks = service.extract_chunks_from_results(results)
 
         assert 1 in chunks
@@ -133,7 +136,7 @@ class TestChunkingService:
                 answers=AnswerTexts(praise="Отлично!"),
             )
         ]
-        results = await service.analyze_feedbacks_batch(feedbacks)
+        results, _, _, _ = await service.analyze_feedbacks_batch(feedbacks)
         summaries = service.extract_summaries_from_results(results)
 
         assert 1 in summaries

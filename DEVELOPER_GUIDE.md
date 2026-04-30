@@ -33,7 +33,7 @@ ifas/
 │   │   ├── token_counter.py # Подсчёт токенов (tiktoken)
 │   │   └── deepseek/       # DeepSeek через OpenRouter
 │   │       ├── provider.py         # Основной класс
-│   │       ├── chat_executor.py    # Выполнение вызовов
+│   │       ├── chat_executor.py    # Выполнение вызовов, извлечение reasoning_text
 │   │       ├── response_parser.py  # Парсинг ответов
 │   │       ├── schemas.py          # Pydantic схемы
 │   │       ├── stats_persister.py  # Сохранение статистики
@@ -131,7 +131,7 @@ ifas/
   - `response_parser.py` — парсинг JSON ответов
   - `embedding_handler.py` — генерация эмбеддингов (Qwen3-Embedding-8B, dim=1024)
   - `stats_persister.py` — сохранение статистики в БД
-  - `debug_manager.py` — сохранение debug-файлов (prompts, responses)
+  - `chat_executor.py` — выполнение LLM вызовов, извлечение `reasoning_text` (независимо от debug режима)
   - `reasoning.py` — обработка reasoning текста
   - `llm_caller.py` — низкоуровневый HTTP вызов OpenRouter API
 

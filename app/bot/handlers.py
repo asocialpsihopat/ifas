@@ -28,6 +28,18 @@ from app.db.repositories import ChunkRepository
 from app.db.repositories.topic_repository import TopicRepository
 from app.llm.exceptions import (
     LLMAuthenticationError,
+
+
+def escape_html(text: str) -> str:
+    """Экранирует спецсимволы для Telegram HTML parse mode.
+
+    Args:
+        text: Исходный текст.
+
+    Returns:
+        Текст с экранированными символами <, >, &.
+    """
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     LLMBalanceError,
     LLMConnectionError,
     LLMRateLimitError,
@@ -315,7 +327,7 @@ async def format_topics_message(
         if show_scale and include_sentiment:
             sentiment = topic.get("median_sentiment", 0)
             scale = render_scale(sentiment)
-            lines.append(f"{scale} <b>{total}</b> {topic_name}")
+            lines.append(f"{scale} <b>{total}</b> {escape_html(topic_name)}")
         elif show_scale:
             total_sentiment = topic.get("total_median_sentiment", 0)
             scale = render_scale(total_sentiment)
@@ -327,12 +339,12 @@ async def format_topics_message(
                 f"{emojis.get('proposal', '💡')} {topic['proposal']}; "
                 f"{emojis.get('vibe', '✨')} {topic['vibe']})"
             )
-            lines.append(f"{topic_name} {topic_link}")
+            lines.append(f"{escape_html(topic_name)} {topic_link}")
             lines.append("")
         elif show_breakdown and "praise" in topic:
-            lines.append(f"<b>{total}</b> {topic_name}")
+            lines.append(f"<b>{total}</b> {escape_html(topic_name)}")
         else:
-            lines.append(f"<b>{total}</b> {topic_name}")
+            lines.append(f"<b>{total}</b> {escape_html(topic_name)}")
 
     if remaining > 0:
         lines.append("")
@@ -456,7 +468,7 @@ async def format_topic_details_message(
 
     lines = []
     type_label = f" ({chunk_type})" if chunk_type else ""
-    lines.append(f"Тема: <b>{topic_name}{type_label}</b>")
+    lines.append(f"Тема: <b>{escape_html(topic_name)}{type_label}</b>")
 
     if not chunk_type:
         type_counts = {"praise": 0, "problem": 0, "solution": 0, "proposal": 0, "vibe": 0}
@@ -506,7 +518,7 @@ async def format_topic_details_message(
         text = chunk.get("text", "")
 
         lines.append(f"{scale} {chunk_type_emoji} /feedback_{feedback_id}")
-        lines.append(f"{text}")
+        lines.append(f"{escape_html(text)}")
         lines.append("")
 
     return "\n".join(lines)
