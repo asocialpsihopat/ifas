@@ -448,8 +448,11 @@ async def list_topics(
         filtered_topics = None
         filtered_total = 0
         if type in ("praise", "problem", "proposal", "solution", "vibe"):
+            # Сброс сортировки на валидную для фильтрованной таблицы
+            valid_sort_fields = {"topic", "count", "median_sentiment"}
+            filtered_sort = sort if sort in valid_sort_fields else "count"
             filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
-                type, limit=limit, offset=offset, sort_by=sort, sort_order=order
+                type, limit=limit, offset=offset, sort_by=filtered_sort, sort_order=order
             )
 
     all_pages = (all_total + limit - 1) // limit if all_total > 0 else 1

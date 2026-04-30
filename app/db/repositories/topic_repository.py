@@ -282,7 +282,10 @@ class TopicRepository:
             tuple[list[dict], int]: Список тем с агрегированными данными и общее количество.
         """
         try:
-            sort_by = _validate_sort_by(sort_by)
+            # Валидация sort_by для фильтрованной таблицы (только topic, count, median_sentiment)
+            valid_sort_fields = {"topic", "count", "median_sentiment"}
+            if sort_by not in valid_sort_fields:
+                sort_by = "count"  # Значение по умолчанию
             sort_order = sort_order.lower()
             sort_direction = desc if sort_order == "desc" else asc
 
@@ -308,21 +311,6 @@ class TopicRepository:
                 "topic": lambda: func.lower(unnested_topics.c.topic),
                 "count": lambda: func.count(unnested_topics.c.id),
                 "median_sentiment": lambda: func.avg(unnested_topics.c.sentiment),
-                "praise": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "praise", Integer)
-                ),
-                "problem": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "problem", Integer)
-                ),
-                "proposal": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "proposal", Integer)
-                ),
-                "solution": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "solution", Integer)
-                ),
-                "vibe": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "vibe", Integer)
-                ),
             }
 
             if sort_by in ORDER_BY_FACTORIES:

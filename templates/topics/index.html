@@ -55,19 +55,31 @@ th a.sorted-desc { color: #0d6efd; font-weight: bold; }
                 <a class="nav-link{% if not current_type %} active{% endif %}" href="/admin/topics?sort={{ sort_by }}&order={{ sort_order }}&page=1">Все темы ({{ total_topics }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/topics?type=praise&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.praise }} {{ chunk_type_names.praise|capitalize }} ({{ praise_total_count }})</a>
+                <a class="nav-link{% if current_type == 'praise' %} active{% endif %}" href="/admin/topics?type=praise&sort=count&order=desc&page=1">{{ emojis.praise }} {{ chunk_type_names.praise|capitalize }} ({{ praise_total_count }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'problem' %} active{% endif %}" href="/admin/topics?type=problem&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.problem }} {{ chunk_type_names.problem|capitalize }} ({{ problem_total_count }})</a>
+                <a class="nav-link{% if current_type == 'problem' %} active{% endif %}" href="/admin/topics?type=problem&sort=count&order=desc&page=1">{{ emojis.problem }} {{ chunk_type_names.problem|capitalize }} ({{ problem_total_count }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'solution' %} active{% endif %}" href="/admin/topics?type=solution&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.solution }} {{ chunk_type_names.solution|capitalize }} ({{ solution_total_count }})</a>
+                <a class="nav-link{% if current_type == 'solution' %} active{% endif %}" href="/admin/topics?type=solution&sort=count&order=desc&page=1">{{ emojis.solution }} {{ chunk_type_names.solution|capitalize }} ({{ solution_total_count }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/topics?type=proposal&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.proposal }} {{ chunk_type_names.proposal|capitalize }} ({{ proposal_total_count }})</a>
+                <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/topics?type=proposal&sort=count&order=desc&page=1">{{ emojis.proposal }} {{ chunk_type_names.proposal|capitalize }} ({{ proposal_total_count }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/topics?type=vibe&sort={{ sort_by }}&order={{ sort_order }}&page=1">{{ emojis.vibe }} {{ chunk_type_names.vibe|capitalize }} ({{ vibe_total_count }})</a>
+                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/topics?type=vibe&sort=count&order=desc&page=1">{{ emojis.vibe }} {{ chunk_type_names.vibe|capitalize }} ({{ vibe_total_count }})</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'problem' %} active{% endif %}" href="/admin/topics?type=problem&sort=count&order=desc&page=1">{{ emojis.problem }} {{ chunk_type_names.problem|capitalize }} ({{ problem_total_count }})</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'solution' %} active{% endif %}" href="/admin/topics?type=solution&sort=count&order=desc&page=1">{{ emojis.solution }} {{ chunk_type_names.solution|capitalize }} ({{ solution_total_count }})</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/topics?type=proposal&sort=count&order=desc&page=1">{{ emojis.proposal }} {{ chunk_type_names.proposal|capitalize }} ({{ proposal_total_count }})</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/topics?type=vibe&sort=count&order=desc&page=1">{{ emojis.vibe }} {{ chunk_type_names.vibe|capitalize }} ({{ vibe_total_count }})</a>
             </li>
         </ul>
 

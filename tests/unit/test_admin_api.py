@@ -533,7 +533,7 @@ class TestListTopics:
                 )
 
                 mock_topic_repo.get_topics_by_chunk_type.assert_called_once_with(
-                    "praise", limit=30, offset=0, sort_by="total", sort_order="desc"
+                    "praise", limit=30, offset=0, sort_by="count", sort_order="desc"
                 )
                 assert captured_context["filtered_topics"] is not None
 
