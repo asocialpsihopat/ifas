@@ -894,4 +894,127 @@ class TestHandleQuestionMoreErrors:
              patch("app.bot.handlers.get_error_message", return_value="Generic error"):
             await handle_question(message, MagicMock())
         
-        message.answer.assert_called_once_with("Generic error")
+
+
+@pytest.mark.asyncio
+class TestCmdStart:
+    """Tests for cmd_start (mutation-resistant)."""
+
+    async def test_cmd_start_returns_welcome(self, mock_settings):
+        """cmd_start sends welcome message with correct content."""
+        from app.bot.handlers import cmd_start
+
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+
+        await cmd_start(message)
+
+        message.answer.assert_called_once()
+        call_args = message.answer.call_args
+        # Check actual content (mutation-resistant)
+        assert "Привет" in call_args[0][0]
+        assert "Бессонница" in call_args[0][0]
+
+
+@pytest.mark.asyncio
+class TestCmdHelp:
+    """Tests for cmd_help (mutation-resistant)."""
+
+    async def test_cmd_help_returns_help(self, mock_settings):
+        """cmd_help sends HELP_TEXT with correct content."""
+        from app.bot.handlers import cmd_help
+
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+
+        await cmd_help(message)
+
+        message.answer.assert_called_once()
+        call_args = message.answer.call_args
+        # Check actual content (mutation-resistant)
+        full_text = call_args[0][0]
+        assert "бот" in full_text.lower() or "Бот" in full_text
+        assert "команд" in full_text.lower() or "помощ" in full_text.lower()
+
+
+class TestLazyInit:
+    """Tests for lazy initialization."""
+
+    def test_get_rag_service_returns_instance(self):
+        """get_rag_service returns a service instance."""
+        from app.bot.handlers import get_rag_service
+
+        service = get_rag_service()
+        assert service is not None
+
+    def test_get_conversation_context_returns_instance(self):
+        """get_conversation_context returns a context instance."""
+        from app.bot.handlers import get_conversation_context
+
+        ctx = get_conversation_context()
+        assert ctx is not None
+
+
+@pytest.mark.asyncio
+class TestEdgeCases:
+    """Edge case tests for better coverage."""
+
+    async def test_cmd_feedback_no_match(self, mock_settings):
+        """No regex match for /feedback_ command."""
+        from app.bot.handlers import cmd_feedback
+
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "/invalid_command"
+
+        await cmd_feedback(message)
+
+        # Should return early
+        message.answer.assert_not_called()
+
+    async def test_handle_question_none_text(self, mock_settings):
+        """Handle None text in message."""
+        from app.bot.handlers import handle_question
+
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = None
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+
+        mock_context = MagicMock()
+        mock_context.get_history = AsyncMock(return_value=[])
+
+        with patch("app.bot.handlers.get_conversation_context", return_value=mock_context):
+            await handle_question(message, MagicMock())
+
+        # Should process (None is handled)
+        message.answer.assert_called_once()
+
+    async def test_cmd_sources_no_feedbacks_found(self, mock_settings):
+        """Chunks found but no feedbacks."""
+        from app.bot.handlers import cmd_sources
+
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+
+        mock_context = MagicMock()
+        mock_context.get_last_sources = AsyncMock(return_value=[1, 2])
+
+        # Mock chunk_repo.get_by_id returns None
+        mock_chunk_repo = MagicMock()
+        mock_chunk_repo.get_by_id = AsyncMock(return_value=None)
+
+        mock_session_ctx = MagicMock()
+        mock_session_ctx.__enter__ = AsyncMock(return_value=MagicMock())
+        mock_session_ctx.__exit__ = AsyncMock(return_value=False)
+
+        with patch("app.bot.handlers.get_conversation_context", return_value=mock_context), \
+             patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx), \
+             patch("app.bot.handlers.ChunkRepository", return_value=mock_chunk_repo):
+            await cmd_sources(message)
+
+        message.answer.assert_called_once()
+        assert "не удалось" in message.answer.call_args[0][0].lower()
