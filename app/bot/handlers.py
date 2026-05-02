@@ -59,9 +59,29 @@ router = Router()
 settings = get_settings()
 app_settings = get_app_settings()
 
-# Инициализируем сервисы
-rag_service = RagService()
-conversation_context = ConversationContext(settings.redis_url)
+# Инициализируем сервисы (ленивая инициализация для тестируемости)
+_rag_service_instance = None
+_conversation_context_instance = None
+
+
+def get_rag_service():
+    """Возвращает экземпляр RagService с ленивой инициализацией."""
+    global _rag_service_instance
+    if _rag_service_instance is None:
+        _rag_service_instance = RagService()
+    return _rag_service_instance
+
+
+def get_conversation_context():
+    """Возвращает экземпляр ConversationContext с ленивой инициализацией."""
+    global _conversation_context_instance
+    if _conversation_context_instance is None:
+        _conversation_context_instance = ConversationContext(settings.redis_url)
+    return _conversation_context_instance
+
+
+# Обратная совместимость: при использовании в коде ниже заменить на вызов функций
+# Пример: answer = await get_rag_service().answer_question(...)
 
 # Загружаем сообщения из конфига
 _bot_messages = get_bot_messages()
@@ -135,7 +155,7 @@ async def cmd_sources(message: Message) -> None:
     user_id = message.from_user.id
 
     # Получаем ID чанков из последнего ответа
-    sources = await conversation_context.get_last_sources(user_id)
+    sources = await get_conversation_context().get_last_sources(user_id)
 
     if not sources:
         await message.answer(NO_SOURCES)
@@ -640,19 +660,19 @@ async def handle_question(message: Message, state: FSMContext) -> None:
     logger.info("user_question", user_id=user_id, question=question)
 
     # Получаем историю разговора
-    history = await conversation_context.get_history(user_id)
+    history = await get_conversation_context().get_history(user_id)
 
     try:
         # Получаем ответ через RAG
-        answer, chunk_ids = await rag_service.answer_question(
+        answer, chunk_ids = await get_rag_service().answer_question(
             question=question,
             conversation_history=history,
         )
 
         # Сохраняем в историю
-        await conversation_context.add_message(user_id, question, answer)
+        await get_conversation_context().add_message(user_id, question, answer)
         # Сохраняем источники
-        await conversation_context.set_last_sources(user_id, chunk_ids)
+        await get_conversation_context().set_last_sources(user_id, chunk_ids)
 
         # Отправляем ответ
         await message.answer(answer)

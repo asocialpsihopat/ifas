@@ -1,4 +1,4 @@
-"""Tests for bot formatters (render_scale, format_topics_message, escape_html, send_long_message)."""
+"""Tests for bot formatters (render_scale, format_topics_message, escape_html, send_long_message, handle_question)."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -6,7 +6,16 @@ import pytest
 
 from aiogram.enums import ParseMode
 from aiogram.types import Message
-from app.bot.handlers import escape_html, format_topics_message, format_topic_details_message, render_scale, send_long_message
+from app.bot.handlers import (
+    escape_html,
+    format_topics_message,
+    format_topic_details_message,
+    render_scale,
+    send_long_message,
+    handle_question,
+    get_rag_service,
+    get_conversation_context,
+)
 
 
 class TestEscapeHtml:
@@ -545,3 +554,344 @@ class TestCommandHandlers:
 
         message.answer.assert_called_once()
         assert "не найден" in message.answer.call_args[0][0]
+
+@pytest.mark.asyncio
+class TestHandleQuestion:
+    """Tests for handle_question function."""
+
+    async def test_handle_question_success(self, mock_settings):
+        """Успешная обработка вопроса."""
+        from app.bot.handlers import handle_question
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "What is IFAS?"
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        state = MagicMock()
+        
+        mock_rag = MagicMock()
+        mock_rag.answer_question = AsyncMock(return_value=("IFAS is a system", [1, 2, 3]))
+        
+        mock_context = MagicMock()
+        mock_context.get_history = AsyncMock(return_value=[])
+        mock_context.add_message = AsyncMock()
+        mock_context.set_last_sources = AsyncMock()
+        
+        with patch("app.bot.handlers.get_rag_service", return_value=mock_rag), \
+             patch("app.bot.handlers.get_conversation_context", return_value=mock_context):
+            await handle_question(message, state)
+        
+        message.answer.assert_called_once_with("IFAS is a system")
+        mock_rag.answer_question.assert_called_once()
+        mock_context.add_message.assert_called_once_with(12345, "What is IFAS?", "IFAS is a system")
+        mock_context.set_last_sources.assert_called_once_with(12345, [1, 2, 3])
+
+    async def test_handle_question_ignores_commands(self, mock_settings):
+        """Игнорирует команды (сообщения, начинающиеся с /)."""
+        from app.bot.handlers import handle_question
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "/start"
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        state = MagicMock()
+        
+        await handle_question(message, state)
+        
+        message.answer.assert_not_called()
+
+    async def test_handle_question_llm_balance_error(self, mock_settings):
+        """Обработка ошибки LLMBalanceError."""
+        from app.bot.handlers import handle_question
+        from app.llm.exceptions import LLMBalanceError
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "Test question"
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        state = MagicMock()
+        
+        mock_rag = MagicMock()
+        mock_rag.answer_question = AsyncMock(side_effect=LLMBalanceError("Insufficient balance"))
+        
+        mock_context = MagicMock()
+        mock_context.get_history = AsyncMock(return_value=[])
+        
+        with patch("app.bot.handlers.get_rag_service", return_value=mock_rag), \
+             patch("app.bot.handlers.get_conversation_context", return_value=mock_context), \
+             patch("app.bot.handlers.get_error_message", return_value="Balance error"):
+            await handle_question(message, state)
+        
+        message.answer.assert_called_once_with("Balance error")
+
+    async def test_handle_question_llm_rate_limit_error(self, mock_settings):
+        """Обработка ошибки LLMRateLimitError."""
+        from app.bot.handlers import handle_question
+        from app.llm.exceptions import LLMRateLimitError
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "Test question"
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        state = MagicMock()
+        
+        mock_rag = MagicMock()
+        mock_rag.answer_question = AsyncMock(side_effect=LLMRateLimitError("Rate limited"))
+        
+        mock_context = MagicMock()
+        mock_context.get_history = AsyncMock(return_value=[])
+        
+        with patch("app.bot.handlers.get_rag_service", return_value=mock_rag), \
+             patch("app.bot.handlers.get_conversation_context", return_value=mock_context), \
+             patch("app.bot.handlers.get_error_message", return_value="Rate limit error"):
+            await handle_question(message, state)
+        
+        message.answer.assert_called_once_with("Rate limit error")
+
+    async def test_handle_question_llm_connection_error(self, mock_settings):
+        """Обработка ошибки LLMConnectionError."""
+        from app.bot.handlers import handle_question
+        from app.llm.exceptions import LLMConnectionError
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "Test question"
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        state = MagicMock()
+        
+        mock_rag = MagicMock()
+        mock_rag.answer_question = AsyncMock(side_effect=LLMConnectionError("Connection failed"))
+        
+        mock_context = MagicMock()
+        mock_context.get_history = AsyncMock(return_value=[])
+        
+        with patch("app.bot.handlers.get_rag_service", return_value=mock_rag), \
+             patch("app.bot.handlers.get_conversation_context", return_value=mock_context), \
+             patch("app.bot.handlers.get_error_message", return_value="Connection error"):
+            await handle_question(message, state)
+        
+        message.answer.assert_called_once_with("Connection error")
+
+
+@pytest.mark.asyncio
+class TestCommandSources:
+    """Tests for cmd_sources function."""
+
+    async def test_cmd_sources_no_sources(self, mock_settings):
+        """Команда /sources когда нет источников."""
+        from app.bot.handlers import cmd_sources
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        mock_context = MagicMock()
+        mock_context.get_last_sources = AsyncMock(return_value=[])
+        
+        with patch("app.bot.handlers.get_conversation_context", return_value=mock_context):
+            await cmd_sources(message)
+        
+        message.answer.assert_called_once()
+        # Check that NO_SOURCES message is sent
+        assert "ещё не отвечал" in message.answer.call_args[0][0].lower()
+
+    async def test_cmd_sources_with_sources(self, mock_settings):
+        """Команда /sources когда есть источники."""
+        from app.bot.handlers import cmd_sources
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        mock_context = MagicMock()
+        mock_context.get_last_sources = AsyncMock(return_value=[1, 2, 3])
+        
+        # Mock chunk that will be returned by get_by_id
+        mock_chunk = MagicMock()
+        mock_chunk.feedback_id = 100
+        
+        # Mock the session and its execute method
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none = MagicMock(return_value=mock_chunk)
+        
+        mock_session = MagicMock()
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        
+        # Mock the session context manager
+        mock_session_ctx = MagicMock()
+        mock_session_ctx.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
+        
+        with patch("app.bot.handlers.get_conversation_context", return_value=mock_context), \
+             patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx):
+            await cmd_sources(message)
+        
+        message.answer.assert_called_once()
+        # Check that the response contains feedback IDs
+        assert "100" in message.answer.call_args[0][0]
+
+@pytest.mark.asyncio
+class TestCmdTopic:
+    """Tests for cmd_topic and cmd_topic_underscore functions."""
+
+    async def test_cmd_topic_found(self, mock_settings):
+        """Тема найдена через /topic."""
+        from app.bot.handlers import cmd_topic
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "/topic еда"
+        
+        mock_topic_repo = MagicMock()
+        mock_topic_repo.get_topic_details = AsyncMock(return_value={
+            "chunks": [{"text": "test", "sentiment": 0.5, "feedback_id": 1, "id": 1, "topic_name": "еда"}],
+            "total_chunks": 1,
+            "unique_feedbacks": 1
+        })
+        
+        mock_session_ctx = MagicMock()
+        mock_session_ctx.__aenter__ = AsyncMock(return_value=MagicMock())
+        mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
+        
+        with patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx), \
+             patch("app.bot.handlers.TopicRepository", return_value=mock_topic_repo), \
+             patch("app.bot.handlers.format_topic_details_message", return_value="Formatted"), \
+             patch("app.bot.handlers.send_long_message", AsyncMock()):
+            await cmd_topic(message)
+        
+        message.answer.assert_not_called()  # send_long_message is mocked
+
+    async def test_cmd_topic_not_found(self, mock_settings):
+        """Тема не найдена через /topic."""
+        from app.bot.handlers import cmd_topic
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "/topic nonexistent"
+        
+        mock_topic_repo = MagicMock()
+        mock_topic_repo.get_topic_details = AsyncMock(return_value={"chunks": []})
+        
+        mock_session_ctx = MagicMock()
+        mock_session_ctx.__aenter__ = AsyncMock(return_value=MagicMock())
+        mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
+        
+        with patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx), \
+             patch("app.bot.handlers.TopicRepository", return_value=mock_topic_repo):
+            await cmd_topic(message)
+        
+        message.answer.assert_called_once()
+        assert "не найдена" in message.answer.call_args[0][0]
+
+    async def test_cmd_topic_underscore_found(self, mock_settings):
+        """Тема найдена через /topic_еда."""
+        from app.bot.handlers import cmd_topic_underscore
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "/topic_еда"
+        
+        mock_topic_repo = MagicMock()
+        mock_topic_repo.get_topic_details = AsyncMock(return_value={
+            "chunks": [{"text": "test", "sentiment": 0.5, "feedback_id": 1, "id": 1, "topic_name": "еда"}],
+            "total_chunks": 1,
+            "unique_feedbacks": 1
+        })
+        
+        mock_session_ctx = MagicMock()
+        mock_session_ctx.__aenter__ = AsyncMock(return_value=MagicMock())
+        mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
+        
+        with patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx), \
+             patch("app.bot.handlers.TopicRepository", return_value=mock_topic_repo), \
+             patch("app.bot.handlers.format_topic_details_message", return_value="Formatted"), \
+             patch("app.bot.handlers.send_long_message", AsyncMock()):
+            await cmd_topic_underscore(message)
+
+
+@pytest.mark.asyncio
+class TestHandleQuestionMoreErrors:
+    """Additional error handling tests for handle_question."""
+
+    async def test_handle_question_llm_auth_error(self, mock_settings):
+        """Обработка ошибки LLMAuthenticationError."""
+        from app.bot.handlers import handle_question
+        from app.llm.exceptions import LLMAuthenticationError
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "Test question"
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        mock_rag = MagicMock()
+        mock_rag.answer_question = AsyncMock(side_effect=LLMAuthenticationError("Auth failed"))
+        
+        mock_context = MagicMock()
+        mock_context.get_history = AsyncMock(return_value=[])
+        
+        with patch("app.bot.handlers.get_rag_service", return_value=mock_rag), \
+             patch("app.bot.handlers.get_conversation_context", return_value=mock_context), \
+             patch("app.bot.handlers.get_error_message", return_value="Auth error"):
+            await handle_question(message, MagicMock())
+        
+        message.answer.assert_called_once_with("Auth error")
+
+    async def test_handle_question_llm_server_error(self, mock_settings):
+        """Обработка ошибки LLMServerError."""
+        from app.bot.handlers import handle_question
+        from app.llm.exceptions import LLMServerError
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "Test question"
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        mock_rag = MagicMock()
+        mock_rag.answer_question = AsyncMock(side_effect=LLMServerError("Server error"))
+        
+        mock_context = MagicMock()
+        mock_context.get_history = AsyncMock(return_value=[])
+        
+        with patch("app.bot.handlers.get_rag_service", return_value=mock_rag), \
+             patch("app.bot.handlers.get_conversation_context", return_value=mock_context), \
+             patch("app.bot.handlers.get_error_message", return_value="Server error"):
+            await handle_question(message, MagicMock())
+        
+        message.answer.assert_called_once_with("Server error")
+
+    async def test_handle_question_generic_error(self, mock_settings):
+        """Обработка непредвиденной ошибки."""
+        from app.bot.handlers import handle_question
+        
+        message = MagicMock(spec=Message)
+        message.answer = AsyncMock()
+        message.text = "Test question"
+        message.from_user = MagicMock()
+        message.from_user.id = 12345
+        
+        mock_rag = MagicMock()
+        mock_rag.answer_question = AsyncMock(side_effect=Exception("Unexpected"))
+        
+        mock_context = MagicMock()
+        mock_context.get_history = AsyncMock(return_value=[])
+        
+        with patch("app.bot.handlers.get_rag_service", return_value=mock_rag), \
+             patch("app.bot.handlers.get_conversation_context", return_value=mock_context), \
+             patch("app.bot.handlers.get_error_message", return_value="Generic error"):
+            await handle_question(message, MagicMock())
+        
+        message.answer.assert_called_once_with("Generic error")
