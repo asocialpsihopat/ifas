@@ -66,7 +66,7 @@ _conversation_context_instance = None
 
 def get_rag_service():
     """Возвращает экземпляр RagService с ленивой инициализацией."""
-    global _rag_service_instance
+    global _rag_service_instance  # noqa: PLW0603
     if _rag_service_instance is None:
         _rag_service_instance = RagService()
     return _rag_service_instance
@@ -74,7 +74,7 @@ def get_rag_service():
 
 def get_conversation_context():
     """Возвращает экземпляр ConversationContext с ленивой инициализацией."""
-    global _conversation_context_instance
+    global _conversation_context_instance  # noqa: PLW0603
     if _conversation_context_instance is None:
         _conversation_context_instance = ConversationContext(settings.redis_url)
     return _conversation_context_instance
