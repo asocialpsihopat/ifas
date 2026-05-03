@@ -1,8 +1,8 @@
 """
 SQUASH: Полная схема базы данных (объединяет миграции 002-008)
 
-Revision ID: 009
-Revises: 008
+Revision ID: 009_squash_initial
+Revises: 008_add_multistage_fields
 Create Date: 2026-03-29 00:00:00.000000
 
 Эта миграция объединяет все предыдущие миграции в одну для упрощения истории миграций.
@@ -33,8 +33,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "009"
-down_revision: str | None = "008"
+revision: str = "009_squash_initial"
+down_revision: str | None = "008_add_multistage_fields"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "011_add_reasoning_text"
-down_revision = "010"
+down_revision = "010_rename_is_coherent_to_is_detailed"
 branch_labels = None
 depends_on = None
 

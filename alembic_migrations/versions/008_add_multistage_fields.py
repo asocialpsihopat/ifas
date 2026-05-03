@@ -14,8 +14,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "008"
-down_revision: str | None = "007"
+revision: str = "008_add_multistage_fields"
+down_revision: str | None = "007_add_feedback_chunking_stats"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
