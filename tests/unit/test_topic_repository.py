@@ -1,86 +1,79 @@
-"""Тесты для TopicRepository."""
-
-from unittest.mock import AsyncMock, MagicMock, patch
+"""
+Тести для TopicRepository.
+"""
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models import Topic
 from app.db.repositories.topic_repository import TopicRepository
 
 
-class TestGetTopicsByChunkType:
-    """Тесты для get_topics_by_chunk_type."""
+@pytest.mark.asyncio
+async def test_get_or_create_new(db_session_sqlite: AsyncSession):
+    """Тест створення нової теми."""
+    repo = TopicRepository(db_session_sqlite)
+    topic = await repo.get_or_create("test_lemma")
 
-    @pytest.mark.asyncio
-    async def test_invalid_sort_by_falls_back_to_count(self):
-        """Тест: невалидная сортировка (chunk_type) заменяется на 'count'."""
-        mock_session = AsyncMock(spec=AsyncSession)
-        repo = TopicRepository(mock_session)
+    assert topic is not None
+    assert topic.normalized_name == "test_lemma"
+    assert topic.display_name == "test_lemma"
 
-        # Мокаем результат выполнения запроса
-        mock_result = MagicMock()
-        mock_result.all.return_value = []
-        mock_result.scalar.return_value = 0
-        mock_session.execute.return_value = mock_result
+    # Перевіряємо, що тема збережена в БД
+    stmt = select(Topic).where(Topic.normalized_name == "test_lemma")
+    result = await db_session_sqlite.execute(stmt)
+    db_topic = result.scalar_one()
+    assert db_topic.id == topic.id
 
-        # Передаём невалидный sort_by (например, "problem")
-        topics, total = await repo.get_topics_by_chunk_type(
-            chunk_type="problem", sort_by="problem", sort_order="desc"
-        )
-        # Не должно быть исключения AttributeError
-        assert isinstance(topics, list)
-        assert total == 0
-        # total будет 0, так как mock_scalar() вернёт 0
-        assert total == 0
 
-    @pytest.mark.asyncio
-    async def test_invalid_sort_by_falls_back_to_count(self):
-        """Тест: невалидная сортировка (chunk_type) заменяется на 'count'."""
-        mock_session = AsyncMock(spec=AsyncSession)
-        repo = TopicRepository(mock_session)
+@pytest.mark.asyncio
+async def test_get_or_create_existing(db_session_sqlite: AsyncSession):
+    """Тест отримання існуючої теми."""
+    # Створюємо тему
+    repo = TopicRepository(db_session_sqlite)
+    topic1 = await repo.get_or_create("existing_lemma")
 
-        # Мокаем результат выполнения запроса
-        mock_result = MagicMock()
-        mock_result.all.return_value = []
+    # Отримуємо ту ж тему
+    topic2 = await repo.get_or_create("existing_lemma")
 
-        # Мокаем scalar() для total
-        mock_scalar_result = MagicMock()
-        mock_scalar_result.scalar.return_value = 0
-        mock_session.execute.side_effect = [mock_result, mock_scalar_result]
+    assert topic1.id == topic2.id
+    assert topic2.normalized_name == "existing_lemma"
 
-        # Передаём невалидный sort_by (например, "problem")
-        topics, total = await repo.get_topics_by_chunk_type(
-            chunk_type="problem", sort_by="problem", sort_order="desc"
-        )
-        # Не должно быть исключения AttributeError
-        assert isinstance(topics, list)
 
-    @pytest.mark.asyncio
-    async def test_valid_sort_by_topic(self):
-        """Тест: валидная сортировка 'topic' работает."""
-        mock_session = AsyncMock(spec=AsyncSession)
-        repo = TopicRepository(mock_session)
+@pytest.mark.asyncio
+async def test_get_by_id(db_session_sqlite: AsyncSession):
+    """Тест отримання теми за ID."""
+    repo = TopicRepository(db_session_sqlite)
+    topic = await repo.get_or_create("find_me")
 
-        mock_result = MagicMock()
-        mock_result.all.return_value = []
-        mock_session.execute.return_value = mock_result
+    found = await repo.get_by_id(topic.id)
+    assert found is not None
+    assert found.id == topic.id
 
-        topics, total = await repo.get_topics_by_chunk_type(
-            chunk_type="praise", sort_by="topic", sort_order="asc"
-        )
-        assert isinstance(topics, list)
 
-    @pytest.mark.asyncio
-    async def test_valid_sort_by_median_sentiment(self):
-        """Тест: валидная сортировка 'median_sentiment' работает."""
-        mock_session = AsyncMock(spec=AsyncSession)
-        repo = TopicRepository(mock_session)
+@pytest.mark.asyncio
+async def test_get_by_id_not_found(db_session_sqlite: AsyncSession):
+    """Тест отримання неіснуючої теми."""
+    repo = TopicRepository(db_session_sqlite)
+    found = await repo.get_by_id(99999)
+    assert found is None
 
-        mock_result = MagicMock()
-        mock_result.all.return_value = []
-        mock_session.execute.return_value = mock_result
 
-        topics, total = await repo.get_topics_by_chunk_type(
-            chunk_type="vibe", sort_by="median_sentiment", sort_order="desc"
-        )
-        assert isinstance(topics, list)
+@pytest.mark.asyncio
+async def test_get_by_normalized_name(db_session_sqlite: AsyncSession):
+    """Тест отримання теми за normalized_name."""
+    repo = TopicRepository(db_session_sqlite)
+    await repo.get_or_create("unique_name")
+
+    found = await repo.get_by_normalized_name("unique_name")
+    assert found is not None
+    assert found.normalized_name == "unique_name"
+
+
+@pytest.mark.asyncio
+async def test_get_by_normalized_name_not_found(db_session_sqlite: AsyncSession):
+    """Тест отримання теми за неіснуючим ім'ям."""
+    repo = TopicRepository(db_session_sqlite)
+    found = await repo.get_by_normalized_name("non_existent")
+    assert found is None

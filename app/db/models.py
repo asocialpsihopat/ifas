@@ -23,7 +23,6 @@ Classes:
 import uuid
 from datetime import UTC, datetime
 
-import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
@@ -361,14 +360,14 @@ class Chunk(Base):
         Возвращает список тем чанка.
 
         Property для обратной совместимости: извлекает темы
-        из связанных объектов chunk_topics.
+        из связанных объектов chunk_topics через Topic.
 
         Returns:
-            list[str]: Список тем (topic_text).
+            list[str]: Список тем (display_name).
         """
         if not self.chunk_topics:
             return []
-        return [ct.topic_text for ct in self.chunk_topics]
+        return [ct.topic.display_name for ct in self.chunk_topics if ct.topic]
 
     @topics.setter
     def topics(self, value: list[str]) -> None:
@@ -397,17 +396,53 @@ class Chunk(Base):
     )
 
 
+class Topic(Base):
+    """
+    Справочник нормализованных тем.
+
+    Хранит уникальные темы, чтобы избежать дублирования
+    в таблице chunk_topics.
+
+    Attributes:
+        id: Суррогатный первичный ключ.
+        normalized_name: Нормализованное имя (лемма, уникальное).
+        display_name: Имя для отображения (может быть леммой или исходным текстом).
+        created_at: Дата и время создания.
+    """
+
+    __tablename__ = "topics"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, doc="Суррогатный ключ"
+    )
+    normalized_name: Mapped[str] = mapped_column(
+        Text, unique=True, nullable=False, doc="Нормализованное имя (лемма)"
+    )
+    display_name: Mapped[str] = mapped_column(
+        Text, nullable=False, doc="Имя для отображения"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        doc="Дата и время создания",
+    )
+
+    chunk_topics: Mapped[list["ChunkTopic"]] = relationship(
+        "ChunkTopic", back_populates="topic", doc="Связи с чанками"
+    )
+
+    __table_args__ = (Index("ix_topics_normalized_name", "normalized_name"),)
+
+
 class ChunkTopic(Base):
     """
-    Модель для хранения тем чанков с лемматизацией.
-
-    Содержит темы, извлечённые из чанка, с их нормализованной формой.
+    Связь многие-ко-многим между чанками и темами.
 
     Attributes:
         id: UUID идентификатор записи.
         chunk_id: Ссылка на чанк.
-        topic_text: Тема как вернула LLM.
-        topic_normalized: Лемматизированная форма темы.
+        topic_id: Ссылка на тему (topics.id).
         created_at: Дата и время создания.
     """
 
@@ -426,9 +461,12 @@ class ChunkTopic(Base):
         index=True,
         doc="Ссылка на чанк",
     )
-    topic_text: Mapped[str] = mapped_column(Text, nullable=False, doc="Тема как вернула LLM")
-    topic_normalized: Mapped[str] = mapped_column(
-        Text, nullable=False, index=True, doc="Лемматизированная форма темы"
+    topic_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("topics.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        doc="Ссылка на тему",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -440,10 +478,14 @@ class ChunkTopic(Base):
     chunk: Mapped["Chunk"] = relationship(
         "Chunk", back_populates="chunk_topics", doc="Связанный чанк"
     )
+    topic: Mapped["Topic"] = relationship(
+        "Topic", back_populates="chunk_topics", doc="Связанная тема"
+    )
 
     __table_args__ = (
         Index("ix_chunk_topics_chunk_id", "chunk_id"),
-        Index("ix_chunk_topics_topic_normalized", "topic_normalized"),
+        Index("ix_chunk_topics_topic_id", "topic_id"),
+        UniqueConstraint("chunk_id", "topic_id", name="uq_chunk_topics_chunk_id_topic_id"),
     )
 
 

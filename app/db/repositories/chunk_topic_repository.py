@@ -4,8 +4,9 @@
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import join
 
-from app.db.models import ChunkTopic
+from app.db.models import ChunkTopic, Topic
 
 
 class ChunkTopicRepository:
@@ -27,7 +28,7 @@ class ChunkTopicRepository:
 
     async def get_by_chunk_id(self, chunk_id: int) -> list[str]:
         """
-        Возвращает список topic_text для указанного чанка.
+        Возвращает список display_name тем для указанного чанка.
 
         Args:
             chunk_id: ID чанка.
@@ -35,16 +36,20 @@ class ChunkTopicRepository:
         Returns:
             list[str]: Список тем чанка.
         """
-        stmt = select(ChunkTopic.topic_text).where(ChunkTopic.chunk_id == chunk_id)
+        stmt = (
+            select(Topic.display_name)
+            .select_from(join(ChunkTopic, Topic, ChunkTopic.topic_id == Topic.id))
+            .where(ChunkTopic.chunk_id == chunk_id)
+        )
         result = await self.session.execute(stmt)
         return [row[0] for row in result.fetchall()]
 
     async def create_batch(self, topics_data: list[dict]) -> list[ChunkTopic]:
         """
-        Создаёт несколько записей тем чанков.
+        Создаёт несколько записей связей чанк-тема.
 
         Args:
-            topics_data: Список словарей с данными тем.
+            topics_data: Список словарей с ключами chunk_id и topic_id.
 
         Returns:
             list[ChunkTopic]: Созданные записи.
@@ -53,8 +58,7 @@ class ChunkTopicRepository:
         for data in topics_data:
             topic = ChunkTopic(
                 chunk_id=data["chunk_id"],
-                topic_text=data["topic_text"],
-                topic_normalized=data["topic_normalized"],
+                topic_id=data["topic_id"],
             )
             topics.append(topic)
         self.session.add_all(topics)

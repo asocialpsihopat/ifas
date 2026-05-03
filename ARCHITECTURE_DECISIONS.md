@@ -1410,3 +1410,25 @@ New decisions should be added with date, context, decision, and consequences.
   - Все сервисы (эмбеддинги, админка) должны использовать `ChunkTopicRepository`.
   - При рефакторинге старые тесты очищены от `mock_chunk.topics`.
   - Шаблоны Jinja2 используют `chunk_topics_map`, передаваемый из роутера.
+
+## AD-054: Нормализация тем через таблицу-справочник topics
+
+- **Дата**: 2026-05-03
+- **Контекст**: Таблица `chunk_topics` хранила темы в денормализованном виде (`topic_text`, `topic_normalized`). Это приводило к дублированию строк при совпадении лемм.
+- **Решение**:
+  - Создать таблицу `topics` (id SERIAL PRIMARY KEY, normalized_name TEXT UNIQUE, display_name TEXT).
+  - Добавить в `chunk_topics` внешний ключ `topic_id REFERENCES topics(id)`.
+  - Перенести данные: заполнить `topics` уникальными `topic_normalized`, обновить `chunk_topics.topic_id`.
+  - Удалить колонки `topic_text` и `topic_normalized` из `chunk_topics`.
+  - Добавить уникальность `UNIQUE(chunk_id, topic_id)`.
+  - Создать `TopicRepository` для работы со справочником (метод `get_or_create`).
+  - Обновить `ChunkTopicRepository` для работы с `topic_id`.
+  - Обновить аналитику (`analytics_repository.py`) для JOIN с `topics` и использования `Topic.display_name`.
+- **Преимущества**:
+  - Устранение дублирования тем (нормализация).
+  - Возможность централизованного управления именами тем.
+  - Упрощение запросов аналитики через JOIN с одной таблицей.
+- **Последствия**:
+  - При чанкинге теперь вызывается `TopicRepository.get_or_create()` для каждой темы.
+  - Миграция `018_normalize_topics.py` выполняет тяжёлые операции `UPDATE` и `ALTER TABLE`.
+  - Старая модель `ChunkTopic` с `topic_text`/`topic_normalized` больше не существует.

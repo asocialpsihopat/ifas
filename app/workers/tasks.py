@@ -39,6 +39,7 @@ from app.db.database import worker_session
 from app.db.dto import FeedbackInput, LLMMetrics
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, SourceFeedbackRepository
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
+from app.db.repositories.topic_repository import TopicRepository
 from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
 from app.llm.base import ChunkResult
 from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
@@ -903,8 +904,11 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                 "relations_created": 0,
             }
 
+        # Prepare data for creating chunks and embeddings
+        chunks_to_create = []
         chunks_for_embedding: list[ChunkData] = []
-        for (feedback_id, chunk), embedding in zip(all_chunks, embeddings, strict=True):
+        
+        for feedback_id, chunk in all_chunks:
             chunk_text = chunk.text
 
             # Определяем position (порядковый номер в рамках feedback_id)
@@ -939,7 +943,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                 {
                     "feedback_id": feedback_id,
                     "text": chunk_text,
-                    "embedding": embedding,
+                    "embedding": None,  # Будет заполнено через embed_texts
                     "sentiment": chunk.sentiment,
                     "chunk_type": chunk.chunk_type,
                     "position": current_position,
@@ -954,8 +958,9 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         if chunks_to_create:
             chunks_created = await chunk_repo.create_batch(chunks_to_create)
 
-        # Заполняем таблицу chunk_topics
+        # Заполняем таблицу chunk_topics через справочник topics
         chunk_topic_repo = ChunkTopicRepository(session)
+        topic_repo = TopicRepository(session)
         topics_to_create = []
 
         for idx, (_feedback_id, chunk) in enumerate(all_chunks):
@@ -973,7 +978,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                 # Удаляем старые темы (для rechunk)
                 await chunk_topic_repo.delete_by_chunk_id(created_chunk.id)
 
-                # Для каждой темы из chunk.topics создаём запись
+                # Для каждой темы из chunk.topics получаем topic_id
                 if chunk.topics:
                     for topic_text in chunk.topics:
                         topic_normalized = lemmatize_text(topic_text)
@@ -981,15 +986,16 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         if not topic_normalized:
                             topic_normalized = topic_text.lower()
 
+                        # Получаем или создаём тему в справочнике
+                        topic = await topic_repo.get_or_create(topic_normalized)
                         topics_to_create.append(
                             {
                                 "chunk_id": created_chunk.id,
-                                "topic_text": topic_text,
-                                "topic_normalized": topic_normalized,
+                                "topic_id": topic.id,
                             }
                         )
 
-        # Создаём все темы одним батчем
+        # Создаём все связи одним батчем
         if topics_to_create:
             await chunk_topic_repo.create_batch(topics_to_create)
 
@@ -1007,12 +1013,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                 )
             )
 
-        chunk_id_map: dict[str, int] = {}
-        for i, (_, chunk) in enumerate(all_chunks):
-            if i < len(chunks_created):
-                chunk_id_map[chunk.chunk_id] = chunks_created[i].id
-                relations_created_count = 0  # отключено
-
         await session.commit()
 
         logger.info(
@@ -1020,7 +1020,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             feedback_ids=feedback_ids,
             feedbacks_processed=len(valid_feedback_ids),
             chunks_created=len(chunks_created),
-            relations_created=relations_created_count,
+            relations_created=0,  # отключено
             stage=stage,
             batch_id=batch_id,
         )

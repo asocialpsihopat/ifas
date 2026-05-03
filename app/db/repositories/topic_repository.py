@@ -1,53 +1,16 @@
-from sqlalchemy import Integer, asc, desc, func, select
+"""
+Репозиторий для работы со справочником тем (topics).
+"""
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import join
 
-from app.core.logging import get_logger
-from app.db.exceptions import DatabaseOperationError
-from app.db.models import Chunk, ChunkTopic
-
-logger = get_logger(__name__)
-
-
-def _calculate_median(values: list[float]) -> float | None:
-    """Calculate median of a list of values."""
-    if not values:
-        return None
-    sorted_vals = sorted(values)
-    n = len(sorted_vals)
-    if n % 2 == 1:
-        return sorted_vals[n // 2]
-    return (sorted_vals[n // 2 - 1] + sorted_vals[n // 2]) / 2
-
-
-def _validate_sort_by(sort_by: str) -> str:
-    """Validate and normalize sort_by parameter."""
-    aliases = {
-        "median": "median_sentiment",
-        "total": "count",
-    }
-    sort_by = aliases.get(sort_by, sort_by)
-    allowed = {
-        "topic",
-        "count",
-        "median_sentiment",
-        "praise",
-        "problem",
-        "proposal",
-        "solution",
-        "vibe",
-    }
-    if sort_by not in allowed:
-        return "count"
-    return sort_by
+from app.db.models import Topic
 
 
 class TopicRepository:
     """
-    Репозиторий для работы с темами чанков.
-
-    Предоставляет методы для получения агрегированной информации
-    о темах из таблицы chunks.
+    Репозиторий для работы с таблицей topics.
 
     Attributes:
         session: Асинхронная сессия SQLAlchemy.
@@ -62,430 +25,53 @@ class TopicRepository:
         """
         self.session = session
 
-    async def get_topics_summary(
-        self,
-        limit: int = 100,
-        offset: int = 0,
-        sort_by: str = "count",
-        sort_order: str = "desc",
-    ) -> tuple[list[dict], int]:
+    async def get_or_create(self, normalized_name: str) -> Topic:
         """
-        Получает сводку по всем темам.
+        Возвращает тему по normalized_name или создаёт новую.
 
         Args:
-            limit: Максимальное количество результатов.
-            offset: Смещение для пагинации.
-            sort_by: Поле для сортировки (topic, count, median_sentiment).
-            sort_order: Направление сортировки (asc, desc).
+            normalized_name: Нормализованное имя темы (лемма).
 
         Returns:
-            tuple[list[dict], int]: Список тем с агрегированными данными и общее количество уникальных тем.
+            Topic: Объект темы.
         """
-        try:
-            sort_by = _validate_sort_by(sort_by)
-            sort_order = sort_order.lower()
-            sort_direction = desc if sort_order == "desc" else asc
+        stmt = select(Topic).where(Topic.normalized_name == normalized_name)
+        result = await self.session.execute(stmt)
+        topic = result.scalar_one_or_none()
 
-            # Используем JOIN с chunk_topics вместо unnest(Chunk.topics)
-            topic_chunk_join = (
-                select(
-                    ChunkTopic.topic_text.label("topic"),
-                    Chunk.id,
-                    Chunk.feedback_id,
-                    Chunk.sentiment,
-                    Chunk.chunk_type,
-                )
-                .select_from(join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id))
-                .subquery()
-            )
+        if topic:
+            return topic
 
-            count_stmt = select(
-                topic_chunk_join.c.topic,
-                func.count(topic_chunk_join.c.id).label("total"),
-                func.sum(func.cast(topic_chunk_join.c.chunk_type == "praise", Integer)).label(
-                    "praise"
-                ),
-                func.sum(func.cast(topic_chunk_join.c.chunk_type == "problem", Integer)).label(
-                    "problem"
-                ),
-                func.sum(func.cast(topic_chunk_join.c.chunk_type == "proposal", Integer)).label(
-                    "proposal"
-                ),
-                func.sum(func.cast(topic_chunk_join.c.chunk_type == "solution", Integer)).label(
-                    "solution"
-                ),
-                func.sum(func.cast(topic_chunk_join.c.chunk_type == "vibe", Integer)).label("vibe"),
-                func.array_agg(topic_chunk_join.c.sentiment).label("sentiments"),
-                func.array_agg(topic_chunk_join.c.chunk_type).label("chunk_types"),
-            ).group_by(topic_chunk_join.c.topic)
+        topic = Topic(normalized_name=normalized_name, display_name=normalized_name)
+        self.session.add(topic)
+        await self.session.flush()
+        await self.session.refresh(topic)
+        return topic
 
-            order_by_factories = {
-                "topic": lambda: func.lower(topic_chunk_join.c.topic),
-                "count": lambda: func.count(topic_chunk_join.c.id),
-                "median_sentiment": lambda: func.avg(topic_chunk_join.c.sentiment),
-                "praise": lambda: func.sum(
-                    func.cast(topic_chunk_join.c.chunk_type == "praise", Integer)
-                ),
-                "problem": lambda: func.sum(
-                    func.cast(topic_chunk_join.c.chunk_type == "problem", Integer)
-                ),
-                "proposal": lambda: func.sum(
-                    func.cast(topic_chunk_join.c.chunk_type == "proposal", Integer)
-                ),
-                "solution": lambda: func.sum(
-                    func.cast(topic_chunk_join.c.chunk_type == "solution", Integer)
-                ),
-                "vibe": lambda: func.sum(
-                    func.cast(topic_chunk_join.c.chunk_type == "vibe", Integer)
-                ),
-            }
-
-            if sort_by in order_by_factories:
-                count_stmt = count_stmt.order_by(sort_direction(order_by_factories[sort_by]()))
-
-            total_stmt = select(func.count()).select_from(
-                select(topic_chunk_join.c.topic).distinct().subquery()
-            )
-            total_result = await self.session.execute(total_stmt)
-            total = total_result.scalar() or 0
-
-            count_stmt = count_stmt.limit(limit).offset(offset)
-            result = await self.session.execute(count_stmt)
-            rows = result.all()
-
-            topics = []
-            for row in rows:
-                sentiments: list[float] = []
-                chunk_types = row.chunk_types or []
-                raw_sentiments = row.sentiments or []
-                sentiment_by_type: dict[str, list[float]] = {
-                    "praise": [],
-                    "problem": [],
-                    "proposal": [],
-                    "solution": [],
-                    "vibe": [],
-                }
-                for s, ct in zip(raw_sentiments, chunk_types, strict=True):
-                    if s is not None:
-                        sentiment = float(s)
-                        sentiments.append(sentiment)
-                        if ct in sentiment_by_type:
-                            sentiment_by_type[ct].append(sentiment)
-                topics.append(
-                    {
-                        "topic": row.topic,
-                        "total": row.total or 0,
-                        "praise": row.praise or 0,
-                        "problem": row.problem or 0,
-                        "proposal": row.proposal or 0,
-                        "solution": row.solution or 0,
-                        "vibe": row.vibe or 0,
-                        "total_median_sentiment": _calculate_median(sentiments),
-                        "praise_median_sentiment": _calculate_median(sentiment_by_type["praise"]),
-                        "problem_median_sentiment": _calculate_median(sentiment_by_type["problem"]),
-                        "proposal_median_sentiment": _calculate_median(
-                            sentiment_by_type["proposal"]
-                        ),
-                        "solution_median_sentiment": _calculate_median(
-                            sentiment_by_type["solution"]
-                        ),
-                        "vibe_median_sentiment": _calculate_median(sentiment_by_type["vibe"]),
-                    }
-                )
-
-            return topics, total
-        except Exception as e:
-            logger.error(
-                "topics_summary_failed",
-                operation="get_topics_summary",
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить сводку по темам",
-                operation="get_topics_summary",
-                original_error=e,
-            ) from e
-
-    async def get_topics_totals(self) -> dict[str, int]:
+    async def get_by_id(self, topic_id: int) -> Topic | None:
         """
-        Возвращает агрегированные суммы по всем типам чанков.
-
-        Выполняет один SQL-запрос с SUM() вместо загрузки всех данных.
-
-        Returns:
-            dict[str, int]: {praise: N, problem: N, solution: N, proposal: N, vibe: N, total: N}
-        """
-        try:
-            # Используем JOIN с chunk_topics вместо unnest(Chunk.topics)
-            topic_chunk_join = (
-                select(
-                    ChunkTopic.topic_text.label("topic"),
-                    func.sum(func.cast(Chunk.chunk_type == "praise", Integer)).label("praise"),
-                    func.sum(func.cast(Chunk.chunk_type == "problem", Integer)).label("problem"),
-                    func.sum(func.cast(Chunk.chunk_type == "solution", Integer)).label("solution"),
-                    func.sum(func.cast(Chunk.chunk_type == "proposal", Integer)).label("proposal"),
-                    func.sum(func.cast(Chunk.chunk_type == "vibe", Integer)).label("vibe"),
-                )
-                .select_from(join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id))
-                .group_by(ChunkTopic.topic)
-                .subquery()
-            )
-
-            result = await self.session.execute(
-                select(
-                    func.sum(topic_chunk_join.c.praise).label("praise"),
-                    func.sum(topic_chunk_join.c.problem).label("problem"),
-                    func.sum(topic_chunk_join.c.solution).label("solution"),
-                    func.sum(topic_chunk_join.c.proposal).label("proposal"),
-                    func.sum(topic_chunk_join.c.vibe).label("vibe"),
-                    func.sum(
-                        topic_chunk_join.c.praise
-                        + topic_chunk_join.c.problem
-                        + topic_chunk_join.c.solution
-                        + topic_chunk_join.c.proposal
-                        + topic_chunk_join.c.vibe
-                    ).label("total"),
-                )
-            )
-            row = result.one()
-            return {
-                "praise": int(row.praise or 0),
-                "problem": int(row.problem or 0),
-                "solution": int(row.solution or 0),
-                "proposal": int(row.proposal or 0),
-                "vibe": int(row.vibe or 0),
-                "total": int(row.total or 0),
-            }
-        except Exception as e:
-            logger.error(
-                "topics_totals_failed",
-                operation="get_topics_totals",
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить суммы по темам",
-                operation="get_topics_totals",
-                original_error=e,
-            ) from e
-
-    async def get_topics_by_chunk_type(
-        self,
-        chunk_type: str,
-        limit: int = 100,
-        offset: int = 0,
-        sort_by: str = "count",
-        sort_order: str = "desc",
-    ) -> tuple[list[dict], int]:
-        """
-        Получает темы для конкретного типа чанка.
+        Возвращает тему по ID.
 
         Args:
-            chunk_type: Тип чанка (praise, problem, proposal, solution, vibe).
-            limit: Максимальное количество результатов.
-            offset: Смещение для пагинации.
-            sort_by: Поле для сортировки (topic, count, median_sentiment).
-            sort_order: Направление сортировки (asc, desc).
+            topic_id: ID темы.
 
         Returns:
-            tuple[list[dict], int]: Список тем с агрегированными данными и общее количество.
+            Topic | None: Объект темы или None.
         """
-        try:
-            # Валидация sort_by для фильтрованной таблицы (только topic, count, median_sentiment)
-            valid_sort_fields = {"topic", "count", "median_sentiment"}
-            if sort_by not in valid_sort_fields:
-                sort_by = "count"  # Значение по умолчанию
-            sort_order = sort_order.lower()
-            sort_direction = desc if sort_order == "desc" else asc
+        stmt = select(Topic).where(Topic.id == topic_id)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
 
-            # Используем JOIN с chunk_topics вместо unnest(Chunk.topics)
-            topic_chunk_join = (
-                select(
-                    ChunkTopic.topic_text.label("topic"),
-                    Chunk.id,
-                    Chunk.feedback_id,
-                    Chunk.sentiment,
-                )
-                .select_from(join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id))
-                .where(Chunk.chunk_type == chunk_type)
-                .subquery()
-            )
-
-            count_stmt = select(
-                topic_chunk_join.c.topic,
-                func.count(topic_chunk_join.c.id).label("count"),
-                func.array_agg(topic_chunk_join.c.sentiment).label("sentiments"),
-                func.array_agg(topic_chunk_join.c.feedback_id).label("feedback_ids"),
-            ).group_by(topic_chunk_join.c.topic)
-
-            order_by_factories = {
-                "topic": lambda: func.lower(topic_chunk_join.c.topic),
-                "count": lambda: func.count(topic_chunk_join.c.id),
-                "median_sentiment": lambda: func.avg(topic_chunk_join.c.sentiment),
-            }
-
-            if sort_by in order_by_factories:
-                count_stmt = count_stmt.order_by(sort_direction(order_by_factories[sort_by]()))
-
-            total_stmt = select(func.count()).select_from(
-                select(topic_chunk_join.c.topic).distinct().subquery()
-            )
-            total_result = await self.session.execute(total_stmt)
-            total = total_result.scalar() or 0
-
-            count_stmt = count_stmt.limit(limit).offset(offset)
-            result = await self.session.execute(count_stmt)
-            rows = result.all()
-
-            topics = []
-            for row in rows:
-                sentiments = [float(s) for s in row.sentiments if s is not None]
-                unique_feedbacks = len([f for f in row.feedback_ids if f is not None])
-                topics.append(
-                    {
-                        "topic": row.topic,
-                        "count": row.count,
-                        "median_sentiment": _calculate_median(sentiments),
-                        "unique_feedbacks": unique_feedbacks,
-                    }
-                )
-
-            return topics, total
-        except Exception as e:
-            logger.error(
-                "topics_by_chunk_type_failed",
-                operation="get_topics_by_chunk_type",
-                chunk_type=chunk_type,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить темы по типу чанка",
-                operation="get_topics_by_chunk_type",
-                original_error=e,
-            ) from e
-
-    async def get_topic_details(
-        self,
-        topic_name: str,
-        chunk_type: str | None = None,
-        limit: int = 50,
-        offset: int = 0,
-    ) -> dict:
+    async def get_by_normalized_name(self, normalized_name: str) -> Topic | None:
         """
-        Получает детальную информацию о конкретной теме.
+        Возвращает тему по normalized_name.
 
         Args:
-            topic_name: Название темы.
-            chunk_type: Опциональный фильтр по типу чанка.
-            limit: Максимальное количество чанков.
-            offset: Смещение для пагинации.
+            normalized_name: Нормализованное имя.
 
         Returns:
-            dict: Информация о теме включая список чанков.
+            Topic | None: Объект темы или None.
         """
-        try:
-            # Используем JOIN с chunk_topics вместо Chunk.topics.contains
-            topic_join = join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id)
-            base_filter = ChunkTopic.topic_text == topic_name
-
-            stmt = (
-                select(Chunk)
-                .select_from(topic_join)
-                .where(base_filter)
-            )
-
-            if chunk_type:
-                stmt = stmt.where(Chunk.chunk_type == chunk_type)
-
-            count_stmt = (
-                select(func.count(Chunk.id))
-                .select_from(topic_join)
-                .where(base_filter)
-            )
-            if chunk_type:
-                count_stmt = count_stmt.where(Chunk.chunk_type == chunk_type)
-
-            total_result = await self.session.execute(count_stmt)
-            total = total_result.scalar() or 0
-
-            unique_feedbacks_stmt = (
-                select(func.count(func.distinct(Chunk.feedback_id)))
-                .select_from(topic_join)
-                .where(base_filter)
-            )
-            if chunk_type:
-                unique_feedbacks_stmt = unique_feedbacks_stmt.where(Chunk.chunk_type == chunk_type)
-            unique_result = await self.session.execute(unique_feedbacks_stmt)
-            unique_feedbacks = unique_result.scalar() or 0
-
-            sentiment_stmt = (
-                select(
-                    func.avg(Chunk.sentiment).label("avg"),
-                    func.min(Chunk.sentiment).label("min"),
-                    func.max(Chunk.sentiment).label("max"),
-                )
-                .select_from(topic_join)
-                .where(base_filter)
-            )
-            if chunk_type:
-                sentiment_stmt = sentiment_stmt.where(Chunk.chunk_type == chunk_type)
-            sentiment_result = await self.session.execute(sentiment_stmt)
-            sentiment_row = sentiment_result.one()
-
-            stmt = stmt.order_by(Chunk.sentiment.desc()).limit(limit).offset(offset)
-            result = await self.session.execute(stmt)
-            chunks = result.scalars().all()
-
-            chunk_data = []
-            for chunk in chunks:
-                chunk_data.append(
-                    {
-                        "id": chunk.id,
-                        "text": chunk.text,
-                        "sentiment": chunk.sentiment,
-                        "chunk_type": chunk.chunk_type,
-                        "feedback_id": chunk.feedback_id,
-                        "created_at": chunk.created_at.isoformat() if chunk.created_at else None,
-                    }
-                )
-
-            # Подсчёт чанков по типам для данной темы
-            counts_stmt = (
-                select(Chunk.chunk_type, func.count(Chunk.id))
-                .select_from(topic_join)
-                .where(base_filter)
-                .group_by(Chunk.chunk_type)
-            )
-            counts_result = await self.session.execute(counts_stmt)
-            counts_by_type = {
-                "praise": 0,
-                "problem": 0,
-                "solution": 0,
-                "proposal": 0,
-                "vibe": 0,
-            }
-            for row in counts_result.all():
-                counts_by_type[row.chunk_type] = row.count
-
-            return {
-                "topic": topic_name,
-                "total_count": total,
-                "total_chunks": total,
-                "unique_feedbacks": unique_feedbacks,
-                "avg_sentiment": float(sentiment_row.avg) if sentiment_row.avg else None,
-                "min_sentiment": float(sentiment_row.min) if sentiment_row.min else None,
-                "max_sentiment": float(sentiment_row.max) if sentiment_row.max else None,
-                "counts_by_type": counts_by_type,
-                "chunks": chunk_data,
-            }
-        except Exception as e:
-            logger.error(
-                "topic_details_failed",
-                operation="get_topic_details",
-                topic_name=topic_name,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось получить детали темы",
-                operation="get_topic_details",
-                original_error=e,
-            ) from e
+        stmt = select(Topic).where(Topic.normalized_name == normalized_name)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()

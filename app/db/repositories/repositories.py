@@ -330,7 +330,7 @@ class ChunkRepository:
         text: str,
         embedding: list[float] | None = None,
         sentiment: float = 0.0,
-        topics: list[str] | None = None,
+        topic_ids: list[int] | None = None,
         chunk_type: str = "общее",
     ) -> Chunk:
         """
@@ -341,7 +341,7 @@ class ChunkRepository:
             text: Текст чанка.
             embedding: Векторное представление (опционально).
             sentiment: Сентимент (от -1 до 1).
-            topics: Список тем на русском языке.
+            topic_ids: Список ID тем (из таблицы topics).
             chunk_type: Тип чанка (praises/problems/proposals/solutions/vibe/general).
 
         Returns:
@@ -359,11 +359,12 @@ class ChunkRepository:
             self.session.add(chunk)
             await self.session.flush()  # Получаем chunk.id
 
-            # Сохраняем темы в таблицу chunk_topics
-            if topics:
+            # Сохраняем связи чанк-тема в таблицу chunk_topics
+            if topic_ids:
                 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
                 topic_repo = ChunkTopicRepository(self.session)
-                await topic_repo.create_batch(chunk.id, topics)
+                topics_data = [{"chunk_id": chunk.id, "topic_id": tid} for tid in topic_ids]
+                await topic_repo.create_batch(topics_data)
 
             await self.session.refresh(chunk)
             logger.debug("chunk_created", chunk_id=chunk.id, feedback_id=feedback_id)
