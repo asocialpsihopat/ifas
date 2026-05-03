@@ -228,6 +228,7 @@ async def view_feedback(
         feedback_repo = FeedbackRepository(session)
         chunk_repo = ChunkRepository(session)
         feedback_answer_repo = FeedbackAnswerRepository(session)
+        chunk_topic_repo = ChunkTopicRepository(session)
 
         feedback = await feedback_repo.get_by_id(feedback_id)
         if not feedback:
@@ -238,7 +239,11 @@ async def view_feedback(
         answers = {fa.question_type: fa.answer_text for fa in feedback_answers}
         answers_by_type = {fa.question_type: fa for fa in feedback_answers}
 
-    chunk_map = {c.id: c for c in chunks}
+        # Создаём мапу chunk_id -> список тем
+        chunk_topics_map = {}
+        for chunk in chunks:
+            topic_names = await chunk_topic_repo.get_by_chunk_id(chunk.id)
+            chunk_topics_map[chunk.id] = topic_names
 
     return templates.TemplateResponse(
         "feedbacks/detail.html",
@@ -249,7 +254,7 @@ async def view_feedback(
             "answers_by_type": answers_by_type,
             "feedback_answers": feedback_answers,
             "chunks": chunks,
-            "chunk_map": chunk_map,
+            "chunk_topics_map": chunk_topics_map,
             "title": f"Отзыв #{feedback_id}",
             "emojis": get_app_settings().emojis,
             "chunk_type_names": get_app_settings().chunk_type_names,
