@@ -1469,3 +1469,24 @@ New decisions should be added with date, context, decision, and consequences.
 - **Последствия**:
   - Увеличение времени ответа (два поиска вместо одного).
   - Зависимость от BM25 индекса (строится при старте).
+
+### AD-053: Разделение TopicRepository и AnalyticsRepository
+
+- **Дата**: 2026-05-04
+- **Контекст**: В проекте было два класса с одинаковым именем `TopicRepository`:
+  1. `app/db/repositories/topic_repository.py` — базовый CRUD для таблицы `topics` (методы `get_or_create`, `get_by_id`, `get_by_normalized_name`)
+  2. `app/db/repositories/analytics_repository.py` — аналитические запросы по темам (методы `get_topics_summary`, `get_topics_totals`, `get_topics_by_chunk_type`, `get_topic_details`)
+
+  Это создавало конфликт имён: `app/api/admin.py` импортировал базовый `TopicRepository`, но вызывал методы аналитического репозитория.
+
+- **Решение**: Переименовать аналитический репозиторий в `AnalyticsRepository`:
+  - `analytics_repository.py`: `class TopicRepository:` → `class AnalyticsRepository:`
+  - `app/db/repositories/__init__.py`: добавлен экспорт `AnalyticsRepository`
+  - `app/api/admin.py`: обновлён импорт и использование
+  - `tests/unit/test_repositories.py`, `tests/unit/test_admin_api.py`: обновлены импорты и моки
+
+- **Последствия**:
+  - ✅ Устранён конфликт имён — теперь два чётко разделённых класса
+  - ✅ `TopicRepository` (basic CRUD) используется в `app/workers/tasks.py`, `app/bot/handlers.py` для `get_or_create()`
+  - ✅ `AnalyticsRepository` используется в `app/api/admin.py` для аналитических запросов
+  - ✅ Улучшена читаемость кода — по имени класса понятна его ответственность
