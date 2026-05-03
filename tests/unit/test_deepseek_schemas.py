@@ -37,12 +37,10 @@ class TestChunkResponse:
             chunk_type="praise",
             text="Отличная атмосфера",
             sentiment=0.8,
-            topics=["атмосфера", "персонал"],
         )
 
         assert chunk.chunk_type == "praise"
         assert chunk.sentiment == 0.8
-        assert len(chunk.topics) == 2
 
     def test_sentiment_bounds(self):
         """Тест границ тональности."""
@@ -60,11 +58,8 @@ class TestChunkResponse:
 
     def test_empty_topics(self):
         """Тест пустых тем."""
-        chunk = ChunkResponse(chunk_type="test", text="text", sentiment=0.0, topics=[])
-        assert chunk.topics == []
+        chunk = ChunkResponse(chunk_type="test", text="text", sentiment=0.0)
 
-        chunk2 = ChunkResponse(chunk_type="test", text="text", sentiment=0.0, topics=["", "  "])
-        assert chunk2.topics == []
 
 
 class TestAnswerDetailResponse:
@@ -76,13 +71,11 @@ class TestAnswerDetailResponse:
             headline="Заголовок",
             sentiment=0.6,
             is_detailed=True,
-            detailed_topics=["тема1", "тема2"],
         )
 
         assert detail.headline == "Заголовок"
         assert detail.sentiment == 0.6
         assert detail.is_detailed is True
-        assert len(detail.detailed_topics) == 2
 
     def test_optional_fields(self):
         """Тест опциональных полей."""
@@ -91,7 +84,6 @@ class TestAnswerDetailResponse:
         assert detail.headline is None
         assert detail.sentiment == 0.0
         assert detail.is_detailed is True
-        assert detail.detailed_topics == []
 
 
 class TestFeedbackSummaryResponse:
@@ -109,7 +101,6 @@ class TestFeedbackSummaryResponse:
 
         assert summary.overall_sentiment == 0.7
         assert summary.headline == "Главный заголовок"
-        assert len(summary.main_topics) == 2
 
 
 class TestFeedbackResponse:
@@ -120,7 +111,7 @@ class TestFeedbackResponse:
         feedback = Stage1FeedbackResponse(
             feedback_id=1,
             chunks=[
-                ChunkResponse(chunk_type="praise", text="Отлично", sentiment=0.9, topics=["сервис"])
+                ChunkResponse(chunk_type="praise", text="Отлично", sentiment=0.9),
             ],
             answers_basics={"praise": AnswerBasicResponse(sentiment=0.9, is_detailed=True)},
         )
@@ -169,7 +160,6 @@ class TestValidateBatchResponse:
                             "chunk_type": "praise",
                             "text": "Отличная атмосфера",
                             "sentiment": 0.8,
-                            "topics": ["атмосфера"],
                         }
                     ],
                     "answers_basics": {},
@@ -193,7 +183,6 @@ class TestValidateBatchResponse:
                             "chunk_type": "praise",
                             "text": "text",
                             "sentiment": 2.0,  # Недопустимое значение
-                            "topics": [],
                         }
                     ],
                     "answers_basics": {},
@@ -214,7 +203,6 @@ class TestValidateBatchResponse:
                             "chunk_type": "praise",
                             "text": "text",
                             "sentiment": 0.5,
-                            "topics": [],
                         }
                     ],
                     "answers_basics": {},
@@ -239,7 +227,6 @@ class TestBuildFeedbackResultFromValidated:
                     chunk_type="praise",
                     text="Отличная атмосфера",
                     sentiment=0.8,
-                    topics=["атмосфера", "персонал"],
                     chunk_id="chunk_1",
                 )
             ],
@@ -262,7 +249,6 @@ class TestBuildFeedbackResultFromValidated:
         assert len(result.chunks) == 1
         assert result.chunks[0].text == "Отличная атмосфера"
         assert result.chunks[0].sentiment == 0.8
-        assert "атмосфера" in result.chunks[0].topics
         assert "praise" in result.answers_details
         assert result.answers_details["praise"].headline == "Хороший сервис"
         assert result.feedback_summary.overall_sentiment == 0.75
@@ -283,7 +269,6 @@ class TestParseFeedbacksResults:
                             "chunk_type": "praise",
                             "text": "Отличная работа",
                             "sentiment": 0.9,
-                            "topics": ["работа"],
                         }
                     ],
                 }
@@ -319,7 +304,6 @@ class TestParseFeedbacksResults:
                             "chunk_type": "problem",
                             "text": "Долгая загрузка",
                             "sentiment": -0.6,
-                            "topics": ["производительность"],
                         }
                     ],
                 }

@@ -7,7 +7,8 @@
 - **Reasoning**: включён (`reasoning_enabled: true`, `reasoning_effort: medium`)
 - **Температура**: 0.3
 - **Результат**:
-  - Чанки (chunk_type, text, sentiment, topics до 3)
+  - Чанки (chunk_type, text, sentiment)
+  - Темы чанков сохраняются в таблице `chunk_topics` (до 3 на чанк)
   - `answers_basics` — sentiment и is_detailed для каждого ответа
   - Обновление `processing_stage = "stage1"`
 - **Function Calling**: `TOOL_STAGE1_CHUNKING` в `app/llm/base.py`

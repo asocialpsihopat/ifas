@@ -353,12 +353,18 @@ class ChunkRepository:
                 text=text,
                 embedding=embedding,
                 sentiment=sentiment,
-                topics=topics or [],
                 chunk_type=chunk_type,
                 created_at=datetime.now(UTC),
             )
             self.session.add(chunk)
-            await self.session.flush()
+            await self.session.flush()  # Получаем chunk.id
+
+            # Сохраняем темы в таблицу chunk_topics
+            if topics:
+                from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
+                topic_repo = ChunkTopicRepository(self.session)
+                await topic_repo.create_batch(chunk.id, topics)
+
             await self.session.refresh(chunk)
             logger.debug("chunk_created", chunk_id=chunk.id, feedback_id=feedback_id)
 
@@ -397,7 +403,6 @@ class ChunkRepository:
                     text=data["text"],
                     embedding=data.get("embedding"),
                     sentiment=data.get("sentiment", 0.0),
-                    topics=data.get("topics", []),
                     chunk_type=data.get("chunk_type", "общее"),
                     position=data.get("position"),
                     start_char=data.get("start_char"),

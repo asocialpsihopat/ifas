@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import ClassVar, TypedDict
 
 import yaml
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.dto import FeedbackInput
 from app.llm.base import (
@@ -39,7 +40,8 @@ class ChunkData(TypedDict):
 
     text: str
     chunk_type: str
-    topics: list[str]
+    chunk_id: int
+    topics: list[str]  # Темы чанка (для форматирования эмбеддинга)
 
 
 @dataclass
@@ -445,12 +447,15 @@ class EmbeddingService:
         return result.embedding
 
     @skip_llm_call(default_return=None)
-    async def embed_texts(self, chunks: list[ChunkData]) -> list[list[float]] | None:
+    async def embed_texts(
+        self, chunks: list[ChunkData], session: AsyncSession
+    ) -> list[list[float]] | None:
         """
         Генерирует эмбеддинги для списка чанков.
 
         Args:
-            chunks: Список чанков с metadata (text, chunk_type, topics).
+            chunks: Список чанков с metadata (text, chunk_type, chunk_id).
+            session: Сессия БД для получения тем.
 
         Returns:
             list[list[float]] | None: Список векторных представлений или None если LLM отключён.
@@ -459,7 +464,9 @@ class EmbeddingService:
             return []
 
         texts = [
-            format_chunk_for_embedding(chunk["text"], chunk["chunk_type"], chunk["topics"])
+            await format_chunk_for_embedding(
+                chunk["text"], chunk["chunk_type"], chunk["chunk_id"], session
+            )
             for chunk in chunks
         ]
 

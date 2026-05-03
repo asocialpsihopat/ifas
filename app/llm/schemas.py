@@ -24,32 +24,15 @@ def _ensure_list_of_strings(v: Any) -> list[str]:
 
 
 class ChunkResponse(BaseModel):
-    """Модель чанка (Stage 1)."""
+    """Ответ с данными чанка."""
 
-    chunk_type: str = Field(
-        ..., description="Тип чанка (praise, problem, proposal, solution, vibe)"
-    )
-    text: str = Field(..., description="Дословная цитата из ответа")
-    sentiment: float = Field(..., ge=-1.0, le=1.0, description="Тональность от -1 до 1")
-    topics: list[str] = Field(default_factory=list, description="Темы чанка (до 3)")
-    chunk_id: str | None = Field(default=None, description="Опциональный ID")
-
-    @validator("topics", pre=True)
-    @classmethod
-    def ensure_list(cls, v: Any) -> list[str]:
-        return _ensure_list_of_strings(v)
-
-
-class AnswerBasicResponse(BaseModel):
-    """Базовые метаданные ответа (Stage 1)."""
-
-    sentiment: float = Field(..., ge=-1.0, le=1.0, description="Тональность ответа")
-    is_detailed: bool = Field(..., description="Развёрнутость ответа")
+    chunk_type: str = Field(..., description="Тип чанка")
+    text: str = Field(..., description="Текст чанка")
+    sentiment: float = Field(..., ge=-1.0, le=1.0, description="Сентимент от -1 до 1")
 
 
 class AnswerDetailResponse(BaseModel):
     """Детали ответа (Stage 2)."""
-
     headline: str | None = Field(None, description="Эмоциональный заголовок")
     sentiment: float = Field(0.0, ge=-1.0, le=1.0)
     is_detailed: bool = Field(True)
@@ -59,6 +42,12 @@ class AnswerDetailResponse(BaseModel):
     @classmethod
     def ensure_list(cls, v: Any) -> list[str]:
         return _ensure_list_of_strings(v)
+
+
+class AnswerBasicResponse(BaseModel):
+    """Базовые метаданные ответа (Stage 1)."""
+    sentiment: float = Field(..., ge=-1.0, le=1.0, description="Тональность ответа")
+    is_detailed: bool = Field(..., description="Развёрнутость ответа")
 
 
 class FeedbackSummaryResponse(BaseModel):

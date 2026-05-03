@@ -9,24 +9,31 @@ Functions:
     format_question_for_embedding: Форматирует текст вопроса с префиксом.
 """
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import get_app_settings
+from app.core.logging import get_logger
+from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 
 
-def format_chunk_for_embedding(
+async def format_chunk_for_embedding(
     text: str,
     chunk_type: str,
-    topics: list[str],
+    chunk_id: int,
+    session: AsyncSession,
 ) -> str:
     """
     Форматирует текст чанка для генерации эмбеддинга.
 
     Добавляет инструкционный префикс для улучшения качества
     эмбеддингов при использовании Qwen3-Embedding-8B.
+    Темы получает из таблицы chunk_topics через ChunkTopicRepository.
 
     Args:
         text: Исходный текст чанка.
         chunk_type: Тип чанка (praise/problem/solution/proposal/vibe).
-        topics: Список тем чанка.
+        chunk_id: ID чанка для получения тем.
+        session: Сессия БД.
 
     Returns:
         str: Отформатированный текст с префиксом или исходный текст.
@@ -43,13 +50,18 @@ def format_chunk_for_embedding(
     if not instruction:
         return text
 
-    topics_str = ", ".join(topics[:3]) if topics else ""
-    if topics_str:
-        topics_part = f" Topics: {topics_str}"
-    else:
-        topics_part = ""
+    # Получаем темы из chunk_topics
+    repo = ChunkTopicRepository(session)
+    topics = await repo.get_by_chunk_id(chunk_id)
 
-    return f"Instruct: {instruction}{topics_part}\nDocument: {text}"
+    if not topics:
+        logger = get_logger(__name__)
+        logger.warning("No topics found for chunk", chunk_id=chunk_id)
+        topics_str = ""
+    else:
+        topics_str = ", ".join(topics[:3])
+        topics_part = f" Topics: {topics_str}"
+        return f"Instruct: {instruction}{topics_part}\nDocument: {text}"
 
 
 def format_question_for_embedding(text: str) -> str:

@@ -317,9 +317,6 @@ class Chunk(Base):
         default=0.0,
         doc="Сентимент: от -1 (очень негативный) до 1 (очень позитивный)",
     )
-    topics: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, default=list, doc="Массив тем/тегов на русском языке (до 3)"
-    )
     chunk_type: Mapped[str] = mapped_column(
         String(20),
         nullable=False,
@@ -358,10 +355,44 @@ class Chunk(Base):
         doc="Темы чанка",
     )
 
+    @property
+    def topics(self) -> list[str]:
+        """
+        Возвращает список тем чанка.
+
+        Property для обратной совместимости: извлекает темы
+        из связанных объектов chunk_topics.
+
+        Returns:
+            list[str]: Список тем (topic_text).
+        """
+        if not self.chunk_topics:
+            return []
+        return [ct.topic_text for ct in self.chunk_topics]
+
+    @topics.setter
+    def topics(self, value: list[str]) -> None:
+        """
+        Устанавливает темы чанка.
+
+        Создаёт объекты ChunkTopic из списка строк.
+        Используется при создании чанка через конструктор.
+
+        Args:
+            value: Список тем (строк).
+        """
+        from app.core.logging import get_logger
+        logger = get_logger(__name__)
+        logger.warning(
+            "Direct assignment to chunk.topics is deprecated. "
+            "Use ChunkTopicRepository instead."
+        )
+        # Не создаём объекты здесь, так как нужен chunk.id (после flush)
+        # Темы должны сохраняться через репозиторий
+
     __table_args__ = (
         Index("ix_chunks_sentiment", "sentiment"),
         Index("ix_chunks_chunk_type", "chunk_type"),
-        Index("ix_chunks_topics", "topics", postgresql_using="gin"),
         Index("ix_chunks_created_at", "created_at"),
     )
 

@@ -1,9 +1,10 @@
-from sqlalchemy import ARRAY, Integer, Text, asc, cast, desc, func, select
+from sqlalchemy import Integer, asc, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import join
 
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
-from app.db.models import Chunk
+from app.db.models import Chunk, ChunkTopic
 
 logger = get_logger(__name__)
 
@@ -85,60 +86,65 @@ class TopicRepository:
             sort_order = sort_order.lower()
             sort_direction = desc if sort_order == "desc" else asc
 
-            unnested_topics = select(
-                func.unnest(Chunk.topics).label("topic"),
-                Chunk.id,
-                Chunk.feedback_id,
-                Chunk.sentiment,
-                Chunk.chunk_type,
-            ).subquery()
+            # Используем JOIN с chunk_topics вместо unnest(Chunk.topics)
+            topic_chunk_join = (
+                select(
+                    ChunkTopic.topic_text.label("topic"),
+                    Chunk.id,
+                    Chunk.feedback_id,
+                    Chunk.sentiment,
+                    Chunk.chunk_type,
+                )
+                .select_from(join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id))
+                .subquery()
+            )
 
             count_stmt = select(
-                unnested_topics.c.topic,
-                func.count(unnested_topics.c.id).label("total"),
-                func.sum(func.cast(unnested_topics.c.chunk_type == "praise", Integer)).label(
+                topic_chunk_join.c.topic,
+                func.count(topic_chunk_join.c.id).label("total"),
+                func.sum(func.cast(topic_chunk_join.c.chunk_type == "praise", Integer)).label(
                     "praise"
                 ),
-                func.sum(func.cast(unnested_topics.c.chunk_type == "problem", Integer)).label(
+                func.sum(func.cast(topic_chunk_join.c.chunk_type == "problem", Integer)).label(
                     "problem"
                 ),
-                func.sum(func.cast(unnested_topics.c.chunk_type == "proposal", Integer)).label(
+                func.sum(func.cast(topic_chunk_join.c.chunk_type == "proposal", Integer)).label(
                     "proposal"
                 ),
-                func.sum(func.cast(unnested_topics.c.chunk_type == "solution", Integer)).label(
+                func.sum(func.cast(topic_chunk_join.c.chunk_type == "solution", Integer)).label(
                     "solution"
                 ),
-                func.sum(func.cast(unnested_topics.c.chunk_type == "vibe", Integer)).label("vibe"),
-                func.array_agg(unnested_topics.c.sentiment).label("sentiments"),
-                func.array_agg(unnested_topics.c.chunk_type).label("chunk_types"),
-            ).group_by(unnested_topics.c.topic)
+                func.sum(func.cast(topic_chunk_join.c.chunk_type == "vibe", Integer)).label("vibe"),
+                func.array_agg(topic_chunk_join.c.sentiment).label("sentiments"),
+                func.array_agg(topic_chunk_join.c.chunk_type).label("chunk_types"),
+            ).group_by(topic_chunk_join.c.topic)
 
-            ORDER_BY_FACTORIES = {
-                "topic": lambda: func.lower(unnested_topics.c.topic),
-                "count": lambda: func.count(unnested_topics.c.id),
-                "median_sentiment": lambda: func.avg(unnested_topics.c.sentiment),
+            order_by_factories = {
+                "topic": lambda: func.lower(topic_chunk_join.c.topic),
+                "count": lambda: func.count(topic_chunk_join.c.id),
+                "median_sentiment": lambda: func.avg(topic_chunk_join.c.sentiment),
                 "praise": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "praise", Integer)
+                    func.cast(topic_chunk_join.c.chunk_type == "praise", Integer)
                 ),
                 "problem": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "problem", Integer)
+                    func.cast(topic_chunk_join.c.chunk_type == "problem", Integer)
                 ),
                 "proposal": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "proposal", Integer)
+                    func.cast(topic_chunk_join.c.chunk_type == "proposal", Integer)
                 ),
                 "solution": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "solution", Integer)
+                    func.cast(topic_chunk_join.c.chunk_type == "solution", Integer)
                 ),
                 "vibe": lambda: func.sum(
-                    func.cast(unnested_topics.c.chunk_type == "vibe", Integer)
+                    func.cast(topic_chunk_join.c.chunk_type == "vibe", Integer)
                 ),
             }
 
-            if sort_by in ORDER_BY_FACTORIES:
-                count_stmt = count_stmt.order_by(sort_direction(ORDER_BY_FACTORIES[sort_by]()))
+            if sort_by in order_by_factories:
+                count_stmt = count_stmt.order_by(sort_direction(order_by_factories[sort_by]()))
 
             total_stmt = select(func.count()).select_from(
-                select(unnested_topics.c.topic).distinct().subquery()
+                select(topic_chunk_join.c.topic).distinct().subquery()
             )
             total_result = await self.session.execute(total_stmt)
             total = total_result.scalar() or 0
@@ -159,7 +165,7 @@ class TopicRepository:
                     "solution": [],
                     "vibe": [],
                 }
-                for s, ct in zip(raw_sentiments, chunk_types):
+                for s, ct in zip(raw_sentiments, chunk_types, strict=True):
                     if s is not None:
                         sentiment = float(s)
                         sentiments.append(sentiment)
@@ -210,32 +216,34 @@ class TopicRepository:
             dict[str, int]: {praise: N, problem: N, solution: N, proposal: N, vibe: N, total: N}
         """
         try:
-            unnested = (
+            # Используем JOIN с chunk_topics вместо unnest(Chunk.topics)
+            topic_chunk_join = (
                 select(
-                    func.unnest(Chunk.topics).label("topic"),
+                    ChunkTopic.topic_text.label("topic"),
                     func.sum(func.cast(Chunk.chunk_type == "praise", Integer)).label("praise"),
                     func.sum(func.cast(Chunk.chunk_type == "problem", Integer)).label("problem"),
                     func.sum(func.cast(Chunk.chunk_type == "solution", Integer)).label("solution"),
                     func.sum(func.cast(Chunk.chunk_type == "proposal", Integer)).label("proposal"),
                     func.sum(func.cast(Chunk.chunk_type == "vibe", Integer)).label("vibe"),
                 )
-                .group_by(func.unnest(Chunk.topics))
+                .select_from(join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id))
+                .group_by(ChunkTopic.topic)
                 .subquery()
             )
 
             result = await self.session.execute(
                 select(
-                    func.sum(unnested.c.praise).label("praise"),
-                    func.sum(unnested.c.problem).label("problem"),
-                    func.sum(unnested.c.solution).label("solution"),
-                    func.sum(unnested.c.proposal).label("proposal"),
-                    func.sum(unnested.c.vibe).label("vibe"),
+                    func.sum(topic_chunk_join.c.praise).label("praise"),
+                    func.sum(topic_chunk_join.c.problem).label("problem"),
+                    func.sum(topic_chunk_join.c.solution).label("solution"),
+                    func.sum(topic_chunk_join.c.proposal).label("proposal"),
+                    func.sum(topic_chunk_join.c.vibe).label("vibe"),
                     func.sum(
-                        unnested.c.praise
-                        + unnested.c.problem
-                        + unnested.c.solution
-                        + unnested.c.proposal
-                        + unnested.c.vibe
+                        topic_chunk_join.c.praise
+                        + topic_chunk_join.c.problem
+                        + topic_chunk_join.c.solution
+                        + topic_chunk_join.c.proposal
+                        + topic_chunk_join.c.vibe
                     ).label("total"),
                 )
             )
@@ -289,35 +297,37 @@ class TopicRepository:
             sort_order = sort_order.lower()
             sort_direction = desc if sort_order == "desc" else asc
 
-            unnested_topics = (
+            # Используем JOIN с chunk_topics вместо unnest(Chunk.topics)
+            topic_chunk_join = (
                 select(
-                    func.unnest(Chunk.topics).label("topic"),
+                    ChunkTopic.topic_text.label("topic"),
                     Chunk.id,
                     Chunk.feedback_id,
                     Chunk.sentiment,
                 )
+                .select_from(join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id))
                 .where(Chunk.chunk_type == chunk_type)
                 .subquery()
             )
 
             count_stmt = select(
-                unnested_topics.c.topic,
-                func.count(unnested_topics.c.id).label("count"),
-                func.array_agg(unnested_topics.c.sentiment).label("sentiments"),
-                func.array_agg(unnested_topics.c.feedback_id).label("feedback_ids"),
-            ).group_by(unnested_topics.c.topic)
+                topic_chunk_join.c.topic,
+                func.count(topic_chunk_join.c.id).label("count"),
+                func.array_agg(topic_chunk_join.c.sentiment).label("sentiments"),
+                func.array_agg(topic_chunk_join.c.feedback_id).label("feedback_ids"),
+            ).group_by(topic_chunk_join.c.topic)
 
-            ORDER_BY_FACTORIES = {
-                "topic": lambda: func.lower(unnested_topics.c.topic),
-                "count": lambda: func.count(unnested_topics.c.id),
-                "median_sentiment": lambda: func.avg(unnested_topics.c.sentiment),
+            order_by_factories = {
+                "topic": lambda: func.lower(topic_chunk_join.c.topic),
+                "count": lambda: func.count(topic_chunk_join.c.id),
+                "median_sentiment": lambda: func.avg(topic_chunk_join.c.sentiment),
             }
 
-            if sort_by in ORDER_BY_FACTORIES:
-                count_stmt = count_stmt.order_by(sort_direction(ORDER_BY_FACTORIES[sort_by]()))
+            if sort_by in order_by_factories:
+                count_stmt = count_stmt.order_by(sort_direction(order_by_factories[sort_by]()))
 
             total_stmt = select(func.count()).select_from(
-                select(unnested_topics.c.topic).distinct().subquery()
+                select(topic_chunk_join.c.topic).distinct().subquery()
             )
             total_result = await self.session.execute(total_stmt)
             total = total_result.scalar() or 0
@@ -373,33 +383,49 @@ class TopicRepository:
             dict: Информация о теме включая список чанков.
         """
         try:
-            topic_filter = cast([topic_name], Chunk.topics.type)
+            # Используем JOIN с chunk_topics вместо Chunk.topics.contains
+            topic_join = join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id)
+            base_filter = ChunkTopic.topic_text == topic_name
 
-            stmt = select(Chunk).where(Chunk.topics.contains(topic_filter))
+            stmt = (
+                select(Chunk)
+                .select_from(topic_join)
+                .where(base_filter)
+            )
 
             if chunk_type:
                 stmt = stmt.where(Chunk.chunk_type == chunk_type)
 
-            count_stmt = select(func.count(Chunk.id)).where(Chunk.topics.contains(topic_filter))
+            count_stmt = (
+                select(func.count(Chunk.id))
+                .select_from(topic_join)
+                .where(base_filter)
+            )
             if chunk_type:
                 count_stmt = count_stmt.where(Chunk.chunk_type == chunk_type)
 
             total_result = await self.session.execute(count_stmt)
             total = total_result.scalar() or 0
 
-            unique_feedbacks_stmt = select(func.count(func.distinct(Chunk.feedback_id))).where(
-                Chunk.topics.contains(topic_filter)
+            unique_feedbacks_stmt = (
+                select(func.count(func.distinct(Chunk.feedback_id)))
+                .select_from(topic_join)
+                .where(base_filter)
             )
             if chunk_type:
                 unique_feedbacks_stmt = unique_feedbacks_stmt.where(Chunk.chunk_type == chunk_type)
             unique_result = await self.session.execute(unique_feedbacks_stmt)
             unique_feedbacks = unique_result.scalar() or 0
 
-            sentiment_stmt = select(
-                func.avg(Chunk.sentiment).label("avg"),
-                func.min(Chunk.sentiment).label("min"),
-                func.max(Chunk.sentiment).label("max"),
-            ).where(Chunk.topics.contains(topic_filter))
+            sentiment_stmt = (
+                select(
+                    func.avg(Chunk.sentiment).label("avg"),
+                    func.min(Chunk.sentiment).label("min"),
+                    func.max(Chunk.sentiment).label("max"),
+                )
+                .select_from(topic_join)
+                .where(base_filter)
+            )
             if chunk_type:
                 sentiment_stmt = sentiment_stmt.where(Chunk.chunk_type == chunk_type)
             sentiment_result = await self.session.execute(sentiment_stmt)
@@ -425,7 +451,8 @@ class TopicRepository:
             # Подсчёт чанков по типам для данной темы
             counts_stmt = (
                 select(Chunk.chunk_type, func.count(Chunk.id))
-                .where(Chunk.topics.contains(cast([topic_name], ARRAY(Text))))
+                .select_from(topic_join)
+                .where(base_filter)
                 .group_by(Chunk.chunk_type)
             )
             counts_result = await self.session.execute(counts_stmt)

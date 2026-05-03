@@ -2,7 +2,7 @@
 Репозиторий для работы с темами чанков (chunk_topics).
 """
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChunkTopic
@@ -24,6 +24,20 @@ class ChunkTopicRepository:
             session: Асинхронная сессия базы данных.
         """
         self.session = session
+
+    async def get_by_chunk_id(self, chunk_id: int) -> list[str]:
+        """
+        Возвращает список topic_text для указанного чанка.
+
+        Args:
+            chunk_id: ID чанка.
+
+        Returns:
+            list[str]: Список тем чанка.
+        """
+        stmt = select(ChunkTopic.topic_text).where(ChunkTopic.chunk_id == chunk_id)
+        result = await self.session.execute(stmt)
+        return [row[0] for row in result.fetchall()]
 
     async def create_batch(self, topics_data: list[dict]) -> list[ChunkTopic]:
         """

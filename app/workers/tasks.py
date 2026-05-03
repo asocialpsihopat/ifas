@@ -186,7 +186,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
                     {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
                     for chunk in all_chunks
                 ]
-                embeddings = await embedding_service.embed_texts(chunks_for_embedding)
+                embeddings = await embedding_service.embed_texts(chunks_for_embedding, session)
 
                 chunks_to_create = []
                 for idx, chunk in enumerate(all_chunks):
@@ -903,24 +903,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                 "relations_created": 0,
             }
 
-        chunks_for_embedding: list[ChunkData] = [
-            {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
-            for _, chunk in all_chunks
-        ]
-        embeddings = await embedding_service.embed_texts(chunks_for_embedding)
-
-        if not embeddings:
-            logger.warning("no_embeddings_generated_in_batch")
-            await batch_repo.mark_failed(batch_id=batch_id, error_message="No embeddings generated")
-            return {
-                "feedbacks_processed": len(valid_feedback_ids),
-                "chunks_created": 0,
-                "relations_created": 0,
-            }
-
-        chunks_to_create = []
-        position_counter: dict[int, int] = {}
-
+        chunks_for_embedding: list[ChunkData] = []
         for (feedback_id, chunk), embedding in zip(all_chunks, embeddings, strict=True):
             chunk_text = chunk.text
 
@@ -958,7 +941,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     "text": chunk_text,
                     "embedding": embedding,
                     "sentiment": chunk.sentiment,
-                    "topics": chunk.topics,
                     "chunk_type": chunk.chunk_type,
                     "position": current_position,
                     "start_char": start_char,
@@ -979,6 +961,14 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         for idx, (_feedback_id, chunk) in enumerate(all_chunks):
             if idx < len(chunks_created):
                 created_chunk = chunks_created[idx]
+
+                chunks_for_embedding.append(
+                    {
+                        "text": chunk.text,
+                        "chunk_type": chunk.chunk_type,
+                        "chunk_id": created_chunk.id,
+                    }
+                )
 
                 # Удаляем старые темы (для rechunk)
                 await chunk_topic_repo.delete_by_chunk_id(created_chunk.id)
@@ -1021,8 +1011,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         for i, (_, chunk) in enumerate(all_chunks):
             if i < len(chunks_created):
                 chunk_id_map[chunk.chunk_id] = chunks_created[i].id
-
-        relations_created_count = 0  # отключено
+                relations_created_count = 0  # отключено
 
         await session.commit()
 

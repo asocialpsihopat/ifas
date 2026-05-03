@@ -18,7 +18,7 @@ from app.db.repositories import (
     FeedbackRepository,
     QuestionRepository,
 )
-from app.db.repositories.topic_repository import TopicRepository
+from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 from app.services.chunking import EmbeddingService
 from app.utils.colors import get_chunk_color, get_sentiment_color
 from app.workers.tasks import get_current_year, process_csv_upload

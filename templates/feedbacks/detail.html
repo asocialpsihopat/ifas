@@ -203,7 +203,8 @@
                     </td>
                     <td class="preserve-whitespace">{{ chunk.text }}</td>
                     <td>
-                        {% for topic in chunk.topics %}
+                        {% set chunk_topics = chunk_topics_map.get(chunk.id, []) %}
+                        {% for topic in chunk_topics %}
                         <a class="badge bg-secondary" style="text-decoration: none;" href="/admin/topics/{{ topic|urlencode }}">{{ topic }}</a>
                         {% endfor %}
                     </td>

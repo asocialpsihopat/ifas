@@ -28,7 +28,6 @@ class TestChunkModel:
             text="Test text",
             embedding=[0.1, 0.2, 0.3],
             sentiment=0.8,
-            topics=["topic1", "topic2"],
             chunk_type="praise",
         )
 
@@ -36,7 +35,6 @@ class TestChunkModel:
         assert chunk.text == "Test text"
         assert chunk.embedding == [0.1, 0.2, 0.3]
         assert chunk.sentiment == 0.8
-        assert chunk.topics == ["topic1", "topic2"]
         assert chunk.chunk_type == "praise"
 
     def test_default_values(self):
@@ -44,12 +42,10 @@ class TestChunkModel:
             feedback_id=1,
             text="Test",
             sentiment=0.0,
-            topics=[],
             chunk_type="general",
         )
 
         assert chunk.sentiment == 0.0
-        assert chunk.topics == []
         assert chunk.chunk_type == "general"
 
     def test_sentiment_values(self):
@@ -127,7 +123,6 @@ class TestChunkRepository:
             text="Test chunk",
             embedding=[0.1, 0.2, 0.3],
             sentiment=0.8,
-            topics=["topic1"],
             chunk_type="praise",
         )
 
@@ -149,7 +144,6 @@ class TestChunkRepository:
                 "feedback_id": 1,
                 "text": f"Chunk {i}",
                 "sentiment": 0.8,
-                "topics": [],
                 "chunk_type": "praise",
             }
             for i in range(5)
@@ -170,7 +164,6 @@ class TestChunkRepository:
             feedback_id=1,
             text="Test",
             sentiment=0.8,
-            topics=[],
             chunk_type="praise",
         )
         mock_session.execute = AsyncMock(return_value=mock_result)
@@ -194,7 +187,6 @@ class TestChunkRepository:
                 feedback_id=1,
                 text="Chunk 1",
                 sentiment=0.8,
-                topics=[],
                 chunk_type="praise",
             ),
             Chunk(
@@ -202,7 +194,6 @@ class TestChunkRepository:
                 feedback_id=1,
                 text="Chunk 2",
                 sentiment=-0.5,
-                topics=[],
                 chunk_type="problem",
             ),
         ]
@@ -388,7 +379,6 @@ class TestChunkRepositoryVectorSearch:
         mock_chunk.id = 1
         mock_chunk.text = "Тестовый чанк"
         mock_chunk.sentiment = 0.8
-        mock_chunk.topics = ["атмосфера"]
         mock_chunk.chunk_type = "praises"
 
         mock_result = MagicMock()
@@ -437,7 +427,6 @@ class TestChunkRepositoryVectorSearchWithScores:
         mock_chunk.id = 1
         mock_chunk.text = "Тестовый чанк"
         mock_chunk.sentiment = 0.8
-        mock_chunk.topics = ["атмосфера"]
         mock_chunk.chunk_type = "praises"
 
         mock_result = MagicMock()
@@ -482,7 +471,6 @@ class TestChunkRepositoryVectorSearchWithScores:
         mock_chunk.id = 1
         mock_chunk.text = "Положительный отзыв"
         mock_chunk.sentiment = 0.8
-        mock_chunk.topics = ["атмосфера"]
         mock_chunk.chunk_type = "praise"
 
         mock_result = MagicMock()
@@ -509,7 +497,6 @@ class TestChunkRepositoryVectorSearchWithScores:
         mock_chunk.id = 2
         mock_chunk.text = "Негативный отзыв"
         mock_chunk.sentiment = -0.7
-        mock_chunk.topics = ["очереди"]
         mock_chunk.chunk_type = "problem"
 
         mock_result = MagicMock()
@@ -536,7 +523,6 @@ class TestChunkRepositoryVectorSearchWithScores:
         mock_chunk.id = 3
         mock_chunk.text = "Похвала"
         mock_chunk.sentiment = 0.9
-        mock_chunk.topics = ["еда"]
         mock_chunk.chunk_type = "praise"
 
         mock_result = MagicMock()
@@ -564,7 +550,6 @@ class TestChunkRepositoryVectorSearchWithScores:
         mock_chunk.id = 4
         mock_chunk.text = "Положительная похвала"
         mock_chunk.sentiment = 0.6
-        mock_chunk.topics = ["музыка"]
         mock_chunk.chunk_type = "praise"
 
         mock_result = MagicMock()
@@ -593,7 +578,6 @@ class TestChunkRepositoryVectorSearchWithScores:
         mock_chunk.id = 5
         mock_chunk.text = "Проблема"
         mock_chunk.sentiment = -0.5
-        mock_chunk.topics = ["звук"]
         mock_chunk.chunk_type = "problem"
 
         mock_result = MagicMock()

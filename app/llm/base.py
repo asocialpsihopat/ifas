@@ -38,7 +38,6 @@ class ChunkResult:
     chunk_id: str
     text: str
     sentiment: float
-    topics: list[str]
     chunk_type: str
 
 
