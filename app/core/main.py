@@ -50,6 +50,10 @@ def create_app() -> FastAPI:
 
     app.include_router(admin.router, prefix="/admin", tags=["admin"])
 
+    from app.api import search
+
+    app.include_router(search.router, prefix="/api", tags=["search"])
+
     if app_settings.metrics.get("enabled", True):
         from app.api import metrics
 

@@ -89,3 +89,23 @@ def format_question_for_embedding(text: str) -> str:
         return text
 
     return f"{instruction}\n{text}"
+
+
+async def embed_query(query_text: str) -> list[float] | None:
+    """
+    Генерирует эмбеддинг для поискового запроса.
+
+    Использует question_instruction из конфига для форматирования
+    запроса перед векторизацией. Использует EmbeddingService.
+
+    Args:
+        query_text: Текст поискового запроса.
+
+    Returns:
+        list[float] | None: Вектор запроса или None если LLM отключён.
+    """
+    from app.services.chunking import EmbeddingService
+
+    formatted = format_question_for_embedding(query_text)
+    service = EmbeddingService()
+    return await service.embed_text(formatted)
