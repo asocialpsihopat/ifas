@@ -2,11 +2,12 @@
 
 Revision ID: 008
 Revises: 007
-Create Date: 2026-03-27 00:00:00.000000
+Create Date: 2026-03-29 00:00:00.000000
 
-Эта миграция добавляет поддержку многоэтапной обработки отзывов:
-- processing_stage в таблице feedbacks: текущий этап обработки (stage1, stage2, completed)
-- stage в таблице feedback_chunking_stats: этап, для которого сохранена статистика
+Добавление полей:
+- feedbacks.stage: текущий этап обработки (NONE, STAGE1, STAGE2)
+- feedbacks.processing_stage: этап в процессе (NONE, STAGE1, STAGE2)
+- индекс по stage
 """
 
 from collections.abc import Sequence
@@ -14,8 +15,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "008_add_multistage_fields"
-down_revision: str | None = "007_add_feedback_chunking_stats"
+revision: str = "008"
+down_revision: str | None = "007"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

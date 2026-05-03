@@ -1,17 +1,17 @@
 """Добавить поля позиции, нормализации и лемматизации в chunks, создать chunk_topics.
 
-Revision ID: 015_add_chunk_fields_and_chunk_topics
-Revises: 014_drop_feedback_chunking_stats
+Revision ID: 015
+Revises: 014
 Create Date: 2026-05-03
-
 """
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
 # revision identifiers
-revision = "015_add_chunk_fields_and_chunk_topics"
-down_revision = "014_drop_feedback_chunking_stats"
+revision = "015"
+down_revision = "014"
 branch_labels = None
 depends_on = None
 

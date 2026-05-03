@@ -1,17 +1,16 @@
 """drop detailed_topics_overall from feedbacks
 
-Revision ID: 016_drop_detailed_topics_overall
-Revises: 015_add_chunk_fields_and_chunk_topics
+Revision ID: 016
+Revises: 015
 Create Date: 2026-05-03 06:15:00.000000
-
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision = "016_drop_detailed_topics_overall"
-down_revision = "015_add_chunk_fields_and_chunk_topics"
+revision = "016"
+down_revision = "015"
 branch_labels = None
 depends_on = None
 

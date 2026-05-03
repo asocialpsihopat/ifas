@@ -1,16 +1,15 @@
-"""Add stats_id to feedbacks.
+"""Добавить поле stats_id в таблицу feedbacks
 
-Revision ID: 012_add_stats_id
-Revises: 011_add_reasoning_text
+Revision ID: 012
+Revises: 011
 Create Date: 2026-04-10
-
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "012_add_stats_id"
-down_revision = "011_add_reasoning_text"
+revision = "012"
+down_revision = "011"
 branch_labels = None
 depends_on = None
 

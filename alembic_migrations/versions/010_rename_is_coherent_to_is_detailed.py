@@ -1,8 +1,8 @@
 """
 Переименование is_coherent → is_detailed
 
-Revision ID: 010_rename_is_coherent_to_is_detailed
-Revises: 009_squash_initial
+Revision ID: 010
+Revises: 009
 Create Date: 2026-04-04
 
 Поле было переименовано в LLM schema (is_detailed),
@@ -12,8 +12,8 @@ Create Date: 2026-04-04
 
 from alembic import op
 
-revision = "010_rename_is_coherent_to_is_detailed"
-down_revision = "009_squash_initial"
+revision = "010"
+down_revision = "009"
 branch_labels = None
 depends_on = None
 

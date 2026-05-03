@@ -1,7 +1,7 @@
 """Добавить answer_text в feedback_answers и is_processed в feedbacks
 
-Revision ID: 006_add_answer_text_and_processed
-Revises: 005_new_feedback_schema
+Revision ID: 006
+Revises: 005
 Create Date: 2026-03-21 00:00:00.000000
 
 Эта миграция:
@@ -17,8 +17,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "006_add_answer_text_and_processed"
-down_revision: str | None = "005_new_feedback_schema"
+revision: str = "006"
+down_revision: str | None = "005"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

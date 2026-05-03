@@ -1,7 +1,7 @@
 """Новая схема отзывов: source_feedbacks, feedback_answers, chunk_relations
 
-Revision ID: 005_new_feedback_schema
-Revises: 004_normalize_chunk_type
+Revision ID: 005
+Revises: 004
 Create Date: 2026-03-20 00:00:00.000000
 
 Эта миграция создаёт новую схему для хранения отзывов:
@@ -25,8 +25,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "005_new_feedback_schema"
-down_revision: str | None = "004_normalize_chunk_type"
+revision: str = "005"
+down_revision: str | None = "004"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

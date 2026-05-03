@@ -1,18 +1,17 @@
 """
 Нормализация тем: создание таблицы topics и рефакторинг chunk_topics.
 
-Revision ID: 018_normalize_topics
-Revises: 017_drop_chunks_topics_column
+Revision ID: 018
+Revises: 017
 Create Date: 2026-05-03 13:00:00.000000
 """
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import TEXT
 
 # Revision identifiers
-revision = "018_normalize_topics"
-down_revision = "017_drop_chunks_topics_column"
+revision = "018"
+down_revision = "017"
 branch_labels = None
 depends_on = None
 

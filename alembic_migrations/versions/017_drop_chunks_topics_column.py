@@ -1,17 +1,16 @@
 """drop topics column from chunks table
 
-Revision ID: 017_drop_chunks_topics_column
-Revises: 016_drop_detailed_topics_overall
+Revision ID: 017
+Revises: 016
 Create Date: 2026-05-03 07:30:00.000000
-
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision = "017_drop_chunks_topics_column"
-down_revision = "016_drop_detailed_topics_overall"
+revision = "017"
+down_revision = "016"
 branch_labels = None
 depends_on = None
 
