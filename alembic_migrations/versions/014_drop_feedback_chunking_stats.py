@@ -1,15 +1,15 @@
 """Удалить таблицу feedback_chunking_stats после миграции данных.
 
-Revision ID: 014
-Revises: 013
+Revision ID: 014_drop_feedback_chunking_stats
+Revises: 013_create_feedback_batches
 Create Date: 2026-04-18
 
 """
 
 from alembic import op
 
-revision = "014"
-down_revision = "013"
+revision = "014_drop_feedback_chunking_stats"
+down_revision = "013_create_feedback_batches"
 branch_labels = None
 depends_on = None
 

@@ -1,6 +1,6 @@
 """Add reasoning_text to feedback_chunking_stats.
 
-Revision ID: 011
+Revision ID: 011_add_reasoning_text
 Revises: 010
 Create Date: 2026-04-09
 
@@ -9,7 +9,7 @@ Create Date: 2026-04-09
 import sqlalchemy as sa
 from alembic import op
 
-revision = "011"
+revision = "011_add_reasoning_text"
 down_revision = "010"
 branch_labels = None
 depends_on = None

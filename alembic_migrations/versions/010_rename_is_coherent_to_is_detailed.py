@@ -1,7 +1,7 @@
 """
 Переименование is_coherent → is_detailed
 
-Revision ID: 010
+Revision ID: 010_rename_is_coherent_to_is_detailed
 Revises: 009
 Create Date: 2026-04-04
 
@@ -12,7 +12,7 @@ Create Date: 2026-04-04
 
 from alembic import op
 
-revision = "010"
+revision = "010_rename_is_coherent_to_is_detailed"
 down_revision = "009"
 branch_labels = None
 depends_on = None

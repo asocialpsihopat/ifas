@@ -1,7 +1,7 @@
 """Создать таблицу feedback_batches и удалить stats_id из feedbacks.
 
-Revision ID: 013
-Revises: 012
+Revision ID: 013_create_feedback_batches
+Revises: 012_add_stats_id
 Create Date: 2026-04-18
 
 """
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "013"
-down_revision = "012"
+revision = "013_create_feedback_batches"
+down_revision = "012_add_stats_id"
 branch_labels = None
 depends_on = None
 
