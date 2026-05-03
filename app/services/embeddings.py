@@ -57,11 +57,11 @@ async def format_chunk_for_embedding(
     if not topics:
         logger = get_logger(__name__)
         logger.warning("No topics found for chunk", chunk_id=chunk_id)
-        topics_str = ""
-    else:
-        topics_str = ", ".join(topics[:3])
-        topics_part = f" Topics: {topics_str}"
-        return f"Instruct: {instruction}{topics_part}\nDocument: {text}"
+        return f"Instruct: {instruction}\nDocument: {text}"
+
+    topics_str = ", ".join(topics[:3])
+    topics_part = f" Topics: {topics_str}"
+    return f"Instruct: {instruction}{topics_part}\nDocument: {text}"
 
 
 def format_question_for_embedding(text: str) -> str:

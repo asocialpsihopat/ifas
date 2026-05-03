@@ -163,7 +163,6 @@ def build_feedback_result_from_validated(
             chunk_id=chunk.chunk_id or "",
             text=chunk.text,
             sentiment=chunk.sentiment,
-            topics=chunk.topics,
             chunk_type=chunk.chunk_type,
         )
         for chunk in validated_fb.chunks

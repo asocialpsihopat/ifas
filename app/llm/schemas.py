@@ -26,9 +26,11 @@ def _ensure_list_of_strings(v: Any) -> list[str]:
 class ChunkResponse(BaseModel):
     """Ответ с данными чанка."""
 
+    chunk_id: str = Field("", description="ID чанка")
     chunk_type: str = Field(..., description="Тип чанка")
     text: str = Field(..., description="Текст чанка")
     sentiment: float = Field(..., ge=-1.0, le=1.0, description="Сентимент от -1 до 1")
+    topics: list[str] = Field(default_factory=list, description="Темы чанка")
 
 
 class AnswerDetailResponse(BaseModel):

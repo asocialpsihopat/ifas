@@ -17,6 +17,7 @@ from app.db.repositories import (
     FeedbackBatchRepository,
     FeedbackRepository,
     QuestionRepository,
+    TopicRepository,
 )
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 from app.services.chunking import EmbeddingService

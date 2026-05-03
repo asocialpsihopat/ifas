@@ -20,7 +20,7 @@ class MockLLMProvider(LLMProvider):
 
     async def chat(self, messages, system_prompt=None, temperature=0.7):
         return ChatResult(
-            content='[{"text": "Test chunk", "sentiment": 0.5, "topics": ["test"]}]',
+            content='[{"text": "Test chunk", "sentiment": 0.5}]',
             model="mock",
             usage={"prompt_tokens": 10, "completion_tokens": 20, "total_tokens": 30},
         )
@@ -54,7 +54,6 @@ class MockLLMProvider(LLMProvider):
                         chunk_id="p1",
                         text="Test chunk",
                         sentiment=0.5,
-                        topics=["test"],
                         chunk_type="praise",
                     )
                 ],
@@ -64,16 +63,13 @@ class MockLLMProvider(LLMProvider):
                         headline="Отличный опыт",
                         sentiment=0.5,
                         is_detailed=True,
-                        detailed_topics=["атмосфера"],
                     )
                 },
                 feedback_summary=FeedbackSummary(
                     overall_sentiment=0.5,
                     headline="Хороший отзыв",
                     is_detailed=True,
-                    main_topics=["атмосфера"],
                     writing_style="описательный",
-
                 ),
             )
         ]
@@ -172,24 +168,40 @@ class TestEmbeddingService:
     @pytest.mark.asyncio
     async def test_embed_texts_with_chunk_data(self):
         """Тест: embed_texts принимает list[ChunkData]."""
+        from unittest.mock import AsyncMock, patch
+
+        from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
         from app.services.chunking import ChunkData, EmbeddingService
 
         service = EmbeddingService(provider=MockLLMProvider())
         chunks_data: list[ChunkData] = [
-            {"text": "text1", "chunk_type": "praise", "topics": ["test1"]},
-            {"text": "text2", "chunk_type": "problem", "topics": ["test2"]},
+            {"text": "text1", "chunk_type": "praise", "chunk_id": 1},
+            {"text": "text2", "chunk_type": "problem", "chunk_id": 2},
         ]
-        embeddings = await service.embed_texts(chunks_data)
+
+        with patch.object(
+            ChunkTopicRepository, "get_by_chunk_id", new_callable=AsyncMock
+        ) as mock_get:
+            mock_get.return_value = ["тема1"]
+            embeddings = await service.embed_texts(chunks_data, session=AsyncMock())
 
         assert len(embeddings) == 2
         assert embeddings[0] == [0.1, 0.2, 0.3]
 
     @pytest.mark.asyncio
     async def test_embed_empty_list(self):
+        from unittest.mock import AsyncMock, patch
+
+        from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
         from app.services.chunking import EmbeddingService
 
         service = EmbeddingService(provider=MockLLMProvider())
-        embeddings = await service.embed_texts([])
+
+        with patch.object(
+            ChunkTopicRepository, "get_by_chunk_id", new_callable=AsyncMock
+        ) as mock_get:
+            mock_get.return_value = []
+            embeddings = await service.embed_texts([], session=AsyncMock())
 
         assert embeddings == []
 
@@ -209,7 +221,6 @@ class TestRagService:
                 feedback_id=1,
                 text="Test feedback text",
                 sentiment=0.5,
-                topics=["test"],
                 chunk_type="praise",
             )
         ]
@@ -261,7 +272,6 @@ class TestRagService:
                 feedback_id=1,
                 text="Test feedback text",
                 sentiment=0.5,
-                topics=["test"],
                 chunk_type="praise",
             )
         ]

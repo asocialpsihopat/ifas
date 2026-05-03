@@ -1,12 +1,16 @@
 """Tests for embeddings service module."""
 
-from unittest.mock import patch
+import pytest
+from unittest.mock import AsyncMock, patch
+
+from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 
 
 class TestFormatChunkForEmbedding:
     """Tests for format_chunk_for_embedding function."""
 
-    def test_format_with_instruction_prefix(self):
+    @pytest.mark.asyncio
+    async def test_format_with_instruction_prefix(self):
         """Тест: форматирование с префиксом инструкции."""
         with patch("app.services.embeddings.get_app_settings") as mock_settings:
             mock_settings.return_value.embedding = {
@@ -18,17 +22,25 @@ class TestFormatChunkForEmbedding:
 
             from app.services.embeddings import format_chunk_for_embedding
 
-            result = format_chunk_for_embedding(
-                text="Парковка была плохая",
-                chunk_type="problem",
-                topics=["парковка", "организация"],
-            )
+            # Мокаем ChunkTopicRepository.get_by_chunk_id
+            with patch.object(
+                ChunkTopicRepository, "get_by_chunk_id", new_callable=AsyncMock
+            ) as mock_get:
+                mock_get.return_value = ["парковка", "организация"]
 
-            assert "Instruct: This describes a problem." in result
-            assert "Topics: парковка, организация" in result
-            assert "Document: Парковка была плохая" in result
+                result = await format_chunk_for_embedding(
+                    text="Парковка была плохая",
+                    chunk_type="problem",
+                    chunk_id=1,
+                    session=AsyncMock(),  # Мок сессии
+                )
 
-    def test_format_without_prefix_flag(self):
+                assert "Instruct: This describes a problem." in result
+                assert "Topics: парковка, организация" in result
+                assert "Document: Парковка была плохая" in result
+
+    @pytest.mark.asyncio
+    async def test_format_without_prefix_flag(self):
         """Тест: без префикса когда флаг выключен."""
         with patch("app.services.embeddings.get_app_settings") as mock_settings:
             mock_settings.return_value.embedding = {
@@ -37,15 +49,22 @@ class TestFormatChunkForEmbedding:
 
             from app.services.embeddings import format_chunk_for_embedding
 
-            result = format_chunk_for_embedding(
-                text="Парковка была плохая",
-                chunk_type="problem",
-                topics=["парковка"],
-            )
+            with patch.object(
+                ChunkTopicRepository, "get_by_chunk_id", new_callable=AsyncMock
+            ) as mock_get:
+                mock_get.return_value = ["парковка"]
 
-            assert result == "Парковка была плохая"
+                result = await format_chunk_for_embedding(
+                    text="Парковка была плохая",
+                    chunk_type="problem",
+                    chunk_id=1,
+                    session=AsyncMock(),
+                )
 
-    def test_format_without_instruction_for_type(self):
+                assert result == "Парковка была плохая"
+
+    @pytest.mark.asyncio
+    async def test_format_without_instruction_for_type(self):
         """Тест: когда инструкция для типа не найдена."""
         with patch("app.services.embeddings.get_app_settings") as mock_settings:
             mock_settings.return_value.embedding = {
@@ -55,15 +74,22 @@ class TestFormatChunkForEmbedding:
 
             from app.services.embeddings import format_chunk_for_embedding
 
-            result = format_chunk_for_embedding(
-                text="Текст",
-                chunk_type="unknown",
-                topics=[],
-            )
+            with patch.object(
+                ChunkTopicRepository, "get_by_chunk_id", new_callable=AsyncMock
+            ) as mock_get:
+                mock_get.return_value = []
 
-            assert result == "Текст"
+                result = await format_chunk_for_embedding(
+                    text="Текст",
+                    chunk_type="unknown",
+                    chunk_id=1,
+                    session=AsyncMock(),
+                )
 
-    def test_format_with_empty_topics(self):
+                assert result == "Текст"
+
+    @pytest.mark.asyncio
+    async def test_format_with_empty_topics(self):
         """Тест: с пустым списком тем."""
         with patch("app.services.embeddings.get_app_settings") as mock_settings:
             mock_settings.return_value.embedding = {
@@ -75,17 +101,24 @@ class TestFormatChunkForEmbedding:
 
             from app.services.embeddings import format_chunk_for_embedding
 
-            result = format_chunk_for_embedding(
-                text="Волшебно",
-                chunk_type="vibe",
-                topics=[],
-            )
+            with patch.object(
+                ChunkTopicRepository, "get_by_chunk_id", new_callable=AsyncMock
+            ) as mock_get:
+                mock_get.return_value = []
 
-            assert "Instruct: This is vibe." in result
-            assert "Document: Волшебно" in result
-            assert "Topics:" not in result
+                result = await format_chunk_for_embedding(
+                    text="Волшебно",
+                    chunk_type="vibe",
+                    chunk_id=1,
+                    session=AsyncMock(),
+                )
 
-    def test_format_limits_topics_to_three(self):
+                assert "Instruct: This is vibe." in result
+                assert "Document: Волшебно" in result
+                assert "Topics:" not in result
+
+    @pytest.mark.asyncio
+    async def test_format_limits_topics_to_three(self):
         """Тест: ограничение тем до 3."""
         with patch("app.services.embeddings.get_app_settings") as mock_settings:
             mock_settings.return_value.embedding = {
@@ -97,14 +130,20 @@ class TestFormatChunkForEmbedding:
 
             from app.services.embeddings import format_chunk_for_embedding
 
-            result = format_chunk_for_embedding(
-                text="Текст",
-                chunk_type="problem",
-                topics=["т1", "т2", "т3", "т4", "т5"],
-            )
+            with patch.object(
+                ChunkTopicRepository, "get_by_chunk_id", new_callable=AsyncMock
+            ) as mock_get:
+                mock_get.return_value = ["т1", "т2", "т3", "т4", "т5"]
 
-            assert "Topics: т1, т2, т3" in result
-            assert "т4" not in result
+                result = await format_chunk_for_embedding(
+                    text="Текст",
+                    chunk_type="problem",
+                    chunk_id=1,
+                    session=AsyncMock(),
+                )
+
+                assert "Topics: т1, т2, т3" in result
+                assert "т4" not in result
 
 
 class TestFormatQuestionForEmbedding:
