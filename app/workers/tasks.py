@@ -44,6 +44,7 @@ from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, Sourc
 from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
 from app.llm.base import ChunkResult
 from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
+from app.utils.text_processing import normalize_text, lemmatize_text, find_substring_position
 from app.workers.celery import celery_app
 
 logger = get_logger(__name__)
@@ -631,6 +632,17 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             logger.info("no_feedbacks_to_process_in_batch", feedback_count=len(feedback_ids))
             return {"feedbacks_processed": 0, "chunks_created": 0, "relations_created": 0}
 
+        # Словарь для отслеживания позиций каждого чанка в рамках feedback_id
+        position_counter: dict[int, int] = {}
+
+        # Словарь: feedback_id -> {question_type: answer_text}
+        feedback_answers_map: dict[int, dict[str, str]] = {}
+        for fb_id in valid_feedback_ids:
+            answers = await feedback_answer_repo.get_by_feedback_id(fb_id)
+            feedback_answers_map[fb_id] = {
+                fa.question_type: fa.answer_text for fa in answers if fa.answer_text
+            }
+
         batch_repo = FeedbackBatchRepository(session)
 
         batch = await batch_repo.create(
@@ -841,21 +853,87 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             }
 
         chunks_to_create = []
+        position_counter: dict[int, int] = {}
+
         for (feedback_id, chunk), embedding in zip(all_chunks, embeddings, strict=True):
+            chunk_text = chunk.text
+
+            # Определяем position (порядковый номер в рамках feedback_id)
+            if feedback_id not in position_counter:
+                position_counter[feedback_id] = 0
+            current_position = position_counter[feedback_id]
+            position_counter[feedback_id] += 1
+
+            # Вычисляем normalized_text
+            normalized = normalize_text(chunk_text)
+
+            # Вычисляем lemma_text (все слова, никакой фильтрации)
+            lemma = lemmatize_text(chunk_text)
+
+            # Определяем start_char и end_char
+            start_char = None
+            end_char = None
+
+            # Ищем исходный текст ответа, содержащий текст чанка
+            if feedback_id in feedback_answers_map:
+                answers = feedback_answers_map[feedback_id]
+                # Проверяем все ответы этого отзыва
+                for q_type, ans_text in answers.items():
+                    if ans_text and chunk_text in ans_text:
+                        start, end = find_substring_position(ans_text, chunk_text)
+                        if start is not None:
+                            start_char = start
+                            end_char = end
+                            break
+
             chunks_to_create.append(
                 {
                     "feedback_id": feedback_id,
-                    "text": chunk.text,
+                    "text": chunk_text,
                     "embedding": embedding,
                     "sentiment": chunk.sentiment,
                     "topics": chunk.topics,
                     "chunk_type": chunk.chunk_type,
+                    "position": current_position,
+                    "start_char": start_char,
+                    "end_char": end_char,
+                    "normalized_text": normalized,
+                    "lemma_text": lemma,
                 }
             )
 
         chunks_created = []
         if chunks_to_create:
             chunks_created = await chunk_repo.create_batch(chunks_to_create)
+
+        # Заполняем таблицу chunk_topics
+        chunk_topic_repo = ChunkTopicRepository(session)
+        topics_to_create = []
+
+        for idx, (feedback_id, chunk) in enumerate(all_chunks):
+            if idx < len(chunks_created):
+                created_chunk = chunks_created[idx]
+
+                # Удаляем старые темы (для rechunk)
+                await chunk_topic_repo.delete_by_chunk_id(created_chunk.id)
+
+                # Для каждой темы из chunk.topics создаём запись
+                if chunk.topics:
+                    for topic_text in chunk.topics:
+                        topic_normalized = lemmatize_text(topic_text)
+                        # Если лемматизация не удалась - используем исходную тему в нижнем регистре
+                        if not topic_normalized:
+                            topic_normalized = topic_text.lower()
+
+                        topics_to_create.append({
+                            "chunk_id": created_chunk.id,
+                            "topic_text": topic_text,
+                            "topic_normalized": topic_normalized,
+                        })
+
+        # Создаём все темы одним батчем
+        if topics_to_create:
+            await chunk_topic_repo.create_batch(topics_to_create)
 
         # Emit events for created chunks
         from app.events import ChunkCreated, emit

@@ -381,7 +381,7 @@ class ChunkRepository:
         chunks_data: list[dict],
     ) -> list[Chunk]:
         """
-        Создает несколько чанков за один запрос.
+        Создаёт несколько чанков за один запрос.
 
         Args:
             chunks_data: Список словарей с данными чанков.
@@ -399,6 +399,11 @@ class ChunkRepository:
                     sentiment=data.get("sentiment", 0.0),
                     topics=data.get("topics", []),
                     chunk_type=data.get("chunk_type", "общее"),
+                    position=data.get("position"),
+                    start_char=data.get("start_char"),
+                    end_char=data.get("end_char"),
+                    normalized_text=data.get("normalized_text"),
+                    lemma_text=data.get("lemma_text"),
                     created_at=datetime.now(UTC),
                 )
                 chunks.append(chunk)
