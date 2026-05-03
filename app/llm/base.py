@@ -39,6 +39,7 @@ class ChunkResult:
     text: str
     sentiment: float
     chunk_type: str
+    topics: list[str] = field(default_factory=list)
 
 
 @dataclass

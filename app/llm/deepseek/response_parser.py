@@ -164,6 +164,7 @@ def build_feedback_result_from_validated(
             text=chunk.text,
             sentiment=chunk.sentiment,
             chunk_type=chunk.chunk_type,
+            topics=chunk.topics if hasattr(chunk, 'topics') else [],
         )
         for chunk in validated_fb.chunks
     ]
