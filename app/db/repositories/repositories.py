@@ -703,7 +703,6 @@ class FeedbackRepository:
         is_detailed: bool | None = None,
         main_topics: list[str] | None = None,
         writing_style: str | None = None,
-        detailed_topics_overall: list[str] | None = None,
         response_length: int = 0,
     ) -> Feedback:
         """
@@ -723,7 +722,6 @@ class FeedbackRepository:
             is_detailed: Связный текст или список (опционально).
             main_topics: 1-2 главные темы (опционально).
             writing_style: Стиль написания (опционально).
-            detailed_topics_overall: Все подробно раскрытые темы (опционально).
             response_length: Общая длина ответа (по умолчанию 0).
 
         Returns:
@@ -747,7 +745,6 @@ class FeedbackRepository:
                 is_detailed=is_detailed,
                 main_topics=main_topics,
                 writing_style=writing_style,
-                detailed_topics_overall=detailed_topics_overall,
                 response_length=response_length,
                 created_at=datetime.now(UTC),
             )
@@ -983,7 +980,6 @@ class FeedbackRepository:
                         "is_detailed": feedback.is_detailed,
                         "writing_style": feedback.writing_style,
                         "main_topics": feedback.main_topics or [],
-                        "detailed_topics_overall": feedback.detailed_topics_overall or [],
                         "response_length": feedback.response_length,
                         "chunks_count": chunks_count,
                         "batch_id": batch_id,

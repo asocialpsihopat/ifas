@@ -73,7 +73,7 @@ class MockLLMProvider(LLMProvider):
                     is_detailed=True,
                     main_topics=["атмосфера"],
                     writing_style="описательный",
-                    detailed_topics_overall=["атмосфера"],
+
                 ),
             )
         ]

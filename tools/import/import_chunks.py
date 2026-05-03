@@ -369,7 +369,7 @@ async def _import_stage2(
                 feedback.is_detailed = summary.is_detailed
                 feedback.main_topics = summary.main_topics
                 feedback.writing_style = summary.writing_style
-                feedback.detailed_topics_overall = summary.detailed_topics_overall
+
 
 
 async def main() -> None:

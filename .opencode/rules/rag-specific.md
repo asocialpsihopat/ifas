@@ -18,7 +18,7 @@
 - **Температура**: 0.5
 - **Результат**:
   - `answers_details` — headline и detailed_topics для развёрнутых ответов
-  - `feedback_summary` — headline, overall_sentiment, is_detailed, main_topics, writing_style, detailed_topics_overall
+  - `feedback_summary` — headline, overall_sentiment, is_detailed, main_topics, writing_style
   - Обновление `processing_stage = "completed"`, `is_processed = True`
 - **Function Calling**: `TOOL_STAGE2_ANALYSIS` в `app/llm/base.py`
 

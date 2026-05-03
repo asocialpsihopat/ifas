@@ -192,7 +192,6 @@ def build_feedback_result_from_validated(
             is_detailed=False,
             main_topics=[],
             writing_style=None,
-            detailed_topics_overall=[],
         ),
     )
 
@@ -228,7 +227,6 @@ def build_feedback_result_from_stage2(
         is_detailed=summary.is_detailed,
         main_topics=summary.main_topics,
         writing_style=summary.writing_style,
-        detailed_topics_overall=summary.detailed_topics_overall,
     )
 
     # Fallback для answers_basics

@@ -103,15 +103,6 @@
         </div>
         {% endif %}
         
-        {% if feedback.detailed_topics_overall %}
-        <div class="card mb-3">
-            <div class="card-header">Подтемы</div>
-            <div class="card-body">
-                {% for topic in feedback.detailed_topics_overall %}
-                <span class="badge bg-secondary me-1" style="font-size: 0.85em;">{{ topic }}</span>
-                {% endfor %}
-            </div>
-        </div>
         {% endif %}
         
         <hr>

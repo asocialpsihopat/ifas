@@ -60,7 +60,7 @@ class TestChunkingService:
         summary_mock.is_detailed = True
         summary_mock.main_topics = ["topic1"]
         summary_mock.writing_style = "narrative"
-        summary_mock.detailed_topics_overall = ["detail1"]
+
 
         result = MagicMock()
         result.feedback_id = 1

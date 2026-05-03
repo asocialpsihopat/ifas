@@ -69,9 +69,8 @@ class FeedbackSummaryResponse(BaseModel):
     is_detailed: bool = Field(True)
     main_topics: list[str] = Field(..., description="1-2 главные темы")
     writing_style: str | None = Field(None, description="Стиль написания")
-    detailed_topics_overall: list[str] = Field(default_factory=list)
 
-    @validator("main_topics", "detailed_topics_overall", pre=True)
+    @validator("main_topics", pre=True)
     @classmethod
     def ensure_list(cls, v: Any) -> list[str]:
         return _ensure_list_of_strings(v)

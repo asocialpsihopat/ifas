@@ -302,7 +302,6 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
                     feedback.is_detailed = summary.is_detailed
                     feedback.main_topics = summary.main_topics
                     feedback.writing_style = summary.writing_style
-                    feedback.detailed_topics_overall = summary.detailed_topics_overall
 
                 # Mark as completed
                 feedback.processing_stage = "completed"
@@ -760,7 +759,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         feedback.is_detailed = summary.is_detailed
                         feedback.main_topics = summary.main_topics
                         feedback.writing_style = summary.writing_style
-                        feedback.detailed_topics_overall = summary.detailed_topics_overall
+
 
                 # Stage 1: update sentiment and is_detailed for ALL answers from answers_basics
                 if result.feedback_id in answers_basics:
@@ -808,7 +807,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         feedback.is_detailed = summary.is_detailed
                         feedback.main_topics = summary.main_topics
                         feedback.writing_style = summary.writing_style
-                        feedback.detailed_topics_overall = summary.detailed_topics_overall
+
 
                 # Stage 2: update answers — always update sentiment/is_detailed,
                 # but only update headline/detailed_topics if they exist

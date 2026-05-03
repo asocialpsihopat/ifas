@@ -163,7 +163,7 @@ def sample_feedback_data() -> dict:
         "is_detailed": True,
         "main_topics": ["атмосфера"],
         "writing_style": "восторженный",
-        "detailed_topics_overall": ["атмосфера", "музыка"],
+
         "response_length": 100,
     }
 

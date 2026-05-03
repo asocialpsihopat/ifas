@@ -79,14 +79,13 @@ chunking_stage2:
        - **headline**: общий эмоциональный заголовок (до 10 слов), отражающий суть всего отзыва на основе ответов `praise`, `problem`, `solution`, `proposal` (то есть без `vibe`), с теми же требованиями.
        - **main_topics**: массив из 1–2 самых важных тем (приоритет `problem` и `praise`; `vibe` только если есть значимые детали).
        - **writing_style**: стиль отзыва ("эмоциональный", "сдержанный", "с юмором", "критичный", "восторженный", "фактологический", "телеграфный" или null).
-       - **detailed_topics_overall**: массив строк — 3-7 тем, подробно раскрытых во всех ответах, где `is_detailed = true`, кроме `vibe`.
 
     ### 5. Формат вывода
     Используй функцию **stage2_analysis**.
     Верни массив объектов с полями:
     - `feedback_id`
     - `answers_details` (объект, ключи — типы ответов; только для `is_detailed = true`, значения — `headline`, `detailed_topics`)
-    - `feedback_summary` (объект с полями: `overall_sentiment`, `headline`, `main_topics`, `writing_style`, `detailed_topics_overall`)
+    - `feedback_summary` (объект с полями: `overall_sentiment`, `headline`, `main_topics`, `writing_style`)
 
   user_template: |
     Выполни детальный анализ отзывов. Верни данные через функцию stage2_analysis.

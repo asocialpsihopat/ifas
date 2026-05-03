@@ -137,7 +137,6 @@ C4 модель - это иерархическая система для виз
             bool is_coherent
             array main_topics
             string writing_style
-            array detailed_topics_overall
             int response_length
             bool is_processed
             string processing_stage

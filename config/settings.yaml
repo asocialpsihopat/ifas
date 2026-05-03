@@ -154,7 +154,7 @@ embedding:
     proposal: "This proposes a new idea, feature, or improvement for future festivals."
     vibe: "This reflects the overall atmosphere, emotion, or personal feeling about the festival."
   # Инструкция для вопросов
-  question_instruction: "Instruct: Find relevant festival feedback that matches the user question."
+  question_instruction: "Instruct: Given a user question about the festival, find relevant text passages from attendee feedback that directly answer or discuss the question."
 
 celery:
   # Количество параллельных процессов-воркеров

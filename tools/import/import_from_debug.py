@@ -631,7 +631,7 @@ async def import_stage2(
                     feedback.is_detailed = is_detailed
                     feedback.main_topics = feedback_summary.main_topics
                     feedback.writing_style = feedback_summary.writing_style
-                    feedback.detailed_topics_overall = feedback_summary.detailed_topics_overall
+
                     if stats_id:
                         feedback.stats_id = stats_id
 

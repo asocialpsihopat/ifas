@@ -58,7 +58,6 @@ class FeedbackSummary:
     is_detailed: bool
     main_topics: list[str] = field(default_factory=list)
     writing_style: str | None = None
-    detailed_topics_overall: list[str] = field(default_factory=list)
 
 
 @dataclass

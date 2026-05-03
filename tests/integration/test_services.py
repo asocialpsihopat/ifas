@@ -73,7 +73,7 @@ class TestChunkingServiceIntegration:
                 is_detailed=True,
                 main_topics=["атмосфера"],
                 writing_style="восторженный",
-                detailed_topics_overall=["атмосфера"],
+
             ),
         )
         mock_provider.analyze_feedbacks = AsyncMock(return_value=([stage1_result], []))
@@ -131,7 +131,7 @@ class TestChunkingServiceIntegration:
                     is_detailed=False,
                     main_topics=[],
                     writing_style=None,
-                    detailed_topics_overall=[],
+
                 ),
             )
         ]
@@ -166,7 +166,7 @@ class TestChunkingServiceIntegration:
                     is_detailed=False,
                     main_topics=[],
                     writing_style=None,
-                    detailed_topics_overall=[],
+
                 ),
             )
         ]
@@ -192,7 +192,7 @@ class TestChunkingServiceIntegration:
                     is_detailed=True,
                     main_topics=["тема"],
                     writing_style="стиль",
-                    detailed_topics_overall=["детали"],
+
                 ),
             )
         ]

@@ -864,7 +864,7 @@ New decisions should be added with date, context, decision, and consequences.
 - **Решение**:
   - Обрабатывать целый отзыв (все 5 ответов) за один LLM вызов
   - Добавить новую таблицу `feedback_answers` для хранения метаданных каждого ответа
-  - Добавить поля в `feedbacks`: headline, overall_sentiment, is_coherent, main_topics, writing_style, detailed_topics_overall, response_length
+  - Добавить поля в `feedbacks`: headline, overall_sentiment, is_coherent, main_topics, writing_style, response_length
   - Переименовать таблицы: `raw_feedbacks` → `source_feedbacks`, `problem_solution_mappings` → `chunk_relations`
   - Переименовать поля: `raw_feedback_id` → `source_id`, `job_field` → `occupation`, `interview_date` → `answered_at`
   - Добавить `confidence` в `chunk_relations` для оценки уверенности в связи
@@ -873,7 +873,7 @@ New decisions should be added with date, context, decision, and consequences.
   - `feedback_id`: ID отзыва
   - `chunks`: массив чанков с chunk_id, text, sentiment, topics, chunk_type, related_chunk_ids, confidence
   - `answers_details`: dict с метаданными для каждого ответа (headline, sentiment, is_coherent, detailed_topics)
-  - `feedback_summary`: общая сводка (headline, overall_sentiment, is_coherent, main_topics, writing_style, detailed_topics_overall)
+  - `feedback_summary`: общая сводка (headline, overall_sentiment, is_coherent, main_topics, writing_style)
 - **Изменения**:
   - `app/db/models.py`: новые модели SourceFeedback, FeedbackAnswer, ChunkRelation; обновлены поля Feedback
   - `app/db/repositories.py`: SourceFeedbackRepository, FeedbackAnswerRepository, ChunkRelationRepository

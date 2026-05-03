@@ -105,13 +105,11 @@ class TestFeedbackSummaryResponse:
             is_detailed=True,
             main_topics=["тема1", "тема2"],
             writing_style="эмоциональный",
-            detailed_topics_overall=["тема1", "тема2", "тема3"],
         )
 
         assert summary.overall_sentiment == 0.7
         assert summary.headline == "Главный заголовок"
         assert len(summary.main_topics) == 2
-        assert len(summary.detailed_topics_overall) == 3
 
 
 class TestFeedbackResponse:

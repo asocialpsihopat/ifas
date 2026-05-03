@@ -101,7 +101,6 @@ class Feedback(Base):
         is_detailed: Развёрнутый ответ с деталями или краткий список (True = развёрнуто, False = кратко).
         main_topics: 1-2 главные темы отзыва.
         writing_style: Стиль написания.
-        detailed_topics_overall: Все подробно раскрытые темы.
         response_length: Общая длина ответа (сумма символов).
     """
 
@@ -150,9 +149,6 @@ class Feedback(Base):
     )
     writing_style: Mapped[str | None] = mapped_column(
         String(50), nullable=True, doc="Стиль написания отзыва"
-    )
-    detailed_topics_overall: Mapped[list[str] | None] = mapped_column(
-        ARRAY(Text), nullable=True, doc="Все подробно раскрытые темы"
     )
     response_length: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, doc="Общая длина ответа (сумма символов)"
