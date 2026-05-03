@@ -23,6 +23,7 @@ if config.config_file_name is not None:
 from app.db.database import Base
 from app.db.models import (  # noqa: F401
     Chunk,
+    ChunkTopic,
     Feedback,
     FeedbackAnswer,
     FeedbackBatch,

@@ -6,6 +6,7 @@
 - feedbacks: Нормализованные данные отзывов
 - feedback_answers: Ответы на вопросы с метаданными
 - chunks: Разбитые на смысловые части отзывы с эмбеддингами
+- chunk_topics: Темы чанков с лемматизацией
 - feedback_batches: Батчи отзывов для LLM обработки
 - questions: Кэш вопросов пользователей для RAG
 
@@ -14,12 +15,15 @@ Classes:
     Feedback: Модель для хранения нормализованных данных отзывов.
     FeedbackAnswer: Модель для хранения ответов с метаданными.
     Chunk: Модель для хранения обработанных чанков с векторами.
+    ChunkTopic: Модель для хранения тем чанков с лемматизацией.
     FeedbackBatch: Модель для хранения батчей отзывов.
     Question: Модель для кэширования вопросов.
 """
 
+import uuid
 from datetime import UTC, datetime
 
+import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
@@ -31,8 +35,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
@@ -325,6 +330,21 @@ class Chunk(Base):
         default="общее",
         doc="Тип: похвала, проблема, предложение, решение, вайб или общее",
     )
+    position: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, doc="Порядок чанка внутри ответа"
+    )
+    start_char: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, doc="Позиция начала чанка в исходном ответе"
+    )
+    end_char: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, doc="Позиция конца чанка в исходном ответе"
+    )
+    normalized_text: Mapped[str | None] = mapped_column(
+        Text, nullable=True, doc="Текст с нормализованными пробелами и регистром"
+    )
+    lemma_text: Mapped[str | None] = mapped_column(
+        Text, nullable=True, doc="Лемматизированный текст без стоп-слов"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -335,12 +355,70 @@ class Chunk(Base):
     feedback: Mapped["Feedback"] = relationship(
         "Feedback", back_populates="chunks", doc="Отзыв, из которого получен этот чанк"
     )
+    chunk_topics: Mapped[list["ChunkTopic"]] = relationship(
+        "ChunkTopic",
+        back_populates="chunk",
+        cascade="all, delete-orphan",
+        doc="Темы чанка",
+    )
 
     __table_args__ = (
         Index("ix_chunks_sentiment", "sentiment"),
         Index("ix_chunks_chunk_type", "chunk_type"),
         Index("ix_chunks_topics", "topics", postgresql_using="gin"),
         Index("ix_chunks_created_at", "created_at"),
+    )
+
+
+class ChunkTopic(Base):
+    """
+    Модель для хранения тем чанков с лемматизацией.
+
+    Содержит темы, извлечённые из чанка, с их нормализованной формой.
+
+    Attributes:
+        id: UUID идентификатор записи.
+        chunk_id: Ссылка на чанк.
+        topic_text: Тема как вернула LLM.
+        topic_normalized: Лемматизированная форма темы.
+        created_at: Дата и время создания.
+    """
+
+    __tablename__ = "chunk_topics"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=func.gen_random_uuid(),
+        doc="UUID идентификатор записи",
+    )
+    chunk_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("chunks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        doc="Ссылка на чанк",
+    )
+    topic_text: Mapped[str] = mapped_column(
+        Text, nullable=False, doc="Тема как вернула LLM"
+    )
+    topic_normalized: Mapped[str] = mapped_column(
+        Text, nullable=False, index=True, doc="Лемматизированная форма темы"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        doc="Дата и время создания",
+    )
+
+    chunk: Mapped["Chunk"] = relationship(
+        "Chunk", back_populates="chunk_topics", doc="Связанный чанк"
+    )
+
+    __table_args__ = (
+        Index("ix_chunk_topics_chunk_id", "chunk_id"),
+        Index("ix_chunk_topics_topic_normalized", "topic_normalized"),
     )
 
 
