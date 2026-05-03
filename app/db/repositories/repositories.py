@@ -918,10 +918,9 @@ class FeedbackRepository:
             )
 
             # Подзапрос для определения batch_id по наличию feedback_id в массиве feedback_ids
-            batch_id_stmt = (
-                select(FeedbackBatch.id.label("batch_id"), FeedbackBatch.feedback_ids)
-                .subquery()
-            )
+            batch_id_stmt = select(
+                FeedbackBatch.id.label("batch_id"), FeedbackBatch.feedback_ids
+            ).subquery()
 
             stmt = select(
                 Feedback,
@@ -1412,6 +1411,3 @@ class FeedbackAnswerRepository:
                 operation="delete_feedback_answers_by_feedback",
                 original_error=e,
             ) from e
-
-
-

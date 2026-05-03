@@ -124,9 +124,7 @@ class TestFeedbackResponse:
             chunks=[
                 ChunkResponse(chunk_type="praise", text="Отлично", sentiment=0.9, topics=["сервис"])
             ],
-            answers_basics={
-                "praise": AnswerBasicResponse(sentiment=0.9, is_detailed=True)
-            },
+            answers_basics={"praise": AnswerBasicResponse(sentiment=0.9, is_detailed=True)},
         )
 
         assert feedback.feedback_id == 1
@@ -137,7 +135,6 @@ class TestFeedbackResponse:
         """Тест положительности feedback_id."""
         with pytest.raises(ValidationError):
             Stage1FeedbackResponse.model_validate({"feedback_id": -1, "chunks": []})
-
 
 
 class TestBatchResponse:
@@ -248,9 +245,7 @@ class TestBuildFeedbackResultFromValidated:
                     chunk_id="chunk_1",
                 )
             ],
-            answers_basics={
-                "praise": AnswerBasicResponse(sentiment=0.8, is_detailed=True)
-            },
+            answers_basics={"praise": AnswerBasicResponse(sentiment=0.8, is_detailed=True)},
         )
 
         fb_input = FeedbackInput(

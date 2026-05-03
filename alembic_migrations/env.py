@@ -14,11 +14,6 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-config = context.config
-
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
-
 # Импортируем модели для target_metadata (необходимо для автогенерации)
 from app.db.database import Base
 from app.db.models import (  # noqa: F401
@@ -30,6 +25,11 @@ from app.db.models import (  # noqa: F401
     Question,
     SourceFeedback,
 )
+
+config = context.config
+
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
 
@@ -69,7 +69,7 @@ async def run_async_migrations() -> None:
     """
     Запускает миграции в async режиме.
 
-    Создает async engine и выполняет миграции.
+    Создаёт async engine и выполняет миграции.
     """
     configuration = config.get_section(config.config_ini_section)
     configuration["sqlalchemy.url"] = get_url()
@@ -97,3 +97,4 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
+

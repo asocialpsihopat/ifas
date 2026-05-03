@@ -1,6 +1,7 @@
 """
 Тесты для parse_feedbacks_results_v2 с поддержкой Stage1 и Stage2.
 """
+
 import pytest
 from app.llm.deepseek.response_parser import (
     parse_feedbacks_results_v2,
@@ -19,8 +20,14 @@ class TestParseFeedbacksResultsV2Stage1:
                 {
                     "feedback_id": 1,
                     "chunks": [
-                        {"chunk_id": "c1", "text": "Текст", "sentiment": 0.5, "topics": ["тема1"], "chunk_type": "vibe"}
-                    ]
+                        {
+                            "chunk_id": "c1",
+                            "text": "Текст",
+                            "sentiment": 0.5,
+                            "topics": ["тема1"],
+                            "chunk_type": "vibe",
+                        }
+                    ],
                 }
             ]
         }
@@ -37,15 +44,12 @@ class TestParseFeedbacksResultsV2Stage1:
         """Ошибка валидации Stage1 пропускает проблемный отзыв."""
         parsed = {
             "feedbacks": [
-                {
-                    "feedback_id": 1,
-                    "chunks": []
-                },
+                {"feedback_id": 1, "chunks": []},
                 {
                     "feedback_id": 2,
                     # Нет обязательного поля chunks
-                    "title": "Без чанков"
-                }
+                    "title": "Без чанков",
+                },
             ]
         }
         feedbacks_input = [{"feedback_id": 1}, {"feedback_id": 2}]
@@ -80,8 +84,8 @@ class TestParseFeedbacksResultsV2Stage2:
                         "is_detailed": True,
                         "main_topics": ["атмосфера"],
                         "writing_style": "позитивный",
-                        "detailed_topics_overall": ["атмосфера"]
-                    }
+                        "detailed_topics_overall": ["атмосфера"],
+                    },
                 }
             ]
         }
@@ -109,14 +113,14 @@ class TestParseFeedbacksResultsV2Stage2:
                         "is_detailed": False,
                         "main_topics": [],
                         "writing_style": None,
-                        "detailed_topics_overall": []
-                    }
+                        "detailed_topics_overall": [],
+                    },
                 },
                 {
                     "feedback_id": 2,
                     # Нет обязательного поля feedback_summary
-                    "answers_details": {}
-                }
+                    "answers_details": {},
+                },
             ]
         }
         feedbacks_input = [{"feedback_id": 1}, {"feedback_id": 2}]
@@ -152,7 +156,10 @@ class TestBuildFeedbackResultFromStage2:
             },
         }
         validated = Stage2FeedbackResponse.model_validate(stage2_data)
-        feedback_input = {"feedback_id": 42, "answers_basics": {"problem": {"sentiment": -0.5, "is_detailed": True}}}
+        feedback_input = {
+            "feedback_id": 42,
+            "answers_basics": {"problem": {"sentiment": -0.5, "is_detailed": True}},
+        }
 
         result = build_feedback_result_from_stage2(validated, feedback_input)
 
@@ -207,8 +214,8 @@ class TestStageCompatibility:
                         "is_detailed": False,
                         "main_topics": [],
                         "writing_style": None,
-                        "detailed_topics_overall": []
-                    }
+                        "detailed_topics_overall": [],
+                    },
                 }
             ]
         }

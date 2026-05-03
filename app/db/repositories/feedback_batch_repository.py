@@ -373,12 +373,16 @@ class FeedbackBatchRepository:
                     .group_by(Chunk.feedback_id)
                 )
                 chunks_per_batch_result = await self._session.execute(chunks_per_batch_query)
-                chunks_per_feedback = {row.feedback_id: row.chunks_count for row in chunks_per_batch_result}
+                chunks_per_feedback = {
+                    row.feedback_id: row.chunks_count for row in chunks_per_batch_result
+                }
 
                 # Группируем по батчам
                 for batch in batches:
                     if batch.feedback_ids:
-                        batch_chunks = sum(chunks_per_feedback.get(fb_id, 0) for fb_id in batch.feedback_ids)
+                        batch_chunks = sum(
+                            chunks_per_feedback.get(fb_id, 0) for fb_id in batch.feedback_ids
+                        )
                         chunks_per_batch_list.append(batch_chunks)
                     else:
                         chunks_per_batch_list.append(0)
@@ -421,7 +425,9 @@ class FeedbackBatchRepository:
             chars_per_batch_list = []
             for batch in batches:
                 if batch.feedback_ids:
-                    batch_chars = sum(chars_per_feedback.get(fb_id, 0) for fb_id in batch.feedback_ids)
+                    batch_chars = sum(
+                        chars_per_feedback.get(fb_id, 0) for fb_id in batch.feedback_ids
+                    )
                     chars_per_batch_list.append(batch_chars)
                 else:
                     chars_per_batch_list.append(0)

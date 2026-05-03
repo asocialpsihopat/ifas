@@ -169,7 +169,9 @@ def estimate_available_tokens(
     if reserve_tokens is None:
         # Для stage2 используем stage2_reserve_tokens если доступно
         if stage == "stage2":
-            reserve_tokens = getattr(app_settings, "stage2_reserve_tokens", app_settings.reserve_tokens_for_response)
+            reserve_tokens = getattr(
+                app_settings, "stage2_reserve_tokens", app_settings.reserve_tokens_for_response
+            )
         else:
             reserve_tokens = app_settings.reserve_tokens_for_response
 

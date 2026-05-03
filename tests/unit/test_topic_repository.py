@@ -42,7 +42,7 @@ class TestGetTopicsByChunkType:
         # Мокаем результат выполнения запроса
         mock_result = MagicMock()
         mock_result.all.return_value = []
-        
+
         # Мокаем scalar() для total
         mock_scalar_result = MagicMock()
         mock_scalar_result.scalar.return_value = 0

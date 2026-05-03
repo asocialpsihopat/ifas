@@ -1,7 +1,6 @@
 """Утилиты для обработки текста: нормализация, лемматизация, поиск позиций."""
 
 import re
-from typing import Tuple
 
 from pymorphy3 import MorphAnalyzer
 
@@ -22,7 +21,7 @@ def normalize_text(text: str) -> str:
     if not text:
         return ""
     text = text.lower()
-    text = re.sub(r'\s+', ' ', text)
+    text = re.sub(r"\s+", " ", text)
     return text.strip()
 
 
@@ -47,7 +46,7 @@ def lemmatize_text(text: str) -> str:
 
     for word in words:
         # Очищаем слово от знаков пунктуации (оставляем только буквы, цифры, дефис)
-        clean_word = re.sub(r'[^\w\-]', '', word)
+        clean_word = re.sub(r"[^\w\-]", "", word)
         if not clean_word:
             continue
 
@@ -63,7 +62,7 @@ def lemmatize_text(text: str) -> str:
     return " ".join(lemmatized)
 
 
-def find_substring_position(full_text: str, substring: str) -> Tuple[int | None, int | None]:
+def find_substring_position(full_text: str, substring: str) -> tuple[int | None, int | None]:
     """
     Находит позицию подстроки в тексте.
 

@@ -2,7 +2,7 @@
 Репозиторий для работы с темами чанков (chunk_topics).
 """
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChunkTopic
@@ -56,6 +56,4 @@ class ChunkTopicRepository:
         Args:
             chunk_id: ID чанка.
         """
-        await self.session.execute(
-            delete(ChunkTopic).where(ChunkTopic.chunk_id == chunk_id)
-        )
+        await self.session.execute(delete(ChunkTopic).where(ChunkTopic.chunk_id == chunk_id))

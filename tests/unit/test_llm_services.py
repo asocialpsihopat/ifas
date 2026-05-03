@@ -40,7 +40,9 @@ class MockLLMProvider(LLMProvider):
     ) -> list[FeedbackResult]:
         return self._get_mock_results()
 
-    async def execute_prompt(self, prompt, stage=None, **kwargs) -> tuple[list[FeedbackResult], list[int], dict | None, str | None]:
+    async def execute_prompt(
+        self, prompt, stage=None, **kwargs
+    ) -> tuple[list[FeedbackResult], list[int], dict | None, str | None]:
         return self._get_mock_results(), [], None, None
 
     def _get_mock_results(self) -> list[FeedbackResult]:
@@ -94,7 +96,9 @@ class TestChunkingService:
                 ),
             )
         ]
-        results, failed_ids, usage, reasoning_text = await service.analyze_feedbacks_batch(feedbacks)
+        results, failed_ids, usage, reasoning_text = await service.analyze_feedbacks_batch(
+            feedbacks
+        )
 
         assert len(results) > 0
         assert results[0].feedback_id == 1
@@ -273,8 +277,6 @@ class TestRagService:
 
         assert len(chunk_ids) > 0
 
-
-
     async def test_resolve_stage_settings_with_provider(self):
         """Тест: resolve_stage_settings возвращает настройки с provider."""
         from unittest.mock import MagicMock, patch
@@ -296,17 +298,13 @@ class TestRagService:
 
         with patch.object(get_app_settings, "__call__", return_value=mock_settings):
             from app.llm.deepseek.chat_executor import resolve_stage_settings
-            
+
             settings = resolve_stage_settings(
-                stage="stage1",
-                model="deepseek/deepseek-v4-flash",
-                provider="deepseek"
+                stage="stage1", model="deepseek/deepseek-v4-flash", provider="deepseek"
             )
             assert settings["provider"] == "deepseek"
-            
+
             settings2 = resolve_stage_settings(
-                stage="stage2",
-                model="deepseek/deepseek-v4-flash",
-                provider="anthropic"
+                stage="stage2", model="deepseek/deepseek-v4-flash", provider="anthropic"
             )
             assert settings2["provider"] == "anthropic"

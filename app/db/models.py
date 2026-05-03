@@ -399,9 +399,7 @@ class ChunkTopic(Base):
         index=True,
         doc="Ссылка на чанк",
     )
-    topic_text: Mapped[str] = mapped_column(
-        Text, nullable=False, doc="Тема как вернула LLM"
-    )
+    topic_text: Mapped[str] = mapped_column(Text, nullable=False, doc="Тема как вернула LLM")
     topic_normalized: Mapped[str] = mapped_column(
         Text, nullable=False, index=True, doc="Лемматизированная форма темы"
     )
@@ -555,7 +553,7 @@ class FeedbackBatch(Base):
 
     __table_args__ = (
         Index("ix_feedback_batches_stage", "stage"),
-Index("ix_feedback_batches_status", "status"),
+        Index("ix_feedback_batches_status", "status"),
         Index("ix_feedback_batches_created_at", "created_at"),
         Index(
             "ix_feedback_batches_feedback_ids",

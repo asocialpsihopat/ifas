@@ -90,7 +90,7 @@ def parse_json_from_response(message, content: str | None = None) -> dict | None
             args = first_call.function.arguments or ""
         if not args:
             return None
-            
+
         try:
             # Используем json_repair для "мягкого" исправления
             return json_repair.loads(args)
@@ -356,7 +356,7 @@ def parse_feedbacks_results_v2(
                 feedback_id=feedback_id,
                 stage=stage,
                 error=str(e),
-                data_preview=str(fb_data)[:500]
+                data_preview=str(fb_data)[:500],
             )
             failed_ids.append(feedback_id)
 

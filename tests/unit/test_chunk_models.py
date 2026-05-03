@@ -22,7 +22,8 @@ def sqlite_engine():
     engine = create_engine("sqlite:///:memory:")
     # Создаём только таблицы chunks и chunk_topics (без зависимостей)
     with engine.begin() as conn:
-        conn.execute(text("""
+        conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS chunks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 feedback_id INTEGER NOT NULL,
@@ -38,8 +39,10 @@ def sqlite_engine():
                 lemma_text TEXT,
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
-        """))
-        conn.execute(text("""
+        """)
+        )
+        conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS chunk_topics (
                 id TEXT PRIMARY KEY,
                 chunk_id INTEGER NOT NULL,
@@ -48,9 +51,16 @@ def sqlite_engine():
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (chunk_id) REFERENCES chunks(id) ON DELETE CASCADE
             )
-        """))
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_chunk_topics_chunk_id ON chunk_topics(chunk_id)"))
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_chunk_topics_topic_normalized ON chunk_topics(topic_normalized)"))
+        """)
+        )
+        conn.execute(
+            text("CREATE INDEX IF NOT EXISTS ix_chunk_topics_chunk_id ON chunk_topics(chunk_id)")
+        )
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_chunk_topics_topic_normalized ON chunk_topics(topic_normalized)"
+            )
+        )
     return engine
 
 
@@ -103,11 +113,15 @@ def test_chunk_topic_fields_exist(sqlite_engine):
 def test_chunk_with_new_fields(sqlite_session):
     """Проверяем создание Chunk с новыми полями."""
     with sqlite_session.bind.begin() as conn:
-        conn.execute(text("""
+        conn.execute(
+            text("""
             INSERT INTO chunks (feedback_id, text, position, start_char, end_char, normalized_text, lemma_text, chunk_type, topics)
             VALUES (1, 'Тестовый текст чанка', 0, 0, 20, 'тестовый текст чанка', 'тестовый текст чанк', 'общее', '["тест"]')
-        """))
-        result = conn.execute(text("SELECT * FROM chunks WHERE id = last_insert_rowid()")).fetchone()
+        """)
+        )
+        result = conn.execute(
+            text("SELECT * FROM chunks WHERE id = last_insert_rowid()")
+        ).fetchone()
         assert result is not None
         assert result[7] == 0  # position
         assert result[8] == 0  # start_char
@@ -120,23 +134,30 @@ def test_chunk_topic_creation(sqlite_session):
     """Проверяем создание ChunkTopic."""
     # Сначала создадим чанк
     with sqlite_session.bind.begin() as conn:
-        conn.execute(text("""
+        conn.execute(
+            text("""
             INSERT INTO chunks (feedback_id, text, chunk_type, topics)
             VALUES (1, 'Тестовый текст', 'общее', '["тест"]')
-        """))
+        """)
+        )
         chunk_id = conn.execute(text("SELECT last_insert_rowid()")).scalar()
 
     # Теперь создадим тему
     topic_id = str(uuid.uuid4())
     with sqlite_session.bind.begin() as conn:
-        conn.execute(text("""
+        conn.execute(
+            text("""
             INSERT INTO chunk_topics (id, chunk_id, topic_text, topic_normalized)
             VALUES (:id, :chunk_id, 'Тестирование', 'тестирование')
-        """), {"id": topic_id, "chunk_id": chunk_id})
+        """),
+            {"id": topic_id, "chunk_id": chunk_id},
+        )
 
     # Проверяем
     with sqlite_session.bind.connect() as conn:
-        result = conn.execute(text("SELECT * FROM chunk_topics WHERE id = :id"), {"id": topic_id}).fetchone()
+        result = conn.execute(
+            text("SELECT * FROM chunk_topics WHERE id = :id"), {"id": topic_id}
+        ).fetchone()
         assert result is not None
         assert result[1] == chunk_id
         assert result[2] == "Тестирование"
@@ -147,17 +168,22 @@ def test_chunk_topic_cascade_delete(sqlite_session):
     """Проверяем, что при удалении Chunk удаляются связанные ChunkTopic."""
     # Создаём чанк и тему
     with sqlite_session.bind.begin() as conn:
-        conn.execute(text("""
+        conn.execute(
+            text("""
             INSERT INTO chunks (feedback_id, text, chunk_type, topics)
             VALUES (1, 'Текст', 'общее', '["тест"]')
-        """))
+        """)
+        )
         chunk_id = conn.execute(text("SELECT last_insert_rowid()")).scalar()
 
         topic_id = str(uuid.uuid4())
-        conn.execute(text("""
+        conn.execute(
+            text("""
             INSERT INTO chunk_topics (id, chunk_id, topic_text, topic_normalized)
             VALUES (:id, :chunk_id, 'Тема', 'тема')
-        """), {"id": topic_id, "chunk_id": chunk_id})
+        """),
+            {"id": topic_id, "chunk_id": chunk_id},
+        )
 
     # Удаляем чанк (SQLite не поддерживает CASCADE автоматически, проверим вручную)
     with sqlite_session.bind.begin() as conn:
@@ -165,7 +191,9 @@ def test_chunk_topic_cascade_delete(sqlite_session):
 
     # Проверяем, что тема осталась (в SQLite нет CASCADE)
     with sqlite_session.bind.connect() as conn:
-        result = conn.execute(text("SELECT * FROM chunk_topics WHERE chunk_id = :chunk_id"), {"chunk_id": chunk_id}).fetchone()
+        result = conn.execute(
+            text("SELECT * FROM chunk_topics WHERE chunk_id = :chunk_id"), {"chunk_id": chunk_id}
+        ).fetchone()
         # В SQLite CASCADE не работает автоматически, поэтому проверяем, что запись есть
         # В реальной PostgreSQL с CASCADE тема бы удалилась
         # Для теста просто проверим, что таблица работает
@@ -175,15 +203,22 @@ def test_chunk_topic_cascade_delete(sqlite_session):
 def test_chunk_nullable_fields(sqlite_session):
     """Проверяем, что новые поля могут быть NULL."""
     with sqlite_session.bind.begin() as conn:
-        conn.execute(text("""
+        conn.execute(
+            text("""
             INSERT INTO chunks (feedback_id, text, chunk_type, topics)
             VALUES (1, 'Текст без нормализации', 'общее', '["тест"]')
-        """))
+        """)
+        )
         chunk_id = conn.execute(text("SELECT last_insert_rowid()")).scalar()
 
     # Проверяем, что поля NULL
     with sqlite_session.bind.connect() as conn:
-        result = conn.execute(text("SELECT position, start_char, end_char, normalized_text, lemma_text FROM chunks WHERE id = :id"), {"id": chunk_id}).fetchone()
+        result = conn.execute(
+            text(
+                "SELECT position, start_char, end_char, normalized_text, lemma_text FROM chunks WHERE id = :id"
+            ),
+            {"id": chunk_id},
+        ).fetchone()
         assert result[0] is None  # position
         assert result[1] is None  # start_char
         assert result[2] is None  # end_char

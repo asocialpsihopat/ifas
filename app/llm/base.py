@@ -18,7 +18,7 @@ TOOL_STAGE1_CHUNKING = {
     "function": {
         "name": "stage1_chunking",
         "description": "Базовое чанкирование отзывов: разбиение на чанки и сентимент ответов.",
-        "parameters": Stage1BatchResponse.model_json_schema()
+        "parameters": Stage1BatchResponse.model_json_schema(),
     },
 }
 
@@ -28,7 +28,7 @@ TOOL_STAGE2_ANALYSIS = {
     "function": {
         "name": "stage2_analysis",
         "description": "Детальный анализ: заголовки ответов, детальные темы и общая сводка.",
-        "parameters": Stage2BatchResponse.model_json_schema()
+        "parameters": Stage2BatchResponse.model_json_schema(),
     },
 }
 
@@ -91,7 +91,12 @@ class ChatResult:
 
 class LLMProvider(ABC):
     @abstractmethod
-    async def chat(self, messages: list[ChatMessage], system_prompt: str | None = None, temperature: float = 0.7) -> ChatResult:
+    async def chat(
+        self,
+        messages: list[ChatMessage],
+        system_prompt: str | None = None,
+        temperature: float = 0.7,
+    ) -> ChatResult:
         pass
 
     @abstractmethod

@@ -519,9 +519,7 @@ class DeepSeekProvider(LLMProvider):
 
             # Convert ChatMessage objects to dicts
             messages_dicts = [
-                {"role": m.role, "content": m.content}
-                if hasattr(m, "role")
-                else m
+                {"role": m.role, "content": m.content} if hasattr(m, "role") else m
                 for m in messages
             ]
 
@@ -637,9 +635,7 @@ class DeepSeekProvider(LLMProvider):
 
             # Convert ChatMessage objects to dicts
             messages_dicts = [
-                {"role": m.role, "content": m.content}
-                if hasattr(m, "role")
-                else m
+                {"role": m.role, "content": m.content} if hasattr(m, "role") else m
                 for m in messages
             ]
 
@@ -671,16 +667,13 @@ class DeepSeekProvider(LLMProvider):
 
             return success_results, parse_failed_ids, usage, reasoning_text
 
-
-
-
-
-
         except (APIStatusError, APIConnectionError, RateLimitError) as e:
             self._handle_api_error(e)
             return [], feedback_ids, None, None
         except (KeyError, TypeError, ValueError) as e:
-            logger.error("feedback_processing_failed", error=str(e), traceback=traceback.format_exc())
+            logger.error(
+                "feedback_processing_failed", error=str(e), traceback=traceback.format_exc()
+            )
             return [], feedback_ids, None, None
 
     async def process_saved_response(

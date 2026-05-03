@@ -9,9 +9,6 @@ Celery задачи для асинхронной обработки данны�
 Multi-stage Processing:
     Stage 1: Базовое чанкирование - создание чанков, sentiment, is_detailed
     Stage 2: Детальный анализ - headline, detailed_topics, feedback summary
-
-import traceback
-from typing import List, Dict, Any, Optional
     Stage2 запускается автоматически через Celery chain после успешного
     завершения Stage1 (если stage2_enabled=True в настройках).
 
@@ -41,10 +38,11 @@ from app.core.logging import get_logger
 from app.db.database import worker_session
 from app.db.dto import FeedbackInput, LLMMetrics
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, SourceFeedbackRepository
+from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
 from app.llm.base import ChunkResult
 from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
-from app.utils.text_processing import normalize_text, lemmatize_text, find_substring_position
+from app.utils.text_processing import find_substring_position, lemmatize_text, normalize_text
 from app.workers.celery import celery_app
 
 logger = get_logger(__name__)
@@ -81,7 +79,7 @@ def get_current_year() -> int:
     return now.year
 
 
-async def process_feedback_chunking_async(feedback_id: int) -> dict:
+async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PLR0912, PLR0915
     """
     Обрабатывает один отзыв - разбивает на чанки с помощью LLM (многоэтапная обработка).
 
@@ -94,6 +92,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
     Returns:
         dict: Результат с количеством созданных чанков и связей.
     """
+    # TODO: рефакторинг — вынести логику stage1/stage2 в отдельные функции
     from app.core.config import get_app_settings
     from app.db.repositories import (
         FeedbackAnswerRepository,
@@ -138,7 +137,9 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
 
         logger.info("calling_multistage", feedback_id=feedback_id)
         try:
-            multistage_result = await chunking_service.process_feedbacks_multistage(feedbacks_for_llm)
+            multistage_result = await chunking_service.process_feedbacks_multistage(
+                feedbacks_for_llm
+            )
         except Exception as e:
             logger.error("multistage_call_failed", error=str(e), traceback=traceback.format_exc())
             raise
@@ -159,8 +160,14 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
             if feedback.id in answers_basics:
                 for question_type, detail in answers_basics[feedback.id].items():
                     # Handle both dict and dataclass
-                    sentiment = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-                    is_detailed = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
+                    sentiment = (
+                        detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
+                    )
+                    is_detailed = (
+                        detail.get("is_detailed")
+                        if isinstance(detail, dict)
+                        else detail.is_detailed
+                    )
                     await feedback_answer_repo.update_by_feedback_and_type(
                         feedback_id=feedback.id,
                         question_type=question_type,
@@ -203,7 +210,11 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                 created_chunks = await chunk_repo.get_by_feedback_id(feedback.id)
                 for chunk in created_chunks:
                     has_embedding = chunk.embedding is not None and len(chunk.embedding) > 0
-                    logger.debug("emit_chunk_created", has_embedding=has_embedding, chunk_text=chunk.text[:50] if chunk.text else None)
+                    logger.debug(
+                        "emit_chunk_created",
+                        has_embedding=has_embedding,
+                        chunk_text=chunk.text[:50] if chunk.text else None,
+                    )
                     if has_embedding:  # только что созданные чанки
                         try:
                             emit(
@@ -216,7 +227,11 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                                 )
                             )
                         except Exception as emit_err:
-                            logger.error("emit_failed", error=str(emit_err), chunk_text=chunk.text[:50] if chunk.text else None)
+                            logger.error(
+                                "emit_failed",
+                                error=str(emit_err),
+                                chunk_text=chunk.text[:50] if chunk.text else None,
+                            )
                             raise
 
                 if not embeddings:
@@ -252,19 +267,31 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
                 if feedback.id in answers_details:
                     for question_type, detail in answers_details[feedback.id].items():
                         # Handle both dict and dataclass
-                        headline = detail.get("headline") if isinstance(detail, dict) else detail.headline
-                        sentiment = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-                        is_detailed = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
-                        detailed_topics = detail.get("detailed_topics") if isinstance(detail, dict) else detail.detailed_topics
+                        headline = (
+                            detail.get("headline") if isinstance(detail, dict) else detail.headline
+                        )
+                        sentiment = (
+                            detail.get("sentiment")
+                            if isinstance(detail, dict)
+                            else detail.sentiment
+                        )
+                        is_detailed = (
+                            detail.get("is_detailed")
+                            if isinstance(detail, dict)
+                            else detail.is_detailed
+                        )
+                        detailed_topics = (
+                            detail.get("detailed_topics")
+                            if isinstance(detail, dict)
+                            else detail.detailed_topics
+                        )
                         await feedback_answer_repo.update_by_feedback_and_type(
                             feedback_id=feedback.id,
                             question_type=question_type,
                             headline=headline if headline else None,
                             sentiment=sentiment,
                             is_detailed=is_detailed,
-                            detailed_topics=detailed_topics
-                            if detailed_topics
-                            else None,
+                            detailed_topics=detailed_topics if detailed_topics else None,
                         )
 
                 # Update feedback summary
@@ -564,7 +591,7 @@ def process_feedback_chunking(self, feedback_id: int):
         self.retry(exc=exc, countdown=120 * (2**self.request.retries))
 
 
-async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "stage1") -> dict:
+async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "stage1") -> dict:  # noqa: PLR0912, PLR0915
     """
     Обрабатывает несколько отзывов за один LLM вызов - разбивает на чанки.
 
@@ -576,8 +603,9 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         stage: Этап обработки (stage1 или stage2).
 
     Returns:
-        dict: Результат с количеством обработанных отзывов, чанков и связей.
+        dict: Результат с количеством созданных чанков и связей.
     """
+    # TODO: рефакторинг — разбить на подфункции (prepare data, call LLM, save results)
     from app.db.repositories import (
         FeedbackAnswerRepository,
         FeedbackRepository,
@@ -683,25 +711,36 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         updated_feedbacks.append(fb)
             feedbacks_for_llm = updated_feedbacks
 
-# Измеряем время выполнения LLM
+        # Измеряем время выполнения LLM
         start_time = time.time()
-        batch_result = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)
+        batch_result = await chunking_service.analyze_feedbacks_batch(
+            feedbacks_for_llm, stage=stage
+        )
         logger.info("batch_raw_result", result=str(batch_result)[:500])
-        logger.info("batch_result_structure", result_type=type(batch_result).__name__, result_len=len(batch_result) if hasattr(batch_result, '__len__') else "no-len")
-        
+        logger.info(
+            "batch_result_structure",
+            result_type=type(batch_result).__name__,
+            result_len=len(batch_result) if hasattr(batch_result, "__len__") else "no-len",
+        )
+
         # Unpack 4-tuple: (results, failed_ids, usage, reasoning_text)
         if isinstance(batch_result, tuple) and len(batch_result) == 4:
-            results, failed_ids, usage, reasoning_text = batch_result
+            results, _failed_ids, usage, reasoning_text = batch_result
         else:
             logger.error(
                 "unexpected_batch_result_structure",
                 result_type=type(batch_result).__name__,
-                result_len=len(batch_result) if hasattr(batch_result, '__len__') else "no-len",
+                result_len=len(batch_result) if hasattr(batch_result, "__len__") else "no-len",
             )
-            results, failed_ids, usage, reasoning_text = [], [], None, None
-            
+            results, _failed_ids, usage, reasoning_text = [], [], None, None
+
         first_result = results[0] if results else None
-        logger.info("batch_results_unpacked", results_type=type(results).__name__, results_len=len(results) if results else 0, first_type=type(first_result).__name__ if first_result else "None")
+        logger.info(
+            "batch_results_unpacked",
+            results_type=type(results).__name__,
+            results_len=len(results) if results else 0,
+            first_type=type(first_result).__name__ if first_result else "None",
+        )
         measured_duration_ms = (time.time() - start_time) * 1000
 
         answers_details = chunking_service.extract_answers_details_from_results(results)
@@ -726,8 +765,16 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                 # Stage 1: update sentiment and is_detailed for ALL answers from answers_basics
                 if result.feedback_id in answers_basics:
                     for question_type, detail in answers_basics[result.feedback_id].items():
-                        sentiment = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-                        is_detailed = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
+                        sentiment = (
+                            detail.get("sentiment")
+                            if isinstance(detail, dict)
+                            else detail.sentiment
+                        )
+                        is_detailed = (
+                            detail.get("is_detailed")
+                            if isinstance(detail, dict)
+                            else detail.is_detailed
+                        )
                         await feedback_answer_repo.update_by_feedback_and_type(
                             feedback_id=result.feedback_id,
                             question_type=question_type,
@@ -767,19 +814,31 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                 # but only update headline/detailed_topics if they exist
                 if result.feedback_id in answers_details:
                     for question_type, detail in answers_details[result.feedback_id].items():
-                        headline = detail.get("headline") if isinstance(detail, dict) else detail.headline
-                        sentiment = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-                        is_detailed = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
-                        detailed_topics = detail.get("detailed_topics") if isinstance(detail, dict) else detail.detailed_topics
+                        headline = (
+                            detail.get("headline") if isinstance(detail, dict) else detail.headline
+                        )
+                        sentiment = (
+                            detail.get("sentiment")
+                            if isinstance(detail, dict)
+                            else detail.sentiment
+                        )
+                        is_detailed = (
+                            detail.get("is_detailed")
+                            if isinstance(detail, dict)
+                            else detail.is_detailed
+                        )
+                        detailed_topics = (
+                            detail.get("detailed_topics")
+                            if isinstance(detail, dict)
+                            else detail.detailed_topics
+                        )
                         await feedback_answer_repo.update_by_feedback_and_type(
                             feedback_id=result.feedback_id,
                             question_type=question_type,
                             headline=headline if headline else None,
                             sentiment=sentiment,
                             is_detailed=is_detailed,
-                            detailed_topics=detailed_topics
-                            if detailed_topics
-                            else None,
+                            detailed_topics=detailed_topics if detailed_topics else None,
                         )
 
                 # Mark feedback as completed
@@ -794,8 +853,14 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
 
             # Извлекаем reasoning_tokens для stage2
             reasoning_tokens = None
-            if usage and hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
-                reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)
+            if (
+                usage
+                and hasattr(usage, "completion_tokens_details")
+                and usage.completion_tokens_details
+            ):
+                reasoning_tokens = getattr(
+                    usage.completion_tokens_details, "reasoning_tokens", None
+                )
 
             # Mark batch as completed for stage2
             await batch_repo.mark_completed(
@@ -808,8 +873,10 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     reasoning_tokens=reasoning_tokens,
                     total_tokens=usage.total_tokens if usage else None,
                     cost=usage.cost if usage else None,
-                    duration_ms=measured_duration_ms if 'measured_duration_ms' in dir() else None,
-                    provider=str(usage.provider) if usage and hasattr(usage, 'provider') and usage.provider else None,
+                    duration_ms=measured_duration_ms if "measured_duration_ms" in dir() else None,
+                    provider=str(usage.provider)
+                    if usage and hasattr(usage, "provider") and usage.provider
+                    else None,
                     reasoning_text=reasoning_text,
                 ),
             )
@@ -878,7 +945,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             if feedback_id in feedback_answers_map:
                 answers = feedback_answers_map[feedback_id]
                 # Проверяем все ответы этого отзыва
-                for q_type, ans_text in answers.items():
+                for _q_type, ans_text in answers.items():
                     if ans_text and chunk_text in ans_text:
                         start, end = find_substring_position(ans_text, chunk_text)
                         if start is not None:
@@ -910,7 +977,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         chunk_topic_repo = ChunkTopicRepository(session)
         topics_to_create = []
 
-        for idx, (feedback_id, chunk) in enumerate(all_chunks):
+        for idx, (_feedback_id, chunk) in enumerate(all_chunks):
             if idx < len(chunks_created):
                 created_chunk = chunks_created[idx]
 
@@ -925,11 +992,13 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         if not topic_normalized:
                             topic_normalized = topic_text.lower()
 
-                        topics_to_create.append({
-                            "chunk_id": created_chunk.id,
-                            "topic_text": topic_text,
-                            "topic_normalized": topic_normalized,
-                        })
+                        topics_to_create.append(
+                            {
+                                "chunk_id": created_chunk.id,
+                                "topic_text": topic_text,
+                                "topic_normalized": topic_normalized,
+                            }
+                        )
 
         # Создаём все темы одним батчем
         if topics_to_create:
@@ -970,9 +1039,13 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
 
         # Извлекаем метрики из usage
         reasoning_tokens = None
-        if usage and hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
+        if (
+            usage
+            and hasattr(usage, "completion_tokens_details")
+            and usage.completion_tokens_details
+        ):
             reasoning_tokens = getattr(usage.completion_tokens_details, "reasoning_tokens", None)
-        
+
         logger.info("before_try_block", batch_id=batch_id, has_usage=usage is not None)
 
         try:
@@ -986,15 +1059,22 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     reasoning_tokens=reasoning_tokens,
                     total_tokens=usage.total_tokens if usage else None,
                     cost=usage.cost if usage else None,
-                    duration_ms=measured_duration_ms if 'measured_duration_ms' in dir() else None,
-                    provider=str(usage.provider) if usage and hasattr(usage, 'provider') and usage.provider else None,
+                    duration_ms=measured_duration_ms if "measured_duration_ms" in dir() else None,
+                    provider=str(usage.provider)
+                    if usage and hasattr(usage, "provider") and usage.provider
+                    else None,
                     reasoning_text=reasoning_text,
                 ),
             )
             await session.commit()
             logger.info("feedback_batch_status_committed", batch_id=batch_id, status="COMPLETED")
         except Exception as e:
-            logger.error("batch_commit_failed", batch_id=batch_id, error=str(e), traceback=traceback.format_exc())
+            logger.error(
+                "batch_commit_failed",
+                batch_id=batch_id,
+                error=str(e),
+                traceback=traceback.format_exc(),
+            )
 
         return {
             "feedbacks_processed": len(valid_feedback_ids),

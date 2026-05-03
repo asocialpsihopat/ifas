@@ -37,7 +37,6 @@ class LLMEmbeddingSettings(BaseModel):
     provider: str | None = None
 
 
-
 class LLMStageSettings(BaseModel):
     """
     Настройки для одного этапа LLM-обработки.
@@ -331,7 +330,9 @@ class AppSettings:
     @property
     def stage2_reserve_tokens(self) -> int:
         """Возвращает резерв токенов для stage2 ответа LLM."""
-        return int(self.batch_processing.get("stage2_reserve_tokens", self.reserve_tokens_for_response))
+        return int(
+            self.batch_processing.get("stage2_reserve_tokens", self.reserve_tokens_for_response)
+        )
 
     @property
     def batch_timeout_seconds(self) -> int:

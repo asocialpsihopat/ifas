@@ -177,7 +177,7 @@ async def save_debug_full_and_stats(
                 ]
             choice_dict["message"] = msg_dict
         choices_data.append(choice_dict)
-    
+
     response_data = {
         "id": raw_response.id,
         "model": raw_response.model,
@@ -259,8 +259,10 @@ async def save_debug_full_and_stats(
         stats_data = {
             "timestamp": timestamp,
             "feedback_ids": [
-                str(int(fb.get("feedback_id", 0))) if isinstance(fb, dict)
-                else str(int(fb.feedback_id)) if hasattr(fb, "feedback_id")
+                str(int(fb.get("feedback_id", 0)))
+                if isinstance(fb, dict)
+                else str(int(fb.feedback_id))
+                if hasattr(fb, "feedback_id")
                 else "0"
                 for fb in feedbacks
             ],

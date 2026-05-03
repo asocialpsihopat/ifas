@@ -1,7 +1,7 @@
 """
 Pydantic v2 модели для валидации LLM-ответов.
 
-Разделены по этапам обработки (Stage 1 и Stage 2) для обеспечения 
+Разделены по этапам обработки (Stage 1 и Stage 2) для обеспечения
 консистентности и точности ответов LLM.
 """
 
@@ -25,7 +25,10 @@ def _ensure_list_of_strings(v: Any) -> list[str]:
 
 class ChunkResponse(BaseModel):
     """Модель чанка (Stage 1)."""
-    chunk_type: str = Field(..., description="Тип чанка (praise, problem, proposal, solution, vibe)")
+
+    chunk_type: str = Field(
+        ..., description="Тип чанка (praise, problem, proposal, solution, vibe)"
+    )
     text: str = Field(..., description="Дословная цитата из ответа")
     sentiment: float = Field(..., ge=-1.0, le=1.0, description="Тональность от -1 до 1")
     topics: list[str] = Field(default_factory=list, description="Темы чанка (до 3)")
@@ -39,12 +42,14 @@ class ChunkResponse(BaseModel):
 
 class AnswerBasicResponse(BaseModel):
     """Базовые метаданные ответа (Stage 1)."""
+
     sentiment: float = Field(..., ge=-1.0, le=1.0, description="Тональность ответа")
     is_detailed: bool = Field(..., description="Развёрнутость ответа")
 
 
 class AnswerDetailResponse(BaseModel):
     """Детали ответа (Stage 2)."""
+
     headline: str | None = Field(None, description="Эмоциональный заголовок")
     sentiment: float = Field(0.0, ge=-1.0, le=1.0)
     is_detailed: bool = Field(True)
@@ -58,6 +63,7 @@ class AnswerDetailResponse(BaseModel):
 
 class FeedbackSummaryResponse(BaseModel):
     """Сводка по отзыву (Stage 2)."""
+
     overall_sentiment: float = Field(..., ge=-1.0, le=1.0)
     headline: str | None = Field(None, description="Заголовок всего отзыва")
     is_detailed: bool = Field(True)
@@ -73,27 +79,37 @@ class FeedbackSummaryResponse(BaseModel):
 
 # --- Stage 1 Responses ---
 
+
 class Stage1FeedbackResponse(BaseModel):
     """Результат Stage 1 для одного отзыва."""
+
     feedback_id: int = Field(..., gt=0)
     chunks: list[ChunkResponse] = Field(..., description="Список семантических чанков")
-    answers_basics: dict[str, AnswerBasicResponse] = Field(default_factory=dict, description="Базовая инфо по вопросам")
+    answers_basics: dict[str, AnswerBasicResponse] = Field(
+        default_factory=dict, description="Базовая инфо по вопросам"
+    )
 
 
 class Stage1BatchResponse(BaseModel):
     """Батч для Stage 1."""
+
     feedbacks: list[Stage1FeedbackResponse]
 
 
 # --- Stage 2 Responses ---
 
+
 class Stage2FeedbackResponse(BaseModel):
     """Результат Stage 2 для одного отзыва."""
+
     feedback_id: int = Field(..., gt=0)
-    answers_details: dict[str, AnswerDetailResponse] = Field(..., description="Заголовки и темы ответов")
+    answers_details: dict[str, AnswerDetailResponse] = Field(
+        ..., description="Заголовки и темы ответов"
+    )
     feedback_summary: FeedbackSummaryResponse = Field(..., description="Общая сводка")
 
 
 class Stage2BatchResponse(BaseModel):
     """Батч для Stage 2."""
+
     feedbacks: list[Stage2FeedbackResponse]
