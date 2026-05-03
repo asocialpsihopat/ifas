@@ -50,7 +50,7 @@ class TestParseCsvRow:
         }
         question_to_type = {}
 
-        answers, metadata, answered_at, first_time, willing_to_help = parse_csv_row(
+        _answers, _metadata, answered_at, first_time, willing_to_help = parse_csv_row(
             row, question_to_type
         )
 
@@ -87,7 +87,6 @@ class TestProcessFeedbackChunkingAsync:
             result = await process_feedback_chunking_async(feedback_id=999)
 
         assert result["chunks_created"] == 0
-        assert result["relations_created"] == 0
 
 
 class TestGenerateEmbeddingsAsync:
@@ -236,4 +235,3 @@ class TestProcessFeedbacksBatchAsync:
 
         assert result["feedbacks_processed"] == 1
         assert result["chunks_created"] == 0
-        assert result["relations_created"] == 0

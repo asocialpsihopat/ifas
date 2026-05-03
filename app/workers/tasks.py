@@ -39,8 +39,8 @@ from app.db.database import worker_session
 from app.db.dto import FeedbackInput, LLMMetrics
 from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, SourceFeedbackRepository
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
-from app.db.repositories.topic_repository import TopicRepository
 from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
+from app.db.repositories.topic_repository import TopicRepository
 from app.llm.base import ChunkResult
 from app.services.chunking import ChunkData, ChunkingService, EmbeddingService
 from app.utils.text_processing import find_substring_position, lemmatize_text, normalize_text
@@ -110,12 +110,12 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
         feedback = await feedback_repo.get_by_id(feedback_id)
         if not feedback:
             logger.error("feedback_not_found", feedback_id=feedback_id)
-            return {"chunks_created": 0, "relations_created": 0}
+            return {"chunks_created": 0}
 
         feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback.id)
         if not feedback_answers:
             logger.error("feedback_answers_not_found", feedback_id=feedback_id)
-            return {"chunks_created": 0, "relations_created": 0}
+            return {"chunks_created": 0}
 
         # Update processing stage
         if app_settings.stage1_enabled:
@@ -326,7 +326,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
         await session.commit()
 
         created_chunks = await chunk_repo.get_by_feedback_id(feedback.id)
-        return {"chunks_created": len(created_chunks), "relations_created": 0}
+        return {"chunks_created": len(created_chunks)}
 
 
 async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
@@ -658,7 +658,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
 
         if not feedbacks_for_llm:
             logger.info("no_feedbacks_to_process_in_batch", feedback_count=len(feedback_ids))
-            return {"feedbacks_processed": 0, "chunks_created": 0, "relations_created": 0}
+            return {"feedbacks_processed": 0, "chunks_created": 0}
 
         # Словарь для отслеживания позиций каждого чанка в рамках feedback_id
         position_counter: dict[int, int] = {}
@@ -688,7 +688,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         )
 
         chunking_service = ChunkingService()
-        embedding_service = EmbeddingService()
 
         # For stage2, read answers_basics from DB (Single Source of Truth)
         if stage == "stage2":
@@ -892,7 +891,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             return {
                 "feedbacks_processed": len(valid_feedback_ids),
                 "chunks_created": 0,
-                "relations_created": 0,
             }
 
         # Stage 1 only: create chunks and embeddings
@@ -901,7 +899,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             return {
                 "feedbacks_processed": len(valid_feedback_ids),
                 "chunks_created": 0,
-                "relations_created": 0,
             }
 
         # Prepare data for creating chunks and embeddings
@@ -1021,7 +1018,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
             feedback_ids=feedback_ids,
             feedbacks_processed=len(valid_feedback_ids),
             chunks_created=len(chunks_created),
-            relations_created=0,  # отключено
             stage=stage,
             batch_id=batch_id,
         )
@@ -1068,7 +1064,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         return {
             "feedbacks_processed": len(valid_feedback_ids),
             "chunks_created": len(chunks_created),
-            "relations_created": relations_created_count,
         }
 
 
