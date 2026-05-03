@@ -277,9 +277,9 @@ class TestTopicRepository:
 
         mock_session.execute = AsyncMock(side_effect=[mock_total_result, mock_result])
 
-        from app.db.repositories.analytics_repository import TopicRepository
+        from app.db.repositories.analytics_repository import AnalyticsRepository
 
-        repo = TopicRepository(mock_session)
+        repo = AnalyticsRepository(mock_session)
         results, total = await repo.get_topics_summary()
 
         assert total == 2
@@ -305,9 +305,9 @@ class TestTopicRepository:
 
         mock_session.execute = AsyncMock(side_effect=[mock_total_result, mock_result])
 
-        from app.db.repositories.analytics_repository import TopicRepository
+        from app.db.repositories.analytics_repository import AnalyticsRepository
 
-        repo = TopicRepository(mock_session)
+        repo = AnalyticsRepository(mock_session)
         results, total = await repo.get_topics_summary()
 
         assert results == []
@@ -335,9 +335,9 @@ class TestTopicRepository:
 
         mock_session.execute = AsyncMock(side_effect=[mock_total_result, mock_result])
 
-        from app.db.repositories.analytics_repository import TopicRepository
+        from app.db.repositories.analytics_repository import AnalyticsRepository
 
-        repo = TopicRepository(mock_session)
+        repo = AnalyticsRepository(mock_session)
         results, total = await repo.get_topics_by_chunk_type("praise")
 
         assert total == 2
@@ -358,9 +358,9 @@ class TestTopicRepository:
 
         mock_session.execute = AsyncMock(side_effect=[mock_total_result, mock_result])
 
-        from app.db.repositories.analytics_repository import TopicRepository
+        from app.db.repositories.analytics_repository import AnalyticsRepository
 
-        repo = TopicRepository(mock_session)
+        repo = AnalyticsRepository(mock_session)
         results, total = await repo.get_topics_by_chunk_type("praise")
 
         assert results == []

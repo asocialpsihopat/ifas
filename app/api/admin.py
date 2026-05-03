@@ -12,6 +12,7 @@ from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
 from app.db.repositories import (
+    AnalyticsRepository,
     ChunkRepository,
     FeedbackAnswerRepository,
     FeedbackBatchRepository,
@@ -441,7 +442,7 @@ async def list_topics(
     offset = (page - 1) * limit
 
     async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
+        topic_repo = AnalyticsRepository(session)
 
         # Все темы (для основной таблицы)
         all_topics, all_total = await topic_repo.get_topics_summary(
@@ -516,7 +517,7 @@ async def get_topic_detail(
     offset = (page - 1) * limit
 
     async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
+        topic_repo = AnalyticsRepository(session)
         topic_data = await topic_repo.get_topic_details(
             topic_name, chunk_type=type, limit=limit, offset=offset
         )

@@ -42,9 +42,9 @@ def _validate_sort_by(sort_by: str) -> str:
     return sort_by
 
 
-class TopicRepository:
+class AnalyticsRepository:
     """
-    Репозиторий для работы с темами чанков.
+    Аналитический репозиторий для работы с темами чанков.
 
     Предоставляет методы для получения агрегированной информации
     о темах из таблицы chunks.

@@ -514,7 +514,7 @@ class TestListTopics:
             mock_topic_repo.get_topics_by_chunk_type = AsyncMock(return_value=([mock_topic], 1))
 
             with (
-                patch("app.api.admin.TopicRepository", side_effect=lambda s: mock_topic_repo),
+                patch("app.api.admin.AnalyticsRepository", side_effect=lambda s: mock_topic_repo),
                 patch("app.api.admin.get_app_settings") as mock_app_settings,
                 patch("app.api.admin.templates.TemplateResponse", side_effect=capture_context),
             ):
