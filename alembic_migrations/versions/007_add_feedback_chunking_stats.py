@@ -1,7 +1,7 @@
 """Добавить таблицу feedback_chunking_stats для хранения статистики LLM запросов
 
-Revision ID: 007
-Revises: 006
+Revision ID: 007_add_feedback_chunking_stats
+Revises: 006_add_answer_text_and_processed
 Create Date: 2026-03-21 00:00:00.000000
 
 Эта миграция создаёт таблицу для хранения статистики обработки отзывов:
@@ -18,8 +18,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import ARRAY
 
-revision: str = "007"
-down_revision: str | None = "006"
+revision: str = "007_add_feedback_chunking_stats"
+down_revision: str | None = "006_add_answer_text_and_processed"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

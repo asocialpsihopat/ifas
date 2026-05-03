@@ -1,6 +1,6 @@
 """Начальная схема базы данных
 
-Revision ID: 002
+Revision ID: 002_initial_schema
 Revises:
 Create Date: 2026-03-17 00:00:00.000000
 
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "002"
+revision: str = "002_initial_schema"
 down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

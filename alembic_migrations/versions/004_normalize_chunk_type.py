@@ -1,7 +1,7 @@
 """Нормализация chunk_type значений в единственное число
 
-Revision ID: 004
-Revises: 003
+Revision ID: 004_normalize_chunk_type
+Revises: 003_reduce_embedding_dim
 Create Date: 2026-03-17 20:00:00.000000
 
 """
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "004"
-down_revision: str | None = "003"
+revision: str = "004_normalize_chunk_type"
+down_revision: str | None = "003_reduce_embedding_dim"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
