@@ -32,6 +32,7 @@ def handle_chunk_created(event: ChunkCreated) -> None:
     Обрабатывает событие создания чанка.
 
     Запускает Celery task для генерации embedding, если LLM включён.
+    Обновляет BM25 индекс, если есть lemma_text.
 
     Args:
         event: Событие создания чанка.
@@ -57,6 +58,41 @@ def handle_chunk_created(event: ChunkCreated) -> None:
             chunk_id=event.chunk_id,
             error=str(e),
         )
+
+    # Обновляем BM25 индекс
+    if event.lemma_text:
+        try:
+            from app.services.bm25_index import bm25_index
+            import asyncio
+            import threading
+
+            def _update_index():
+                try:
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+                    loop.run_until_complete(
+                        bm25_index.add_chunk(event.chunk_id, event.lemma_text)
+                    )
+                    loop.close()
+                except Exception as inner_e:
+                    logger.warning(
+                        "bm25_index_update_failed",
+                        chunk_id=event.chunk_id,
+                        error=str(inner_e),
+                    )
+
+            thread = threading.Thread(target=_update_index, daemon=True)
+            thread.start()
+            logger.debug(
+                "bm25_index_update_scheduled",
+                chunk_id=event.chunk_id,
+            )
+        except Exception as e:
+            logger.warning(
+                "bm25_index_update_failed",
+                chunk_id=event.chunk_id,
+                error=str(e),
+            )
 
 
 def handle_question_created(event: QuestionCreated) -> None:

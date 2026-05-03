@@ -22,6 +22,13 @@ async def lifespan(app: FastAPI):
 
     setup_event_handlers()
 
+    # Строим BM25 индекс при старте
+    try:
+        from app.services.bm25_index import bm25_index
+        await bm25_index.build_index()
+    except Exception as e:
+        logger.warning("bm25_index_build_failed", error=str(e))
+
     yield
 
     await close_db()

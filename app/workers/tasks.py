@@ -1010,6 +1010,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     feedback_id=chunk.feedback_id,
                     chunk_type=chunk.chunk_type,
                     timestamp=chunk.created_at,
+                    lemma_text=chunk.lemma_text,
                 )
             )
 
