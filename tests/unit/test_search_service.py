@@ -5,7 +5,7 @@ Unit-тесты для SearchService.
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from app.services.search_service import RRF_K, SearchService
+from app.services.search_service import SearchService
 
 
 class TestSearchService:

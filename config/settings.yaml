@@ -155,6 +155,8 @@ embedding:
     vibe: "This reflects the overall atmosphere, emotion, or personal feeling about the festival."
   # Инструкция для вопросов
   question_instruction: "Instruct: Given a user question about the festival, find relevant text passages from attendee feedback that directly answer or discuss the question."
+  # Параметр k для Reciprocal Rank Fusion в гибридном поиске
+  rrf_k: 60
 
 celery:
   # Количество параллельных процессов-воркеров

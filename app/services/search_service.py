@@ -9,10 +9,14 @@ Classes:
     SearchResult: DTO с результатами поиска.
 """
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import pymorphy3
+from app.core.config import get_app_settings
 from app.core.logging import get_logger
+from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +27,10 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-RRF_K = 60
+
+def _get_rrf_k() -> int:
+    """Получает параметр k для RRF из конфига."""
+    return get_app_settings().embedding.get("rrf_k", 60)
 
 
 @dataclass
@@ -86,8 +93,6 @@ class SearchService:
         Returns:
             SearchResult: Результаты поиска с метаданными чанков.
         """
-        from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
-
         logger.info("hybrid_search_started", query=query[:50], mode=mode)
 
         filters = filters or {}
@@ -155,10 +160,6 @@ class SearchService:
         Returns:
             str: Лемматизированный текст.
         """
-        import re
-
-        import pymorphy3
-
         morph = pymorphy3.MorphAnalyzer()
         cleaned = re.sub(r"[^\w\s]", "", text.lower())
         words = cleaned.split()
@@ -174,7 +175,7 @@ class SearchService:
         """
         Объединяет результаты через Reciprocal Rank Fusion.
 
-        Score = 1/(k + rank_vector) + 1/(k + rank_bm25), где k=60.
+        Score = 1/(k + rank_vector) + 1/(k + rank_bm25), где k из конфига.
 
         Args:
             vector_results: Результаты векторного поиска (chunk_id, score).
@@ -184,6 +185,8 @@ class SearchService:
         Returns:
             list[tuple[int, float]]: Отсортированные по RRF score.
         """
+        rrf_k = _get_rrf_k()
+
         vector_map = {chunk_id: rank for rank, (chunk_id, _) in enumerate(vector_results, 1)}
         bm25_map = {chunk_id: rank for rank, (chunk_id, _) in enumerate(bm25_results, 1)}
 
@@ -193,7 +196,7 @@ class SearchService:
         for chunk_id in all_ids:
             rank_v = vector_map.get(chunk_id, 1000)
             rank_b = bm25_map.get(chunk_id, 1000)
-            score = 1 / (RRF_K + rank_v) + 1 / (RRF_K + rank_b)
+            score = 1 / (rrf_k + rank_v) + 1 / (rrf_k + rank_b)
             rrf_scores[chunk_id] = score
 
         sorted_results = sorted(
@@ -216,10 +219,9 @@ class SearchService:
             filters: Словарь фильтров.
 
         Returns:
-            list[tuple[int, float]]: Отфильтрован��ые результаты.
+            list[tuple[int, float]]: Отфильтрованные результаты.
         """
         if not filters:
             return results
 
-        # Фильтрация по year - нужна доп.загрузка чанков (пропускаем для MVP)
         return results
