@@ -24,18 +24,22 @@ Examples:
 import argparse
 import asyncio
 import json
-import sys
 from pathlib import Path
 
-from app.core.config import get_app_settings
+from app.core.config import get_app_settings, get_settings
 from app.core.logging import configure_logging, get_logger
-from app.db.database import get_session_maker
+from app.db.database import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+    get_session_maker,
+)
 from app.db.repositories.repositories import ChunkRepository
 from app.services.bm25_index import BM25Index
 from app.services.chunking import EmbeddingService
 
 
-async def main():
+async def main():  # noqa: PLR0915
     parser = argparse.ArgumentParser(
         description="Инструмент для оценки качества гибридного поиска"
     )
@@ -49,13 +53,48 @@ async def main():
     parser.add_argument("--year", type=int, help="Год отзыва")
     parser.add_argument("--verbose", action="store_true", help="Выводить полный текст")
     parser.add_argument("--output", help="Путь для сохранения JSON")
+    parser.add_argument("--db-host", help="Хост PostgreSQL (переопределяет настройки)")
+    parser.add_argument("--db-port", type=int, help="Порт PostgreSQL (переопределяет настройки)")
 
     args = parser.parse_args()
 
     configure_logging()
     logger = get_logger(__name__)
 
-    session_maker = get_session_maker()
+    # Создание session_maker с возможностью переопределения хоста/порта
+    if args.db_host or args.db_port:
+        # Получаем настройки для user/password/db
+        settings = get_settings()
+
+        # Используем переопределённые значения или из настроек
+        host = args.db_host if args.db_host else settings.postgres_host
+        port = args.db_port if args.db_port else settings.postgres_port
+
+        # Конструируем кастомный URL
+        database_url = f"postgresql+asyncpg://{settings.postgres_user}:{settings.postgres_password}@{host}:{port}/{settings.postgres_db}"
+
+        # Получаем конфигурацию движка
+        app_settings = get_app_settings()
+        db_config = app_settings.database
+
+        # Создаём кастомный движок
+        engine = create_async_engine(
+            database_url,
+            pool_size=db_config.get("pool_size", 10),
+            max_overflow=db_config.get("max_overflow", 20),
+            pool_timeout=db_config.get("pool_timeout", 30),
+            pool_recycle=db_config.get("pool_recycle", 3600),
+            echo=db_config.get("echo", False),
+        )
+        session_maker = async_sessionmaker(
+            engine,
+            class_=AsyncSession,
+            expire_on_commit=False,
+        )
+        logger.info("using_custom_db_connection", host=host, port=port)
+    else:
+        session_maker = get_session_maker()
+
     bm25_index = BM25Index(session_maker)
 
     # Строим индекс если ещё не готов
