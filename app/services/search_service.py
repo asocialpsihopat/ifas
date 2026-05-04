@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pymorphy3
+
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from app.db.repositories.repositories import ChunkRepository
     from app.services.bm25_index import BM25Index
     from app.services.chunking import EmbeddingService
+    from app.services.reranker.base import BaseReranker
 
 logger = get_logger(__name__)
 
@@ -59,6 +61,7 @@ class SearchService:
         chunk_repository: "ChunkRepository",
         bm25_index: "BM25Index",
         embedding_service: "EmbeddingService",
+        reranker: "BaseReranker | None" = None,
     ) -> None:
         """
         Инициализирует сервис поиска.
@@ -67,10 +70,12 @@ class SearchService:
             chunk_repository: Репозиторий чанков.
             bm25_index: BM25 индекс.
             embedding_service: Сервис эмбеддингов.
+            reranker: Реранкер для переранжирования (опционально).
         """
         self.chunk_repository = chunk_repository
         self.bm25_index = bm25_index
         self.embedding_service = embedding_service
+        self.reranker = reranker
 
     async def search(
         self,
@@ -115,6 +120,39 @@ class SearchService:
         final_results = self._rrf_fusion(
             vector_results, bm25_results, limit=top_k if mode == "quick" else 500
         )
+
+        # 3.5. Реранкинг (если включен)
+        if self.reranker and final_results:
+            try:
+                texts = []
+                chunk_id_map: dict[int, int] = {}  # idx_in_texts -> chunk_id
+
+                # Собираем тексты для реранкинга
+                for _rank, (chunk_id, _) in enumerate(final_results):
+                    chunk = await self.chunk_repository.get_by_id(chunk_id)
+                    if chunk:
+                        texts.append(chunk.text)
+                        chunk_id_map[len(texts) - 1] = chunk_id
+
+                if texts:
+                    ranked = await self.reranker.rerank(query, texts)
+
+                    # Переупорядочиваем final_results согласно реранкеру
+                    new_results = []
+                    for idx, new_score in ranked:
+                        if idx < len(texts):
+                            orig_chunk_id = chunk_id_map[idx]
+                            new_results.append((orig_chunk_id, new_score))
+
+                    final_results = new_results
+                    logger.info(
+                        "reranking_applied",
+                        query=query[:50],
+                        candidates=len(texts),
+                    )
+            except Exception as e:
+                logger.error("reranking_failed", error=str(e))
+                # Graceful degradation - продолжаем без реранкинга
 
         # 4. Применяем фильтры
         final_results = self._apply_filters(final_results, filters)

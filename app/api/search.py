@@ -1,16 +1,14 @@
 """
 API эндпоинты для гибридного поиска.
 
- предоставляет endpoint /api/search для семантического
+Предоставляет endpoint /api/search для семантического
 и полнотекстового поиска чанков через RRF.
 
 """
-
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import get_db
 
@@ -27,6 +25,7 @@ class SearchResponse(BaseModel):
 
 @router.get("/search", response_model=SearchResponse)
 async def search(
+    request: Request,
     q: str = Query(..., description="Поисковый запрос"),
     type: str | None = Query(None, description="Тип чанка (фильтр)"),
     sentiment_min: float | None = Query(None, ge=-1, le=1, description="Мин. сентимент"),
@@ -44,6 +43,7 @@ async def search(
     Поддерживает фильтры по типу, сентименту и году.
 
     Args:
+        request: Объект запроса (для доступа к app.state).
         q: Поисковый запрос.
         type: Фильтр по типу чанка.
         sentiment_min: Минимальный сентимент.
@@ -69,10 +69,14 @@ async def search(
         chunk_repo = ChunkRepository(session)
         embedding_service = EmbeddingService()
 
+        # Получаем реранкер из app.state
+        reranker = getattr(request.app.state, "reranker", None)
+
         search_service = SearchService(
             chunk_repository=chunk_repo,
             bm25_index=bm25_index,
             embedding_service=embedding_service,
+            reranker=reranker,
         )
 
         filters = {}
@@ -100,4 +104,4 @@ async def search(
 
     except Exception as e:
         logger.error("search_failed", query=q[:50], error=str(e))
-        raise HTTPException(status_code=502, detail="Search service unavailable")
+        raise HTTPException(status_code=502, detail="Search service unavailable") from e

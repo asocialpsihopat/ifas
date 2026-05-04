@@ -70,3 +70,42 @@ Instruction prefix добавляется к тексту чанка перед 
 - Векторный поиск через pgvector (`Chunk.embedding.cosine_distance()`)
 - Фильтрация по `sentiment` и `chunk_type`
 - Топ-K результатов с similarity score (`search_by_embedding_with_scores`)
+- BM25 поиск через `BM25Index` (лемматизированный текст)
+- RRF (Reciprocal Rank Fusion) для объединения результатов
+- Параметр `rrf_k` настраивается в `config/settings.yaml` (по умолчанию 60)
+
+## Реранкер
+
+### Архитектура
+- Паттерн «Стратегия»: абстрактный класс `BaseReranker` в `app/services/reranker/base.py`
+- Конкретная реализация: `Qwen3Reranker` в `app/services/reranker/qwen3_reranker.py`
+- Используется `sentence-transformers>=3.0.0` с `CrossEncoder`
+
+### Модель
+- **Модель**: `Qwen/Qwen3-Reranker-0.6B` (локальная, ~1.2GB)
+- **Устройство**: CPU по умолчанию (настраивается `device: "cpu"` или `"cuda"`)
+- **Max length**: 8192 токена
+
+### Интеграция
+- Реранкинг выполняется в `SearchService.search()` после RRF и перед фильтрами
+- Инициализация в `lifespan()` (тяжёлый объект, живёт весь срок жизни приложения)
+- Передаётся в `SearchService` через `app.state.reranker`
+
+### Конфигурация
+```yaml
+reranker:
+  enabled: false  # по умолчанию выключен
+  model_name: "Qwen/Qwen3-Reranker-0.6B"
+  max_length: 8192
+  device: "cpu"
+```
+
+### Graceful Degradation
+- При ошибке реранкера (исключение) поиск продолжается без переранжирования
+- Ошибка логируется, пользователь получает результаты RRF
+
+### Тесты
+- Unit-тесты с мок-реранкером: `tests/unit/test_search_service.py`
+- Тесты с реальной моделью (медленные): `tests/unit/test_qwen3_reranker.py`
+- Маркер `@pytest.mark.slow` для тестов с реальной моделью
+- В CI тесты с реальной моделью отключены: `pytest -m "not slow"`

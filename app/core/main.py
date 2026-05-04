@@ -25,9 +25,28 @@ async def lifespan(app: FastAPI):
     # Строим BM25 индекс при старте
     try:
         from app.services.bm25_index import bm25_index
+
         await bm25_index.build_index()
     except Exception as e:
         logger.warning("bm25_index_build_failed", error=str(e))
+
+    # Инициализация реранкера
+    reranker = None
+    reranker_config = get_app_settings().reranker
+    if reranker_config.get("enabled", False):
+        try:
+            from app.services.reranker.qwen3_reranker import Qwen3Reranker
+
+            reranker = Qwen3Reranker(
+                model_name=reranker_config.get("model_name", "Qwen/Qwen3-Reranker-0.6B"),
+                max_length=reranker_config.get("max_length", 8192),
+                device=reranker_config.get("device", "cpu"),
+            )
+            logger.info("reranker_loaded", model=reranker_config.get("model_name"))
+        except Exception as e:
+            logger.error("reranker_load_failed", error=str(e))
+
+    app.state.reranker = reranker
 
     yield
 

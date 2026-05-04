@@ -163,3 +163,9 @@ celery:
   worker_concurrency: 1
   # Количество задач для предварительной загрузки каждым воркером
   worker_prefetch_multiplier: 1
+
+reranker:
+  enabled: false  # по умолчанию выключен, чтобы не мешать тестам
+  model_name: "Qwen/Qwen3-Reranker-0.6B"
+  max_length: 8192
+  device: "cpu"

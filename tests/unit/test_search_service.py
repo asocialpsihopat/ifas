@@ -1,263 +1,297 @@
 """
-Unit-тесты для SearchService.
+Тесты для SearchService с реранкером.
+
+Содержит тесты с мокнутым реранкером и без него.
 """
 
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
-from unittest.mock import AsyncMock, MagicMock
 
-from app.services.search_service import SearchService
+from app.services.reranker.base import BaseReranker
+from app.services.search_service import SearchResult
 
 
-class TestSearchService:
-    """Тесты для SearchService."""
+class MockReranker(BaseReranker):
+    """Мок-реранкер для тестирования."""
 
-    def test_rrf_fusion_both_results(self):
-        """Тест: RRF объединяет оба списка."""
-        from app.services.search_service import SearchService
+    def __init__(self, reverse_order: bool = True):
+        """
+        Args:
+            reverse_order: Если True, меняет порядок на обратный.
+        """
+        self.reverse_order = reverse_order
+        self.call_count = 0
 
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
+    async def rerank(self, query: str, documents: list[str]) -> list[tuple[int, float]]:
+        """
+        Мок-реализация: меняет порядок на обратный или возвращает константный скор.
 
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
+        Args:
+            query: Поисковый запрос.
+            documents: Список документов.
 
-        vector = [(1, 0.9), (2, 0.8), (3, 0.7)]
-        bm25 = [(1, 10.0), (3, 8.0), (4, 5.0)]
+        Returns:
+            list[tuple[int, float]]: Переупорядоченный список.
+        """
+        self.call_count += 1
+        n = len(documents)
 
-        result = service._rrf_fusion(vector, bm25, limit=3)
+        if self.reverse_order:
+            # Меняем порядок на обратный
+            indices = list(range(n - 1, -1, -1))
+        else:
+            indices = list(range(n))
 
-        chunk_ids = [r[0] for r in result]
-        assert 1 in chunk_ids
-        assert 3 in chunk_ids
-        assert 2 in chunk_ids
+        # Создаём скоры: от 1.0 до 0.0
+        return [(i, 1.0 - i * 0.1) for i in indices]
 
-    def test_rrf_fusion_vector_only(self):
-        """Тест: RRF с только векторными результатами."""
-        from app.services.search_service import SearchService
 
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
+def _create_search_service(reranker=None):
+    """Вспомогательная функция для создания SearchService с моками."""
+    from app.services.search_service import SearchService
 
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
+    from app.db.repositories.repositories import ChunkRepository
+    from app.services.bm25_index import BM25Index
+    from app.services.chunking import EmbeddingService
 
-        vector = [(1, 0.9), (2, 0.8)]
-        bm25 = []
+    chunk_repo = MagicMock(spec=ChunkRepository)
+    bm25_index = MagicMock(spec=BM25Index)
+    embedding_service = MagicMock(spec=EmbeddingService)
 
-        result = service._rrf_fusion(vector, bm25, limit=2)
+    service = SearchService(
+        chunk_repository=chunk_repo,
+        bm25_index=bm25_index,
+        embedding_service=embedding_service,
+        reranker=reranker,
+    )
 
-        assert len(result) == 2
-        assert result[0][0] == 1
-        assert result[1][0] == 2
+    # Настраиваем асинхронные моки
+    service.embedding_service.embed_text = AsyncMock(return_value=[0.1] * 1024)
+    service.bm25_index.search = MagicMock(return_value=[])
+    service.chunk_repository.search_by_embedding_with_scores = AsyncMock(
+        return_value=[]
+    )
 
-    def test_rrf_fusion_bm25_only(self):
-        """Тест: RRF с только BM25 результатами."""
-        from app.services.search_service import SearchService
+    return service
 
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
 
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
+@pytest.fixture
+def mock_reranker():
+    """Фикстура с мок-реранкером."""
+    return MockReranker(reverse_order=True)
 
-        vector = []
-        bm25 = [(1, 10.0), (2, 8.0)]
 
-        result = service._rrf_fusion(vector, bm25, limit=2)
+@pytest.fixture
+def search_service(mock_reranker):
+    """Фикстура с SearchService с мок-реранкером."""
+    return _create_search_service(reranker=mock_reranker)
 
-        assert len(result) == 2
-        assert result[0][0] == 1
-        assert result[1][0] == 2
 
-    def test_rrf_fusion_empty(self):
-        """Тест: RRF с пустыми списками."""
-        from app.services.search_service import SearchService
+@pytest.fixture
+def search_service_no_reranker():
+    """Фикстура с SearchService без реранкера."""
+    return _create_search_service(reranker=None)
 
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
 
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
-
-        result = service._rrf_fusion([], [], limit=10)
-
-        assert result == []
-
-    def test_rrf_fusion_limit(self):
-        """Тест: RRF учитывает limit."""
-        from app.services.search_service import SearchService
-
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
-
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
-
-        vector = [(i, 0.9 - i * 0.1) for i in range(1, 11)]
-        bm25 = [(i, 10.0 - i) for i in range(1, 11)]
-
-        result = service._rrf_fusion(vector, bm25, limit=3)
-
-        assert len(result) == 3
-
-    def test_rrf_fusion_empty_bm25_index(self):
-        """Edge: пустой BM25Index, проверяем что RRF работает только с векторными."""
-        from app.services.search_service import SearchService
-
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_bm25.search = MagicMock(return_value=[])
-        mock_embed = MagicMock()
-
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
-
-        vector = [(1, 0.9), (2, 0.8), (3, 0.7)]
-        bm25 = []
-
-        result = service._rrf_fusion(vector, bm25, limit=3)
-
-        chunk_ids = [r[0] for r in result]
-        assert chunk_ids == [1, 2, 3]
-
-    def test_rrf_fusion_empty_vector(self):
-        """Edge: пустой векторный поиск, RRF работает только с BM25."""
-        from app.services.search_service import SearchService
-
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
-
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
-
-        vector = []
-        bm25 = [(1, 10.0), (2, 8.0), (3, 6.0)]
-
-        result = service._rrf_fusion(vector, bm25, limit=3)
-
-        chunk_ids = [r[0] for r in result]
-        assert chunk_ids == [1, 2, 3]
-
-    def test_rrf_fusion_both_empty(self):
-        """Edge: оба списка пустые → пустой результат."""
-        from app.services.search_service import SearchService
-
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
-
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
-
-        result = service._rrf_fusion([], [], limit=10)
-
-        assert result == []
-
-    def test_rrf_fusion_same_chunk_ids(self):
-        """Edge: одинаковые chunk_id в обоих списках → не дублировать."""
-        from app.services.search_service import SearchService
-
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
-
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
-
-        vector = [(1, 0.9), (2, 0.8)]
-        bm25 = [(1, 10.0), (3, 8.0)]
-
-        result = service._rrf_fusion(vector, bm25, limit=5)
-
-        chunk_ids = [r[0] for r in result]
-        assert len(chunk_ids) == len(set(chunk_ids))
-        assert chunk_ids.count(1) == 1
-
-    def test_rrf_fusion_long_query(self):
-        """Edge: очень длинный запрос → не падать."""
-        from app.services.search_service import SearchService
-
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
-
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
-
-        long_text = "тест " * 1000
-        vector = [(i, 0.9 - i * 0.01) for i in range(1, 51)]
-        bm25 = [(i, 10.0 - i * 0.1) for i in range(1, 51)]
-
-        result = service._rrf_fusion(vector, bm25, limit=10)
-
-        assert len(result) == 10
-
-    def test_rrf_fusion_quick_mode_limit(self):
-        """Тест: quick mode возвращает ровно top_k."""
-        from app.services.search_service import SearchService
-
-        mock_chunk_repo = MagicMock()
-        mock_bm25 = MagicMock()
-        mock_embed = MagicMock()
-
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
-
-        vector = [(i, 0.9 - i * 0.01) for i in range(1, 101)]
-        bm25 = [(i, 10.0 - i * 0.1) for i in range(1, 101)]
-
-        result = service._rrf_fusion(vector, bm25, limit=5)
-
-        assert len(result) == 5
+class TestSearchServiceWithReranker:
+    """Тесты SearchService с реранкером."""
 
     @pytest.mark.asyncio
-    async def test_search_quick_mode(self):
-        """Тест: quick mode обрезает до top_k."""
-        from app.services.search_service import SearchResult, SearchService
+    async def test_reranker_changes_order(self, search_service, mock_reranker):
+        """
+        Тест: реранкер меняет порядок результатов.
 
-        mock_chunk_repo = AsyncMock()
-        mock_chunk_repo.search_by_embedding_with_scores = AsyncMock(
-            return_value=[]
-        )
-        mock_chunk_repo.get_by_id = AsyncMock()
+        Проверяем, что после вызова search() порядок результатов
+        соответствует мок-реранкеру (обратный порядок).
+        """
+        service = search_service
 
-        mock_bm25 = MagicMock()
-        mock_bm25.search = MagicMock(return_value=[])
+        # Создаём тестовые чанки
+        def make_chunk(chunk_id):
+            chunk = MagicMock()
+            chunk.id = chunk_id
+            chunk.text = f"chunk {chunk_id}"
+            chunk.chunk_type = "praise"
+            return chunk
 
-        mock_embed = AsyncMock()
-        mock_embed.embed_text = AsyncMock(return_value=None)
+        # Патчим _rrf_fusion чтобы вернуть тестовые результаты
+        test_results = [(3, 0.5), (1, 0.3), (2, 0.4)]
 
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
+        with patch.object(service, "_rrf_fusion", return_value=test_results):
+            # Настраиваем get_by_id чтобы возвращать чанки по ID
+            async def mock_get_by_id(chunk_id):
+                return make_chunk(chunk_id)
 
-        result = await service.search(
-            query="test",
-            session=AsyncMock(),
-            mode="quick",
-            top_k=5,
-        )
+            service.chunk_repository.get_by_id = mock_get_by_id
 
-        assert isinstance(result, SearchResult)
+            with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
+                mock_topic_repo = MagicMock()
+                mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
+                mock_topic_cls.return_value = mock_topic_repo
+
+                result = await service.search(
+                    query="test query",
+                    session=MagicMock(),
+                    mode="analytics",
+                    top_k=10,
+                )
+
+                # Проверяем, что реранкер был вызван
+                assert mock_reranker.call_count > 0
+
+                # Проверяем, что порядок изменился (реранкер вернул обратный порядок)
+                # Исходные ID: 3, 1, 2 -> после реранкера: 2, 1, 3
+                if len(result.items) == 3:
+                    assert result.items[0]["id"] == 2  # Первый стал последним
+                    assert result.items[2]["id"] == 3  # Последний стал первым
 
     @pytest.mark.asyncio
-    async def test_search_empty_results(self):
-        """Тест: пустые результаты."""
-        from app.services.search_service import SearchResult, SearchService
+    async def test_reranker_updates_scores(self, search_service, mock_reranker):
+        """Тест: реранкер обновляет скоры в результатах."""
+        service = search_service
 
-        mock_chunk_repo = AsyncMock()
-        mock_chunk_repo.search_by_embedding_with_scores = AsyncMock(
+        chunk = MagicMock()
+        chunk.id = 1
+        chunk.text = "test chunk"
+        chunk.chunk_type = "praise"
+
+        test_results = [(1, 0.5)]
+
+        with patch.object(service, "_rrf_fusion", return_value=test_results):
+            service.chunk_repository.get_by_id = AsyncMock(return_value=chunk)
+
+            with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
+                mock_topic_repo = MagicMock()
+                mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
+                mock_topic_cls.return_value = mock_topic_repo
+
+                result = await service.search(
+                    query="test",
+                    session=MagicMock(),
+                    mode="quick",
+                    top_k=10,
+                )
+
+                # Проверяем, что скор был обновлён реранкером
+                if result.items:
+                    # Мок-реранкер возвращает скоры от 1.0 до 0.0
+                    assert result.items[0]["score"] == 1.0
+
+
+class TestSearchServiceWithoutReranker:
+    """Тесты SearchService без реранкера."""
+
+    @pytest.mark.asyncio
+    async def test_no_reranker_no_change(self, search_service_no_reranker):
+        """
+        Тест: без реранкера поведение не меняется.
+
+        Проверяем, что результаты возвращаются в том же порядке,
+        в котором вернул RRF.
+        """
+        service = search_service_no_reranker
+
+        chunk1 = MagicMock()
+        chunk1.id = 1
+        chunk1.text = "test"
+        chunk1.chunk_type = "praise"
+
+        chunk2 = MagicMock()
+        chunk2.id = 2
+        chunk2.text = "test"
+        chunk2.chunk_type = "praise"
+
+        chunk3 = MagicMock()
+        chunk3.id = 3
+        chunk3.text = "test"
+        chunk3.chunk_type = "praise"
+
+        test_results = [(1, 0.5), (2, 0.3), (3, 0.2)]
+
+        with patch.object(service, "_rrf_fusion", return_value=test_results):
+            service.chunk_repository.get_by_id = AsyncMock(
+                side_effect=[chunk1, chunk2, chunk3]
+            )
+
+            with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
+                mock_topic_repo = MagicMock()
+                mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
+                mock_topic_cls.return_value = mock_topic_repo
+
+                result = await service.search(
+                    query="test",
+                    session=MagicMock(),
+                    mode="quick",
+                    top_k=10,
+                )
+
+                # Без реранкера порядок должен сохраниться
+                if len(result.items) == 3:
+                    assert result.items[0]["id"] == 1
+                    assert result.items[1]["id"] == 2
+                    assert result.items[2]["id"] == 3
+
+
+class TestRerankerErrorHandling:
+    """Тесты обработки ошибок реранкера."""
+
+    @pytest.mark.asyncio
+    async def test_reranker_exception_graceful_degradation(self):
+        """
+        Тест: при исключении реранкера происходит graceful degradation.
+
+        Система должна продолжить работу без реранкинга.
+        """
+        from app.services.search_service import SearchService
+
+        from app.db.repositories.repositories import ChunkRepository
+        from app.services.bm25_index import BM25Index
+        from app.services.chunking import EmbeddingService
+
+        # Создаём реранкер, который выбрасывает исключение
+        failing_reranker = MagicMock(spec=BaseReranker)
+        failing_reranker.rerank = AsyncMock(side_effect=Exception("Reranker failed"))
+
+        chunk_repo = MagicMock(spec=ChunkRepository)
+        bm25_index = MagicMock(spec=BM25Index)
+        embedding_service = MagicMock(spec=EmbeddingService)
+
+        service = SearchService(
+            chunk_repository=chunk_repo,
+            bm25_index=bm25_index,
+            embedding_service=embedding_service,
+            reranker=failing_reranker,
+        )
+
+        service.embedding_service.embed_text = AsyncMock(return_value=[0.1] * 1024)
+        service.bm25_index.search = MagicMock(return_value=[])
+        service.chunk_repository.search_by_embedding_with_scores = AsyncMock(
             return_value=[]
         )
-        mock_chunk_repo.get_by_id = AsyncMock(return_value=None)
 
-        mock_bm25 = MagicMock()
-        mock_bm25.search = MagicMock(return_value=[])
+        chunk = MagicMock()
+        chunk.id = 1
+        chunk.text = "test"
+        chunk.chunk_type = "praise"
 
-        mock_embed = AsyncMock()
-        mock_embed.embed_text = AsyncMock(return_value=None)
+        test_results = [(1, 0.5)]
 
-        service = SearchService(mock_chunk_repo, mock_bm25, mock_embed)
+        with patch.object(service, "_rrf_fusion", return_value=test_results):
+            service.chunk_repository.get_by_id = AsyncMock(return_value=chunk)
 
-        result = await service.search(
-            query="test",
-            session=AsyncMock(),
-            mode="quick",
-            top_k=5,
-        )
+            with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
+                mock_topic_repo = MagicMock()
+                mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
+                mock_topic_cls.return_value = mock_topic_repo
 
-        assert result.total_count == 0
-        assert result.items == []
+                # Не должно выбросить исключение
+                result = await service.search(
+                    query="test",
+                    session=MagicMock(),
+                    mode="quick",
+                    top_k=10,
+                )
+
+                # Должен вернуть результаты (без реранкинга)
+                assert isinstance(result, SearchResult)

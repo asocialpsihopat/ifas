@@ -365,6 +365,11 @@ class AppSettings:
         """Возвращает коэффициент предварительной загрузки задач Celery."""
         return int(self.celery.get("worker_prefetch_multiplier", 4))
 
+    @property
+    def reranker(self) -> dict[str, Any]:
+        """Возвращает настройки реранкера."""
+        return self._data.get("reranker", {})  # type: ignore[no-any-return]
+
 
 @lru_cache
 def get_settings() -> Settings:
