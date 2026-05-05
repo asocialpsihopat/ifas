@@ -10,7 +10,11 @@ export async function apiFetch<T>(endpoint: string, options: FetchOptions = {}):
   if (options.params) {
     Object.entries(options.params).forEach(([key, value]) => {
       if (value !== undefined && value !== null) {
-        url.searchParams.append(key, String(value));
+        if (Array.isArray(value)) {
+          value.forEach((v: any) => url.searchParams.append(key, String(v)));
+        } else {
+          url.searchParams.append(key, String(value));
+        }
       }
     });
   }

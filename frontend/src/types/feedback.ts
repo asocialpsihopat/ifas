@@ -1,5 +1,6 @@
 export interface AnswerItem {
   question_type: string;
+  question_text: string;
   answer_text?: string | null;
   headline?: string | null;
   sentiment?: number | null;

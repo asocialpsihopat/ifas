@@ -31,6 +31,7 @@ class AnswerItem(BaseModel):
     """Элемент ответа в списке отзывов."""
 
     question_type: str
+    question_text: str
     answer_text: str | None = None
     headline: str | None = None
     sentiment: float | None = None
@@ -147,7 +148,7 @@ def _validate_sort_by(sort_by: str) -> str:
 @router.get("/feedbacks", response_model=FeedbacksListResponse)
 async def list_feedbacks(
     year: int = Query(..., description="Год (обязательно)"),
-    type: str | None = Query(None, description="Тип ответа (vibe/praise/problem/solution/proposal)"),
+    type: list[str] | None = Query(None, description="Тип ответа (можно несколько: type=praise&type=problem)"),
     age: str | None = Query(None, description="Возрастная группа"),
     occupation: str | None = Query(None, description="Сфера деятельности"),
     position: str | None = Query(None, description="Позиция/должность"),
@@ -186,6 +187,9 @@ async def list_feedbacks(
         type = _validate_type(type)
         sort_by = _validate_sort_by(sort_by)
 
+        # Получаем тексты вопросов из настроек
+        question_texts = get_app_settings().csv.get("questions", {})
+
         feedback_repo = FeedbackRepository(session)
 
         # Получаем отзывы с фильтрацией
@@ -221,6 +225,7 @@ async def list_feedbacks(
             answers = [
                 AnswerItem(
                     question_type=ans.question_type,
+                    question_text=question_texts.get(ans.question_type, ans.question_type),
                     answer_text=ans.answer_text,
                     headline=ans.headline,
                     sentiment=ans.sentiment,

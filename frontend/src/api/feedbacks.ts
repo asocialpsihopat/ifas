@@ -21,26 +21,7 @@ export interface GetFeedbacksParams {
 }
 
 export async function getFeedbacks(params: GetFeedbacksParams): Promise<FeedbacksListResponse> {
-  // Convert type array to multiple params
-  const queryParams: Record<string, any> = {};
-  
-  Object.entries(params).forEach(([key, value]) => {
-    if (key === 'type' && Array.isArray(value)) {
-      // Handle multiple type values
-      (value as string[]).forEach(v => {
-        if (!queryParams['type']) {
-          queryParams['type'] = v;
-        } else {
-          // For multiple values, we need to handle this differently
-          // The backend expects separate type params
-        }
-      });
-    } else {
-      queryParams[key] = value;
-    }
-  });
-  
-  return apiFetch<FeedbacksListResponse>('/feedbacks', { params: queryParams });
+  return apiFetch<FeedbacksListResponse>('/feedbacks', { params: params as Record<string, any> });
 }
 
 export async function getFeedbackDetail(id: number): Promise<FeedbackDetailResponse> {

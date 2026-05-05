@@ -1108,7 +1108,7 @@ class FeedbackRepository:
     async def get_feedbacks_with_filters(  # noqa: PLR0912
         self,
         year: int,
-        type: str | None = None,
+        type: list[str] | None = None,
         age: str | None = None,
         occupation: str | None = None,
         position: str | None = None,
@@ -1128,7 +1128,7 @@ class FeedbackRepository:
 
         Args:
             year: Год (обязательно).
-            type: Фильтр по типу ответа (vibe, praise, problem, solution, proposal).
+            type: Фильтр по типу ответа (можно несколько: [vibe, praise]).
             age: Фильтр по возрастной группе.
             occupation: Фильтр по сфере деятельности.
             position: Фильтр по позиции.
@@ -1163,19 +1163,21 @@ class FeedbackRepository:
             stmt = stmt.where(Feedback.year == year)
 
             # Фильтр по type (наличие ответа нужного типа)
-            if type:
+            if type and len(type) >0:
                 type_subquery = (
                     select(FeedbackAnswer.feedback_id)
                     .where(
                         and_(
-                            FeedbackAnswer.question_type == type,
-                            FeedbackAnswer.answer_text.isnot(None),
+                            FeedbackAnswer.question_type.in_(type),
+                            FeedbackAnswer.answer_text != None,
                             FeedbackAnswer.answer_text != "",
                         )
                     )
                     .subquery()
                 )
-                stmt = stmt.where(Feedback.id.in_(select(type_subquery.c.feedback_id)))
+                stmt = stmt.where(Feedback.id.in_(type_subquery))
+
+            # Фильтры по демографии
 
             # Фильтры по демографии
             if age is not None:

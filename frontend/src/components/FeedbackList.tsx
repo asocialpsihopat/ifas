@@ -20,6 +20,9 @@ export default function FeedbackList() {
     params.type = typeParams;
   }
   
+  // Get selected types for filtering
+  const selectedTypes = typeParams.length > 0 ? typeParams : undefined;
+  
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['feedbacks', params],
     queryFn: () => getFeedbacks(params),
@@ -83,7 +86,7 @@ export default function FeedbackList() {
   return (
     <div className="space-y-4">
       {data.feedbacks.map((feedback: FeedbackItem) => (
-        <FeedbackCard key={feedback.id} feedback={feedback} />
+        <FeedbackCard key={feedback.id} feedback={feedback} selectedTypes={selectedTypes} />
       ))}
       
       {data.total > data.per_page && (
