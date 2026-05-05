@@ -105,6 +105,7 @@ class ChunkingService:
             provider: LLM провайдер (опционально, создаётся по умолчанию).
             prompt_builder: Конструктор промптов (опционально).
         """
+        from app.llm.deepseek import get_llm_provider
         self._provider = provider or get_llm_provider()
         self._prompt_builder = prompt_builder or PromptBuilder()
         self._prompts = self._load_prompts()
@@ -429,6 +430,7 @@ class EmbeddingService:
         Args:
             provider: LLM провайдер (опционально).
         """
+        from app.llm.deepseek import get_llm_provider
         self._provider = provider or get_llm_provider()
 
     @skip_llm_call(default_return=None)

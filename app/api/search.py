@@ -61,6 +61,7 @@ async def search(
         raise HTTPException(status_code=422, detail="Query cannot be empty")
 
     try:
+        from app.core.config import get_settings
         from app.db.repositories.repositories import ChunkRepository
         from app.services.bm25_index import bm25_index
         from app.services.chunking import EmbeddingService
