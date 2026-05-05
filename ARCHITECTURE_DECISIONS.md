@@ -1581,3 +1581,25 @@ New decisions should be added with date, context, decision, and consequences.
 - **Последствия**:
   - Единая точка входа для разработки
   - Фронтенд доступен на localhost:3000
+
+### AD-059: Страница поиска чанков с контекстным просмотром
+
+- **Дата**: 2026-05-05
+- **Контекст**: Фронтенд (React) требует страницу поиска чанков с гибридным поиском и фильтрами. Нужен контекстный просмотр (выделение чанка в полном ответе).
+- **Решение**:
+  - Создать `frontned/src/pages/SearchPage.tsx` с полноценной реализацией
+  - API: `GET /api/search` (гибридный поиск + реранкер)
+  - Поисковое поле: placeholder "Что вас интересует? Например, платные туалеты…", сохранение в URL
+  - Фасетные фильтры: тип чанка (checkboxes), sentiment (2 ползунка), год (dropdown)
+  - Карточки чанков: emoji типа, sentiment-кружок, теги, ссылка на feedback
+  - Контекстный просмотр: Desktop — tooltip на hover, Mobile — аккордеон
+  - Пагинация: через reuse `Pagination.tsx`
+  - TanStack Query с ключом `['search', q, filters, page, limit]`
+- **Технические детали**:
+  - React 19 + TypeScript + TanStack Query + Tailwind CSS
+  - Адаптивная вёрстка: десктоп — фильтры слева, мобильный — сверху
+  - Vitest + @testing-library/react для unit-тестов
+- **Последствия**:
+  - Полноценный поиск чанков с фильтрами
+  - Контекстный просмотр (highlight чанка в ответе)
+  - Unit-тесты для SearchPage
