@@ -6,6 +6,39 @@ interface PaginationProps {
   per_page: number;
 }
 
+function getPageNumbers(currentPage: number, totalPages: number): (number | string)[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+
+  const pages: (number | string)[] = [];
+
+  const windowStart = Math.max(2, currentPage - 1);
+  const windowEnd = Math.min(totalPages - 1, currentPage + 1);
+
+  pages.push(1);
+
+  if (windowStart > 2) {
+    pages.push('...');
+  }
+
+  for (let p = windowStart; p <= windowEnd; p++) {
+    if (p > 1 && p < totalPages) {
+      pages.push(p);
+    }
+  }
+
+  if (windowEnd < totalPages - 1) {
+    pages.push('...');
+  }
+
+  if (totalPages > 1) {
+    pages.push(totalPages);
+  }
+
+  return pages;
+}
+
 export default function Pagination({ total, page, per_page }: PaginationProps) {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -19,8 +52,10 @@ export default function Pagination({ total, page, per_page }: PaginationProps) {
     setSearchParams(newParams);
   };
 
+  const pageNumbers = getPageNumbers(page, totalPages);
+
   return (
-    <div className="flex items-center justify-center gap-2 py-4">
+    <div className="flex flex-wrap items-center justify-center gap-2 py-4">
       <button
         onClick={() => handlePageChange(page - 1)}
         disabled={page <= 1}
@@ -29,17 +64,23 @@ export default function Pagination({ total, page, per_page }: PaginationProps) {
         Назад
       </button>
 
-      <div className="flex items-center gap-1">
-        {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-          <button
-            key={p}
-            onClick={() => handlePageChange(p)}
-            className={`w-10 h-10 rounded text-sm ${
-              p === page ? 'bg-blue-600 text-white' : 'hover:bg-gray-100 text-gray-700'
-            }`}
-          >
-            {p}
-          </button>
+      <div className="flex flex-wrap items-center justify-center gap-1">
+        {pageNumbers.map((p, idx) => (
+          typeof p === 'number' ? (
+            <button
+              key={p}
+              onClick={() => handlePageChange(p)}
+              className={`min-w-[2.5rem] h-10 px-2 rounded text-sm ${
+                p === page ? 'bg-blue-600 text-white' : 'hover:bg-gray-100 text-gray-700'
+              }`}
+            >
+              {p}
+            </button>
+          ) : (
+            <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">
+              {p}
+            </span>
+          )
         ))}
 
         <span className="text-sm text-gray-500 ml-2">

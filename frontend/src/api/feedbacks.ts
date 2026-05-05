@@ -38,3 +38,15 @@ export interface GetTopicsCloudParams {
 export async function getTopicsCloud(params?: GetTopicsCloudParams): Promise<TopicsCloudResponse> {
   return apiFetch<TopicsCloudResponse>('/topics/cloud', { params });
 }
+
+export interface ConfigColors {
+  sentiment: {
+    positive: string;
+    neutral: string;
+    negative: string;
+  };
+}
+
+export async function getConfigColors(): Promise<ConfigColors> {
+  return apiFetch<ConfigColors>('/config');
+}

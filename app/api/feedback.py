@@ -12,8 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.logging import get_logger
 from app.core.config import get_app_settings
+from app.core.logging import get_logger
 from app.db.database import get_db
 from app.db.repositories import (
     AnalyticsRepository,
@@ -359,6 +359,33 @@ async def get_feedback_detail(
     except Exception as e:
         logger.error("feedback_detail_failed", feedback_id=feedback_id, error=str(e))
         raise HTTPException(status_code=500, detail="Failed to fetch feedback") from e
+
+
+class ConfigColorsResponse(BaseModel):
+    """Ответ цветов из конфига."""
+
+    sentiment: dict[str, str]
+
+
+@router.get("/config", response_model=ConfigColorsResponse)
+async def get_config_colors() -> ConfigColorsResponse:
+    """
+    Получить цвета из конфига (для фронтенда).
+    """
+    try:
+        app_settings = get_app_settings()
+        sentiment_colors = app_settings.colors.get("sentiment", {})
+
+        return ConfigColorsResponse(
+            sentiment={
+                "positive": sentiment_colors.get("positive", "#22c55e"),
+                "neutral": sentiment_colors.get("neutral", "#6b7280"),
+                "negative": sentiment_colors.get("negative", "#ef4444"),
+            }
+        )
+    except Exception as e:
+        logger.error("config_colors_failed", error=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch config colors") from e
 
 
 @router.get("/topics/cloud", response_model=TopicsCloudResponse)

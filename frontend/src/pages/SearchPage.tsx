@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { searchChunks } from '../api/search';
 import { getFeedbackDetail } from '../api/feedbacks';
 import type { ChunkSearchItem } from '../types/search';
 import type { FeedbackDetailResponse } from '../types/feedback';
+import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
 import Pagination from '../components/Pagination';
 
 const TYPE_OPTIONS = [
@@ -53,6 +54,11 @@ function ChunkCard({ chunk }: ChunkCardProps) {
   const [hovered, setHovered] = useState(false);
   const [feedbackData, setFeedbackData] = useState<FeedbackDetailResponse | null>(null);
   const [loadingFeedback, setLoadingFeedback] = useState(false);
+  const [badgeStyle, setBadgeStyle] = useState<SentimentBadgeStyle | null>(null);
+
+  useEffect(() => {
+    getSentimentBadgeStyle(chunk.sentiment).then(setBadgeStyle);
+  }, [chunk.sentiment]);
 
   const typeOption = TYPE_OPTIONS.find(t => t.value === chunk.chunk_type);
   const emoji = typeOption?.emoji || '📝';
@@ -100,8 +106,19 @@ function ChunkCard({ chunk }: ChunkCardProps) {
         <span className="text-sm font-medium text-gray-700">{label}</span>
         
         <div className="flex items-center gap-1 ml-auto">
-          <div className={`w-3 h-3 rounded-full ${getSentimentColor(chunk.sentiment)}`} />
-          <span className="text-sm text-gray-600">{chunk.sentiment >= 0 ? '+' : ''}{chunk.sentiment.toFixed(2)}</span>
+          {badgeStyle ? (
+            <span 
+              style={badgeStyle} 
+              className="text-xs px-2 py-1 rounded font-medium"
+            >
+              {chunk.sentiment >= 0 ? '+' : ''}{chunk.sentiment.toFixed(2)}
+            </span>
+          ) : (
+            <>
+              <div className={`w-3 h-3 rounded-full ${getSentimentColor(chunk.sentiment)}`} />
+              <span className="text-sm text-gray-600">{chunk.sentiment >= 0 ? '+' : ''}{chunk.sentiment.toFixed(2)}</span>
+            </>
+          )}
         </div>
 
         {chunk.score !== undefined && (
@@ -412,7 +429,7 @@ export default function SearchPage() {
 
           {/* Results */}
           {hasResults && (
-            <div className="space-y-4">
+            <div className="space-y-4 max-w-3xl mx-auto">
               <div className="text-sm text-gray-500">
                 Найдено: {searchQuery.data?.total_count} чанков
               </div>
