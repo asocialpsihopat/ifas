@@ -53,6 +53,20 @@ from app.workers.celery import celery_app
 logger = get_logger(__name__)
 
 
+def _get_app_metrics():
+    """Lazy import для избежания circular imports."""
+    try:
+        from app.api import metrics as _app_metrics
+        return _app_metrics
+    except ImportError:
+        class NoOpMetrics:
+            def increment_celery_task(self, *args, **kwargs):
+                pass
+            def observe_celery_task_duration(self, *args, **kwargs):
+                pass
+        return NoOpMetrics()
+
+
 def get_csv_questions_mapping() -> dict:
     """
     Возвращает маппинг вопросов из CSV на типы обработки.
@@ -552,6 +566,7 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
         feedback_ids, feedback_tokens = asyncio.run(_process_csv_rows(rows, year, app_settings))
 
         duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
         app_metrics.increment_celery_task(task_name, "success")
         app_metrics.observe_celery_task_duration(task_name, "success", duration)
 
@@ -593,6 +608,7 @@ def process_feedback_chunking(self, feedback_id: int):
         result = asyncio.run(process_feedback_chunking_async(feedback_id))
 
         duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
         app_metrics.increment_celery_task(task_name, "success")
         app_metrics.observe_celery_task_duration(task_name, "success", duration)
 
@@ -1108,6 +1124,7 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
         result = asyncio.run(process_feedbacks_batch_async(feedback_ids, stage=stage))
 
         duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
         app_metrics.increment_celery_task(task_name, "success")
         app_metrics.observe_celery_task_duration(task_name, "success", duration)
 
@@ -1180,6 +1197,7 @@ def generate_embeddings_batch(self, chunk_ids: list[int]):
         result = asyncio.run(generate_embeddings_async(chunk_ids))
 
         duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
         app_metrics.increment_celery_task(task_name, "success")
         app_metrics.observe_celery_task_duration(task_name, "success", duration)
 
@@ -1252,6 +1270,7 @@ def generate_question_embeddings_batch(self, question_ids: list[int]):
         result = asyncio.run(generate_question_embeddings_async(question_ids))
 
         duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
         app_metrics.increment_celery_task(task_name, "success")
         app_metrics.observe_celery_task_duration(task_name, "success", duration)
 
@@ -1339,6 +1358,7 @@ def flush_batch_buffers(self):
             accumulator._redis.delete(key)
 
         duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
         app_metrics.increment_celery_task(task_name, "success")
         app_metrics.observe_celery_task_duration(task_name, "success", duration)
 

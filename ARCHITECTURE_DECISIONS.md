@@ -1604,6 +1604,10 @@ New decisions should be added with date, context, decision, and consequences.
   - Поиск работает (500+ результатов)
   - Embeddings продолжают генерироваться даже при ошибке метрик
   - Graceful degradation сохраняет embeddings при partial failures
+  - Worker использует workaround (`_get_app_metrics()`) для обхода circular import
+- **Отложено на будущее (backlog)**:
+  - Рефакторинг circular import: извлечь `get_current_year` и `process_csv_upload` в `app/utils/worker_helpers.py`
+  - Заменить lazy `_get_app_metrics()` на нормальный импорт после рефакторинга
   - Создать `frontned/src/pages/SearchPage.tsx` с полноценной реализацией
   - API: `GET /api/search` (гибридный поиск + реранкер)
   - Поисковое поле: placeholder "Что вас интересует? Например, платные туалеты…", сохранение в URL
