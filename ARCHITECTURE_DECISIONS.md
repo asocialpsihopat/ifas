@@ -1511,3 +1511,29 @@ New decisions should be added with date, context, decision, and consequences.
   - Дополнительная нагрузка на CPU/GPU при включённом реранкере
   - Увеличение времени ответа (инференс модели)
   - Загрузка ~1.2GB модели при старте (если enabled=true)
+
+### AD-055: REST API для фронтенда
+
+- **Дата**: 2026-05-05
+- **Контекст**: Нужны API эндпоинты для React фронтенда
+- **Решение**:
+  - Создать `app/api/feedback.py` с тремя эндпоинтами:
+    - `GET /api/feedbacks` — список отзывов с пагинацией и фильтрацией
+    - `GET /api/feedbacks/{id}` — детальная страница отзыва
+    - `GET /api/topics/cloud` — данные для облака тем
+  - Добавить методы в репозитории:
+    - `FeedbackRepository.get_feedbacks_with_filters()` — фильтрация и пагинация
+    - `FeedbackRepository.get_by_id_with_relations()` — отзыв с ответами и чанками
+    - `ChunkRepository.get_by_feedback_id_with_topics()` — чанки с темами
+  - Используется snake_case (как в админке)
+  - Обработка 404 для несуществующих ID
+  - Валидация параметров через `Query(..., pattern="...")`
+  - Пагинация: total, page, per_page
+- **Детали**:
+  - Сортировка answers: фиксированный порядок (vibe, praise, problem, solution, proposal)
+  - Сортировка chunks: по position внутри ответа
+  - Эндпоинт облака тем использует существующий `AnalyticsRepository`
+- **Последствия**:
+  - Увеличение количества API эндпоинтов
+  - Новые методы в репозиториях для сложных запросов
+  - Unit-тесты покрывают основные сценарии

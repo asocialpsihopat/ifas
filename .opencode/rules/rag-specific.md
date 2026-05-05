@@ -109,3 +109,33 @@ reranker:
 - Тесты с реальной моделью (медленные): `tests/unit/test_qwen3_reranker.py`
 - Маркер `@pytest.mark.slow` для тестов с реальной моделью
 - В CI тесты с реальной моделью отключены: `pytest -m "not slow"`
+
+## API эндпоинты для фронтенда
+
+### GET /api/feedbacks — список отзывов
+- **Query-параметры**: year (обязательно), type, age, occupation, position, first_time, willing_to_help, is_detailed, page, per_page, sort_by, sort_order
+- **Фильтрация**: type фильтрует отзывы по наличию ответа нужного типа (praise, problem, solution, proposal)
+- **Пагинация**: total, page, per_page
+- **Сортировка**: по id, answered_at, overall_sentiment, chunks_count, response_length
+- **Ответ**: список отзывов с answers (отсортированы: vibe → praise → problem → solution → proposal)
+- **Реализация**: `app/api/feedback.py`, метод `list_feedbacks()`
+
+### GET /api/feedbacks/{id} — детальная страница
+- **Ответ**: отзыв с answers и chunks
+- **Answers**: сортировка по фиксированному порядку (vibe, praise, problem, solution, proposal)
+- **Chunks**: сортировка по position, topics через chunk_topics → topics.display_name
+- **Обработка 404**: если feedback_id не найден
+- **Реализация**: `app/api/feedback.py`, метод `get_feedback_detail()`
+
+### GET /api/topics/cloud — облако тегов
+- **Query-параметры**: year (опционально), type (опционально), min_count, limit
+- **Ответ**: список тем с total_count, median_sentiment, counts_by_type
+- **Цвет**: вычисляется фронтендом по median_sentiment
+- **Реализация**: использует существующий `AnalyticsRepository.get_topics_summary()`
+- **Реализация**: `app/api/feedback.py`, метод `get_topics_cloud()`
+
+### Общие правила API
+- Используется **snake_case** (как в админке)
+- Обработка ошибок: 404 для несуществующих ID, 422 при невалидных параметрах
+- Валидация параметров через `Query(..., pattern="...")`
+- Unit-тесты: `tests/unit/test_feedback_api.py`

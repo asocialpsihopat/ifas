@@ -165,7 +165,7 @@ celery:
   worker_prefetch_multiplier: 1
 
 reranker:
-  enabled: false  # по умолчанию выключен, чтобы не мешать тестам
+  enabled: true  # по умолчанию выключен, чтобы не мешать тестам
   model_name: "Qwen/Qwen3-Reranker-0.6B"
   max_length: 8192
   device: "cpu"

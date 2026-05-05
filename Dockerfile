@@ -38,6 +38,10 @@ COPY --chown=appuser:appuser . .
 
 USER appuser
 
+RUN mkdir -p /home/appuser/.cache/huggingface && \
+    chown -R appuser:appuser /home/appuser/.cache/huggingface && \
+    chmod -R 755 /home/appuser/.cache/huggingface
+
 EXPOSE 8000
 
 CMD ["python3", "-m", "uvicorn", "app.core.main:app", "--host", "0.0.0.0", "--port", "8000"]

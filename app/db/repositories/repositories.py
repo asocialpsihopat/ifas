@@ -33,6 +33,7 @@ from app.db.models import (
     Question,
     SourceFeedback,
 )
+from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 
 logger = get_logger(__name__)
 
@@ -482,6 +483,41 @@ class ChunkRepository:
             raise DatabaseOperationError(
                 "Не удалось получить чанки",
                 operation="get_chunks_by_feedback_id",
+                original_error=e,
+            ) from e
+
+    async def get_by_feedback_id_with_topics(self, feedback_id: int) -> list[Chunk]:
+        """
+        Получает чанки отзыва с темами через JOIN chunk_topics -> topics.
+        Сортировка по position.
+
+        Args:
+            feedback_id: ID отзыва.
+
+        Returns:
+            list[Chunk]: Список чанков с темами.
+        """
+        from sqlalchemy.orm import selectinload
+
+        try:
+            stmt = (
+                select(Chunk)
+                .options(selectinload(Chunk.topics))
+                .where(Chunk.feedback_id == feedback_id)
+                .order_by(Chunk.position)
+            )
+            result = await self.session.execute(stmt)
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "chunk_get_with_topics_failed",
+                operation="get_by_feedback_id_with_topics",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить чанки с темами",
+                operation="get_by_feedback_id_with_topics",
                 original_error=e,
             ) from e
 
@@ -1065,6 +1101,263 @@ class FeedbackRepository:
             raise DatabaseOperationError(
                 "Не удалось установить признак обработки",
                 operation="set_processed",
+                original_error=e,
+            ) from e
+
+
+    async def get_feedbacks_with_filters(  # noqa: PLR0912
+        self,
+        year: int,
+        type: str | None = None,
+        age: str | None = None,
+        occupation: str | None = None,
+        position: str | None = None,
+        first_time: bool | None = None,
+        willing_to_help: bool | None = None,
+        is_detailed: bool | None = None,
+        page: int = 1,
+        per_page: int = 50,
+        sort_by: str = "id",
+        sort_order: str = "asc",
+    ) -> tuple[list[dict], int]:
+        """
+        Получает отфильтрованные отзывы с пагинацией.
+
+        Для фильтра type: только отзывы, у которых есть FeedbackAnswer
+        с question_type=type и непустым answer_text.
+
+        Args:
+            year: Год (обязательно).
+            type: Фильтр по типу ответа (vibe, praise, problem, solution, proposal).
+            age: Фильтр по возрастной группе.
+            occupation: Фильтр по сфере деятельности.
+            position: Фильтр по позиции.
+            first_time: Фильтр по первому разу.
+            willing_to_help: Фильтр по готовности помочь.
+            is_detailed: Фильтр по развернутому ответу.
+            page: Номер страницы (начиная с 1).
+            per_page: Количество записей на страницу.
+            sort_by: Поле для сортировки.
+            sort_order: Направление сортировки (asc/desc).
+
+        Returns:
+            tuple[list[dict], int]: Список отзывов и общее количество.
+        """
+        from sqlalchemy import and_, asc, desc, func, select
+
+        try:
+            # Подзапрос для подсчёта chunks_count
+            chunks_count_stmt = (
+                select(Chunk.feedback_id, func.count(Chunk.id).label("chunks_count"))
+                .group_by(Chunk.feedback_id)
+                .subquery()
+            )
+
+            # Базовый запрос с JOIN для chunks_count
+            stmt = select(
+                Feedback,
+                func.coalesce(chunks_count_stmt.c.chunks_count, 0).label("chunks_count"),
+            ).outerjoin(chunks_count_stmt, Feedback.id == chunks_count_stmt.c.feedback_id)
+
+            # Фильтр по году (обязательный)
+            stmt = stmt.where(Feedback.year == year)
+
+            # Фильтр по type (наличие ответа нужного типа)
+            if type:
+                type_subquery = (
+                    select(FeedbackAnswer.feedback_id)
+                    .where(
+                        and_(
+                            FeedbackAnswer.question_type == type,
+                            FeedbackAnswer.answer_text.isnot(None),
+                            FeedbackAnswer.answer_text != "",
+                        )
+                    )
+                    .subquery()
+                )
+                stmt = stmt.where(Feedback.id.in_(select(type_subquery.c.feedback_id)))
+
+            # Фильтры по демографии
+            if age is not None:
+                stmt = stmt.where(Feedback.age == age)
+            if occupation is not None:
+                stmt = stmt.where(Feedback.occupation == occupation)
+            if position is not None:
+                stmt = stmt.where(Feedback.position == position)
+            if first_time is not None:
+                stmt = stmt.where(Feedback.first_time == first_time)
+            if willing_to_help is not None:
+                stmt = stmt.where(Feedback.willing_to_help == willing_to_help)
+            if is_detailed is not None:
+                stmt = stmt.where(Feedback.is_detailed == is_detailed)
+
+            # Подсчёт общего количества (до пагинации)
+            count_stmt = select(func.count()).select_from(stmt.subquery())
+            total_result = await self.session.execute(count_stmt)
+            total = total_result.scalar() or 0
+
+            # Сортировка
+            sort_order_func = desc if sort_order.lower() == "desc" else asc
+
+            if sort_by == "answered_at":
+                stmt = stmt.order_by(sort_order_func(Feedback.answered_at))
+            elif sort_by == "overall_sentiment":
+                stmt = stmt.order_by(sort_order_func(Feedback.overall_sentiment))
+            elif sort_by == "chunks_count":
+                stmt = stmt.order_by(sort_order_func(func.coalesce(chunks_count_stmt.c.chunks_count, 0)))
+            elif sort_by == "response_length":
+                stmt = stmt.order_by(sort_order_func(Feedback.response_length))
+            else:  # id по умолчанию
+                stmt = stmt.order_by(sort_order_func(Feedback.id))
+
+            # Пагинация
+            offset = (page - 1) * per_page
+            stmt = stmt.limit(per_page).offset(offset)
+
+            result = await self.session.execute(stmt)
+            rows = result.all()
+
+            feedbacks = []
+            for row in rows:
+                feedback = row[0]
+                chunks_count = row[1]
+                feedbacks.append(
+                    {
+                        "id": feedback.id,
+                        "year": feedback.year,
+                        "age": feedback.age,
+                        "occupation": feedback.occupation,
+                        "position": feedback.position,
+                        "first_time": feedback.first_time,
+                        "willing_to_help": feedback.willing_to_help,
+                        "answered_at": feedback.answered_at,
+                        "is_processed": feedback.is_processed,
+                        "processing_stage": feedback.processing_stage,
+                        "overall_sentiment": feedback.overall_sentiment,
+                        "headline": feedback.headline,
+                        "main_topics": feedback.main_topics or [],
+                        "is_detailed": feedback.is_detailed,
+                        "writing_style": feedback.writing_style,
+                        "chunks_count": chunks_count,
+                        "response_length": feedback.response_length,
+                    }
+                )
+
+            return feedbacks, total
+
+        except Exception as e:
+            logger.error(
+                "feedbacks_with_filters_failed",
+                operation="get_feedbacks_with_filters",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить список отзывов",
+                operation="get_feedbacks_with_filters",
+                original_error=e,
+            ) from e
+
+    async def get_by_id_with_relations(self, feedback_id: int) -> dict | None:
+        """
+        Получает отзыв со всеми связями: answers и chunks.
+
+        Args:
+            feedback_id: ID отзыва.
+
+        Returns:
+            dict | None: Отзыв с answers и chunks или None.
+        """
+        from sqlalchemy.orm import selectinload
+
+        try:
+            stmt = (
+                select(Feedback)
+                .options(
+                    selectinload(Feedback.answers),
+                    selectinload(Feedback.chunks),
+                )
+                .where(Feedback.id == feedback_id)
+            )
+            result = await self.session.execute(stmt)
+            feedback = result.scalar_one_or_none()
+
+            if not feedback:
+                return None
+
+            # Получаем topics для каждого чанка
+            chunk_topic_repo = ChunkTopicRepository(self.session)
+
+            # Ответы (сортировка по фиксированному порядку)
+            type_order = {"vibe": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}
+            sorted_answers = sorted(
+                feedback.answers,
+                key=lambda a: type_order.get(a.question_type, 99)
+            )
+
+            # Чанки (сортировка по position)
+            sorted_chunks = sorted(
+                feedback.chunks,
+                key=lambda c: c.position if c.position is not None else 999999
+            )
+
+            # Получаем topics для всех чанков
+            chunks_with_topics = []
+            for chunk in sorted_chunks:
+                topics = await chunk_topic_repo.get_by_chunk_id(chunk.id)
+                chunks_with_topics.append(
+                    {
+                        "id": chunk.id,
+                        "chunk_type": chunk.chunk_type,
+                        "text": chunk.text,
+                        "sentiment": chunk.sentiment,
+                        "topics": topics,
+                        "position": chunk.position,
+                        "start_char": chunk.start_char,
+                        "end_char": chunk.end_char,
+                    }
+                )
+
+            return {
+                "id": feedback.id,
+                "year": feedback.year,
+                "age": feedback.age,
+                "occupation": feedback.occupation,
+                "position": feedback.position,
+                "first_time": feedback.first_time,
+                "willing_to_help": feedback.willing_to_help,
+                "answered_at": feedback.answered_at,
+                "is_processed": feedback.is_processed,
+                "processing_stage": feedback.processing_stage,
+                "overall_sentiment": feedback.overall_sentiment,
+                "headline": feedback.headline,
+                "main_topics": feedback.main_topics or [],
+                "is_detailed": feedback.is_detailed,
+                "writing_style": feedback.writing_style,
+                "response_length": feedback.response_length,
+                "answers": [
+                    {
+                        "question_type": ans.question_type,
+                        "answer_text": ans.answer_text,
+                        "headline": ans.headline,
+                        "sentiment": ans.sentiment,
+                        "is_detailed": ans.is_detailed,
+                        "detailed_topics": ans.detailed_topics,
+                    }
+                    for ans in sorted_answers
+                ],
+                "chunks": chunks_with_topics,
+            }
+
+        except Exception as e:
+            logger.error(
+                "feedback_with_relations_failed",
+                operation="get_by_id_with_relations",
+                feedback_id=feedback_id,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить отзыв",
+                operation="get_by_id_with_relations",
                 original_error=e,
             ) from e
 

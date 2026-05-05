@@ -1,0 +1,421 @@
+"""
+API эндпоинты для фронтенда.
+
+Предоставляет endpoints для списка отзывов, детальной страницы
+и облака тем.
+"""
+
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.logging import get_logger
+from app.db.database import get_db
+from app.db.repositories import (
+    AnalyticsRepository,
+    FeedbackAnswerRepository,
+    FeedbackRepository,
+)
+
+logger = get_logger(__name__)
+router = APIRouter()
+
+
+# --- Response Models ---
+
+
+class AnswerItem(BaseModel):
+    """Элемент ответа в списке отзывов."""
+
+    question_type: str
+    answer_text: str | None = None
+    headline: str | None = None
+    sentiment: float | None = None
+    is_detailed: bool | None = None
+    detailed_topics: list[str] | None = None
+
+
+class FeedbackItem(BaseModel):
+    """Элемент списка отзывов."""
+
+    id: int
+    year: int
+    age: str | None = None
+    occupation: str | None = None
+    position: str | None = None
+    first_time: bool | None = None
+    willing_to_help: bool | None = None
+    answered_at: datetime | None = None
+    is_processed: bool
+    overall_sentiment: float | None = None
+    headline: str | None = None
+    main_topics: list[str] | None = None
+    is_detailed: bool | None = None
+    writing_style: str | None = None
+    chunks_count: int
+    response_length: int
+    answers: list[AnswerItem]
+
+
+class FeedbacksListResponse(BaseModel):
+    """Ответ списка отзывов."""
+
+    total: int
+    page: int
+    per_page: int
+    feedbacks: list[FeedbackItem]
+
+
+class ChunkItem(BaseModel):
+    """Элемент чанка в детальном ответе."""
+
+    id: int
+    chunk_type: str
+    text: str
+    sentiment: float
+    topics: list[str]
+    position: int | None = None
+    start_char: int | None = None
+    end_char: int | None = None
+
+
+class FeedbackDetailResponse(BaseModel):
+    """Ответ детальной страницы отзыва."""
+
+    id: int
+    year: int
+    age: str | None = None
+    occupation: str | None = None
+    position: str | None = None
+    first_time: bool | None = None
+    willing_to_help: bool | None = None
+    answered_at: datetime | None = None
+    is_processed: bool
+    processing_stage: str | None = None
+    overall_sentiment: float | None = None
+    headline: str | None = None
+    main_topics: list[str] | None = None
+    is_detailed: bool | None = None
+    writing_style: str | None = None
+    response_length: int
+    answers: list[AnswerItem]
+    chunks: list[ChunkItem]
+
+
+class TopicCloudItem(BaseModel):
+    """Элемент облака тем."""
+
+    topic: str
+    total_count: int
+    median_sentiment: float | None = None
+    counts_by_type: dict[str, int] = {}
+
+
+class TopicsCloudResponse(BaseModel):
+    """Ответ облака тем."""
+
+    topics: list[TopicCloudItem]
+
+
+# --- Validators ---
+
+
+def _validate_type(type_value: str | None) -> str | None:
+    """Валидация параметра type."""
+    if type_value is None:
+        return None
+    allowed = {"vibe", "praise", "problem", "solution", "proposal"}
+    if type_value not in allowed:
+        raise HTTPException(status_code=422, detail=f"Invalid type. Must be one of: {allowed}")
+    return type_value
+
+
+def _validate_sort_by(sort_by: str) -> str:
+    """Валидация и нормализация sort_by."""
+    allowed = {"id", "answered_at", "overall_sentiment", "chunks_count", "response_length"}
+    if sort_by not in allowed:
+        return "id"
+    return sort_by
+
+
+# --- Endpoints ---
+
+
+@router.get("/api/feedbacks", response_model=FeedbacksListResponse)
+async def list_feedbacks(
+    year: int = Query(..., description="Год (обязательно)"),
+    type: str | None = Query(None, description="Тип ответа (vibe/praise/problem/solution/proposal)"),
+    age: str | None = Query(None, description="Возрастная группа"),
+    occupation: str | None = Query(None, description="Сфера деятельности"),
+    position: str | None = Query(None, description="Позиция/должность"),
+    first_time: bool | None = Query(None, description="Первый раз на фестивале?"),
+    willing_to_help: bool | None = Query(None, description="Готов помочь?"),
+    is_detailed: bool | None = Query(None, description="Развернутый ответ?"),
+    page: int = Query(1, ge=1, description="Номер страницы"),
+    per_page: int = Query(50, ge=1, le=100, description="Количество на страницу"),
+    sort_by: str = Query("id", description="Поле для сортировки"),
+    sort_order: Literal["asc", "desc"] = Query("asc", description="Направление сортировки"),
+    session: AsyncSession = Depends(get_db),
+) -> FeedbacksListResponse:
+    """
+    Список отзывов с фильтрацией и пагинацией.
+
+    Args:
+        year: Год (обязательно).
+        type: Фильтр по типу ответа.
+        age: Фильтр по возрасту.
+        occupation: Фильтр по сфере деятельности.
+        position: Фильтр по позиции.
+        first_time: Фильтр по первому разу.
+        willing_to_help: Фильтр по готовности помочь.
+        is_detailed: Фильтр по развернутому ответу.
+        page: Номер страницы.
+        per_page: Количество на страницу.
+        sort_by: Поле для сортировки.
+        sort_order: Направление сортировки.
+        session: Сессия БД.
+
+    Returns:
+        FeedbacksListResponse: Список отзывов с пагинацией.
+    """
+    try:
+        # Валидация
+        type = _validate_type(type)
+        sort_by = _validate_sort_by(sort_by)
+
+        feedback_repo = FeedbackRepository(session)
+
+        # Получаем отзывы с фильтрацией
+        feedbacks_data, total = await feedback_repo.get_feedbacks_with_filters(
+            year=year,
+            type=type,
+            age=age,
+            occupation=occupation,
+            position=position,
+            first_time=first_time,
+            willing_to_help=willing_to_help,
+            is_detailed=is_detailed,
+            page=page,
+            per_page=per_page,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        )
+
+        # Получаем answers для каждого отзыва
+        answer_repo = FeedbackAnswerRepository(session)
+        result_feedbacks = []
+
+        for fb_data in feedbacks_data:
+            # Получаем ответы
+            answers_result = await answer_repo.get_by_feedback_id(fb_data["id"])
+            sorted_answers = sorted(
+                answers_result,
+                key=lambda a: {"vibe": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}.get(
+                    a.question_type, 99
+                ),
+            )
+
+            answers = [
+                AnswerItem(
+                    question_type=ans.question_type,
+                    answer_text=ans.answer_text,
+                    headline=ans.headline,
+                    sentiment=ans.sentiment,
+                    is_detailed=ans.is_detailed,
+                    detailed_topics=ans.detailed_topics,
+                )
+                for ans in sorted_answers
+            ]
+
+            result_feedbacks.append(
+                FeedbackItem(
+                    id=fb_data["id"],
+                    year=fb_data["year"],
+                    age=fb_data["age"],
+                    occupation=fb_data["occupation"],
+                    position=fb_data["position"],
+                    first_time=fb_data["first_time"],
+                    willing_to_help=fb_data["willing_to_help"],
+                    answered_at=fb_data["answered_at"],
+                    is_processed=fb_data["is_processed"],
+                    overall_sentiment=fb_data["overall_sentiment"],
+                    headline=fb_data["headline"],
+                    main_topics=fb_data["main_topics"],
+                    is_detailed=fb_data["is_detailed"],
+                    writing_style=fb_data["writing_style"],
+                    chunks_count=fb_data["chunks_count"],
+                    response_length=fb_data["response_length"],
+                    answers=answers,
+                )
+            )
+
+        return FeedbacksListResponse(
+            total=total,
+            page=page,
+            per_page=per_page,
+            feedbacks=result_feedbacks,
+        )
+
+    except Exception as e:
+        logger.error("feedbacks_list_failed", error=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch feedbacks") from e
+
+
+@router.get("/api/feedbacks/{feedback_id}", response_model=FeedbackDetailResponse)
+async def get_feedback_detail(
+    feedback_id: int = Path(..., ge=1, description="ID отзыва"),
+    session: AsyncSession = Depends(get_db),
+) -> FeedbackDetailResponse:
+    """
+    Детальная страница отзыва.
+
+    Args:
+        feedback_id: ID отзыва.
+        session: Сессия БД.
+
+    Returns:
+        FeedbackDetailResponse: Детальная информация об отзыве.
+
+    Raises:
+        HTTPException: 404 если отзыв не найден.
+    """
+    try:
+        feedback_repo = FeedbackRepository(session)
+        feedback_data = await feedback_repo.get_by_id_with_relations(feedback_id)
+
+        if not feedback_data:
+            raise HTTPException(status_code=404, detail="Feedback not found")
+
+        # Сортировка answers по фиксированному порядку
+        answers = feedback_data["answers"]
+        sorted_answers = sorted(
+            answers,
+            key=lambda a: {"vibe": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}.get(
+                a.question_type, 99
+            ),
+        )
+
+        # Сортировка chunks по position
+        chunks = feedback_data["chunks"]
+        sorted_chunks = sorted(chunks, key=lambda c: c["position"] if c["position"] is not None else 999999)
+
+        return FeedbackDetailResponse(
+            id=feedback_data["id"],
+            year=feedback_data["year"],
+            age=feedback_data["age"],
+            occupation=feedback_data["occupation"],
+            position=feedback_data["position"],
+            first_time=feedback_data["first_time"],
+            willing_to_help=feedback_data["willing_to_help"],
+            answered_at=feedback_data["answered_at"],
+            is_processed=feedback_data["is_processed"],
+            processing_stage=feedback_data["processing_stage"],
+            overall_sentiment=feedback_data["overall_sentiment"],
+            headline=feedback_data["headline"],
+            main_topics=feedback_data["main_topics"],
+            is_detailed=feedback_data["is_detailed"],
+            writing_style=feedback_data["writing_style"],
+            response_length=feedback_data["response_length"],
+            answers=[
+                AnswerItem(
+                    question_type=ans.question_type,
+                    answer_text=ans.answer_text,
+                    headline=ans.headline,
+                    sentiment=ans.sentiment,
+                    is_detailed=ans.is_detailed,
+                    detailed_topics=ans.detailed_topics,
+                )
+                for ans in sorted_answers
+            ],
+            chunks=[
+                ChunkItem(
+                    id=c["id"],
+                    chunk_type=c["chunk_type"],
+                    text=c["text"],
+                    sentiment=c["sentiment"],
+                    topics=c["topics"],
+                    position=c["position"],
+                    start_char=c["start_char"],
+                    end_char=c["end_char"],
+                )
+                for c in sorted_chunks
+            ],
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("feedback_detail_failed", feedback_id=feedback_id, error=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch feedback") from e
+
+
+@router.get("/api/topics/cloud", response_model=TopicsCloudResponse)
+async def get_topics_cloud(
+    year: int | None = Query(None, description="Год (опционально)"),
+    type: str | None = Query(None, description="Тип (vibe/praise/problem/solution/proposal)"),
+    min_count: int = Query(1, ge=1, description="Минимальное количество"),
+    limit: int = Query(100, ge=1, le=500, description="Максимум результатов"),
+    session: AsyncSession = Depends(get_db),
+) -> TopicsCloudResponse:
+    """
+    Данные для облака тегов.
+
+    Args:
+        year: Год (опционально).
+        type: Тип (опционально).
+        min_count: Минимальное количество.
+        limit: Максимум результатов.
+        session: Сессия БД.
+
+    Returns:
+        TopicsCloudResponse: Список тем с агрегированными данными.
+    """
+    try:
+        type = _validate_type(type)
+
+        analytics_repo = AnalyticsRepository(session)
+
+        # Получаем темы с помощью существующего метода
+        topics_data, _ = await analytics_repo.get_topics_summary(
+            limit=limit,
+            offset=0,
+            sort_by="count",
+            sort_order="desc",
+        )
+
+        # Фильтруем по min_count и type
+        filtered_topics = []
+        for topic in topics_data:
+            if topic["total"] < min_count:
+                continue
+
+            # Если указан type, фильтруем по counts_by_type
+            if type:
+                type_count = topic.get(type, 0)
+                if type_count == 0:
+                    continue
+
+            # Вычисляем median_sentiment из репозитория
+            filtered_topics.append(
+                TopicCloudItem(
+                    topic=topic["topic"],
+                    total_count=topic["total"],
+                    median_sentiment=topic.get("total_median_sentiment"),
+                    counts_by_type={
+                        "praise": topic.get("praise", 0),
+                        "problem": topic.get("problem", 0),
+                        "solution": topic.get("solution", 0),
+                        "proposal": topic.get("proposal", 0),
+                        "vibe": topic.get("vibe", 0),
+                    },
+                )
+            )
+
+        return TopicsCloudResponse(topics=filtered_topics)
+
+    except Exception as e:
+        logger.error("topics_cloud_failed", error=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch topics cloud") from e

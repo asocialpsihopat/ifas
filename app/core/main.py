@@ -73,6 +73,10 @@ def create_app() -> FastAPI:
 
     app.include_router(search.router, prefix="/api", tags=["search"])
 
+    from app.api import feedback
+
+    app.include_router(feedback.router, prefix="/api", tags=["feedback"])
+
     if app_settings.metrics.get("enabled", True):
         from app.api import metrics
 
