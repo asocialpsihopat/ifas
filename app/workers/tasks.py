@@ -32,6 +32,7 @@ import traceback
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from app.api import metrics as app_metrics
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import worker_session
@@ -100,7 +101,6 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
     from app.core.config import get_app_settings
     from app.db.repositories import (
         FeedbackAnswerRepository,
-        FeedbackRepository,
     )
     from app.services.chunking import ChunkingService
 
@@ -190,7 +190,11 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
                     {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
                     for chunk in all_chunks
                 ]
-                embeddings = await embedding_service.embed_texts(chunks_for_embedding, session)
+                try:
+                    embeddings = await embedding_service.embed_texts(chunks_for_embedding, session)
+                except Exception as embed_err:
+                    logger.error("embeddings_generation_failed", error=str(embed_err), feedback_id=feedback_id)
+                    embeddings = None
 
                 chunks_to_create = []
                 for idx, chunk in enumerate(all_chunks):
@@ -347,21 +351,28 @@ async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
         embedding_service = EmbeddingService()
 
         updated_count = 0
+        failed_count = 0
 
         for chunk_id in chunk_ids:
             chunk = await chunk_repo.get_by_id(chunk_id)
             if chunk and chunk.embedding is None:
-                embedding = await embedding_service.embed_text(chunk.text)
+                try:
+                    embedding = await embedding_service.embed_text(chunk.text)
+                    chunk.embedding = embedding
+                except Exception as embed_err:
+                    logger.error("embedding_generation_failed", chunk_id=chunk_id, error=str(embed_err))
+                    embedding = None
+                    failed_count += 1
 
-                chunk.embedding = embedding
-                await session.flush()
-                updated_count += 1
+                if embedding is not None:
+                    await session.flush()
+                    updated_count += 1
 
         await session.commit()
 
-        logger.info("embeddings_generated", updated_count=updated_count)
+        logger.info("embeddings_generated", updated_count=updated_count, failed_count=failed_count)
 
-        return {"updated_count": updated_count}
+        return {"updated_count": updated_count, "failed_count": failed_count}
 
 
 def parse_csv_row(
@@ -611,7 +622,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
     # TODO: рефакторинг — разбить на подфункции (prepare data, call LLM, save results)
     from app.db.repositories import (
         FeedbackAnswerRepository,
-        FeedbackRepository,
     )
 
     async with worker_session() as session:

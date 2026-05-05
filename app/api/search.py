@@ -63,12 +63,15 @@ async def search(
     try:
         from app.core.config import get_settings
         from app.db.repositories.repositories import ChunkRepository
-        from app.services.bm25_index import bm25_index
+        from app.services.bm25_index import get_bm25_index
         from app.services.chunking import EmbeddingService
         from app.services.search_service import SearchService
 
         chunk_repo = ChunkRepository(session)
         embedding_service = EmbeddingService()
+        
+        # Получаем BM25 индекс
+        bm25_index = await get_bm25_index()
 
         # Получаем реранкер из app.state
         reranker = getattr(request.app.state, "reranker", None)

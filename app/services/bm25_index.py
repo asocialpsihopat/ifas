@@ -15,10 +15,6 @@ from rank_bm25 import BM25Okapi
 from app.core.logging import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from sqlalchemy.ext.asyncio import AsyncSession
-
     from app.db.repositories.repositories import AsyncSessionMaker
 
 logger = get_logger(__name__)
@@ -35,14 +31,14 @@ class BM25Index:
         index: Объект BM25Okapi.
     """
 
-    def __init__(self, session_factory: "Callable[[], AsyncSession]") -> None:
+    def __init__(self, session_maker: "AsyncSessionMaker") -> None:
         """
         Инициализирует BM25 индекс.
 
         Args:
-            session_factory: Фабрика, возвращающая AsyncSession.
+            session_maker: async_sessionmaker для создания сессий.
         """
-        self.session_factory = session_factory
+        self.session_maker = session_maker
         self.chunk_ids: list[int] = []
         self.corpus: list[list[str]] = []
         self.index: BM25Okapi | None = None
@@ -60,12 +56,15 @@ class BM25Index:
 
         logger.info("building_bm25_index")
 
-        async with self.session_factory() as session:
+        session = self.session_maker()
+        try:
             stmt = select(Chunk.id, Chunk.lemma_text).where(
                 Chunk.lemma_text.isnot(None)
             )
             result = await session.execute(stmt)
             rows = result.all()
+        finally:
+            await session.close()
 
         self.chunk_ids = [row[0] for row in rows]
         self.corpus = [row[1].split() for row in rows if row[1]]
@@ -117,10 +116,38 @@ class BM25Index:
         return chunk_scores[:top_k]
 
 
-def _get_session_factory() -> "Callable[[], AsyncSession]":
-    """Ленивая загрузка session_factory."""
+def _get_session_maker() -> "AsyncSessionMaker":
+    """
+    Ленивая загрузка session_maker.
+    
+    Returns:
+        async_sessionmaker для создания сессий.
+    """
     from app.db.database import get_session_maker
     return get_session_maker()
 
 
-bm25_index = BM25Index(_get_session_factory)
+class _LazyBM25Index:
+    """Lazy wrapper для BM25 индекса."""
+    
+    _instance: BM25Index | None = None
+    
+    async def build(self) -> BM25Index:
+        """Build индекс если еще не создан."""
+        if self._instance is None:
+            session_maker = _get_session_maker()
+            self._instance = BM25Index(session_maker)
+            await self._instance.build_index()
+        return self._instance
+    
+    def get(self) -> BM25Index | None:
+        """Возвращает готовый индекс."""
+        return self._instance
+
+
+_bm25_lazy = _LazyBM25Index()
+
+
+async def get_bm25_index() -> BM25Index:
+    """Получает BM25 индекс (строит если нужно)."""
+    return await _bm25_lazy.build()

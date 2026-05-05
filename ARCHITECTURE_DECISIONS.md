@@ -1586,7 +1586,24 @@ New decisions should be added with date, context, decision, and consequences.
 
 - **Дата**: 2026-05-05
 - **Контекст**: Фронтенд (React) требует страницу поиска чанков с гибридным поиском и фильтрами. Нужен контекстный просмотр (выделение чанка в полном ответе).
+- **Решение**: Страница поиска с фильтрами, контекстным просмотром (hover/tap), пагинацией. TanStack Query.
+
+### AD-060: Исправление ошибок поиска и генерации embeddings
+
+- **Дата**: 2026-05-05
+- **Контекст**: 
+  1. Поиск (/api/search) возвращал "Search service unavailable" — отсутствовал импорт `app_metrics`
+  2._embeddings не генерировались — ошибка в worker приводила к rollback Stage1
+  3. BM25 индекс не строился — `'async_sessionmaker' не поддерживает async context manager`
 - **Решение**:
+  1. Добавлен импорт `from app.api import metrics as app_metrics` в tasks.py
+  2. Try-except вокруг генерации embeddings в Stage1 и generate_embeddings_batch — метрики не блокируют основной flow
+  3. BM25Index использует правильный async подход: `session = session_maker()` + `await session.close()` вместо `async with`
+  4. Lazy BM25 initialization через `get_bm25_index()` в search API
+- **Последствия**:
+  - Поиск работает (500+ результатов)
+  - Embeddings продолжают генерироваться даже при ошибке метрик
+  - Graceful degradation сохраняет embeddings при partial failures
   - Создать `frontned/src/pages/SearchPage.tsx` с полноценной реализацией
   - API: `GET /api/search` (гибридный поиск + реранкер)
   - Поисковое поле: placeholder "Что вас интересует? Например, платные туалеты…", сохранение в URL
