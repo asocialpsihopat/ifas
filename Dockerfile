@@ -25,7 +25,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 libpq5 curl \
+    python3 libpq5 curl ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /bin/bash appuser
 

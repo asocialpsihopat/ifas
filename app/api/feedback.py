@@ -144,7 +144,7 @@ def _validate_sort_by(sort_by: str) -> str:
 # --- Endpoints ---
 
 
-@router.get("/api/feedbacks", response_model=FeedbacksListResponse)
+@router.get("/feedbacks", response_model=FeedbacksListResponse)
 async def list_feedbacks(
     year: int = Query(..., description="Год (обязательно)"),
     type: str | None = Query(None, description="Тип ответа (vibe/praise/problem/solution/proposal)"),
@@ -264,7 +264,7 @@ async def list_feedbacks(
         raise HTTPException(status_code=500, detail="Failed to fetch feedbacks") from e
 
 
-@router.get("/api/feedbacks/{feedback_id}", response_model=FeedbackDetailResponse)
+@router.get("/feedbacks/{feedback_id}", response_model=FeedbackDetailResponse)
 async def get_feedback_detail(
     feedback_id: int = Path(..., ge=1, description="ID отзыва"),
     session: AsyncSession = Depends(get_db),
@@ -352,7 +352,7 @@ async def get_feedback_detail(
         raise HTTPException(status_code=500, detail="Failed to fetch feedback") from e
 
 
-@router.get("/api/topics/cloud", response_model=TopicsCloudResponse)
+@router.get("/topics/cloud", response_model=TopicsCloudResponse)
 async def get_topics_cloud(
     year: int | None = Query(None, description="Год (опционально)"),
     type: str | None = Query(None, description="Тип (vibe/praise/problem/solution/proposal)"),
