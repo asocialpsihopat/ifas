@@ -50,6 +50,37 @@ docker compose up -d
 docker compose exec app alembic upgrade head
 ```
 
+### Фронтенд
+
+После запуска `docker compose up -d` доступны:
+- **Бэкенд (админка)**: `http://localhost:8000/admin`
+- **Фронтенд**: `http://localhost:3000`
+
+#### Архитектура фронтенда
+- **React** (сборка через Vite)
+- **Nginx** (проксирование, раздача статики)
+- `/api/*` запросы перенаправляются на бэкенд (app:8000)
+
+#### Запуск в режиме разработки
+```bash
+cd frontend
+npm install
+npm run dev
+# Фронтенд доступен на http://localhost:5173
+```
+
+#### API фильтры
+Поддерживаются множественные типы фильтров:
+```bash
+GET /api/feedbacks?type=vibe&type=praise&type=problem
+GET /api/feedbacks?year=2025&type=solution
+```
+
+Поддерживается фильтрация по году:
+```bash
+GET /api/feedbacks?year=2025
+```
+
 ### Ручная установка
 
 1. Установить зависимости:
@@ -111,6 +142,28 @@ python -m app.bot.main
   - Повтор второго этапа (`/feedbacks/{id}/retry-stage2`)
   - Статистика по темам (`/admin/topics`)
   - Управление вопросами пользователей (`/admin/questions`)
+
+### REST API (для фронтенда)
+
+- **URL**: `http://localhost:8000/api`
+- **Эндпоинты**:
+  - `GET /api/feedbacks` — список отзывов (пагинация, фильтры по year, type)
+  - `GET /api/feedbacks/{id}` — детали отзыва с ответами и чанками
+  - `GET /api/topics/cloud` — данные для облака тем
+- **Примеры**:
+  ```bash
+  # Список отзывов с пагинацией
+  GET /api/feedbacks?page=1&per_page=10
+
+  # Фильтр по году
+  GET /api/feedbacks?year=2025
+
+  # Множественные типы
+  GET /api/feedbacks?type=vibe&type=praise
+
+  # Детали отзыва
+  GET /api/feedbacks/123
+  ```
 
 ## Многоэтапная обработка отзывов
 
@@ -185,19 +238,25 @@ debug/
 ```
 ifas/
 ├── app/
-│   ├── api/          # FastAPI эндпоинты (admin, metrics)
+│   ├── api/          # FastAPI эндпоинты (admin, metrics, feedback)
 │   ├── bot/          # Telegram бот (aiogram 3.x)
 │   ├── core/         # Конфигурация, логирование, main
 │   ├── db/           # Модели, репозитории, миграции
 │   ├── events/       # Domain events для async embeddings
 │   ├── llm/          # LLM провайдеры (OpenRouter/DeepSeek)
-│   ├── services/     # Бизнес-логика (chunking, rag, embeddings)
+│   ├── services/     # Бизнес-логика (chunking, rag, embeddings, reranker)
 │   ├── utils/        # Утилиты (retry, colors, llm)
 │   └── workers/       # Celery задачи
 ├── config/           # YAML конфигурации
 │   ├── settings.yaml
 │   ├── prompts.yaml
 │   └── error_messages.yaml
+├── frontend/         # React приложение
+│   ├── src/
+│   │   ├── components/  # FeedbackCard, FeedbackList
+│   │   └── pages/       # Home, Detail
+│   ├── nginx.conf      # Проксирование /api на бэкенд
+│   └── Dockerfile      # Многостадийная сборка
 ├── templates/        # Jinja2 шаблоны
 ├── tests/            # Тесты (430+ unit тестов)
 ├── alembic_migrations/  # Миграции БД

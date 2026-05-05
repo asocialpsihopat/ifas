@@ -30,6 +30,7 @@ graph TB
         Bot[Telegram Bot\n(aiogram)]
         Admin[Web Admin\n(FastAPI + Jinja2)]
         Worker[Background Worker\n(Celery)]
+        Frontend[Frontend\n(React + Nginx\nпорт 3000)]
     end
 
     subgraph Инфраструктура
@@ -38,10 +39,12 @@ graph TB
     end
 
     Organizer -->|HTTP| Admin
+    Organizer -->|HTTP| Frontend
     Organizer -->|Telegram| Bot
     Guest -->|Форма| CSV[(CSV файл)]
     CSV -.->|Загрузка| Admin
 
+    Frontend -->|/api/*| Admin
     Admin -->|HTTP API| Worker
     Admin -->|SQL| DB
     Admin -->|Кэш| Redis
@@ -128,7 +131,11 @@ graph TB
 ## Развёртывание
 
 - **Docker**: Debian 13 slim, Python 3.13 (dist-packages), multi-stage build
-- **Сервисы**: `app`, `db`, `redis`, `worker`, `bot`
+- **Сервисы**: `app`, `db`, `redis`, `worker`, `bot`, `frontend`
+- **Frontend**: React (Vite) + Nginx (alpine)
+  - Порт: 3000
+  - Проксирование: `/api/*` → `app:8000`
+  - Статика раздаётся напрямую из nginx
 - **Миграции**: Alembic (`alembic upgrade head`)
 - **Healthcheck**: `GET /health`
 - **Метрики**: `GET /metrics` (Prometheus)
