@@ -4,9 +4,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from tools.config import get_question_mapping
+
 
 class TestParseCsvRow:
     """Тесты функции parse_csv_row."""
+
+    def setup_method(self):
+        """Получаем маппинг вопросов перед каждым тестом."""
+        self.question_to_type = get_question_mapping()
+        # Берём реальный текст вопроса для vibe
+        questions = {v: k for k, v in self.question_to_type.items()}
+        self.vibe_question = questions.get("vibe", "Что такое «Бессонница» для вас?")
 
     def test_parse_csv_row_all_fields(self):
         """Тест: parse_csv_row корректно парсит все поля."""
@@ -19,12 +28,11 @@ class TestParseCsvRow:
             "Какая у вас позиция?": "Senior",
             "Вы были первый раз на «Бессоннице»?": "да",
             "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?": "нет",
-            "Что такое «Бессонница» для вас?": "Это свобода",
+            self.vibe_question: "Это свобода",
         }
-        question_to_type = {"Что такое «Бессонница» для вас?": "vibe"}
 
         answers, metadata, answered_at, first_time, willing_to_help = parse_csv_row(
-            row, question_to_type
+            row, self.question_to_type
         )
 
         assert answers["vibe"] == "Это свобода"
@@ -47,8 +55,9 @@ class TestParseCsvRow:
             "Какая у вас позиция?": "",
             "Вы были первый раз на «Бессоннице»?": "",
             "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?": "",
+            self.vibe_question: "",
         }
-        question_to_type = {}
+        question_to_type = self.question_to_type
 
         _answers, _metadata, answered_at, first_time, willing_to_help = parse_csv_row(
             row, question_to_type

@@ -216,14 +216,8 @@ async def cmd_feedback(message: Message) -> None:
         feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback_id)
         answers = {fa.question_type: fa.answer_text for fa in feedback_answers}
 
-    # Маппинг типов вопросов к тексту вопроса
-    questions_map = {
-        "vibe": "Что такое «Бессонница» для вас?",
-        "praise": "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?",
-        "problem": "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?",
-        "solution": "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?",
-        "proposal": "Есть ли у вас новые идеи для фестиваля на следующий год?",
-    }
+    # Маппинг типов вопросов к тексту вопроса (из настроек)
+    questions_map = get_app_settings().csv.get("questions", {})
 
     answer_order = ["vibe", "praise", "problem", "solution", "proposal"]
 

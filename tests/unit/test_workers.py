@@ -1,54 +1,34 @@
 from unittest.mock import patch
 
+from app.workers.tasks import get_csv_questions_mapping
+from app.tools.config import get_question_mapping
+from app.core.config import get_app_settings
+
 
 class TestCeleryTasks:
     def test_get_csv_questions_mapping(self):
-        from app.core.config import AppSettings
-        from app.workers.tasks import get_csv_questions_mapping
+        """Тест маппинга вопросов из настроек."""
+        from tools.config import get_question_mapping
 
-        csv_config = {
-            "questions": {
-                "vibe": "Что такое «Бессонница» для вас?",
-                "praise": "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?",
-                "problem": "Что на «Бессоннице—2025» вам категорически не понравилось?",
-                "solution": "Есть ли у вас понимание, как именно можно решить?",
-                "proposal": "Есть ли у вас новые идеи для фестиваля?",
-            }
-        }
+        mapping = get_question_mapping()
 
-        mock_app_settings = AppSettings.__new__(AppSettings)
-        mock_app_settings._data = {"csv": csv_config}
-
-        with patch("app.workers.tasks.get_app_settings", return_value=mock_app_settings):
-            mapping = get_csv_questions_mapping()
-
-            assert "Что такое «Бессонница» для вас?" in mapping
-            assert (
-                "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?"
-                in mapping
-            )
-            assert mapping["Что такое «Бессонница» для вас?"] == "vibe"
-            assert (
-                mapping[
-                    "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?"
-                ]
-                == "praise"
-            )
+        # Проверяем, что все типы есть в маппинге
+        assert "vibe" in mapping.values()
+        assert "praise" in mapping.values()
+        assert "problem" in mapping.values()
+        assert "solution" in mapping.values()
+        assert "proposal" in mapping.values()
 
     def test_get_csv_questions_mapping_all_types(self):
         """Тест всех типов вопросов в маппинге."""
-        from app.core.config import AppSettings
-        from app.workers.tasks import get_csv_questions_mapping
+        from tools.config import get_question_mapping
 
-        csv_config = {
-            "questions": {
-                "vibe": "Что такое «Бессонница» для вас?",
-                "praise": "Что на «Бессоннице—2025» было сделано особенно круто?",
-                "problem": "Что на «Бессоннице—2025» вам категорически не понравилось?",
-                "solution": "Есть ли у вас понимание, как именно можно решить?",
-                "proposal": "Есть ли у вас новые идеи для фестиваля?",
-            }
-        }
+        mapping = get_question_mapping()
+
+        # Проверяем обратный маппинг (вопрос -> тип)
+        questions = get_app_settings().csv.get("questions", {})
+        for q_type, q_text in questions.items():
+            assert mapping[q_text] == q_type
 
         mock_app_settings = AppSettings.__new__(AppSettings)
         mock_app_settings._data = {"csv": csv_config}

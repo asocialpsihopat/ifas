@@ -195,7 +195,12 @@ def sample_csv_content() -> str:
     Returns:
         str: CSV данные в виде строки.
     """
-    return """Сколько вам лет?,В какой сфере вы работаете?,Какая у вас позиция?,Что такое «Бессонница» для вас?
+    from tools.config import get_question_mapping
+
+    questions = get_question_mapping()
+    vibe_question = questions.get("vibe", "Что такое «Бессонница» для вас?")
+
+    return f"""Сколько вам лет?,В какой сфере вы работаете?,Какая у вас позиция?,{vibe_question}
 18—24,IT,Руководитель,Это свобода
 25—34,Маркетинг,Специалист,Это друзья"""
 
