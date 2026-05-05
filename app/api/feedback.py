@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
+from app.core.config import get_app_settings
 from app.db.database import get_db
 from app.db.repositories import (
     AnalyticsRepository,
@@ -124,13 +125,16 @@ class TopicsCloudResponse(BaseModel):
 # --- Validators ---
 
 
-def _validate_type(type_value: str | None) -> str | None:
+def _validate_type(type_value: list[str] | str | None) -> list[str] | None:
     """Валидация параметра type."""
     if type_value is None:
         return None
+    if isinstance(type_value, str):
+        type_value = [type_value]
     allowed = {"vibe", "praise", "problem", "solution", "proposal"}
-    if type_value not in allowed:
-        raise HTTPException(status_code=422, detail=f"Invalid type. Must be one of: {allowed}")
+    for t in type_value:
+        if t not in allowed:
+            raise HTTPException(status_code=422, detail=f"Invalid type. Must be one of: {allowed}")
     return type_value
 
 
