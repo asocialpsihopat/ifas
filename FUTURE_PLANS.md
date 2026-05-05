@@ -2,6 +2,7 @@
 
 ## Краткосрочные
 - [ ] **Рефакторинг инициализации бота**: Перенести `rag_service = RagService()` и `conversation_context = ConversationContext()` с модуля на ленивую инициализацию (lazy loading) через функции `get_rag_service()` и `get_conversation_context()`. Это позволит мокать сервисы в тестах и довести покрытие `app/bot/handlers.py` до 80%+.
+- [ ] **Alembic в тестах**: Перевести интеграционные тесты с `Base.metadata.create_all` на использование реальных миграций Alembic для гарантии идентичности схем.
 - [ ] **Рефакторинг circular imports (worker ↔ API)**: На данный момент worker и API имеют циклическую зависимость через импорт функций (`app.workers.tasks` ↔ `app.api`). Это вызывает проблемы при запуске worker. Решение — извлечь общие функции (`get_current_year`, `process_csv_upload`, метрики) в отдельный модуль `app/utils/worker_helpers.py` чтобы разорвать цикл.
 - [ ] **Correlation ID для трассировки**: Добавить UUID (correlation_id) для всех входящих запросов и пробросить через все слои (API → Celery → LLM) через structlog.contextvars. Отложено до стабилизации RAG-пайплайна.
 - [ ] **Pydantic-валидация для LLM**: Внедрить строгую валидацию ответов LLM сразу после получения (в слое LLMProvider) для предотвращения "галлюцинаций" в структуре JSON.
