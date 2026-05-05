@@ -29,7 +29,6 @@ from app.llm.base import (
     FeedbackSummary,
     LLMProvider,
 )
-from app.llm.deepseek import get_llm_provider
 from app.services.embeddings import format_chunk_for_embedding
 from app.services.prompt_builder import LlmPrompt, PromptBuilder
 from app.utils.llm import skip_llm_call

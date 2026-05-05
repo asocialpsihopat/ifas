@@ -32,12 +32,15 @@ import traceback
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app.api import metrics as app_metrics
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.database import worker_session
 from app.db.dto import FeedbackInput, LLMMetrics
-from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, SourceFeedbackRepository
+from app.db.repositories import (
+    ChunkRepository,
+    FeedbackAnswerRepository,
+    FeedbackRepository,
+)
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
 from app.db.repositories.topic_repository import TopicRepository

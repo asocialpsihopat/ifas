@@ -23,8 +23,6 @@ import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
 
-from app.api import metrics as app_metrics
-from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
 from app.llm.base import (
