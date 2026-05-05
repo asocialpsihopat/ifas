@@ -15,7 +15,8 @@ export async function apiFetch<T>(endpoint: string, options: FetchOptions = {}):
     });
   }
 
-  const response = await fetch(url.toString(), { ...options, params: undefined });
+  const { params, ...fetchOptions } = options;
+  const response = await fetch(url.toString(), fetchOptions);
   
   if (!response.ok) {
     throw new Error(`API Error: ${response.status}`);

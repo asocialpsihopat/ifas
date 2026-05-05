@@ -1,6 +1,6 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+export default function Layout() {
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
       {/* Navbar */}
@@ -12,20 +12,25 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <div className="flex gap-4">
             <NavLink 
               to="/feedbacks" 
-              className="text-gray-600 hover:text-gray-900"
-              activeClassName="text-blue-600 font-semibold"
+              className={({ isActive }) => 
+                `text-gray-600 hover:text-gray-900 ${isActive ? 'text-blue-600 font-semibold' : ''}`
+              }
             >
               Отзывы
             </NavLink>
             <NavLink 
               to="/search" 
-              className="text-gray-600 hover:text-gray-900"
+              className={({ isActive }) => 
+                `text-gray-600 hover:text-gray-900 ${isActive ? 'text-blue-600 font-semibold' : ''}`
+              }
             >
               Поиск
             </NavLink>
             <NavLink 
               to="/topics" 
-              className="text-gray-600 hover:text-gray-900"
+              className={({ isActive }) => 
+                `text-gray-600 hover:text-gray-900 ${isActive ? 'text-blue-600 font-semibold' : ''}`
+              }
             >
               Темы
             </NavLink>
@@ -35,7 +40,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
-        {children}
+        <Outlet />
       </main>
 
       {/* Footer */}

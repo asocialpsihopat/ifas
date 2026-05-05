@@ -1,4 +1,4 @@
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 interface PaginationProps {
   total: number;
@@ -8,7 +8,6 @@ interface PaginationProps {
 
 export default function Pagination({ total, page, per_page }: PaginationProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
 
   const totalPages = Math.ceil(total / per_page);
 

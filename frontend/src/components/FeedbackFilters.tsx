@@ -1,4 +1,4 @@
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 
 const YEARS = [2025, 2024, 2023, 2022];
@@ -12,8 +12,6 @@ const TYPE_OPTIONS = [
 
 export default function FeedbackFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
-  
   // Initialize default type params on first visit if no type params exist
   const [initialized, setInitialized] = useState(false);
   
