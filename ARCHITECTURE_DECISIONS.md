@@ -13,7 +13,7 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
-### AD-XXX: Использование параметра --db-host для tools
+### AD-067: Использование параметра --db-host для tools
 
 - **Дата**: 2026-04-29
 - **Контекст**: Утилиты в `tools/` используются только для разработки и тестирования, не попадают в production. Нужен способ переключения между основной БД и тестовой БД (db-test).
@@ -23,7 +23,7 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Гибкость для разработчика — можно работать с любой БД, указав порт
   - ✅ Соответствие принципу: tools — для разработки, app — для production
 
-### AD-XXX: Single Source of Truth для answers_basics
+### AD-068: Single Source of Truth для answers_basics
 
 - **Дата**: 2026-04-29
 - **Контекст**: Ранее `answers_basics` для stage2 формировались "на лету" из результатов LLM в памяти. При перезапуске контейнеров после stage1 данные терялись, и stage2 не мог корректно выполниться.
@@ -61,7 +61,7 @@ New decisions should be added with date, context, decision, and consequences.
 - **Решение**: Использовать минимальную конфигурацию mypy без strict mode
 - **Последствия**: 
   - ✅ Код быстро приведен в соответствие с базовыми правилами
-  - ⚠️ ~25 mypy ошибок отложены до будущего рефакторинга
+  - ⚠️ Мypy ошибки требуют системного исправления (не через `# type: ignore`) — см. AGENTS.md §5
   - 📝 Задача добавлена в FUTURE_PLANS.md
 
 ### AD-002: Test Coverage Strategy
@@ -70,9 +70,9 @@ New decisions should be added with date, context, decision, and consequences.
 - **Контекст**: Требовалось достичь 80% покрытия тестами
 - **Решение**: Сосредоточиться на ключевых модулях (core, repositories, services), отложить сложные для тестирования (Celery tasks, Telegram bot handlers)
 - **Последствия**:
-  - ✅ Текущее покрытие: 69%
+  - ✅ Покрытие постепенно растёт (исторически: 69% → текущее зависит от набора тестов)
   - ⚠️ Workers и bot требуют рефакторинга для удобного тестирования
-  - 📝 Workers используют `asyncio.run()` внутри синхронных функций - сложно мокать
+  - 📝 Workers используют `asyncio.run()` внутри синхронных функций — сложно мокать
 
 ### AD-003: Mutation-Resistant Testing
 
@@ -912,388 +912,9 @@ New decisions should be added with date, context, decision, and consequences.
 
 ---
 
-### AD-040: Многоэтапная обработка отзывов
+### AD-062: Многоэтапная обработка отзывов
 
 - **Дата**: 2026-03-27
-- **Контекст**:
-  - Обработка всего отзыва за один LLM запрос давала низкокачественные результаты
-  - LLM пытался сделать чанкинг + детальный анализ + сводку одновременно
-  - Нужна возможность отключать отдельные этапы для экономии токенов при отладке
-- **Решение**:
-  - Разделить обработку на два этапа:
-    - **Stage 1** (базовое чанкирование): чанки, sentiment, is_detailed — использует `deepseek/deepseek-chat`
-    - **Stage 2** (детальный анализ): headline, detailed_topics, feedback_summary — использует `deepseek/deepseek-r1`
-  - Добавить флаги конфигурации `stage1_enabled` и `stage2_enabled` для контроля этапов
-  - Сохранять `processing_stage` в БД для отслеживания состояния
-  - Сохранять статистику с полем `stage` для анализа затрат по этапам
-  - Debug файлы сохранять в подкаталогах `stage1/` и `stage2/`
-- **Изменения**:
-  - `config/prompts.yaml`: структура с `common.preamble`, `chunking_stage1`, `chunking_stage2`
-  - `config/settings.yaml`: `llm.stage1.*` и `llm.stage2.*` с моделями, температурами, reasoning
-  - `app/db/models.py`: добавлены поля `processing_stage` (Feedback) и `stage` (FeedbackChunkingStats)
-  - `app/llm/base.py`: добавлены схемы `TOOL_STAGE1_CHUNKING` и `TOOL_STAGE2_ANALYSIS`
-  - `app/core/config.py`: добавлены свойства для stage-настроек
-  - `app/llm/deepseek/provider.py`: поддержка параметра `stage` для debug subdirs
-  - `app/services/chunking.py`: добавлен `process_feedbacks_multistage()` с orchestration
-  - `app/workers/tasks.py`: обновлён `process_feedback_chunking_async` для многоэтапности
-  - `app/api/admin.py`: добавлен endpoint `/feedbacks/{id}/retry-stage2`
-  - `alembic_migrations/versions/008`: миграция для новых полей
-- **Причины решений**:
-  - Stage 1 использует более простую модель (chat) для базового чанкинга — дешевле
-  - Stage 2 использует reasoning модель (R1) для анализа — качественнее
-  - Флаги позволяют отключать этапы при отладке без изменения кода
-  - `processing_stage` позволяет retry stage 2 отдельно
-  - Подкаталоги в debug/ упрощают анализ и сравнение этапов
-- **Последствия**:
-  - ✅ Лучшее качество обработки за счёт разделения задач
-  - ✅ Гибкая конфигурация этапов
-  - ✅ Возможность retry stage 2 без повтора stage 1
-  - ✅ Детальная статистика по этапам
-  - ⚠️ Требуется запуск миграции 008
-  - ⚠️ Требуется обновление промптов вручную (пользователь дорабатывает)
-
----
-
-### AD-041: Celery Chains для многоэтапной обработки
-
-- **Дата**: 2026-03-29
-- **Контекст**:
-  - Stage2 запускался сразу после Stage1 без гарантии успешного завершения
-  - Race condition при обработке ошибок
-  - Нужна возможность запуска Stage2 отдельно для retry
-- **Решение**:
-  - Использовать `apply_async(link=...)` для автоматического запуска Stage2 после успешного Stage1
-  - Добавить error handler `_handle_stage_error` для логирования ошибок
-  - Сохранить возможность запуска Stage2 отдельно через `process_feedbacks_batch(feedback_ids, stage="stage2")`
-- **Изменения**:
-  - `app/workers/tasks.py`: 
-    - Добавлен импорт `chain` из celery
-    - Добавлен error handler `_handle_stage_error`
-    - Stage2 запускается через `apply_async` с `link_error` после успешного Stage1
-- **Причины решений**:
-  - Celery chains обеспечивают гарантию выполнения - Stage2 запускается только после успешного Stage1
-  - Error handler позволяет логировать ошибки без прерывания цепочки
-  - Отдельный запуск Stage2 сохраняется для retry сценариев
-- **Последствия**:
-  - ✅ Stage2 запускается только после успешного Stage1
-  - ✅ Ошибки корректно логируются
-  - ✅ Retry Stage2 работает через прямой вызов
-  - ⚠️ Требуется настройка Celery worker для поддержки link
-
----
-
-### AD-042: Grafana Dashboard и Alerting
-
-- **Дата**: 2026-03-29
-- **Контекст**:
-  - Требовалось визуализировать метрики LLM, Celery и API
-  - Нужны алерты при превышении порогов (стоимость, ошибки, latency)
-- **Решение**:
-  - Создать Grafana dashboard `grafana/dashboards/ifas-overview.json`
-  - Создать alert rules в `grafana/alerts/` (llm-cost.yaml, llm-errors.yaml, celery-tasks.yaml)
-  - Настроить provisioning для автоматического импорта
-  - Пороги: $0.5/час, $2/день для стоимости; >10% ошибок; p95 > 30s
-- **Структура**:
-  ```
-  grafana/
-  ├── dashboards/
-  │   └── ifas-overview.json
-  ├── alerts/
-  │   ├── llm-cost.yaml
-  │   ├── llm-errors.yaml
-  │   └── celery-tasks.yaml
-  └── provisioning/
-      ├── dashboards.yaml
-      └── alert-rules.yaml
-  ```
-- **Contact points (placeholder)**:
-  - Telegram: требует настройки bot_token и chat_id
-  - Email: требует SMTP настроек
-- **Последствия**:
-  - ✅ Визуализация всех ключевых метрик
-  - ✅ Автоматические алерты при проблемах
-  - ⚠️ Contact points требуют настройки перед использованием
-
----
-
-### AD-043: Alembic Squash Migration (updated 2026-04-08)
-
-- **Дата**: 2026-03-29
-- **Контекст**:
-  - Накопилось 7 миграций (002-008) со сложной историей
-  - Трудно отслеживать итоговую схему
-  - Хочется упростить историю миграций
-- **Решение**:
-  - Создать squash-миграцию 009 с полной итоговой схемой
-  - Сохранить старые миграции 002-008 (не удалять)
-  - Добавить комментарий о невозможности отката ниже 009
-- **Изменения**:
-  - `alembic_migrations/versions/009_squash_initial.py`: новая миграция с полной схемой
-- **Причины решений**:
-  - Squash упрощает историю миграций
-  - Старые миграции сохранены для возможного отката на старые версии
-  - Итоговая схема видна в одном файле
-- **Последствия**:
-  - ✅ Упрощённая история миграций
-  - ✅ Итоговая схема в одном файле
-  - ⚠️ Откат возможен только до 009
-  - ⚠️ Новые разработки должны добавляться к 009
-
----
-
-### AD-044: Динамический батчинг для Stage1 чанкинга (updated 2026-04-08)
-
-- **Дата**: 2026-04-01
-- **Контекст**:
-  - Статический размер батча (1 отзыв) неэффективен для LLM
-  - Размер отзывов сильно варьируется (100-5000+ токенов)
-  - Требуется оптимизация для массовой загрузки CSV (1844+ отзывов)
-- **Решение**:
-  - CSV загрузка: FFD (First-Fit Decreasing) алгоритм для группировки по токенам
-  - Потоковая обработка: Redis-буфер с flush по лимиту или таймауту
-  - tiktoken для точного подсчёта токенов (cl100k_base)
-- **Изменения**:
-  - `app/llm/token_counter.py`: функции подсчёта токенов
-  - `app/services/batch_batcher.py`: FFD-алгоритм группировки
-  - `app/services/batch_accumulator.py`: Redis-буфер для потоковой обработки
-  - `app/workers/tasks.py`: интеграция с CSV и буфером
-  - `app/workers/celery.py`: beat_schedule для flush по таймауту
-- **Конфигурация** (`config/settings.yaml`):
-  ```yaml
-  batch_processing:
-    max_batch_tokens: 12000
-    reserve_tokens_for_response: 4000
-    batch_timeout_seconds: 30
-    token_estimation_method: "tiktoken"
-  ```
-- **Причины решений**:
-  - FFD обеспечивает лучшее заполнение батчей чем простой greedy
-  - Redis-буфер позволяет накапливать отзывы без немедленной обработки
-  - Lua-скрипт обеспечивает атомарность операций с буфером
-  - "Кит" (отзыв > max_batch_tokens) отправляется как есть
-- **Последствия**:
-  - ✅ Эффективнее использует лимиты LLM
-  - ✅ Снижает количество API-вызовов
-  - ✅ Поддержка как массовой загрузки, так и потоковой
-  - ⚠️ Зависимость от Redis для потоковой обработки
-  - ⚠️ Требуется мониторинг размера буферов
-
----
-
-### AD-045: Разделение построения промптов от выполнения (PromptBuilder)
-
-- **Дата**: 2026-04-02
-- **Контекст**:
-  - Нужен separate concerns между построением промптов и выполнением LLM запросов
-  - Требуется поддержка динамического батчинга
-  - Требуется поддержка ручных LLM workflows (tools для разработки)
-  - Инструменты `generate_chunk_prompt.py` и `import_chunks.py` дублировали логику
-- **Решение**:
-  - Создан `PromptBuilder` класс в `app/services/prompt_builder.py`
-  - Создан `LlmPrompt` dataclass для представления готового промпта
-  - `ChunkingService` использует `PromptBuilder` для построения промптов
-  - `ChunkingService.execute_prompt()` выполняет предварительно построенный промпт
-  - `DeepSeekProvider.execute_prompt()` - новый метод для выполнения через LLM провайдер
-  - `DeepSeekProvider._execute_llm_call()` - внутренний метод (перенесён из analyze_feedbacks)
-- **Структура данных `LlmPrompt`**:
-  ```python
-  @dataclass
-  class LlmPrompt:
-      messages: list[dict[str, str]]  # [{"role": "system/user", "content": "..."}]
-      tool_schema: dict[str, Any] | None  # JSON схема для function calling
-      metadata: dict[str, Any]  # feedback_ids, stage, feedback_count
-  ```
-- **Изменения**:
-  - `app/services/prompt_builder.py`: новый модуль с `LlmPrompt` и `PromptBuilder`
-  - `app/services/chunking.py`: добавлены `build_batch_prompt()`, `execute_prompt()`, `_get_stage_config()`
-  - `app/llm/deepseek/provider.py`: добавлены `execute_prompt()`, `_execute_llm_call()`
-  - `app/llm/base.py`: экспорт `TOOL_STAGE1_CHUNKING`, `TOOL_STAGE2_ANALYSIS`
-- **Причины решений**:
-  - Разделение логики: построение промпта не требует LLM
-  - Тестируемость: можно тестировать построение промптов без мока LLM
-  - Гибкость: ручные workflows могут получить промпт и обработать его внешне
-  - Утилиты: tools используют сервисы вместо дублирования логики
-- **Последствия**:
-  - ✅ Clean architecture с разделением concerns
-  - ✅ Упрощение тестирования
-  - ✅ Поддержка динамического батчинга
-  - ✅ Утилиты используют централизованную логику
-  - ⚠️ Требуется обновление утилит для использования нового API
-
----
-
-### AD-046: Рефакторинг утилит для поддержки многоэтапной обработки
-
-- **Дата**: 2026-04-02
-- **Контекст**:
-  - Утилиты `generate_chunk_prompt.py` и `import_chunks.py` не поддерживали stage2
-  - Не было проверки на существующие чанки перед генерацией промптов
-  - Утилиты дублировали логику из основной кодовой базы
-  - Не обновлялся `processing_stage` при ручной обработке
-- **Решение**:
-  - `generate_chunk_prompt.py`:
-    - Добавлен параметр `--force` для игнорирования существующих чанков
-    - Добавлена проверка существующих чанков перед генерацией
-    - Добавлено обновление `processing_stage` → stage1/stage2
-    - Использует `ChunkingService.build_batch_prompt()` вместо дублирования логики
-  - `import_chunks.py`:
-    - Добавлен параметр `--stage` для указания формата импорта
-    - Добавлен параметр `--feedback-ids` для фильтрации по ID
-    - Парсинг в зависимости от `--stage` (stage1: chunks+answers_basics, stage2: answers_details+feedback_summary)
-    - Обновление `processing_stage` → completed после импорта
-- **Причины решений**:
-  - Проверка чанков предотвращает дублирование при ручной обработке
-  - `--force` позволяет перегенерировать при необходимости
-  - Использование сервисов устраняет дублирование кода
-  - Обновление `processing_stage` синхронизирует состояние с production workflow
-- **Последствия**:
-  - ✅ Утилиты поддерживают оба этапа обработки
-  - ✅ Защита от случайного дублирования чанков
-  - ✅ Консистентность с production workflow
-  - ⚠️ Требуется обновление workflow документации
-
----
-
-### AD-047: Унификация LLM конфигурации
-
-- **Дата**: 2026-04-08
-- **Контекст**:
-  - Разрозненные настройки LLM были распределены по нескольким местам:
-    - `config/settings.yaml`: `processing.stage1_enabled`, `processing.stage2_enabled`, `llm.embedding.model`, `llm.embedding.dimension`
-    - `.env`: `OPENAI_MODEL`, `OPENAI_EMBEDDING_MODEL`, `OPENAI_EMBEDDING_DIM`, `CHUNKING_MODEL`, `CHUNKING_REASONING_EFFORT`, `OPENAI_BASE_URL`
-    - `app/llm/deepseek.py`: захардкоженное `TARGET_EMBEDDING_DIM = 1024`
-  - Провайдер был указан per-stage, хотя фактически используется единый OpenRouter
-  - Критический баг: `vector.dimension = 1024` в конфиге, но `qwen/qwen3-embedding-8B` генерирует 4096-dim векторы
-- **Решение**:
-  - Собрать все LLM-настройки в `config/settings.yaml` в секции `llm.*`:
-    - `llm.base_url` — единый провайдер (OpenRouter → Nebius)
-    - `llm.stage1.*` — модель, температура, reasoning для Stage 1
-    - `llm.stage2.*` — модель, температура, reasoning для Stage 2
-    - `llm.rag.*` — модель и температура для RAG
-    - `llm.embedding.*` — модель и dimension для embeddings
-  - Удалить захардкоженные значения из кода
-  - Удалить устаревшие env переменные из `.env` и `.env.example`
-  - Добавить computed property `vector_dimension` в `LLMEmbeddingSettings`
-  - Использовать `reasoning.enabled` вместо `reasoning.effort` где возможно
-- **Новая структура конфигурации** (`config/settings.yaml`):
-  ```yaml
-  llm:
-    base_url: "https://openrouter.ai/api/v1"
-    embedding:
-      model: "qwen/qwen3-embedding-8B"
-      dimension: 4096
-    stage1:
-      enabled: true
-      model: "deepseek/deepseek-chat"
-      temperature: 0.3
-      reasoning:
-        enabled: false
-    stage2:
-      enabled: true
-      model: "deepseek/deepseek-r1-0528"
-      temperature: 0.5
-      reasoning:
-        enabled: true
-        effort: "medium"
-    rag:
-      model: "deepseek/deepseek-chat"
-      temperature: 0.3
-  ```
-- **Изменения**:
-  - `config/settings.yaml`:
-    - Добавлен `llm.base_url`, `llm.embedding`, `llm.stage1`, `llm.stage2`, `llm.rag`
-    - Удалён `vector.dimension` (перенесён в `llm.embedding.dimension`)
-    - Provider изменён на "nebius" (Atlas-cloud → Nebius)
-  - `app/core/config.py`:
-    - Добавлен класс `LLMEmbeddingSettings` с полями `model` и `dimension`
-    - Добавлено computed property `vector_dimension` в `LLMEmbeddingSettings`
-    - Добавлено `enabled` в `LLMStageSettings`
-    - Удалены flat properties (`stage1_model`, `stage1_reasoning_effort`, etc.)
-    - Удалены устаревшие поля из `Settings` класса
-  - `app/llm/deepseek/provider.py`:
-    - Удалён `TARGET_EMBEDDING_DIM = 1024`
-    - `base_url` теперь из `app_settings.llm.base_url`
-    - `embedding_model` из `app_settings.llm.embedding.model`
-  - `app/llm/deepseek/chat_executor.py`:
-    - `resolve_stage_settings()` использует `llm.stage1.*` и `llm.stage2.*`
-  - `tools/config.py`:
-    - `get_vector_dimension()` использует `app_settings.vector_dimension`
-  - `.env`, `.env.example`:
-    - Удалены `OPENAI_MODEL`, `OPENAI_EMBEDDING_MODEL`, `OPENAI_EMBEDDING_DIM`, `CHUNKING_MODEL`, `CHUNKING_REASONING_EFFORT`, `OPENAI_BASE_URL`
-  - Тесты обновлены:
-    - `tests/unit/test_config.py`
-    - `tests/unit/test_deepseek.py`
-    - `tests/unit/test_deepseek_modules.py`
-- **Причины решений**:
-  - Единое место для всех LLM-настроек упрощает конфигурацию
-  - Computed property гарантирует, что `vector_dimension` всегда синхронизирован с `llm.embedding.dimension`
-  - Удаление захардкоженных значений предотвращает рассинхронизацию
-  - Nebius как провайдер — рекомендация пользователя (Atlas-cloud → Nebius)
-- **Обнаруженные проблемы**:
-  - DeepSeek V3.2 поддерживает reasoning через OpenRouter: `extra_body={"reasoning": {"enabled": True, "effort": "medium"}}`
-  - При несоответствии dimension в конфиге и реальном размере эмбеддингов возникали ошибки вставки в pgvector
-- **Последствия**:
-  - ✅ Все LLM-настройки в одном месте (`config/settings.yaml`)
-  - ✅ Нет захардкоженных значений в коде
-  - ✅ Computed property гарантирует консистентность dimension
-  - ✅ Устаревшие env переменные удалены
-  - ⚠️ Требуется обновление `.env` при переходе на новый проект
-  - ⚠️ Все embedding должны быть перегенерированы с новым dimension
-
-### AD-048: SQL-агрегация для batch statistics и markdown рендеринг
-
-- **Дата**: 2026-04-10
-- **Контекст**:
-  - SQL ошибка в batch_stats_repository.py: GROUP BY не работает без агрегатных функций для символов
-  - reasoning_textхранился как plain text, но для отладки удобнее markdown форматирование
-- **Решения**:
-  1. Исправлена SQL ошибка: заменён `func.concat()` на `func.sum(func.coalesce(func.length(...), 0))`
-  2. Добавлены type hints и dataclasses для промежуточных результатов (StatsInput, CharsStatsResult, ChunksCountResult)
-  3. Рефакторинг на Smaller Methods (отдельные методы для count/tokens/chars)
-  4. Добавлен filter 'markdown' в admin.py через mistune для рендеринга reasoning_text
-  5. Добавлена зависимость mistune>=3.0.0 в pyproject.toml
-- **Изменения**:
-  - `app/db/repositories/batch_stats_repository.py`: полный рефакторинг (403 строки изменено)
-  - `app/api/admin.py`: добавлен markdown filter (строка 60-68)
-  - `templates/feedbacks/batch_detail.html`: изменён рендеринг reasoning_text
-  - `pyproject.toml`: добавлен mistune>=3.0.0
-- **Причины решений**:
-  - GROUP BY требует агрегатные функции - иначе ошибка в PostgreSQL
-  - type hints улучшают читаемость и позволяют static analysis
-  - Smaller Methods - улучшает тестируемость и повторное использование
-  - mistune - лёгкий markdown рендерер без heavy dependencies
-- **Последствия**:
-  - ✅ Страницы /admin/batches и /admin/stats работают корректно
-  - ✅ reasoning_text отображается с markdown форматированием
-  - ⚠️ Требуется rebuild Docker для применения изменений
-
-## AD-049: Унификация моделей Stage1 и Stage2 на deepseek-v3.2
-
-- **Дата**: 2026-04-11
-- **Контекст**: 
-  - Ранее Stage1 использовал `deepseek/deepseek-chat`, Stage2 — `deepseek/deepseek-r1-0528`.
-  - После тестирования выяснилось, что `deepseek/deepseek-v3.2` даёт лучшее качество чанкинга и анализа при сопоставимой стоимости, а также поддерживает reasoning «из коробки».
-- **Решение**:
-  - Заменить модели в обоих этапах на `deepseek/deepseek-v3.2`.
-  - Включить reasoning для Stage1 и Stage2 (параметры `reasoning_enabled: true`, `reasoning_effort: medium`).
-  - Обновить `config/settings.yaml` (секции `llm.stage1` и `llm.stage2`).
-- **Последствия**:
-  - ✅ Упрощение конфигурации (одна модель вместо двух).
-  - ✅ Улучшенное качество обработки (благодаря reasoning на Stage1).
-  - ⚠️ Стоимость может незначительно вырасти, но остаётся в рамках бюджета.
-  - 📝 Существующие чанки и эмбеддинги не требуют перегенерации (логика не менялась).
-
----
-
-## Pending Decisions
-
-- [ ] Обсуждение: ошибки логики на страницах /admin/batches (отложено до уточнения)
-
----
-
-### AD-049: Замена FeedbackChunkingStats на FeedbackBatch
-
-- **Дата**: 2026-04-18
 - **Контекст**:
   - Старая таблица `feedback_chunking_stats` имела проблемы с дизайном: связь 1:1 с Feedback через `stats_id`, отсутствие полноценного CRUD, дублирование логики с `batch_stats_repository`.
   - Админка `/admin/batches` не работала из-за устаревшего кода.
@@ -1352,7 +973,7 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Скрипт импорта работает только с full файлами.
   - ⚠️ Требуется перезапуск LLM обработки для заполнения метрик в БД.
 
-### AD-XXX: Экранирование HTML в Telegram боте и исправление shutdown handler
+### AD-069: Экранирование HTML в Telegram боте и исправление shutdown handler
 
 - **Дата**: 2026-04-30
 - **Контекст**: В Telegram боте возникали ошибки `Bad Request: can't parse entities` из-за того, что пользовательский текст (названия тем, текст чанков, ответы) содержал символы `<` и `>`, которые Telegram интерпретировал как HTML-теги. Также была ошибка `TypeError` при завершении работы бота из-за несовместимости сигнатуры `on_shutdown` с вызовами Aiogram 3.x.
@@ -1486,7 +1107,7 @@ New decisions should be added with date, context, decision, and consequences.
   - Увеличение времени ответа (два поиска вместо одного).
   - Зависимость от BM25 индекса (строится при старте).
 
-### AD-053: Разделение TopicRepository и AnalyticsRepository
+### AD-063: Разделение TopicRepository и AnalyticsRepository
 
 - **Дата**: 2026-05-04
 - **Контекст**: В проекте было два класса с одинаковым именем `TopicRepository`:
@@ -1507,7 +1128,7 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ `AnalyticsRepository` используется в `app/api/admin.py` для аналитических запросов
   - ✅ Улучшена читаемость кода — по имени класса понятна его ответственность
 
-### AD-054: Внедрение реранкера с Qwen3-Reranker-0.6B
+### AD-064: Внедрение реранкера с Qwen3-Reranker-0.6B
 
 - **Дата**: 2026-05-05
 - **Контекст**: Гибридный поиск (RRF) комбинирует векторный поиск и BM25, но не всегда точно ранжирует результаты по релевантности запросу. Нужен дополнительный этап переранжирования.
@@ -1528,7 +1149,7 @@ New decisions should be added with date, context, decision, and consequences.
   - Увеличение времени ответа (инференс модели)
   - Загрузка ~1.2GB модели при старте (если enabled=true)
 
-### AD-055: REST API для фронтенда
+### AD-065: REST API для фронтенда
 
 - **Дата**: 2026-05-05
 - **Контекст**: Нужны API эндпоинты для React фронтенда
@@ -1602,14 +1223,27 @@ New decisions should be added with date, context, decision, and consequences.
 
 - **Дата**: 2026-05-05
 - **Контекст**: Фронтенд (React) требует страницу поиска чанков с гибридным поиском и фильтрами. Нужен контекстный просмотр (выделение чанка в полном ответе).
-- **Решение**: Страница поиска с фильтрами, контекстным просмотром (hover/tap), пагинацией. TanStack Query.
+- **Решение**: Реализована `SearchPage` с компонентами:
+  - Поисковое поле с плейсхолдером "Что вас интересует?", сохранение запроса в URL
+  - Фасетные фильтры: тип чанка (checkboxes), sentiment (2 ползунка -1..1), год (dropdown)
+  - Карточки чанков: emoji типа, sentiment badge с интерполяцией, первые 200 символов + "Развернуть", topic badges (кликабельные), ссылка на `/feedback/:id`, score badge
+  - Контекстный просмотр: Desktop — tooltip на hover (загружает answer_text, выделяет чанк), Mobile — аккордеон (tap → раскрытие)
+  - Пагинация: reuse компонента `Pagination.tsx`, smart windowed pagination с ellipsis
+  - TanStack Query с ключом `['search', q, filters, page, limit]`, параметры из URL
+  - Адаптивная вёрстка: Desktop (≥768px) — фильтры слева sidebar, результаты справа; Mobile (<768px) — фильтры сверху
+- **Стек**: React 19, TypeScript, TanStack Query, Tailwind CSS, Vitest + @testing-library/react
+- **Последствия**:
+  - ✅ Полноценный поиск чанков с фильтрами и пагинацией
+  - ✅ Контекстный просмотр (highlight чанка в ответе)
+  - ✅ Unit-тесты для SearchPage и useSearch hook
+  - ✅ Сохранение состояния поиска в URL (shareable links)
 
 ### AD-060: Исправление ошибок поиска и генерации embeddings
 
 - **Дата**: 2026-05-05
-- **Контекст**: 
+- **Контекст**:
   1. Поиск (/api/search) возвращал "Search service unavailable" — отсутствовал импорт `app_metrics`
-  2._embeddings не генерировались — ошибка в worker приводила к rollback Stage1
+  2. Embeddings не генерировались — ошибка в worker приводила к rollback Stage1
   3. BM25 индекс не строился — `'async_sessionmaker' не поддерживает async context manager`
 - **Решение**:
   1. Добавлен импорт `from app.api import metrics as app_metrics` в tasks.py
@@ -1617,26 +1251,10 @@ New decisions should be added with date, context, decision, and consequences.
   3. BM25Index использует правильный async подход: `session = session_maker()` + `await session.close()` вместо `async with`
   4. Lazy BM25 initialization через `get_bm25_index()` в search API
 - **Последствия**:
-  - Поиск работает (500+ результатов)
-  - Embeddings продолжают генерироваться даже при ошибке метрик
-  - Graceful degradation сохраняет embeddings при partial failures
-  - Worker использует workaround (`_get_app_metrics()`) для обхода circular import
-- **Отложено на будущее (backlog)**:
+  - ✅ Поиск работает (500+ результатов)
+  - ✅ Embeddings продолжают генерироваться даже при ошибке метрик
+  - ✅ Graceful degradation сохраняет embeddings при partial failures
+  - ⚠️ Worker использует workaround (`_get_app_metrics()`) для обхода circular import
+- **Отложено (backlog)**:
   - Рефакторинг circular import: извлечь `get_current_year` и `process_csv_upload` в `app/utils/worker_helpers.py`
   - Заменить lazy `_get_app_metrics()` на нормальный импорт после рефакторинга
-  - Создать `frontned/src/pages/SearchPage.tsx` с полноценной реализацией
-  - API: `GET /api/search` (гибридный поиск + реранкер)
-  - Поисковое поле: placeholder "Что вас интересует? Например, платные туалеты…", сохранение в URL
-  - Фасетные фильтры: тип чанка (checkboxes), sentiment (2 ползунка), год (dropdown)
-  - Карточки чанков: emoji типа, sentiment-кружок, теги, ссылка на feedback
-  - Контекстный просмотр: Desktop — tooltip на hover, Mobile — аккордеон
-  - Пагинация: через reuse `Pagination.tsx`
-  - TanStack Query с ключом `['search', q, filters, page, limit]`
-- **Технические детали**:
-  - React 19 + TypeScript + TanStack Query + Tailwind CSS
-  - Адаптивная вёрстка: десктоп — фильтры слева, мобильный — сверху
-  - Vitest + @testing-library/react для unit-тестов
-- **Последствия**:
-  - Полноценный поиск чанков с фильтрами
-  - Контекстный просмотр (highlight чанка в ответе)
-  - Unit-тесты для SearchPage
