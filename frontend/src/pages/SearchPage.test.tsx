@@ -19,6 +19,9 @@ vi.mock('../api/feedbacks', () => ({
     id: 1,
     answers: [{ answer_text: 'Test answer' }],
   }),
+  getConfigColors: vi.fn().mockResolvedValue({
+    sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+  }),
 }));
 
 const renderWithProviders = (component: React.ReactElement) => {
