@@ -13,13 +13,22 @@ type SortOrder = 'asc' | 'desc';
 
 const PAGE_SIZE = 50;
 
-const TYPE_COLUMNS: { key: keyof TopicCloudItem['counts_by_type']; label: string }[] = [
+const TYPE_COLUMNS: { key: SortKey; label: string }[] = [
   { key: 'praise', label: 'Praise' },
   { key: 'problem', label: 'Problem' },
   { key: 'solution', label: 'Solution' },
   { key: 'proposal', label: 'Proposal' },
   { key: 'vibe', label: 'Vibe' },
 ];
+
+const TYPE_KEYS: SortKey[] = ['praise', 'problem', 'solution', 'proposal', 'vibe'];
+
+function getSortValue(item: TopicCloudItem, key: SortKey): string | number {
+  if (TYPE_KEYS.includes(key)) {
+    return item.counts_by_type[key as keyof typeof item.counts_by_type] ?? 0;
+  }
+  return item[key as 'topic' | 'total_count' | 'median_sentiment'] ?? 0;
+}
 
 function SortIndicator({ column, sortKey, sortOrder }: { column: SortKey; sortKey: SortKey; sortOrder: SortOrder }) {
   if (sortKey !== column) return <span className="text-gray-300 ml-1">↕</span>;
@@ -36,17 +45,14 @@ export default function TopicsTable({ topics }: TopicsTableProps) {
   const page = parseInt(searchParams.get('page') || '1') || 1;
 
   const sorted = [...topics].sort((a, b) => {
-    let valA: string | number | null = a[sortKey] ?? 0;
-    let valB: string | number | null = b[sortKey] ?? 0;
+    const valA = getSortValue(a, sortKey);
+    const valB = getSortValue(b, sortKey);
 
     if (typeof valA === 'string') {
       return sortOrder === 'asc'
         ? valA.localeCompare(valB as string, 'ru')
         : (valB as string).localeCompare(valA, 'ru');
     }
-
-    if (valA === null) valA = 0;
-    if (valB === null) valB = 0;
 
     return sortOrder === 'asc' ? (valA as number) - (valB as number) : (valB as number) - (valA as number);
   });
