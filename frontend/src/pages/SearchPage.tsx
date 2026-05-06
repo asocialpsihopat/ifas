@@ -2,10 +2,10 @@ import { useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { searchChunks } from '../api/search';
-import { getFeedbackDetail } from '../api/feedbacks';
+import { getFeedbackDetail, getConfigColors, type ConfigColors } from '../api/feedbacks';
 import type { ChunkSearchItem } from '../types/search';
 import type { FeedbackDetailResponse } from '../types/feedback';
-import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
+import { computeSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
 import Pagination from '../components/Pagination';
 
 const TYPE_OPTIONS = [
@@ -39,17 +39,12 @@ function parseFiltersFromParams(searchParams: URLSearchParams): SearchFilters {
   };
 }
 
-function getSentimentColor(sentiment: number): string {
-  if (sentiment >= 0.6) return 'bg-green-500';
-  if (sentiment <= -0.6) return 'bg-red-500';
-  return 'bg-gray-400';
-}
-
 interface ChunkCardProps {
   chunk: ChunkSearchItem;
+  colors: ConfigColors['sentiment'] | null;
 }
 
-function ChunkCard({ chunk }: ChunkCardProps) {
+function ChunkCard({ chunk, colors }: ChunkCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [feedbackData, setFeedbackData] = useState<FeedbackDetailResponse | null>(null);
@@ -57,8 +52,10 @@ function ChunkCard({ chunk }: ChunkCardProps) {
   const [badgeStyle, setBadgeStyle] = useState<SentimentBadgeStyle | null>(null);
 
   useEffect(() => {
-    getSentimentBadgeStyle(chunk.sentiment).then(setBadgeStyle);
-  }, [chunk.sentiment]);
+    if (colors) {
+      setBadgeStyle(computeSentimentBadgeStyle(chunk.sentiment, colors));
+    }
+  }, [chunk.sentiment, colors]);
 
   const typeOption = TYPE_OPTIONS.find(t => t.value === chunk.chunk_type);
   const emoji = typeOption?.emoji || '📝';
@@ -114,10 +111,7 @@ function ChunkCard({ chunk }: ChunkCardProps) {
               {chunk.sentiment >= 0 ? '+' : ''}{chunk.sentiment.toFixed(2)}
             </span>
           ) : (
-            <>
-              <div className={`w-3 h-3 rounded-full ${getSentimentColor(chunk.sentiment)}`} />
-              <span className="text-sm text-gray-600">{chunk.sentiment >= 0 ? '+' : ''}{chunk.sentiment.toFixed(2)}</span>
-            </>
+            <span className="text-sm text-gray-600">{chunk.sentiment >= 0 ? '+' : ''}{chunk.sentiment.toFixed(2)}</span>
           )}
         </div>
 
@@ -207,6 +201,12 @@ function ChunkCard({ chunk }: ChunkCardProps) {
 export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [inputValue, setInputValue] = useState(searchParams.get('q') || '');
+  const [colors, setColors] = useState<ConfigColors['sentiment'] | null>(null);
+
+  // Load colors once from config
+  useEffect(() => {
+    getConfigColors().then(config => setColors(config.sentiment)).catch(() => {});
+  }, []);
 
   // Parse filters from URL
   const filters = useMemo(() => parseFiltersFromParams(searchParams), [searchParams]);
@@ -436,7 +436,7 @@ export default function SearchPage() {
 
               <div className="grid grid-cols-1 gap-4">
                 {searchQuery.data?.items.map(chunk => (
-                  <ChunkCard key={chunk.id} chunk={chunk} />
+                  <ChunkCard key={chunk.id} chunk={chunk} colors={colors} />
                 ))}
               </div>
 

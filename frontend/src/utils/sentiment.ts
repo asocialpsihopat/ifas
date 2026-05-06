@@ -2,7 +2,7 @@ import { getConfigColors, type ConfigColors } from '../api/feedbacks';
 
 let cachedColors: ConfigColors['sentiment'] | null = null;
 
-async function loadColors(): Promise<ConfigColors['sentiment']> {
+export async function loadColors(): Promise<ConfigColors['sentiment']> {
   if (cachedColors) {
     return cachedColors;
   }
@@ -53,13 +53,19 @@ export interface SentimentBadgeStyle {
   color: string;
 }
 
-export async function getSentimentBadgeStyle(sentiment: number | null | undefined): Promise<SentimentBadgeStyle> {
+/**
+ * Синхронная функция для вычисления стиля badge сентимента.
+ * Принимает уже загруженные цвета из конфига.
+ */
+export function computeSentimentBadgeStyle(
+  sentiment: number | null | undefined,
+  colors: ConfigColors['sentiment'],
+): SentimentBadgeStyle {
   if (sentiment === null || sentiment === undefined) {
-    return { backgroundColor: '#6b7280', color: '#ffffff' };
+    return { backgroundColor: colors.neutral, color: '#ffffff' };
   }
 
   const clampedSentiment = Math.max(-1, Math.min(1, sentiment));
-  const colors = await loadColors();
 
   const positive = hexToRgb(colors.positive);
   const neutral = hexToRgb(colors.neutral);
@@ -74,10 +80,19 @@ export async function getSentimentBadgeStyle(sentiment: number | null | undefine
   }
 
   const backgroundColor = rgbToHex(interpolated[0], interpolated[1], interpolated[2]);
-  const isDark = interpolated[0] < 128 && interpolated[1] < 128 && interpolated[2] < 128;
 
   return {
     backgroundColor,
-    color: isDark ? '#ffffff' : '#000000',
+    color: '#ffffff',
   };
+}
+
+/**
+ * Асинхронная функция — загружает цвета из конфига (кэширует) и вычисляет стиль.
+ * Для производительности предпочтительно использовать computeSentimentBadgeStyle
+ * с заранее загруженными цветами.
+ */
+export async function getSentimentBadgeStyle(sentiment: number | null | undefined): Promise<SentimentBadgeStyle> {
+  const colors = await loadColors();
+  return computeSentimentBadgeStyle(sentiment, colors);
 }
