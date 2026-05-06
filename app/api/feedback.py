@@ -303,9 +303,11 @@ async def get_feedback_detail(
         sorted_answers = sorted(
             answers,
             key=lambda a: {"vibe": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}.get(
-                a.question_type, 99
+                a["question_type"], 99
             ),
         )
+
+        question_texts = get_app_settings().csv.get("questions", {})
 
         # Сортировка chunks по position
         chunks = feedback_data["chunks"]
@@ -330,12 +332,13 @@ async def get_feedback_detail(
             response_length=feedback_data["response_length"],
             answers=[
                 AnswerItem(
-                    question_type=ans.question_type,
-                    answer_text=ans.answer_text,
-                    headline=ans.headline,
-                    sentiment=ans.sentiment,
-                    is_detailed=ans.is_detailed,
-                    detailed_topics=ans.detailed_topics,
+                    question_type=ans["question_type"],
+                    question_text=question_texts.get(ans["question_type"], ans["question_type"]),
+                    answer_text=ans["answer_text"],
+                    headline=ans["headline"],
+                    sentiment=ans["sentiment"],
+                    is_detailed=ans["is_detailed"],
+                    detailed_topics=ans["detailed_topics"],
                 )
                 for ans in sorted_answers
             ],

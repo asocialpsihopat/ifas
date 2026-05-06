@@ -105,7 +105,7 @@ class TestListFeedbacks:
 
             # Проверяем, что get_feedbacks_with_filters вызван с правильными параметрами
             call_args = mock_repo.get_feedbacks_with_filters.call_args
-            assert call_args[1]["type"] == "praise"
+            assert call_args[1]["type"] == ["praise"]
             assert call_args[1]["year"] == 2025
 
     @pytest.mark.asyncio
@@ -161,57 +161,20 @@ class TestFeedbackDetail:
     """Тесты для GET /api/feedbacks/{id}."""
 
     @pytest.mark.asyncio
-    async def test_success(self):  # noqa: PLR0915
+    async def test_success(self):
         """Тест: успешное получение деталей отзыва."""
         from app.api.feedback import get_feedback_detail
 
         mock_session = MagicMock()
 
-        # Создаем мок отзыва с ответами и чанками
-        mock_feedback = MagicMock(spec=Feedback)
-        mock_feedback.id = 1
-        mock_feedback.year = 2025
-        mock_feedback.age = "18—24"
-        mock_feedback.occupation = "IT"
-        mock_feedback.position = "Junior"
-        mock_feedback.first_time = True
-        mock_feedback.willing_to_help = False
-        mock_feedback.answered_at = None
-        mock_feedback.is_processed = True
-        mock_feedback.processing_stage = "completed"
-        mock_feedback.overall_sentiment = 0.5
-        mock_feedback.headline = "Test headline"
-        mock_feedback.main_topics = ["test"]
-        mock_feedback.is_detailed = True
-        mock_feedback.writing_style = "emotional"
-        mock_feedback.response_length = 500
-
-        # Мокаем answers
-        mock_answer = MagicMock(spec=FeedbackAnswer)
-        mock_answer.question_type = "vibe"
-        mock_answer.answer_text = "Great vibe!"
-        mock_answer.headline = "Great vibe"
-        mock_answer.sentiment = 0.9
-        mock_answer.is_detailed = False
-        mock_answer.detailed_topics = None
-        mock_feedback.answers = [mock_answer]
-
-        # Мокаем chunks
-        mock_chunk = MagicMock(spec=Chunk)
-        mock_chunk.id = 100
-        mock_chunk.chunk_type = "vibe"
-        mock_chunk.text = "Great vibe!"
-        mock_chunk.sentiment = 0.9
-        mock_chunk.position = 0
-        mock_chunk.start_char = 0
-        mock_chunk.end_char = 12
-        # Мокаем topics через chunk_topics
-        mock_chunk_topic = MagicMock(spec=ChunkTopic)
-        mock_topic = MagicMock(spec=Topic)
-        mock_topic.display_name = "atmosphere"
-        mock_chunk_topic.topic = mock_topic
-        mock_chunk.topics = [mock_chunk_topic]
-        mock_feedback.chunks = [mock_chunk]
+        mock_answer = {
+            "question_type": "vibe",
+            "answer_text": "Great vibe!",
+            "headline": "Great vibe",
+            "sentiment": 0.9,
+            "is_detailed": False,
+            "detailed_topics": None,
+        }
 
         with patch("app.api.feedback.FeedbackRepository") as mock_repo_cls:
             mock_repo = MagicMock()
@@ -250,14 +213,24 @@ class TestFeedbackDetail:
             )
             mock_repo_cls.return_value = mock_repo
 
-            result = await get_feedback_detail(feedback_id=1, session=mock_session)
+            with patch("app.api.feedback.get_app_settings") as mock_settings:
+                mock_settings.return_value.csv.get.return_value = {
+                    "vibe": "Что такое «Бессонница» для вас?",
+                    "praise": "Что было круто?",
+                    "problem": "Что не понравилось?",
+                    "solution": "Как решить проблемы?",
+                    "proposal": "Идеи на следующий год?",
+                }
 
-            assert result.id == 1
-            assert len(result.answers) == 1
-            assert result.answers[0].question_type == "vibe"
-            assert len(result.chunks) == 1
-            assert result.chunks[0].id == 100
-            assert result.chunks[0].topics == ["atmosphere"]
+                result = await get_feedback_detail(feedback_id=1, session=mock_session)
+
+                assert result.id == 1
+                assert len(result.answers) == 1
+                assert result.answers[0].question_type == "vibe"
+                assert result.answers[0].question_text != ""
+                assert len(result.chunks) == 1
+                assert result.chunks[0].id == 100
+                assert result.chunks[0].topics == ["atmosphere"]
 
     @pytest.mark.asyncio
     async def test_not_found(self):
