@@ -18,7 +18,7 @@ export default function TopicsPage() {
     queryKey: ['topics-cloud', year, types],
     queryFn: () => getTopicsCloud({
       year: year ? parseInt(year) : undefined,
-      type: types.length > 0 ? types[0] : undefined,
+      type: types.length > 0 ? types : undefined,
       limit: CLOUD_LIMIT,
       min_count: 1,
     }),

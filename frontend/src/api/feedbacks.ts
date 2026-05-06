@@ -30,7 +30,7 @@ export async function getFeedbackDetail(id: number): Promise<FeedbackDetailRespo
 
 export interface GetTopicsCloudParams {
   year?: number;
-  type?: string;
+  type?: string[];
   min_count?: number;
   limit?: number;
 }

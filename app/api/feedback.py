@@ -394,7 +394,7 @@ async def get_config_colors() -> ConfigColorsResponse:
 @router.get("/topics/cloud", response_model=TopicsCloudResponse)
 async def get_topics_cloud(
     year: int | None = Query(None, description="Год (опционально)"),
-    type: str | None = Query(None, description="Тип (vibe/praise/problem/solution/proposal)"),
+    type: list[str] | None = Query(None, description="Типы (vibe/praise/problem/solution/proposal)"),
     min_count: int = Query(1, ge=1, description="Минимальное количество"),
     limit: int = Query(100, ge=1, le=500, description="Максимум результатов"),
     session: AsyncSession = Depends(get_db),
@@ -404,7 +404,7 @@ async def get_topics_cloud(
 
     Args:
         year: Год (опционально).
-        type: Тип (опционально).
+        type: Список типов (опционально). Тема включается если есть хотя бы один из типов.
         min_count: Минимальное количество.
         limit: Максимум результатов.
         session: Сессия БД.
@@ -413,11 +413,10 @@ async def get_topics_cloud(
         TopicsCloudResponse: Список тем с агрегированными данными.
     """
     try:
-        type = _validate_type(type)
+        validated_types = _validate_type(type)
 
         analytics_repo = AnalyticsRepository(session)
 
-        # Получаем темы с помощью существующего метода
         topics_data, _ = await analytics_repo.get_topics_summary(
             limit=limit,
             offset=0,
@@ -425,19 +424,15 @@ async def get_topics_cloud(
             sort_order="desc",
         )
 
-        # Фильтруем по min_count и type
         filtered_topics = []
         for topic in topics_data:
             if topic["total"] < min_count:
                 continue
 
-            # Если указан type, фильтруем по counts_by_type
-            if type:
-                type_count = topic.get(type, 0)
-                if type_count == 0:
+            if validated_types:
+                if not any(topic.get(t, 0) > 0 for t in validated_types):
                     continue
 
-            # Вычисляем median_sentiment из репозитория
             filtered_topics.append(
                 TopicCloudItem(
                     topic=topic["topic"],
@@ -455,6 +450,8 @@ async def get_topics_cloud(
 
         return TopicsCloudResponse(topics=filtered_topics)
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("topics_cloud_failed", error=str(e))
         raise HTTPException(status_code=500, detail="Failed to fetch topics cloud") from e

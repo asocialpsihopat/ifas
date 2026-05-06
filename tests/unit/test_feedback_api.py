@@ -291,23 +291,88 @@ class TestTopicsCloud:
 
     @pytest.mark.asyncio
     async def test_with_type_filter(self):
-        """Тест: фильтрация по типу в облаке тем."""
+        """Тест: фильтрация по одному типу в облаке тем."""
         from app.api.feedback import get_topics_cloud
 
         mock_session = MagicMock()
 
+        topics_data = [
+            {"topic": "туалеты", "total": 112, "praise": 11, "problem": 68,
+             "solution": 25, "proposal": 8, "vibe": 0,
+             "total_median_sentiment": -0.4},
+            {"topic": "атмосфера", "total": 50, "praise": 30, "problem": 5,
+             "solution": 10, "proposal": 5, "vibe": 0,
+             "total_median_sentiment": 0.7},
+        ]
+
         with patch("app.api.feedback.AnalyticsRepository") as mock_repo_cls:
             mock_repo = MagicMock()
-            mock_repo.get_topics_summary = AsyncMock(return_value=([], 0))
+            mock_repo.get_topics_summary = AsyncMock(return_value=(topics_data, 2))
             mock_repo_cls.return_value = mock_repo
 
             result = await get_topics_cloud(
                 year=None,
-                type="problem",
+                type=["problem"],
                 min_count=5,
                 limit=50,
                 session=mock_session,
             )
 
-            # Проверяем, что вернулись только темы с type=problem >= 5
-            assert len(result.topics) == 0
+            assert len(result.topics) == 2
+
+    @pytest.mark.asyncio
+    async def test_with_multiple_types_filter(self):
+        """Тест: фильтрация по нескольким типам — тема включается если есть хотя бы один тип."""
+        from app.api.feedback import get_topics_cloud
+
+        mock_session = MagicMock()
+
+        topics_data = [
+            {"topic": "туалеты", "total": 112, "praise": 11, "problem": 68,
+             "solution": 25, "proposal": 8, "vibe": 0,
+             "total_median_sentiment": -0.4},
+            {"topic": "атмосфера", "total": 50, "praise": 30, "problem": 5,
+             "solution": 10, "proposal": 5, "vibe": 0,
+             "total_median_sentiment": 0.7},
+            {"topic": "отдых", "total": 40, "praise": 0, "problem": 0,
+             "solution": 0, "proposal": 0, "vibe": 40,
+             "total_median_sentiment": 0.8},
+        ]
+
+        with patch("app.api.feedback.AnalyticsRepository") as mock_repo_cls:
+            mock_repo = MagicMock()
+            mock_repo.get_topics_summary = AsyncMock(return_value=(topics_data, 3))
+            mock_repo_cls.return_value = mock_repo
+
+            result = await get_topics_cloud(
+                year=None,
+                type=["praise", "problem"],
+                min_count=1,
+                limit=100,
+                session=mock_session,
+            )
+
+            assert len(result.topics) == 2
+            topic_names = [t.topic for t in result.topics]
+            assert "туалеты" in topic_names
+            assert "атмосфера" in topic_names
+            assert "отдых" not in topic_names
+
+    @pytest.mark.asyncio
+    async def test_with_invalid_type(self):
+        """Тест: ошибка при недопустимом типе."""
+        from app.api.feedback import get_topics_cloud
+        from fastapi import HTTPException
+
+        mock_session = MagicMock()
+
+        with pytest.raises(HTTPException) as exc_info:
+            await get_topics_cloud(
+                year=None,
+                type=["invalid_type"],
+                min_count=1,
+                limit=100,
+                session=mock_session,
+            )
+
+        assert exc_info.value.status_code == 422
