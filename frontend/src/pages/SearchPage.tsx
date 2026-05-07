@@ -225,7 +225,7 @@ export default function SearchPage() {
       year: filters.year,
       limit,
       offset: (page - 1) * limit,
-      mode: 'analytics',
+      mode: 'quick',
     }),
     enabled: !!q,
   });

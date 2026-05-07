@@ -523,9 +523,15 @@ async def main() -> None:  # noqa: PLR0912, PLR0915
             print(f"{'=' * 80}")
 
             try:
-                from app.services.reranker.qwen3_reranker import Qwen3Reranker
+                import time as time_module
 
-                reranker = Qwen3Reranker()
+                from app.services.reranker.qwen3_reranker import get_reranker
+
+                load_start = time_module.perf_counter()
+                reranker = get_reranker()
+                load_time_ms = (time_module.perf_counter() - load_start) * 1000
+                logger.info("reranker_load_time", load_time_ms=load_time_ms)
+                print(f"Время загрузки реранкера: {load_time_ms:.1f} мс")
             except Exception as e:
                 logger.error("reranker_init_failed", error=str(e))
                 print(f"Ошибка инициализации реранкера: {e}")

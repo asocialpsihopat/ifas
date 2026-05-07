@@ -368,8 +368,20 @@ async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
         failed_count = 0
 
         for chunk_id in chunk_ids:
+            # RETRY LOGIC: Если чанк не найден, ждём и пробуем снова
             chunk = await chunk_repo.get_by_id(chunk_id)
-            if chunk and chunk.embedding is None:
+
+            if chunk is None:
+                logger.warning("chunk_not_found_retrying", chunk_id=chunk_id)
+                await asyncio.sleep(2)  # Ждём фиксации транзакции
+                chunk = await chunk_repo.get_by_id(chunk_id)
+
+                if chunk is None:
+                    logger.error("chunk_not_found_after_retry", chunk_id=chunk_id)
+                    failed_count += 1
+                    continue
+
+            if chunk.embedding is None:
                 try:
                     embedding = await embedding_service.embed_text(chunk.text)
                     chunk.embedding = embedding
@@ -381,10 +393,17 @@ async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
                 if embedding is not None:
                     await session.flush()
                     updated_count += 1
+            else:
+                logger.debug("embedding_already_exists", chunk_id=chunk_id)
 
         await session.commit()
 
-        logger.info("embeddings_generated", updated_count=updated_count, failed_count=failed_count)
+        logger.info(
+            "embeddings_generated",
+            updated_count=updated_count,
+            failed_count=failed_count,
+            total_requested=len(chunk_ids),
+        )
 
         return {"updated_count": updated_count, "failed_count": failed_count}
 
@@ -1025,10 +1044,25 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         if topics_to_create:
             await chunk_topic_repo.create_batch(topics_to_create)
 
-        # Emit events for created chunks
+        # Коммитим сессию ПЕРЕД эмитом событий
+        # Это гарантирует, что чанки видны другим сессиям (Celery workers)
+        # в PostgreSQL READ COMMITTED изоляции
+        await session.commit()
+        logger.info(
+            "chunks_committed_before_events",
+            chunk_count=len(chunks_created),
+            chunk_ids=[c.id for c in chunks_created[:10]],  # Логируем первые 10 ID
+        )
+
+        # Emit events for created chunks (теперь чанки видны другим сессиям)
         from app.events import ChunkCreated, emit
 
         for chunk in chunks_created:
+            logger.info(
+                "emitting_chunk_created_event",
+                chunk_id=chunk.id,
+                chunk_type=chunk.chunk_type,
+            )
             emit(
                 ChunkCreated(
                     chunk_id=chunk.id,
@@ -1039,8 +1073,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                     lemma_text=chunk.lemma_text,
                 )
             )
-
-        await session.commit()
 
         logger.info(
             "feedbacks_batch_processed",

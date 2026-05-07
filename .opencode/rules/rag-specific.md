@@ -84,7 +84,8 @@ Instruction prefix добавляется к тексту чанка перед 
 ### Модель
 - **Модель**: `Qwen/Qwen3-Reranker-0.6B` (локальная, ~1.2GB)
 - **Устройство**: CPU по умолчанию (настраивается `device: "cpu"` или `"cuda"`)
-- **Max length**: 8192 токена
+- **Max length**: 512 токена (уменьшено с 8192 для скорости)
+- **⚠️ Важно**: На CPU модель работает слишком медленно (~13 сек/документ). Для использования реранкера требуется GPU.
 
 ### Интеграция
 - Реранкинг выполняется в `SearchService.search()` после RRF и перед фильтрами
@@ -94,12 +95,18 @@ Instruction prefix добавляется к тексту чанка перед 
 ### Конфигурация
 ```yaml
 reranker:
-  enabled: false  # по умолчанию выключен
+  enabled: false  # ⚠️ CPU слишком медленный, требуется GPU
   model_name: "Qwen/Qwen3-Reranker-0.6B"
-  max_length: 8192
-  device: "cpu"
+  max_length: 512
+  batch_size: 1
+  device: "cpu"  # для GPU: "cuda"
   instruction: "Given a question about a festival, assess whether the following attendee feedback passage is relevant to answering it"
 ```
+
+### Оптимизация производительности
+- **Singleton**: Функция `get_reranker()` кеширует экземпляр, избегая повторной загрузки модели
+- **batch_size**: По умолчанию 1 для CPU (меньше памяти, стабильнее)
+- **max_length**: Уменьшен до 512 (достаточно для типичных чанков ~100 символов)
 
 ### Graceful Degradation
 - При ошибке реранкера (исключение) поиск продолжается без переранжирования

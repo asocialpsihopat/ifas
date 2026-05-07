@@ -35,13 +35,14 @@ async def lifespan(app: FastAPI):
     reranker_config = get_app_settings().reranker
     if reranker_config.get("enabled", False):
         try:
-            from app.services.reranker.qwen3_reranker import Qwen3Reranker
+            from app.services.reranker.qwen3_reranker import get_reranker
 
-            reranker = Qwen3Reranker(
+            reranker = get_reranker(
                 model_name=reranker_config.get("model_name", "Qwen/Qwen3-Reranker-0.6B"),
-                max_length=reranker_config.get("max_length", 8192),
+                max_length=reranker_config.get("max_length", 512),
                 device=reranker_config.get("device", "cpu"),
-                instruction=reranker_config.get("instruction"),  # НОВОЕ
+                batch_size=reranker_config.get("batch_size", 1),
+                instruction=reranker_config.get("instruction"),
             )
             logger.info("reranker_loaded", model=reranker_config.get("model_name"))
         except Exception as e:
