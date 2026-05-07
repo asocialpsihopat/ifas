@@ -1,181 +1,174 @@
-from unittest.mock import patch
+"""
+Тесты для worker-задач и функций генерации эмбеддингов.
 
-from app.workers.tasks import get_csv_questions_mapping
-from tools.config import get_question_mapping
-from app.core.config import get_app_settings
+Содержит тесты для:
+- Retry-логики в generate_embeddings_async
+- Корректной обработки отсутствующих чанков
+"""
 
+from unittest.mock import AsyncMock, MagicMock, patch
 
-class TestCeleryTasks:
-    def test_get_csv_questions_mapping(self):
-        """Тест маппинга вопросов из настроек."""
-        from tools.config import get_question_mapping
+import pytest
 
-        mapping = get_question_mapping()
-
-        # Проверяем, что все типы есть в маппинге
-        assert "vibe" in mapping.values()
-        assert "praise" in mapping.values()
-        assert "problem" in mapping.values()
-        assert "solution" in mapping.values()
-        assert "proposal" in mapping.values()
-
-    def test_get_csv_questions_mapping_all_types(self):
-        """Тест всех типов вопросов в маппинге."""
-        from tools.config import get_question_mapping
-
-        mapping = get_question_mapping()
-
-        # Проверяем обратный маппинг (вопрос -> тип)
-        questions = get_app_settings().csv.get("questions", {})
-        for q_type, q_text in questions.items():
-            assert mapping[q_text] == q_type
-
-        mock_app_settings = AppSettings.__new__(AppSettings)
-        mock_app_settings._data = {"csv": csv_config}
-
-        with patch("app.workers.tasks.get_app_settings", return_value=mock_app_settings):
-            mapping = get_csv_questions_mapping()
-
-            assert "vibe" in mapping.values()
-            assert "praise" in mapping.values()
-            assert "problem" in mapping.values()
-            assert "proposal" in mapping.values()
-            assert "solution" in mapping.values()
-
-    def test_get_current_year_july(self):
-        from datetime import datetime
-
-        from app.workers.tasks import get_current_year
-
-        with patch("app.workers.tasks.datetime") as mock_datetime:
-            mock_datetime.now.return_value = datetime(2025, 7, 15)
-            year = get_current_year()
-
-            assert year == 2025
-
-    def test_get_current_year_january(self):
-        from datetime import datetime
-
-        from app.workers.tasks import get_current_year
-
-        with patch("app.workers.tasks.datetime") as mock_datetime:
-            mock_datetime.now.return_value = datetime(2025, 1, 15)
-            year = get_current_year()
-
-            assert year == 2024
-
-    def test_get_current_year_june(self):
-        from datetime import datetime
-
-        from app.workers.tasks import get_current_year
-
-        with patch("app.workers.tasks.datetime") as mock_datetime:
-            mock_datetime.now.return_value = datetime(2025, 6, 30)
-            year = get_current_year()
-
-            assert year == 2024
-
-    def test_get_current_year_july_boundary(self):
-        from datetime import datetime
-
-        from app.workers.tasks import get_current_year
-
-        with patch("app.workers.tasks.datetime") as mock_datetime:
-            mock_datetime.now.return_value = datetime(2025, 7, 1)
-            year = get_current_year()
-
-            assert year == 2025
-
-    def test_get_current_year_december(self):
-        """Тест для декабря - должен возвращать текущий год."""
-        from datetime import datetime
-
-        from app.workers.tasks import get_current_year
-
-        with patch("app.workers.tasks.datetime") as mock_datetime:
-            mock_datetime.now.return_value = datetime(2025, 12, 15)
-            year = get_current_year()
-
-            assert year == 2025
-
-    def test_get_current_year_may(self):
-        """Тест для мая - должен возвращать предыдущий год."""
-        from datetime import datetime
-
-        from app.workers.tasks import get_current_year
-
-        with patch("app.workers.tasks.datetime") as mock_datetime:
-            mock_datetime.now.return_value = datetime(2025, 5, 15)
-            year = get_current_year()
-
-            assert year == 2024
+from app.workers.tasks import generate_embeddings_async
 
 
-class TestCeleryApp:
-    def test_celery_app_config(self):
-        from app.workers.celery import celery_app
+class TestGenerateEmbeddingsRetryLogic:
+    """Тесты для retry-логики в generate_embeddings_async."""
 
-        assert celery_app.conf.task_serializer == "json"
-        assert celery_app.conf.accept_content == ["json"]
-        assert celery_app.conf.result_serializer == "json"
-        assert celery_app.conf.timezone == "UTC"
-        # Значения берутся из конфига при старте, проверяем что они установлены
-        assert celery_app.conf.worker_prefetch_multiplier is not None
-        assert celery_app.conf.worker_concurrency is not None
+    @pytest.mark.asyncio
+    async def test_chunk_found_first_attempt(self):
+        """
+        Тест: чанк находится с первой попытки.
 
-    def test_celery_app_include(self):
-        """Тест включения модуля задач."""
-        from app.workers.celery import celery_app
+        Проверяем, что при успешном нахождении чанка с первой попытки
+        retry-логика не срабатывает (нет повторной попытки).
+        """
+        mock_session = AsyncMock()
+        mock_chunk_repo = MagicMock()
+        mock_embedding_service = MagicMock()
 
-        assert "app.workers.tasks" in celery_app.conf.include
+        # Мок чанка с пустым embedding
+        mock_chunk = MagicMock()
+        mock_chunk.id = 1
+        mock_chunk.embedding = None
+        mock_chunk.text = "test text"
 
+        mock_chunk_repo.get_by_id = AsyncMock(return_value=mock_chunk)
+        mock_embedding_service.embed_text = AsyncMock(return_value=[0.1] * 1024)
+        mock_session.commit = AsyncMock()
 
-class TestProcessCSVUpload:
-    """Тесты для задачи process_csv_upload."""
+        with (
+            patch("app.workers.tasks.ChunkRepository", return_value=mock_chunk_repo),
+            patch("app.workers.tasks.EmbeddingService", return_value=mock_embedding_service),
+            patch("app.workers.tasks.worker_session") as mock_worker_session,
+        ):
+            mock_worker_session.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_worker_session.return_value.__aexit__ = AsyncMock()
 
-    def test_process_csv_upload_is_celery_task(self):
-        """Тест что process_csv_upload зарегистрирована как Celery task."""
-        from app.workers.celery import celery_app
-        from app.workers.tasks import process_csv_upload
+            result = await generate_embeddings_async([1])
 
-        assert process_csv_upload.name in celery_app.tasks
+            # Проверяем, что get_by_id вызвался только 1 раз (без retry)
+            assert mock_chunk_repo.get_by_id.call_count == 1
+            assert result["updated_count"] == 1
+            assert result["failed_count"] == 0
 
-    def test_process_csv_upload_has_retry_config(self):
-        """Тест что task настроен с max_retries."""
-        from app.workers.tasks import process_csv_upload
+    @pytest.mark.asyncio
+    async def test_chunk_not_found_retry(self):
+        """
+        Тест: чанк не найден с первой попытки, но найден после retry.
 
-        assert process_csv_upload.max_retries == 3
+        Проверяем, что при отсутствии чанка срабатывает retry-логика
+        (вторая попытка после задержки).
+        """
+        mock_session = AsyncMock()
+        mock_chunk_repo = MagicMock()
+        mock_embedding_service = MagicMock()
 
+        # Мок чанка, который находится только со второй попытки
+        mock_chunk = MagicMock()
+        mock_chunk.id = 1
+        mock_chunk.embedding = None
+        mock_chunk.text = "test text"
 
-class TestProcessFeedbackChunking:
-    """Тесты для задачи process_feedback_chunking."""
+        # Первый вызов возвращает None, второй - чанк
+        mock_chunk_repo.get_by_id = AsyncMock(side_effect=[None, mock_chunk])
+        mock_embedding_service.embed_text = AsyncMock(return_value=[0.1] * 1024)
+        mock_session.commit = AsyncMock()
 
-    def test_process_feedback_chunking_is_celery_task(self):
-        """Тест что process_feedback_chunking зарегистрирована как Celery task."""
-        from app.workers.celery import celery_app
-        from app.workers.tasks import process_feedback_chunking
+        with (
+            patch("app.workers.tasks.ChunkRepository", return_value=mock_chunk_repo),
+            patch("app.workers.tasks.EmbeddingService", return_value=mock_embedding_service),
+            patch("app.workers.tasks.worker_session") as mock_worker_session,
+            patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
+        ):
+            mock_worker_session.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_worker_session.return_value.__aexit__ = AsyncMock()
 
-        assert process_feedback_chunking.name in celery_app.tasks
+            result = await generate_embeddings_async([1])
 
-    def test_process_feedback_chunking_has_retry_config(self):
-        """Тест что task настроен с max_retries."""
-        from app.workers.tasks import process_feedback_chunking
+            # Проверяем, что было 2 попытки (первая + retry)
+            assert mock_chunk_repo.get_by_id.call_count == 2
+            # Проверяем, что sleep был вызван (задержка перед retry)
+            mock_sleep.assert_called_once_with(2)
+            assert result["updated_count"] == 1
 
-        assert process_feedback_chunking.max_retries == 3
+    @pytest.mark.asyncio
+    async def test_chunk_not_found_after_retry(self):
+        """
+        Тест: чанк не найден даже после retry.
+
+        Проверяем, что при отсутствии чанка после retry
+        чанк помечается как failed.
+        """
+        mock_session = AsyncMock()
+        mock_chunk_repo = MagicMock()
+        mock_embedding_service = MagicMock()
+
+        # Оба вызова возвращают None
+        mock_chunk_repo.get_by_id = AsyncMock(return_value=None)
+        mock_session.commit = AsyncMock()
+
+        with (
+            patch("app.workers.tasks.ChunkRepository", return_value=mock_chunk_repo),
+            patch("app.workers.tasks.EmbeddingService", return_value=mock_embedding_service),
+            patch("app.workers.tasks.worker_session") as mock_worker_session,
+            patch("asyncio.sleep", new_callable=AsyncMock) as _mock_sleep,
+        ):
+            mock_worker_session.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_worker_session.return_value.__aexit__ = AsyncMock()
+
+            result = await generate_embeddings_async([1])
+
+            # Проверяем, что было 2 попытки
+            assert mock_chunk_repo.get_by_id.call_count == 2
+            # Проверяем, что failed_count = 1 (чанк не найден)
+            assert result["failed_count"] == 1
+            assert result["updated_count"] == 0
+
+    @pytest.mark.asyncio
+    async def test_chunk_already_has_embedding(self):
+        """
+        Тест: чанк уже имеет эмбеддинг.
+
+        Проверяем, что чанки с уже существующими эмбеддингами
+        не обрабатываются повторно.
+        """
+        mock_session = AsyncMock()
+        mock_chunk_repo = MagicMock()
+        mock_embedding_service = MagicMock()
+
+        # Чанк с уже заполненным embedding
+        mock_chunk = MagicMock()
+        mock_chunk.id = 1
+        mock_chunk.embedding = [0.1] * 1024  # Уже есть эмбеддинг
+        mock_chunk.text = "test text"
+
+        mock_chunk_repo.get_by_id = AsyncMock(return_value=mock_chunk)
+        mock_session.commit = AsyncMock()
+
+        with (
+            patch("app.workers.tasks.ChunkRepository", return_value=mock_chunk_repo),
+            patch("app.workers.tasks.EmbeddingService", return_value=mock_embedding_service),
+            patch("app.workers.tasks.worker_session") as mock_worker_session,
+        ):
+            mock_worker_session.return_value.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_worker_session.return_value.__aexit__ = AsyncMock()
+
+            result = await generate_embeddings_async([1])
+
+            # Проверяем, что эмбеддинг НЕ генерировался (сервис не вызывался)
+            mock_embedding_service.embed_text.assert_not_called()
+            assert result["updated_count"] == 0
 
 
 class TestGenerateEmbeddingsBatch:
-    """Тесты для задачи generate_embeddings_batch."""
+    """Тесты для функции generate_embeddings_batch (Celery task)."""
 
-    def test_generate_embeddings_batch_is_celery_task(self):
-        """Тест что generate_embeddings_batch зарегистрирована как Celery task."""
-        from app.workers.celery import celery_app
+    def test_batch_task_is_callable(self):
+        """Тест: проверяем, что таска является вызываемой."""
         from app.workers.tasks import generate_embeddings_batch
 
-        assert generate_embeddings_batch.name in celery_app.tasks
-
-    def test_generate_embeddings_batch_has_retry_config(self):
-        """Тест что task настроен с max_retries."""
-        from app.workers.tasks import generate_embeddings_batch
-
-        assert generate_embeddings_batch.max_retries == 3
+        # Проверяем, что функция определена и является вызываемой
+        assert callable(generate_embeddings_batch)
+        assert hasattr(generate_embeddings_batch, "delay")

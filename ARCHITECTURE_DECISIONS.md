@@ -1342,3 +1342,19 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Код готов к работе с GPU —只需 включить `enabled: true` и указать `device: cuda`
   - ✅ Улучшена архитектура: singleton предотвращает повторную загрузку модели
   - ✅ Скрипт работает напрямую с BM25Index, EmbeddingService, ChunkRepository, Qwen3Reranker
+
+### AD-070: Исправление race condition при генерации эмбеддингов
+
+- **Дата**: 2026-05-07
+- **Контекст**: При пакетной обработке отзывов (process_feedbacks_batch_async) эмбеддинги не генерировались для чанков. Причина - race condition: Celery tasks, запущенные через события ChunkCreated, выполнялись до коммита транзакции, PostgreSQL READ COMMITTED изоляция не видела неподтверждённые данные.
+
+- **Решение**:
+  1. Перенесён `await session.commit()` перед эмитом событий ChunkCreated в process_feedbacks_batch_async()
+  2. Добавлена retry-логика в generate_embeddings_async() с задержкой 2 секунды (стандарт в индустрии для "wait for transaction commit")
+  3. Добавлено расширенное логирование для observability
+
+- **Последствия**:
+  - ✅ Эмбеддинги корректно генерируются для всех чанков
+  - ✅ Retry-логика обрабатывает случаи race condition
+  - ✅ Улучшенная observability через структурированные логи
+  - ✅ Добавлены unit-тесты для retry-логики
