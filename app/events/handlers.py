@@ -47,6 +47,11 @@ def handle_chunk_created(event: ChunkCreated) -> None:
 
     # Celery task сама проверит LLM_ENABLED и пропустит генерацию если выключено
     try:
+        logger.info(
+            "queueing_embedding_generation",
+            chunk_id=event.chunk_id,
+            chunk_type=event.chunk_type,
+        )
         generate_embeddings_batch.delay([event.chunk_id])
         logger.debug(
             "embedding_generation_queued",
