@@ -268,6 +268,11 @@ class AppSettings:
         return self._data.get("chunk_type_names", {})  # type: ignore[no-any-return]  # TODO: типизировать ChunkTypeNames
 
     @property
+    def colors(self) -> dict[str, Any]:
+        """Возвращает настройки цветов для чанков и сентимента."""
+        return self._data.get("colors", {})  # type: ignore[no-any-return]  # TODO: типизировать ColorsSettings
+
+    @property
     def llm(self) -> LLMSettings:
         """Возвращает настройки LLM для всех этапов."""
         data = self._data.get("llm", {})
