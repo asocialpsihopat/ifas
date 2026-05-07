@@ -42,9 +42,9 @@ async def main() -> None:
 
     # Shutdown handler для закрытия соединений
     async def on_shutdown(**kwargs) -> None:
-        from app.bot.handlers import conversation_context
+        from app.bot.handlers import get_conversation_context
 
-        await conversation_context.close()
+        await get_conversation_context().close()
         logger.info("bot_shutdown_complete")
 
     dp.shutdown.register(on_shutdown)

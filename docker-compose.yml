@@ -59,10 +59,11 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/docs || exit 1"]
-      interval: 10s
-      timeout: 5s
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
       retries: 5
+      start_period: 60s
     volumes:
       - ./config:/app/config:ro
       - ./test_data:/app/test_data:ro
