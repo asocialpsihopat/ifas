@@ -2,9 +2,9 @@
 Unit-тесты для BM25Index.
 """
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from rank_bm25 import BM25Okapi
 
 
@@ -16,21 +16,15 @@ class TestBM25Index:
         """Тест: build_index загружает чанки и строит индекс."""
         from app.services.bm25_index import BM25Index
 
-        mock_session = AsyncMock()
         mock_result = MagicMock()
         mock_result.all.return_value = [
             (1, "тест тестовый текст"),
             (2, "другой пример предложение"),
         ]
 
-        mock_session.execute = AsyncMock(return_value=mock_result)
-        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
-        mock_session.__aexit__ = AsyncMock(return_value=None)
-
         def session_factory():
             mock_s = AsyncMock()
-            mock_s.__aenter__ = AsyncMock(return_value=mock_session)
-            mock_s.__aexit__ = AsyncMock(return_value=None)
+            mock_s.execute = AsyncMock(return_value=mock_result)
             return mock_s
 
         index = BM25Index(session_factory)
@@ -45,16 +39,12 @@ class TestBM25Index:
         """Тест: build_index с пустым корпусом."""
         from app.services.bm25_index import BM25Index
 
-        mock_session = AsyncMock()
         mock_result = MagicMock()
         mock_result.all.return_value = []
 
-        mock_session.execute = AsyncMock(return_value=mock_result)
-
         def session_factory():
             mock_s = AsyncMock()
-            mock_s.__aenter__ = AsyncMock(return_value=mock_session)
-            mock_s.__aexit__ = AsyncMock(return_value=None)
+            mock_s.execute = AsyncMock(return_value=mock_result)
             return mock_s
 
         index = BM25Index(session_factory)
@@ -70,13 +60,14 @@ class TestBM25Index:
         from app.services.bm25_index import BM25Index
 
         call_count = 0
+        mock_result = MagicMock()
+        mock_result.all.return_value = [(1, "новый текст")]
 
         def session_factory():
             nonlocal call_count
             call_count += 1
             mock_s = AsyncMock()
-            mock_s.__aenter__ = AsyncMock(return_value=mock_s)
-            mock_s.__aexit__ = AsyncMock(return_value=None)
+            mock_s.execute = AsyncMock(return_value=mock_result)
             return mock_s
 
         index = BM25Index(session_factory)

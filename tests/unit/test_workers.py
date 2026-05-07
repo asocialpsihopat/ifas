@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from app.workers.tasks import get_csv_questions_mapping
-from app.tools.config import get_question_mapping
+from tools.config import get_question_mapping
 from app.core.config import get_app_settings
 
 
