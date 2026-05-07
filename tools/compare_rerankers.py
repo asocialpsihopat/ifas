@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""
+Скрипт для сравнительного тестирования реранкеров.
+
+Позволяет сравнить скорость и качество различных реранкеров:
+- Без реранкера (только hybrid RRF)
+- FlashRank (MiniLM, быстрый)
+- DiTy (русский, точнее но медленнее)
+
+Usage:
+    python tools/compare_rerankers.py --query "ваш запрос" [опции]
+
+Options:
+    --query TEXT        Текст запроса (обязательно)
+    --top-k INT         Количество результатов (по умолчанию 10)
+    --rrf-k INT         Константа k для RRF (по умолчанию 60)
+    --rerank-limit INT  Количество чанков для реранкинга (по умолчанию 20)
+    --verbose           Выводить полный текст чанков
+    --methods LIST      Методы через запятую: none,flashrank,dity
+"""
+
+import argparse
+import asyncio
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.core.config import get_settings
+from app.core.logging import configure_logging, get_logger
+from app.db.database import async_sessionmaker, create_async_engine
+from app.db.repositories.repositories import ChunkRepository
+from app.services.bm25_index import BM25Index
+from app.services.chunking import EmbeddingService
+from app.utils.text_processing import lemmatize_text
+
+logger = get_logger(__name__)
+
+
+@dataclass
+class MethodResult:
+    """Результаты выполнения одного метода."""
+
+    method_name: str
+    execution_time_ms: float
+    results: list[tuple[int, float]]
+    chunk_data: list[dict[str, Any]] = field(default_factory=list)
+
+
+def rrf_fusion(
+    vector_results: list[tuple[int, float]],
+    bm25_results: list[tuple[int, float]],
+    k: int = 60,
+    limit: int = 10,
+) -> list[tuple[int, float]]:
+    """Объединяет результаты через Reciprocal Rank Fusion."""
+    vector_map = {chunk_id: rank for rank, (chunk_id, _) in enumerate(vector_results, 1)}
+    bm25_map = {chunk_id: rank for rank, (chunk_id, _) in enumerate(bm25_results, 1)}
+
+    all_ids = set(vector_map.keys()) | set(bm25_map.keys())
+    rrf_scores: dict[int, float] = {}
+
+    for chunk_id in all_ids:
+        rank_v = vector_map.get(chunk_id, 1000)
+        rank_b = bm25_map.get(chunk_id, 1000)
+        score = 1.0 / (k + rank_v) + 1.0 / (k + rank_b)
+        rrf_scores[chunk_id] = score
+
+    sorted_results = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
+    return sorted_results[:limit]
+
+
+async def get_chunk_details(
+    chunk_repo: ChunkRepository,
+    chunk_ids: list[int],
+) -> list[dict[str, Any]]:
+    """Получает детальную информацию о чанках."""
+    from sqlalchemy import select
+
+    from app.db.models import Chunk
+
+    if not chunk_ids:
+        return []
+
+    query = select(Chunk).where(Chunk.id.in_(chunk_ids))
+    result = await chunk_repo.session.execute(query)
+    chunks = result.scalars().all()
+
+    chunk_map = {c.id: c for c in chunks}
+    return [
+        {"id": chunk_map[cid].id, "text": chunk_map[cid].text}
+        for cid in chunk_ids
+        if cid in chunk_map
+    ]
+
+
+async def search_hybrid(
+    embedding_service: EmbeddingService,
+    chunk_repo: ChunkRepository,
+    bm25_index: BM25Index,
+    query: str,
+    top_k: int = 500,
+    rrf_k: int = 60,
+) -> tuple[list[tuple[int, float]], float]:
+    """Выполняет гибридный поиск без реранкера."""
+    start = time.perf_counter()
+
+    embedding = await embedding_service.embed_text(query)
+    vector_results = []
+    if embedding:
+        candidates = await chunk_repo.search_by_embedding_with_scores(embedding, top_k=500)
+        vector_results = [(c.id, score) for c, score in candidates]
+
+    query_lemma = lemmatize_text(query)
+    bm25_results = bm25_index.search(query_lemma, top_k=500)
+
+    results = rrf_fusion(vector_results, bm25_results, k=rrf_k, limit=top_k)
+    elapsed_ms = (time.perf_counter() - start) * 1000
+
+    return results, elapsed_ms
+
+
+async def search_with_reranker(
+    embedding_service: EmbeddingService,
+    chunk_repo: ChunkRepository,
+    bm25_index: BM25Index,
+    reranker: Any,
+    query: str,
+    top_k: int = 500,
+    rrf_k: int = 60,
+    rerank_limit: int = 20,
+) -> tuple[list[tuple[int, float]], float]:
+    """Выполняет гибридный поиск с реранкером."""
+    start = time.perf_counter()
+
+    embedding = await embedding_service.embed_text(query)
+    vector_results = []
+    if embedding:
+        candidates = await chunk_repo.search_by_embedding_with_scores(embedding, top_k=500)
+        vector_results = [(c.id, score) for c, score in candidates]
+
+    query_lemma = lemmatize_text(query)
+    bm25_results = bm25_index.search(query_lemma, top_k=500)
+
+    hybrid_results = rrf_fusion(vector_results, bm25_results, k=rrf_k, limit=500)
+
+    if hybrid_results and reranker:
+        rerank_candidates = hybrid_results[:rerank_limit]
+        texts = []
+        chunk_id_map = {}
+
+        for idx, (chunk_id, _) in enumerate(rerank_candidates):
+            chunk = await chunk_repo.get_by_id(chunk_id)
+            if chunk:
+                texts.append(chunk.text)
+                chunk_id_map[idx] = chunk_id
+
+        if texts:
+            ranked = await reranker.rerank(query, texts)
+            new_results = []
+            for idx, new_score in ranked:
+                if idx < len(texts):
+                    orig_chunk_id = chunk_id_map[idx]
+                    new_results.append((orig_chunk_id, new_score))
+            hybrid_results = new_results[:top_k]
+
+    elapsed_ms = (time.perf_counter() - start) * 1000
+    return hybrid_results[:top_k], elapsed_ms
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(description="Сравнение реранкеров")
+    parser.add_argument("--query", required=True, help="Текст запроса")
+    parser.add_argument("--top-k", type=int, default=10, help="Количество результатов")
+    parser.add_argument("--rrf-k", type=int, default=60, help="Константа k для RRF")
+    parser.add_argument("--rerank-limit", type=int, default=20, help="Количество чанков для реранкинга")
+    parser.add_argument("--verbose", action="store_true", help="Выводить полный текст")
+    parser.add_argument(
+        "--methods",
+        default="none,flashrank,dity",
+        help="Методы: none,flashrank,dity",
+    )
+
+    args = parser.parse_args()
+
+    configure_logging()
+
+    settings = get_settings()
+    database_url = f"postgresql+asyncpg://{settings.postgres_user}:{settings.postgres_password}@{settings.postgres_host}:{settings.postgres_port}/{settings.postgres_db}"
+    engine = create_async_engine(database_url, echo=False)
+    session_maker = async_sessionmaker(engine, class_=asyncio.Any, expire_on_commit=False)
+
+    bm25_index = BM25Index(session_maker)
+    if not bm25_index.corpus:
+        await bm25_index.build_index()
+
+    methods = [m.strip() for m in args.methods.split(",")]
+
+    async with session_maker() as session:
+        chunk_repo = ChunkRepository(session)
+        embedding_service = EmbeddingService()
+
+        results = []
+
+        if "none" in methods:
+            print(f"\n{'=' * 80}")
+            print("Метод: Без реранкера (только hybrid RRF)")
+            print(f"{'=' * 80}")
+            res, elapsed = await search_hybrid(
+                embedding_service, chunk_repo, bm25_index, args.query
+            )
+            print(f"Время: {elapsed:.1f} мс")
+            results.append(("Без реранкера", elapsed, res))
+
+        if "flashrank" in methods:
+            print(f"\n{'=' * 80}")
+            print("Метод: FlashRank")
+            print(f"{'=' * 80}")
+            try:
+                from app.services.reranker.flashrank_reranker import FlashRankReranker
+
+                reranker = FlashRankReranker()
+                res, elapsed = await search_with_reranker(
+                    embedding_service, chunk_repo, bm25_index, reranker,
+                    args.query, rerank_limit=args.rerank_limit
+                )
+                print(f"Время: {elapsed:.1f} мс")
+                results.append(("FlashRank", elapsed, res))
+            except Exception as e:
+                print(f"Ошибка: {e}")
+
+        if "dity" in methods:
+            print(f"\n{'=' * 80}")
+            print("Метод: DiTy Russian")
+            print(f"{'=' * 80}")
+            try:
+                from app.services.reranker.dity_reranker import DiTyReranker
+
+                reranker = DiTyReranker()
+                res, elapsed = await search_with_reranker(
+                    embedding_service, chunk_repo, bm25_index, reranker,
+                    args.query, rerank_limit=args.rerank_limit
+                )
+                print(f"Время: {elapsed:.1f} мс")
+                results.append(("DiTy", elapsed, res))
+            except Exception as e:
+                print(f"Ошибка: {e}")
+
+        print(f"\n{'=' * 80}")
+        print("СВОДНАЯ ТАБЛИЦА")
+        print(f"{'=' * 80}")
+        print(f"{'Метод':<20} | {'Время (мс)':<15} | {'Результатов'}")
+        print("-" * 60)
+        for name, elapsed, _ in results:
+            print(f"{name:<20} | {elapsed:<15.1f} | {args.top_k}")
+
+        for name, _elapsed, res in results:
+            print(f"\n=== {name} (топ {args.top_k}) ===")
+            chunk_ids = [id for id, _ in res[:args.top_k]]
+            chunks = await get_chunk_details(chunk_repo, chunk_ids)
+            for rank, (chunk_id, score) in enumerate(res[:args.top_k], 1):
+                chunk = next((c for c in chunks if c["id"] == chunk_id), None)
+                text = chunk["text"][:100] if chunk else ""
+                print(f"{rank:2}. id={chunk_id} score={score:.4f} | {text}")
+
+    await engine.dispose()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

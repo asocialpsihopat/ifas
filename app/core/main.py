@@ -35,16 +35,20 @@ async def lifespan(app: FastAPI):
     reranker_config = get_app_settings().reranker
     if reranker_config.get("enabled", False):
         try:
-            from app.services.reranker.qwen3_reranker import get_reranker
+            model_name = reranker_config.get("model_name", "Ms-MiniLM-L12-H384-v1")
+            max_length = reranker_config.get("max_length", 512)
+            device = reranker_config.get("device", "cpu")
 
-            reranker = get_reranker(
-                model_name=reranker_config.get("model_name", "Qwen/Qwen3-Reranker-0.6B"),
-                max_length=reranker_config.get("max_length", 512),
-                device=reranker_config.get("device", "cpu"),
-                batch_size=reranker_config.get("batch_size", 1),
-                instruction=reranker_config.get("instruction"),
-            )
-            logger.info("reranker_loaded", model=reranker_config.get("model_name"))
+            if "MiniLM" in model_name or model_name == "Ms-MiniLM-L12-H384-v1":
+                from app.services.reranker.flashrank_reranker import FlashRankReranker
+                reranker = FlashRankReranker(model_name=model_name, max_length=max_length)
+            elif "DiTy" in model_name or "russian" in model_name:
+                from app.services.reranker.dity_reranker import DiTyReranker
+                reranker = DiTyReranker(model_name=model_name, max_length=max_length, device=device)
+            else:
+                logger.warning("unknown_reranker_model", model=model_name)
+
+            logger.info("reranker_loaded", model=model_name, backend=reranker.__class__.__name__)
         except Exception as e:
             logger.error("reranker_load_failed", error=str(e))
 

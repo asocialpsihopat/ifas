@@ -1357,4 +1357,20 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Эмбеддинги корректно генерируются для всех чанков
   - ✅ Retry-логика обрабатывает случаи race condition
   - ✅ Улучшенная observability через структурированные логи
+
+### AD-071: Замена Qwen3-Reranker на FlashRank для быстрой работы на CPU
+
+- **Дата**: 2026-05-07
+- **Контекст**: Qwen3-Reranker-0.6B оказался неприемлемо медленным на CPU (27+ секунд на документ). Для production на VPS с 2 CPU нужен быстрый реранкер.
+- **Решение**:
+  - Заменён Qwen3Reranker на FlashRankReranker (использует ONNX Runtime с MiniLM)
+  - Добавлен DiTyReranker как альтернатива для лучшего качества на русском языке
+  - Удалён Qwen3Reranker как неработающий на CPU
+  - Включён реранкер по умолчанию (`enabled: true`)
+  - Добавлен скрипт `tools/compare_rerankers.py` для A/B тестирования
+- **Последствия**:
+  - ✅ FlashRank работает ~0.3 сек/документ (в 40-90 раз быстрее Qwen3)
+  - ✅ Реранкер включён по умолчанию в конфиге
+  - ✅ Можно выбирать модель через `model_name` в конфиге
+  - ⚠️ DiTy медленнее MiniLM, нужно тестировать на реальных данных
   - ✅ Добавлены unit-тесты для retry-логики

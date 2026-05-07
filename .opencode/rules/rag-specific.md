@@ -78,35 +78,36 @@ Instruction prefix добавляется к тексту чанка перед 
 
 ### Архитектура
 - Паттерн «Стратегия»: абстрактный класс `BaseReranker` в `app/services/reranker/base.py`
-- Конкретная реализация: `Qwen3Reranker` в `app/services/reranker/qwen3_reranker.py`
-- Используется `sentence-transformers>=3.0.0` с `CrossEncoder`
+- Две реализации:
+  - `FlashRankReranker` — быстрый на CPU (использует ONNX Runtime)
+  - `DiTyReranker` — точнее на русском (sentence-transformers)
+- Выбор модели происходит динамически в `lifespan()` по `model_name`
 
-### Модель
-- **Модель**: `Qwen/Qwen3-Reranker-0.6B` (локальная, ~1.2GB)
-- **Устройство**: CPU по умолчанию (настраивается `device: "cpu"` или `"cuda"`)
-- **Max length**: 512 токена (уменьшено с 8192 для скорости)
-- **⚠️ Важно**: На CPU модель работает слишком медленно (~13 сек/документ). Для использования реранкера требуется GPU.
+### Модели
+| Модель | Скорость | Качество | Описание |
+|--------|----------|----------|-----------|
+| `Ms-MiniLM-L12-H384-v1` | ~0.3 сек/документ | Среднее | FlashRank (рекомендуется для CPU) |
+| `DiTy/cross-encoder-russian-msmarco` | ~2-5 сек/документ | Выше на русском | Russian BERT |
+| ~~`Qwen/Qwen3-Reranker-0.6B`~~ | ~~27+ сек/документ~~ | ~~Высокое~~ | ~~Удалён (требует GPU)~~ |
 
 ### Интеграция
 - Реранкинг выполняется в `SearchService.search()` после RRF и перед фильтрами
-- Инициализация в `lifespan()` (тяжёлый объект, живёт весь срок жизни приложения)
+- Инициализация в `lifespan()` — модель загружается при старте приложения
 - Передаётся в `SearchService` через `app.state.reranker`
 
 ### Конфигурация
 ```yaml
 reranker:
-  enabled: false  # ⚠️ CPU слишком медленный, требуется GPU
-  model_name: "Qwen/Qwen3-Reranker-0.6B"
+  enabled: true  # FlashRank достаточно быстрый для CPU
+  model_name: "Ms-MiniLM-L12-H384-v1"  # FlashRank (быстрый)
+  # model_name: "DiTy/cross-encoder-russian-msmarco"  # точнее на русском
   max_length: 512
-  batch_size: 1
-  device: "cpu"  # для GPU: "cuda"
-  instruction: "Given a question about a festival, assess whether the following attendee feedback passage is relevant to answering it"
+  device: "cpu"
 ```
 
-### Оптимизация производительности
-- **Singleton**: Функция `get_reranker()` кеширует экземпляр, избегая повторной загрузки модели
-- **batch_size**: По умолчанию 1 для CPU (меньше памяти, стабильнее)
-- **max_length**: Уменьшен до 512 (достаточно для типичных чанков ~100 символов)
+### Graceful Degradation
+- При ошибке реранкера (таймаут 30 сек) поиск продолжается без переранжирования
+- Ошибка логируется, пользователь получает результаты RRF
 
 ### Graceful Degradation
 - При ошибке реранкера (исключение) поиск продолжается без переранжирования
