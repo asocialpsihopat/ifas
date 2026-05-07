@@ -232,10 +232,12 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
                 created_chunks = await chunk_repo.get_by_feedback_id(feedback.id)
                 for chunk in created_chunks:
                     has_embedding = chunk.embedding is not None and len(chunk.embedding) > 0
-                    logger.debug(
+                    logger.info(
                         "emit_chunk_created",
+                        chunk_id=chunk.id,
+                        chunk_type=chunk.chunk_type,
                         has_embedding=has_embedding,
-                        chunk_text=chunk.text[:50] if chunk.text else None,
+                        feedback_id=feedback.id,
                     )
                     if has_embedding:  # только что созданные чанки
                         try:
@@ -1223,7 +1225,11 @@ def generate_embeddings_batch(self, chunk_ids: list[int]):
     start_time = time.time()
     task_name = "generate_embeddings_batch"
 
-    logger.info("generating_embeddings_batch", chunk_count=len(chunk_ids))
+    logger.info(
+        "generating_embeddings_batch",
+        chunk_count=len(chunk_ids),
+        first_chunk_id=chunk_ids[0] if chunk_ids else None,
+    )
 
     try:
         result = asyncio.run(generate_embeddings_async(chunk_ids))
