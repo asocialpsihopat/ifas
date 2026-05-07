@@ -330,6 +330,7 @@ async def search_hybrid_rerank(
     query: str,
     top_k: int = 500,
     rrf_k: int = 60,
+    rerank_limit: int = 50,
 ) -> tuple[list[tuple[int, float]], float]:
     """
     Выполняет гибридный поиск с RRF и реранкингом.
@@ -342,6 +343,7 @@ async def search_hybrid_rerank(
         query: Текст запроса.
         top_k: Количество результатов.
         rrf_k: Константа для RRF.
+        rerank_limit: Количество чанков для реранкинга.
 
     Returns:
         tuple: (результаты, время_выполнения_мс).
@@ -360,13 +362,16 @@ async def search_hybrid_rerank(
 
     hybrid_results = rrf_fusion(vector_results, bm25_results, k=rrf_k, limit=500)
 
-    # Реранкинг
+    # Реранкинг (только топ-N чанков)
     if hybrid_results and reranker:
         try:
+            # Берём только первые rerank_limit чанков для реранкинга
+            rerank_candidates = hybrid_results[:rerank_limit]
+
             texts = []
             chunk_id_map: dict[int, int] = {}
 
-            for _idx, (chunk_id, _) in enumerate(hybrid_results):
+            for _idx, (chunk_id, _) in enumerate(rerank_candidates):
                 chunk = await chunk_repo.get_by_id(chunk_id)
                 if chunk:
                     texts.append(chunk.text)
@@ -400,6 +405,12 @@ async def main() -> None:  # noqa: PLR0912, PLR0915
     )
     parser.add_argument("--top-k", type=int, default=10, help="Количество результатов для вывода")
     parser.add_argument("--rrf-k", type=int, default=60, help="Константа k для RRF")
+    parser.add_argument(
+        "--rerank-limit",
+        type=int,
+        default=50,
+        help="Количество чанков для реранкинга (по умолчанию 50)",
+    )
     parser.add_argument("--verbose", action="store_true", help="Выводить полный текст чанков")
     parser.add_argument("--output", help="Путь для сохранения JSON-отчёта")
     parser.add_argument("--db-host", help="Хост PostgreSQL (переопределяет настройки)")
@@ -529,6 +540,7 @@ async def main() -> None:  # noqa: PLR0912, PLR0915
                     args.query,
                     top_k=500,
                     rrf_k=args.rrf_k,
+                    rerank_limit=args.rerank_limit,
                 )
                 method_result = MethodResult(
                     method_name="hybrid_rerank",
