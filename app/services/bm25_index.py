@@ -110,7 +110,7 @@ class BM25Index:
         query_tokens = query_text.split()
         scores = self.index.get_scores(query_tokens)
 
-        chunk_scores = list(zip(self.chunk_ids, scores))
+        chunk_scores = list(zip(self.chunk_ids, scores, strict=True))
         chunk_scores.sort(key=lambda x: x[1], reverse=True)
 
         return chunk_scores[:top_k]

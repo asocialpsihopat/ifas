@@ -2,19 +2,20 @@ import { useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { searchChunks } from '../api/search';
-import { getFeedbackDetail, getConfigColors, type ConfigColors } from '../api/feedbacks';
+import { getFeedbackDetail } from '../api/feedbacks';
+import { useAppConfig } from '../hooks/useAppConfig';
 import type { ChunkSearchItem } from '../types/search';
 import type { FeedbackDetailResponse } from '../types/feedback';
 import { computeSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
 import Pagination from '../components/Pagination';
 
-const TYPE_OPTIONS = [
-  { value: 'vibe', label: 'Vibe', emoji: '✨' },
-  { value: 'praise', label: 'Praise', emoji: '👏' },
-  { value: 'problem', label: 'Problem', emoji: '😡' },
-  { value: 'solution', label: 'Solution', emoji: '🛠️' },
-  { value: 'proposal', label: 'Proposal', emoji: '💡' },
-] as const;
+const CHUNK_TYPE_EMOJIS: Record<string, string> = {
+  vibe: '✨',
+  praise: '👏',
+  problem: '😡',
+  solution: '🛠️',
+  proposal: '💡',
+};
 
 const YEARS = [2025, 2024, 2023, 2022];
 
@@ -41,10 +42,11 @@ function parseFiltersFromParams(searchParams: URLSearchParams): SearchFilters {
 
 interface ChunkCardProps {
   chunk: ChunkSearchItem;
-  colors: ConfigColors['sentiment'] | null;
+  colors: { positive: string; neutral: string; negative: string } | null;
+  chunkTypeNames: Record<string, string>;
 }
 
-function ChunkCard({ chunk, colors }: ChunkCardProps) {
+function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [feedbackData, setFeedbackData] = useState<FeedbackDetailResponse | null>(null);
@@ -57,9 +59,8 @@ function ChunkCard({ chunk, colors }: ChunkCardProps) {
     }
   }, [chunk.sentiment, colors]);
 
-  const typeOption = TYPE_OPTIONS.find(t => t.value === chunk.chunk_type);
-  const emoji = typeOption?.emoji || '📝';
-  const label = typeOption?.label || chunk.chunk_type;
+  const emoji = CHUNK_TYPE_EMOJIS[chunk.chunk_type] || '📝';
+  const label = chunkTypeNames[chunk.chunk_type] || chunk.chunk_type;
 
   const textPreview = chunk.text.length > 200 && !expanded ? chunk.text.slice(0, 200) + '…' : chunk.text;
 
@@ -201,12 +202,7 @@ function ChunkCard({ chunk, colors }: ChunkCardProps) {
 export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [inputValue, setInputValue] = useState(searchParams.get('q') || '');
-  const [colors, setColors] = useState<ConfigColors['sentiment'] | null>(null);
-
-  // Load colors once from config
-  useEffect(() => {
-    getConfigColors().then(config => setColors(config.sentiment)).catch(() => {});
-  }, []);
+  const { config } = useAppConfig();
 
   // Parse filters from URL
   const filters = useMemo(() => parseFiltersFromParams(searchParams), [searchParams]);
@@ -318,7 +314,7 @@ export default function SearchPage() {
               Тип чанка
             </label>
             <div className="space-y-2">
-              {TYPE_OPTIONS.map(({ value, label, emoji }) => (
+              {Object.entries(config.chunk_type_names).map(([value, label]) => (
                 <label key={value} className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -327,7 +323,7 @@ export default function SearchPage() {
                     className="rounded border-gray-300"
                   />
                   <span className="text-sm">
-                    {emoji} {label}
+                    {CHUNK_TYPE_EMOJIS[value] || '📝'} {label}
                   </span>
                 </label>
               ))}
@@ -436,7 +432,7 @@ export default function SearchPage() {
 
               <div className="grid grid-cols-1 gap-4">
                 {searchQuery.data?.items.map(chunk => (
-                  <ChunkCard key={chunk.id} chunk={chunk} colors={colors} />
+                  <ChunkCard key={chunk.id} chunk={chunk} colors={config.sentiment} chunkTypeNames={config.chunk_type_names} />
                 ))}
               </div>
 

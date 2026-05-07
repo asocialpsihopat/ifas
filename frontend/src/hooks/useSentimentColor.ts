@@ -1,19 +1,18 @@
 import { useEffect, useState, useCallback } from 'react';
-import { loadColors } from '../utils/sentiment';
+import { useAppConfig } from './useAppConfig';
 import { hexToRgb, rgbToHex, interpolateColor } from '../utils/colors';
 
 export function useSentimentColor(): (sentiment: number | null | undefined) => string {
+  const { config } = useAppConfig();
   const [neutralRgb, setNeutralRgb] = useState<[number, number, number]>([107, 114, 128]);
   const [positiveRgb, setPositiveRgb] = useState<[number, number, number]>([34, 197, 94]);
   const [negativeRgb, setNegativeRgb] = useState<[number, number, number]>([239, 68, 68]);
 
   useEffect(() => {
-    loadColors().then(colors => {
-      setNeutralRgb(hexToRgb(colors.neutral));
-      setPositiveRgb(hexToRgb(colors.positive));
-      setNegativeRgb(hexToRgb(colors.negative));
-    }).catch(() => {});
-  }, []);
+    setNeutralRgb(hexToRgb(config.sentiment.neutral));
+    setPositiveRgb(hexToRgb(config.sentiment.positive));
+    setNegativeRgb(hexToRgb(config.sentiment.negative));
+  }, [config.sentiment]);
 
   return useCallback((sentiment: number | null | undefined): string => {
     if (sentiment === null || sentiment === undefined) {

@@ -19,6 +19,16 @@ vi.mock('../api/feedbacks', () => ({
     id: 1,
     answers: [{ answer_text: 'Test answer' }],
   }),
+  getConfig: vi.fn().mockResolvedValue({
+    sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+    chunk_type_names: {
+      praise: 'Похвала',
+      problem: 'Проблема',
+      solution: 'Решение',
+      proposal: 'Предложение',
+      vibe: 'Атмосфера',
+    },
+  }),
   getConfigColors: vi.fn().mockResolvedValue({
     sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
   }),

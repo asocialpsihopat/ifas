@@ -1,14 +1,8 @@
 import { useSearchParams } from 'react-router-dom';
 import { useRef, useEffect } from 'react';
+import { useAppConfig } from '../hooks/useAppConfig';
 
 const YEARS = [2025, 2024, 2023, 2022];
-const TYPE_OPTIONS = [
-  { value: 'praise', label: 'Praise' },
-  { value: 'problem', label: 'Problem' },
-  { value: 'solution', label: 'Solution' },
-  { value: 'proposal', label: 'Proposal' },
-  { value: 'vibe', label: 'Vibe' },
-];
 
 const DEFAULT_YEAR = 2025;
 const DEFAULT_TYPES = ['praise', 'problem', 'solution', 'proposal'];
@@ -16,6 +10,7 @@ const DEFAULT_TYPES = ['praise', 'problem', 'solution', 'proposal'];
 export default function TopicsFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialized = useRef(false);
+  const { config } = useAppConfig();
 
   useEffect(() => {
     if (initialized.current) return;
@@ -69,6 +64,11 @@ export default function TopicsFilters() {
     setSearchParams(newParams);
   };
 
+  const typeOptions = Object.entries(config.chunk_type_names).map(([value, label]) => ({
+    value,
+    label,
+  }));
+
   return (
     <div className="bg-white p-4 rounded-lg shadow-sm space-y-4">
       <div>
@@ -92,7 +92,7 @@ export default function TopicsFilters() {
           Типы чанков
         </label>
         <div className="space-y-2">
-          {TYPE_OPTIONS.map(({ value, label }) => {
+          {typeOptions.map(({ value, label }) => {
             const checked = selectedTypes.includes(value);
             return (
               <label key={value} className="flex items-center gap-2 cursor-pointer">

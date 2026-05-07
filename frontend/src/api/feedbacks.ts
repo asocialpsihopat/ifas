@@ -2,7 +2,8 @@ import { apiFetch } from './client';
 import type { 
   FeedbacksListResponse, 
   FeedbackDetailResponse, 
-  TopicsCloudResponse 
+  TopicsCloudResponse,
+  ConfigResponse,
 } from '../types/feedback';
 
 export interface GetFeedbacksParams {
@@ -39,14 +40,14 @@ export async function getTopicsCloud(params?: GetTopicsCloudParams): Promise<Top
   return apiFetch<TopicsCloudResponse>('/topics/cloud', { params });
 }
 
-export interface ConfigColors {
-  sentiment: {
-    positive: string;
-    neutral: string;
-    negative: string;
-  };
+export async function getConfig(): Promise<ConfigResponse> {
+  return apiFetch<ConfigResponse>('/config');
 }
 
-export async function getConfigColors(): Promise<ConfigColors> {
-  return apiFetch<ConfigColors>('/config');
+/**
+ * @deprecated Use getConfig() instead. Kept for backward compatibility.
+ */
+export async function getConfigColors(): Promise<ConfigResponse['sentiment']> {
+  const config = await getConfig();
+  return config.sentiment;
 }

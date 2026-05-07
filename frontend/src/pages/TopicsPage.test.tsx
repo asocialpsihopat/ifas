@@ -6,9 +6,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TopicsPage from '../pages/TopicsPage';
 
 const mockGetTopicsCloud = vi.fn();
+const mockGetConfig = vi.fn();
 
 vi.mock('../api/feedbacks', () => ({
   getTopicsCloud: (...args: unknown[]) => mockGetTopicsCloud(...args),
+  getConfig: (...args: unknown[]) => mockGetConfig(...args),
   getConfigColors: vi.fn().mockResolvedValue({
     sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
   }),
@@ -20,18 +22,21 @@ const mockTopics = [
     total_count: 50,
     median_sentiment: 0.7,
     counts_by_type: { praise: 30, problem: 10, solution: 5, proposal: 5, vibe: 0 },
+    median_sentiment_by_type: { praise: 0.5, problem: -0.3, solution: 0.1, proposal: 0.2, vibe: null },
   },
   {
     topic: 'Питание',
     total_count: 30,
     median_sentiment: -0.3,
     counts_by_type: { praise: 5, problem: 20, solution: 3, proposal: 2, vibe: 0 },
+    median_sentiment_by_type: { praise: 0.3, problem: -0.4, solution: 0.0, proposal: -0.1, vibe: null },
   },
   {
     topic: 'Музыка',
     total_count: 20,
     median_sentiment: 0.5,
     counts_by_type: { praise: 15, problem: 2, solution: 1, proposal: 2, vibe: 0 },
+    median_sentiment_by_type: { praise: 0.6, problem: -0.2, solution: 0.0, proposal: 0.1, vibe: null },
   },
 ];
 
@@ -55,6 +60,16 @@ describe('TopicsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
+    mockGetConfig.mockResolvedValue({
+      sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+      chunk_type_names: {
+        praise: 'Похвала',
+        problem: 'Проблема',
+        solution: 'Решение',
+        proposal: 'Предложение',
+        vibe: 'Атмосфера',
+      },
+    });
   });
 
   it('отображает заголовок страницы', () => {
@@ -116,6 +131,16 @@ describe('TopicsTable sorting', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
+    mockGetConfig.mockResolvedValue({
+      sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+      chunk_type_names: {
+        praise: 'Похвала',
+        problem: 'Проблема',
+        solution: 'Решение',
+        proposal: 'Предложение',
+        vibe: 'Атмосфера',
+      },
+    });
   });
 
   it('сортировка по total_count по умолчанию (desc)', async () => {
@@ -168,6 +193,16 @@ describe('TopicsFilters', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
+    mockGetConfig.mockResolvedValue({
+      sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+      chunk_type_names: {
+        praise: 'Похвала',
+        problem: 'Проблема',
+        solution: 'Решение',
+        proposal: 'Предложение',
+        vibe: 'Атмосфера',
+      },
+    });
   });
 
   it('изменение года обновляет URL параметры', async () => {
@@ -192,7 +227,7 @@ describe('TopicsFilters', () => {
       expect(screen.getByText('Типы чанков')).toBeInTheDocument();
     });
 
-    const vibeCheckbox = screen.getAllByRole('checkbox').find(cb => cb.nextElementSibling?.textContent === 'Vibe');
+    const vibeCheckbox = screen.getAllByRole('checkbox').find(cb => cb.nextElementSibling?.textContent === 'Атмосфера');
     expect(vibeCheckbox).toBeDefined();
     if (vibeCheckbox) await user.click(vibeCheckbox);
 
@@ -218,6 +253,16 @@ describe('TopicsPage empty state', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: [] });
+    mockGetConfig.mockResolvedValue({
+      sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+      chunk_type_names: {
+        praise: 'Похвала',
+        problem: 'Проблема',
+        solution: 'Решение',
+        proposal: 'Предложение',
+        vibe: 'Атмосфера',
+      },
+    });
   });
 
   it('показывает сообщение при пустом списке', async () => {

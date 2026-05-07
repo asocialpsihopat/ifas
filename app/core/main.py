@@ -24,9 +24,9 @@ async def lifespan(app: FastAPI):
 
     # Строим BM25 индекс при старте
     try:
-        from app.services.bm25_index import bm25_index
+        from app.services.bm25_index import get_bm25_index
 
-        await bm25_index.build_index()
+        await get_bm25_index()
     except Exception as e:
         logger.warning("bm25_index_build_failed", error=str(e))
 

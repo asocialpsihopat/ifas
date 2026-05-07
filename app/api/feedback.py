@@ -114,6 +114,7 @@ class TopicCloudItem(BaseModel):
     total_count: int
     median_sentiment: float | None = None
     counts_by_type: dict[str, int] = {}
+    median_sentiment_by_type: dict[str, float | None] = {}
 
 
 class TopicsCloudResponse(BaseModel):
@@ -364,31 +365,46 @@ async def get_feedback_detail(
         raise HTTPException(status_code=500, detail="Failed to fetch feedback") from e
 
 
-class ConfigColorsResponse(BaseModel):
-    """Ответ цветов из конфига."""
+class ConfigChunkTypeNamesResponse(BaseModel):
+    """Ответ с названиями типов чанков из конфига."""
+
+    chunk_type_names: dict[str, str]
+
+
+class ConfigResponse(BaseModel):
+    """Полный ответ конфигурации для фронтенда."""
 
     sentiment: dict[str, str]
+    chunk_type_names: dict[str, str]
 
 
-@router.get("/config", response_model=ConfigColorsResponse)
-async def get_config_colors() -> ConfigColorsResponse:
+@router.get("/config", response_model=ConfigResponse)
+async def get_config() -> ConfigResponse:
     """
-    Получить цвета из конфига (для фронтенда).
+    Получить цвета и названия типов чанков из конфига (для фронтенда).
     """
     try:
         app_settings = get_app_settings()
         sentiment_colors = app_settings.colors.get("sentiment", {})
+        chunk_type_names = app_settings.chunk_type_names
 
-        return ConfigColorsResponse(
+        return ConfigResponse(
             sentiment={
                 "positive": sentiment_colors.get("positive", "#22c55e"),
                 "neutral": sentiment_colors.get("neutral", "#6b7280"),
                 "negative": sentiment_colors.get("negative", "#ef4444"),
-            }
+            },
+            chunk_type_names={
+                "praise": chunk_type_names.get("praise", "Похвала"),
+                "problem": chunk_type_names.get("problem", "Проблема"),
+                "proposal": chunk_type_names.get("proposal", "Предложение"),
+                "solution": chunk_type_names.get("solution", "Решение"),
+                "vibe": chunk_type_names.get("vibe", "Атмосфера"),
+            },
         )
     except Exception as e:
-        logger.error("config_colors_failed", error=str(e))
-        raise HTTPException(status_code=500, detail="Failed to fetch config colors") from e
+        logger.error("config_failed", error=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch config") from e
 
 
 @router.get("/topics/cloud", response_model=TopicsCloudResponse)
@@ -444,6 +460,13 @@ async def get_topics_cloud(
                         "solution": topic.get("solution", 0),
                         "proposal": topic.get("proposal", 0),
                         "vibe": topic.get("vibe", 0),
+                    },
+                    median_sentiment_by_type={
+                        "praise": topic.get("praise_median_sentiment"),
+                        "problem": topic.get("problem_median_sentiment"),
+                        "solution": topic.get("solution_median_sentiment"),
+                        "proposal": topic.get("proposal_median_sentiment"),
+                        "vibe": topic.get("vibe_median_sentiment"),
                     },
                 )
             )

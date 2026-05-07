@@ -62,14 +62,16 @@ def handle_chunk_created(event: ChunkCreated) -> None:
     # Обновляем BM25 индекс
     if event.lemma_text:
         try:
-            from app.services.bm25_index import bm25_index
             import asyncio
             import threading
+
+            from app.services.bm25_index import get_bm25_index
 
             def _update_index():
                 try:
                     loop = asyncio.new_event_loop()
                     asyncio.set_event_loop(loop)
+                    bm25_index = loop.run_until_complete(get_bm25_index())
                     loop.run_until_complete(
                         bm25_index.add_chunk(event.chunk_id, event.lemma_text)
                     )

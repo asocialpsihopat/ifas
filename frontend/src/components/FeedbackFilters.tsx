@@ -1,17 +1,12 @@
 import { useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
+import { useAppConfig } from '../hooks/useAppConfig';
 
 const YEARS = [2025, 2024, 2023, 2022];
-const TYPE_OPTIONS = [
-  { value: 'vibe', label: 'Vibe' },
-  { value: 'praise', label: 'Praise' },
-  { value: 'problem', label: 'Problem' },
-  { value: 'solution', label: 'Solution' },
-  { value: 'proposal', label: 'Proposal' },
-];
 
 export default function FeedbackFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { config } = useAppConfig();
   // Initialize default type params on first visit if no type params exist
   const [initialized, setInitialized] = useState(false);
   
@@ -102,7 +97,7 @@ export default function FeedbackFilters() {
           Типы ответов
         </label>
         <div className="space-y-2">
-          {TYPE_OPTIONS.map(({ value, label }) => {
+          {Object.entries(config.chunk_type_names).map(([value, label]) => {
             const checked = getSelectedTypes().includes(value);
             return (
               <label key={value} className="flex items-center gap-2 cursor-pointer">

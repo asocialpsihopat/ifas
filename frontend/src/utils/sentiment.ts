@@ -1,16 +1,22 @@
-import { getConfigColors, type ConfigColors } from '../api/feedbacks';
+import { getConfigColors } from '../api/feedbacks';
 import { hexToRgb, rgbToHex, interpolateColor } from './colors';
 
-let cachedColors: ConfigColors['sentiment'] | null = null;
+interface SentimentColors {
+  positive: string;
+  neutral: string;
+  negative: string;
+}
 
-export async function loadColors(): Promise<ConfigColors['sentiment']> {
+let cachedColors: SentimentColors | null = null;
+
+export async function loadColors(): Promise<SentimentColors> {
   if (cachedColors) {
     return cachedColors;
   }
   try {
-    const config = await getConfigColors();
-    cachedColors = config.sentiment;
-    return cachedColors!;
+    const colors = await getConfigColors();
+    cachedColors = colors;
+    return cachedColors;
   } catch {
     return {
       positive: '#22c55e',
@@ -31,7 +37,7 @@ export interface SentimentBadgeStyle {
  */
 export function computeSentimentBadgeStyle(
   sentiment: number | null | undefined,
-  colors: ConfigColors['sentiment'],
+  colors: SentimentColors,
 ): SentimentBadgeStyle {
   if (sentiment === null || sentiment === undefined) {
     return { backgroundColor: colors.neutral, color: '#ffffff' };

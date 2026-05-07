@@ -56,8 +56,18 @@ export interface TopicCloudItem {
   total_count: number;
   median_sentiment?: number | null;
   counts_by_type: Record<string, number>;
+  median_sentiment_by_type: Record<string, number | null>;
 }
 
 export interface TopicsCloudResponse {
   topics: TopicCloudItem[];
+}
+
+export interface ConfigResponse {
+  sentiment: {
+    positive: string;
+    neutral: string;
+    negative: string;
+  };
+  chunk_type_names: Record<string, string>;
 }
