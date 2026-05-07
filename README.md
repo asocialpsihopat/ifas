@@ -276,6 +276,21 @@ ifas/
 
 ## Разработка
 
+### Инструменты сравнения поиска
+
+Скрипт `tools/compare_search_methods.py` позволяет сравнивать качество и скорость различных методов поиска:
+- `vector_only` — только векторный поиск (pgvector)
+- `bm25_only` — только полнотекстовый поиск (BM25)
+- `hybrid` — гибридный поиск с RRF (Reciprocal Rank Fusion)
+- `hybrid_rerank` — гибридный поиск + реранкинг (Qwen3Reranker)
+
+Пример использования:
+```bash
+python tools/compare_search_methods.py --query "атмосфера на фестивале" --methods vector_only,bm25_only
+```
+
+Подробное описание см. в `.opencode/rules/tools.md`.
+
 ### Тесты
 
 ```bash
