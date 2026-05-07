@@ -66,7 +66,7 @@ class BM25Index:
         finally:
             await session.close()
 
-        self.chunk_ids = [row[0] for row in rows]
+        self.chunk_ids = [row[0] for row in rows if row[1]]
         self.corpus = [row[1].split() for row in rows if row[1]]
 
         if self.corpus:
