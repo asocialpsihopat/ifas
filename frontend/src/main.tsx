@@ -7,8 +7,10 @@ import './index.css'
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      retry: false,  // Отключаем повторные попытки при ошибке таймаута
       refetchOnWindowFocus: false,
+      // Таймаут для запросов (55 секунд, чтобы успеть до nginx 60s)
+      meta: { timeout: 55000 },
     },
   },
 })

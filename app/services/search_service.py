@@ -9,11 +9,9 @@ Classes:
     SearchResult: DTO с результатами поиска.
 """
 
-import re
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
-import pymorphy3
 
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
@@ -98,6 +96,7 @@ class SearchService:
         Returns:
             SearchResult: Результаты поиска с метаданными чанков.
         """
+        start_time = time.time()
         logger.info("hybrid_search_started", query=query[:50], mode=mode)
 
         filters = filters or {}
@@ -177,11 +176,13 @@ class SearchService:
                     "score": score,
                 })
 
+        elapsed = round(time.time() - start_time, 2)
         logger.info(
             "hybrid_search_completed",
             query=query[:50],
             total=total,
             returned=len(items),
+            duration_seconds=elapsed,
         )
 
         return SearchResult(total_count=total, items=items)
@@ -191,6 +192,7 @@ class SearchService:
         Лемматизирует текст для BM25 поиска.
 
         Использует pymorphy3: lower, удаление пунктуации, лемматизация.
+        Использует кешированный MorphAnalyzer из text_processing.
 
         Args:
             text: Текст для обработки.
@@ -198,11 +200,9 @@ class SearchService:
         Returns:
             str: Лемматизированный текст.
         """
-        morph = pymorphy3.MorphAnalyzer()
-        cleaned = re.sub(r"[^\w\s]", "", text.lower())
-        words = cleaned.split()
-        lemmas = [morph.parse(w)[0].normal_form for w in words if w]
-        return " ".join(lemmas)
+        from app.utils.text_processing import lemmatize_text
+
+        return lemmatize_text(text)
 
     def _rrf_fusion(
         self,
