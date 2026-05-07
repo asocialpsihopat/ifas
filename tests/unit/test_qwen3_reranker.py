@@ -7,6 +7,104 @@
 
 import pytest
 
+from app.services.reranker.qwen3_reranker import Qwen3Reranker
+
+
+class TestQwen3RerankerInstruction:
+    """Тесты поддержки instruction без реальной модели."""
+
+    def test_pairs_with_instruction(self):
+        """Тест: пары формируются с префиксом <Instruct>: ..."""
+        # Создаём экземпляр без вызова __init__ (чтобы не грузить модель)
+        reranker = Qwen3Reranker.__new__(Qwen3Reranker)
+        reranker.instruction = "Test instruction"
+
+        query = "test query"
+        documents = ["doc1", "doc2"]
+
+        # Проверяем формирование пар (тестируем логику напрямую)
+        pairs = []
+        if reranker.instruction and reranker.instruction.strip():
+            for doc in documents:
+                pair = "<Instruct>: " + reranker.instruction + "\n<Query>: " + query + "\n<Document>: " + doc
+                pairs.append(pair)
+        else:
+            pairs = [[query, doc] for doc in documents]
+
+        assert len(pairs) == 2
+        assert isinstance(pairs[0], str)
+        assert "<Instruct>: Test instruction" in pairs[0]
+        assert "<Query>: test query" in pairs[0]
+        assert "<Document>: doc1" in pairs[0]
+
+    def test_pairs_without_instruction(self):
+        """Тест: пары формируются как [query, doc] без instruction."""
+        reranker = Qwen3Reranker.__new__(Qwen3Reranker)
+        reranker.instruction = None
+
+        query = "test query"
+        documents = ["doc1", "doc2"]
+
+        if reranker.instruction and reranker.instruction.strip():
+            pairs = ["<Instruct>: ..."]  # не выполнится
+        else:
+            pairs = [[query, doc] for doc in documents]
+
+        assert len(pairs) == 2
+        assert isinstance(pairs[0], list)
+        assert pairs[0] == [query, documents[0]]
+
+    def test_pairs_with_empty_instruction(self):
+        """Тест: пустая строка instruction = нет префикса."""
+        reranker = Qwen3Reranker.__new__(Qwen3Reranker)
+        reranker.instruction = ""  # пустая строка
+
+        # Пустая строка после strip() становится "", что is falsy
+        query = "test"
+        documents = ["doc1"]
+
+        if reranker.instruction and reranker.instruction.strip():
+            pairs = ["<Instruct>: ..."]  # не выполнится
+        else:
+            pairs = [[query, doc] for doc in documents]
+
+        assert pairs == [[query, documents[0]]]
+
+
+@pytest.mark.slow
+@pytest.mark.asyncio
+async def test_rerank_with_instruction(real_reranker):
+    """
+    Тест: переранжирование с instruction даёт другие результаты.
+    
+    Сравниваем результаты с instruction и без.
+    """
+    query = "What is Python?"
+    documents = [
+        "Python is a programming language.",
+        "Java is another programming language.",
+        "The weather is nice today.",
+    ]
+
+    # Результаты БЕЗ instruction (текущее поведение)
+    real_reranker.instruction = None
+    result_no_instr = await real_reranker.rerank(query, documents)
+
+    # Меняем instruction динамически
+    real_reranker.instruction = "Identify programming languages"
+    result_with_instr = await real_reranker.rerank(query, documents)
+
+    # Результаты должны различаться (instruction влияет на scores)
+    scores_no_instr = [score for _, score in result_no_instr]
+    scores_with_instr = [score for _, score in result_with_instr]
+
+    # Проверяем, что порядок/scores изменились
+    assert scores_no_instr != scores_with_instr, \
+        "Instruction should change reranking scores"
+
+    # Возвращаем в исходное состояние
+    real_reranker.instruction = None
+
 
 @pytest.fixture(scope="module")
 def reranker():

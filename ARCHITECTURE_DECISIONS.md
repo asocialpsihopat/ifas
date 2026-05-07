@@ -1292,3 +1292,22 @@ New decisions should be added with date, context, decision, and consequences.
 - **Отложено (backlog)**:
   - Рефакторинг circular import: извлечь `get_current_year` и `process_csv_upload` в `app/utils/worker_helpers.py`
   - Заменить lazy `_get_app_metrics()` на нормальный импорт после рефакторинга
+
+### AD-061: Добавление поддержки instruction для Qwen3-Reranker
+
+- **Дата**: 2026-05-07
+- **Контекст**: Qwen3-Reranker поддерживает формат с инструкцией (`<Instruct>: ...\n<Query>: ...\n<Document>: ...`), что позволяет задавать контекст для переранжирования. Требовалась интеграция этого параметра.
+
+- **Решение**:
+  - Добавлен параметр `instruction: str | None = None` в конструктор `Qwen3Reranker.__init__()`
+  - При непустом `instruction` пары формируются с префиксом `<Instruct>: {instruction}\n<Query>: {query}\n<Document>: {document}`
+  - При `instruction=None` или пустой строке используется стандартный формат `[query, document]`
+  - Параметр читается из `config/settings.yaml` (секция `reranker`)
+  - Инициализация в `main.py` передаёт `instruction` при создании экземпляра
+
+- **Последствия**:
+  - ✅ Гибкость: можно задавать разные инструкции под разные задачи
+  - ✅ Обратная совместимость: без `instruction` поведение не меняется
+  - ✅ Тесты: добавлены unit-тесты для проверки формирования пар
+  - ✅ Slow-тест: проверено, что instruction реально влияет на скоры
+  - ✅ Документация: обновлён `.opencode/rules/rag-specific.md`

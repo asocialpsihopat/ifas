@@ -98,6 +98,7 @@ reranker:
   model_name: "Qwen/Qwen3-Reranker-0.6B"
   max_length: 8192
   device: "cpu"
+  instruction: "Given a question about a festival, assess whether the following attendee feedback passage is relevant to answering it"
 ```
 
 ### Graceful Degradation

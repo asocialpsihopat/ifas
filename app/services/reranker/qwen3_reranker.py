@@ -35,6 +35,7 @@ class Qwen3Reranker(BaseReranker):
         model_name: str = "Qwen/Qwen3-Reranker-0.6B",
         max_length: int = 8192,
         device: str = "cpu",
+        instruction: str | None = None,  # НОВОЕ: инструкция для Qwen3
     ) -> None:
         """
         Инициализирует реранкер.
@@ -43,12 +44,14 @@ class Qwen3Reranker(BaseReranker):
             model_name: Название модели на HuggingFace.
             max_length: Максимальная длина последовательности.
             device: Устройство для инференса.
+            instruction: Инструкция для контекста (format: <Instruct>: ...\n<Query>: ...\n<Document>: ...).
         """
         from sentence_transformers import CrossEncoder
 
         self.model_name = model_name
         self.max_length = max_length
         self.device = device
+        self.instruction = instruction  # НОВОЕ
 
         logger.info("loading_reranker_model", model=model_name, device=device)
 
@@ -78,7 +81,16 @@ class Qwen3Reranker(BaseReranker):
         if not documents:
             return []
 
-        pairs = [[query, doc] for doc in documents]
+        # Формируем пары в зависимости от наличия instruction
+        if self.instruction and self.instruction.strip():
+            # Формат с инструкцией: <Instruct>: ...\n<Query>: ...\n<Document>: ...
+            pairs = [
+                f"<Instruct>: {self.instruction}\n<Query>: {query}\n<Document>: {doc}"
+                for doc in documents
+            ]
+        else:
+            # Стандартный формат [query, document]
+            pairs = [[query, doc] for doc in documents] # type: ignore[misc]
 
         # Выполняем predict в отдельном потоке
         scores = await asyncio.to_thread(self.model.predict, pairs)

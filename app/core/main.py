@@ -41,6 +41,7 @@ async def lifespan(app: FastAPI):
                 model_name=reranker_config.get("model_name", "Qwen/Qwen3-Reranker-0.6B"),
                 max_length=reranker_config.get("max_length", 8192),
                 device=reranker_config.get("device", "cpu"),
+                instruction=reranker_config.get("instruction"),  # НОВОЕ
             )
             logger.info("reranker_loaded", model=reranker_config.get("model_name"))
         except Exception as e:
