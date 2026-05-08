@@ -25,6 +25,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.db.database import async_sessionmaker, create_async_engine
@@ -187,7 +189,7 @@ async def main() -> None:
     settings = get_settings()
     database_url = f"postgresql+asyncpg://{settings.postgres_user}:{settings.postgres_password}@{settings.postgres_host}:{settings.postgres_port}/{settings.postgres_db}"
     engine = create_async_engine(database_url, echo=False)
-    session_maker = async_sessionmaker(engine, class_=asyncio.Any, expire_on_commit=False)
+    session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     bm25_index = BM25Index(session_maker)
     if not bm25_index.corpus:
