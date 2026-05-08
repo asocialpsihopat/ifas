@@ -72,6 +72,22 @@ def _create_search_service(reranker=None):
     service.chunk_repository.search_by_embedding_with_scores = AsyncMock(
         return_value=[]
     )
+    # Моки для MMR и бонуса длины
+    # Возвращаем одинаковые эмбеддинги - тогда MMR выберет по score
+    def mock_get_embeddings(chunk_ids):
+        return {cid: [0.5] * 1024 for cid in chunk_ids}
+
+    service.chunk_repository.get_embeddings_batch = AsyncMock(
+        side_effect=mock_get_embeddings
+    )
+
+    # Возвращаем тексты чтобы бонус длины работал
+    def mock_get_texts(chunk_ids):
+        return {cid: f"text for chunk {cid}" for cid in chunk_ids}
+
+    service.chunk_repository.get_texts_batch = AsyncMock(
+        side_effect=mock_get_texts
+    )
 
     return service
 
@@ -116,6 +132,7 @@ class TestSearchServiceWithReranker:
             return chunk
 
         # Патчим _rrf_fusion чтобы вернуть тестовые результаты
+        # Используем top_k > 500 чтобы отключить MMR для этого теста
         test_results = [(3, 0.5), (1, 0.3), (2, 0.4)]
 
         with patch.object(service, "_rrf_fusion", return_value=test_results):
@@ -125,26 +142,28 @@ class TestSearchServiceWithReranker:
 
             service.chunk_repository.get_by_id = mock_get_by_id
 
-            with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
-                mock_topic_repo = MagicMock()
-                mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
-                mock_topic_cls.return_value = mock_topic_repo
+            # Мокаем _get_mmr_config чтобы отключить MMR для этого теста
+            with patch.object(service, "_get_mmr_config", return_value={"top_k": 1000}):
+                with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
+                    mock_topic_repo = MagicMock()
+                    mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
+                    mock_topic_cls.return_value = mock_topic_repo
 
-                result = await service.search(
-                    query="test query",
-                    session=MagicMock(),
-                    mode="analytics",
-                    top_k=10,
-                )
+                    result = await service.search(
+                        query="test query",
+                        session=MagicMock(),
+                        mode="analytics",
+                        top_k=10,
+                    )
 
-                # Проверяем, что реранкер был вызван
-                assert mock_reranker.call_count > 0
+                    # Проверяем, что реранкер был вызван
+                    assert mock_reranker.call_count > 0
 
-                # Проверяем, что порядок изменился (реранкер вернул обратный порядок)
-                # Исходные ID: 3, 1, 2 -> после реранкера: 2, 1, 3
-                if len(result.items) == 3:
-                    assert result.items[0]["id"] == 2  # Первый стал последним
-                    assert result.items[2]["id"] == 3  # Последний стал первым
+                    # Проверяем, что порядок изменился (реранкер вернул обратный порядок)
+                    # Исходные ID: 3, 1, 2 -> после реранкера: 2, 1, 3
+                    if len(result.items) == 3:
+                        assert result.items[0]["id"] == 2  # Первый стал последним
+                        assert result.items[2]["id"] == 3  # Последний стал первым
 
     @pytest.mark.asyncio
     async def test_reranker_updates_scores(self, search_service, mock_reranker):
@@ -269,6 +288,9 @@ class TestRerankerErrorHandling:
         service.chunk_repository.search_by_embedding_with_scores = AsyncMock(
             return_value=[]
         )
+        # Моки для MMR
+        service.chunk_repository.get_texts_batch = AsyncMock(return_value={1: "test"})
+        service.chunk_repository.get_embeddings_batch = AsyncMock(return_value={1: [0.5] * 1024})
 
         chunk = MagicMock()
         chunk.id = 1
