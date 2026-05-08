@@ -167,9 +167,10 @@ celery:
 reranker:
   enabled: true  # FlashRank работает быстро на CPU (~0.3 сек/документ)
   # Доступные модели:
-  # - "Ms-MiniLM-L12-H384-v1" — FlashRank (быстрый, рекомендуется для CPU)
+  # - "ms-marco-MiniLM-L-12-v2" — FlashRank (лучший cross-encoder, ~34MB, быстрый на CPU)
+  # - "ms-marco-TinyBERT-L-2-v2" — FlashRank (самый быстрый, ~4MB)
+  # - "ms-marco-MultiBERT-L-12" — FlashRank (multilingual, ~150MB)
   # - "DiTy/cross-encoder-russian-msmarco" — точнее на русском, но медленнее
-  # - "Qwen/Qwen3-Reranker-0.6B" — тяжёлый, требует GPU (УДАЛЁН)
-  model_name: "Ms-MiniLM-L12-H384-v1"
+  model_name: "ms-marco-MiniLM-L-12-v2"
   max_length: 512
   device: "cpu"

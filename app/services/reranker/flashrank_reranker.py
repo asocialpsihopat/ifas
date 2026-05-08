@@ -15,7 +15,7 @@ from app.services.reranker.base import BaseReranker
 
 logger = get_logger(__name__)
 
-DEFAULT_MODEL = "Ms-MiniLM-L12-H384-v1"
+DEFAULT_MODEL = "ms-marco-MiniLM-L-12-v2"
 
 
 class FlashRankReranker(BaseReranker):
@@ -23,7 +23,7 @@ class FlashRankReranker(BaseReranker):
     Реализация реранкера с использованием FlashRank.
 
     Использует ONNX Runtime для сверхбыстрого инференса на CPU.
-    Модель: Ms-MiniLM-L12-H384-v1 (MiniLM с оптимизацией для RAG).
+    Модель: ms-marco-MiniLM-L-12-v2 (лучший cross-encoder, ~34MB).
 
     Attributes:
         model_name: Название модели на HuggingFace.
@@ -39,7 +39,7 @@ class FlashRankReranker(BaseReranker):
         Инициализирует реранкер.
 
         Args:
-            model_name: Название модели (по умолчанию Ms-MiniLM-L12-H384-v1).
+            model_name: Название модели (по умолчанию ms-marco-MiniLM-L-12-v2).
             max_length: Максимальная длина последовательности.
         """
         from flashrank import Ranker
