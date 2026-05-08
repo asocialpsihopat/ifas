@@ -148,3 +148,50 @@ reranker:
 - Обработка ошибок: 404 для несуществующих ID, 422 при невалидных параметрах
 - Валидация параметров через `Query(..., pattern="...")`
 - Unit-тесты: `tests/unit/test_feedback_api.py`
+
+## Реранкер
+
+### Архитектура
+- Паттерн «Стратегия»: `BaseReranker` → `FlashRankReranker`, `DiTyReranker`
+- Интерфейс: `rerank(query: str, documents: list[str]) -> list[tuple[int, float]]`
+
+### Реализации
+- **FlashRank**: ONNX Runtime, работает на CPU (~0.3 сек/документ)
+  - Модели: TinyBERT-L-2-v2 (4MB), MiniLM-L-12-v2 (34MB), MultiBERT-L-12 (150MB)
+- **DiTy**: sentence-transformers, лучше на русском (~17 сек на 100 кандидатах)
+  - Модель: DiTy/cross-encoder-russian-msmarco
+
+### MMR и бонус длины (2026-05-09)
+Для ускорения DiTy добавлены:
+
+**Бонус за длину:**
+```
+weight = min(1.0, 0.7 + 0.3 * log(1 + len(text) / threshold))
+```
+- threshold: 50 (по умолчанию)
+- Длинные чанки: weight → 1.0 (приоритет)
+- Короткие чанки: weight → 0.7 (штраф)
+
+**MMR (Maximal Marginal Relevance):**
+```
+mmr = lambda * score - (1 - lambda) * max_similarity_to_selected
+```
+- lambda: 0.6 (баланс релевантность/разнообразие)
+- top_k: 30 (сокращение с 500 до 30 кандидатов)
+- Скорость: DiTy с MMR работает < 5 секунд
+
+### Конфигурация (config/settings.yaml)
+```yaml
+reranker:
+  enabled: true
+  model_name: "DiTy/cross-encoder-russian-msmarco"
+  mmr:
+    lambda: 0.6
+    top_k: 30
+    length_bonus: true
+    length_threshold: 50
+```
+
+### Инструменты
+- `tools/compare_rerankers_mmr.py` — сравнение методов
+- Тесты: `tests/unit/test_mmr.py`, `tests/unit/test_rerankers.py`
