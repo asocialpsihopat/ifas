@@ -11,7 +11,7 @@ Functions:
 
 import logging
 import sys
-from typing import Any
+from typing import Any, cast
 
 import structlog
 
@@ -59,8 +59,9 @@ def configure_logging() -> None:
         structlog.dev.ConsoleRenderer()
 
     # Конфигурируем structlog
+    # TODO: рассмотреть использование Protocol для более строгой типизации (вариант 2)
     structlog.configure(
-        processors=processors,
+        processors=cast(Any, processors),  # type: ignore[assignment]
         wrapper_class=structlog.stdlib.BoundLogger,
         context_class=dict,
         logger_factory=structlog.stdlib.LoggerFactory(),
@@ -93,7 +94,7 @@ def get_logger(name: str | None = None, **initial_context: Any) -> structlog.std
         >>> logger = get_logger(__name__, request_id="abc-123")
         >>> logger.info("request_processed")  # автоматически включает request_id
     """
-    logger = structlog.get_logger(name)
+    logger = cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
     if initial_context:
         logger = logger.bind(**initial_context)
     return logger
