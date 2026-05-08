@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
+from app.utils.knee import find_knee_point
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,6 +41,7 @@ class SearchResult:
 
     total_count: int
     items: list[dict]
+    cutoff_index: int | None = None
 
 
 class SearchService:
@@ -176,8 +178,7 @@ class SearchService:
                     cand_emb = embeddings[chunk_id]
                     for sel_emb in selected_embeddings:
                         sim = self._cosine_similarity(cand_emb, sel_emb)
-                        if sim > max_sim:
-                            max_sim = sim
+                        max_sim = max(max_sim, sim)
 
                 mmr = lambda_param * score - (1 - lambda_param) * max_sim
 
@@ -324,6 +325,21 @@ class SearchService:
                 logger.error("reranking_failed", error=str(e))
                 # Graceful degradation - продолжаем без реранкинга
 
+        # 3.6. Knee detection (определение порога релевантности)
+        cutoff_index = None
+        if final_results:
+            scores = [score for _, score in final_results[:top_k]]
+            knee_config = get_app_settings().reranker.get("knee", {})
+            sensitivity = knee_config.get("sensitivity", 1.0)
+            cutoff_index = find_knee_point(scores, sensitivity=sensitivity)
+            if cutoff_index:
+                logger.info(
+                    "knee_detected",
+                    query=query[:50],
+                    cutoff_index=cutoff_index,
+                    sensitivity=sensitivity,
+                )
+
         # 4. Применяем фильтры
         final_results = self._apply_filters(final_results, filters)
 
@@ -356,7 +372,7 @@ class SearchService:
             duration_seconds=elapsed,
         )
 
-        return SearchResult(total_count=total, items=items)
+        return SearchResult(total_count=total, items=items, cutoff_index=cutoff_index)
 
     async def _lemmatize(self, text: str) -> str:
         """

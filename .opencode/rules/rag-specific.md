@@ -190,7 +190,26 @@ reranker:
     top_k: 30
     length_bonus: true
     length_threshold: 50
+  knee:
+    sensitivity: 1.0
 ```
+
+### Knee Detection (2026-05-09)
+
+Автоматическое определение порога релевантности (точка "колена"):
+
+**Алгоритм Kneedle:**
+1. Нормализация скоров в [0, 1]
+2. Вычисление отклонения от линейной интерполяции
+3. Первая точка с отклонением > threshold (0.05 * sensitivity) — колено
+
+**Параметры:**
+- `sensitivity`: 1.0 по умолчанию (0.5 = чувствительнее, 2.0 = строже)
+- Результат: `cutoff_index` — позиция после которой результаты считаются шумными
+
+**API:**
+- `GET /api/search?auto_cutoff=true` — автоматически обрезает до knee point
+- Response включает `cutoff_index: int | null`
 
 ### Инструменты
 - `tools/compare_rerankers_mmr.py` — сравнение методов

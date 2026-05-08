@@ -5,7 +5,7 @@
 определения порога релевантности в отсортированных результатах поиска.
 """
 
-from typing import Sequence
+from collections.abc import Sequence
 
 
 def find_knee_point(scores: Sequence[float], sensitivity: float = 1.0) -> int | None:
@@ -55,18 +55,22 @@ def find_knee_point(scores: Sequence[float], sensitivity: float = 1.0) -> int | 
     y_first = normalized[0]
     y_last = normalized[-1]
 
-    max_diff = 0.0
-    knee_idx = None
-
+    diffs = []
     for i in range(n):
         expected = y_first + (y_last - y_first) * (i / (n - 1)) if n > 1 else y_first
-        diff = expected - normalized[i]
+        diff = normalized[i] - expected
+        diffs.append(diff)
 
-        if diff > max_diff * sensitivity:
-            max_diff = diff
+    max_diff = max(diffs) if diffs else 0.0
+    threshold = 0.05 * sensitivity
+
+    knee_idx = None
+    for i, diff in enumerate(diffs):
+        if diff > threshold:
             knee_idx = i + 1
+            break
 
-    if max_diff < 0.05:
+    if max_diff < threshold:
         return None
 
     return knee_idx

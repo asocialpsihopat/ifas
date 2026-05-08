@@ -59,6 +59,7 @@ from app.db.database import async_sessionmaker, create_async_engine
 from app.db.repositories.repositories import ChunkRepository
 from app.services.bm25_index import BM25Index
 from app.services.chunking import EmbeddingService
+from app.utils.knee import find_knee_point
 from app.utils.text_processing import lemmatize_text
 
 logger = get_logger(__name__)
@@ -420,6 +421,10 @@ async def main() -> None:
         chunk_ids = [id for id, _ in res[:args.top_k]]
         chunks = await get_chunk_details(chunk_repo, chunk_ids)
 
+        # Knee detection
+        scores = [score for _, score in res[:args.top_k]]
+        cutoff_index = find_knee_point(scores)
+
         print(f"\n=== {name} (топ {args.top_k}) ===")
 
         for rank, (chunk_id, score) in enumerate(res[:args.top_k], 1):
@@ -435,7 +440,13 @@ async def main() -> None:
                     positions.append(str(pos) if pos > 0 else "-")
 
             pos_str = f"({', '.join(positions)})"
-            print(f"{rank:2}. id={chunk_id} score={score:.4f} | {pos_str} | {text}")
+
+            # Add prefix for results below cutoff
+            prefix = "  " if cutoff_index and rank > cutoff_index else ""
+            print(f"{prefix}{rank:2}. id={chunk_id} score={score:.4f} | {pos_str} | {text}")
+
+        if cutoff_index:
+            print(f"--- Рекомендуемое отсечение (knee) после позиции {cutoff_index} ---")
 
     await engine.dispose()
 
