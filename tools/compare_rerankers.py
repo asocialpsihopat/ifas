@@ -4,8 +4,10 @@
 
 Позволяет сравнить скорость и качество различных реранкеров:
 - Без реранкера (только hybrid RRF)
-- FlashRank (MiniLM, быстрый, ~0.3 сек/документ)
-- DiTy (русский, точнее на русском тексте, но медленнее, ~18 сек/100 док)
+- FlashRank TinyBERT (ms-marco-TinyBERT-L-2-v2, ~4MB, быстрый)
+- FlashRank MiniLM (ms-marco-MiniLM-L-12-v2, ~34MB, баланс скорости и качества)
+- FlashRank MultiBERT (ms-marco-MultiBERT-L-12, ~150MB, multilingual)
+- DiTy (русский, точнее на русском тексте, но медленнее)
 
 === Важные замечания ===
 
@@ -32,7 +34,7 @@ Usage:
     docker compose exec app python3 -m tools.compare_rerankers --query "платные туалеты"
 
     # Сравнить все методы:
-    docker compose exec app python3 -m tools.compare_rerankers --query "туалеты" --methods none,flashrank,dity
+    docker compose exec app python3 -m tools.compare_rerankers --query "туалеты" --methods none,flashrank-tiny,flashrank-minilm,flashrank-multi,dity
 
 Options:
     --query TEXT        Текст запроса (обязательно)
@@ -40,7 +42,7 @@ Options:
     --rrf-k INT         Константа k для RRF (по умолчанию 60)
     --rerank-limit INT  Количество чанков для реранкинга (по умолчанию 20)
     --verbose           Выводить полный текст чанков
-    --methods LIST      Методы через запятую: none,flashrank,dity
+    --methods LIST      Методы через запятую: none,flashrank-tiny,flashrank-minilm,flashrank-multi,dity
 """
 
 import argparse
@@ -63,6 +65,12 @@ logger = get_logger(__name__)
 
 _reranker_cache: dict[str, Any] = {}
 
+FLASHRANK_MODELS = {
+    "flashrank-tiny": "ms-marco-TinyBERT-L-2-v2",
+    "flashrank-minilm": "ms-marco-MiniLM-L-12-v2",
+    "flashrank-multi": "ms-marco-MultiBERT-L-12",
+}
+
 
 def get_reranker(reranker_type: str) -> Any:
     """
@@ -72,7 +80,7 @@ def get_reranker(reranker_type: str) -> Any:
     Это позволяет избежать повторной загрузки модели при последовательных запросах.
 
     Args:
-        reranker_type: Тип реранкера ('flashrank' или 'dity')
+        reranker_type: Тип реранкера (flashrank-tiny, flashrank-minilm, flashrank-multi, dity)
 
     Returns:
         Инициализированный реранкер
@@ -80,10 +88,11 @@ def get_reranker(reranker_type: str) -> Any:
     if reranker_type in _reranker_cache:
         return _reranker_cache[reranker_type]
 
-    if reranker_type == "flashrank":
+    if reranker_type in FLASHRANK_MODELS:
         from app.services.reranker.flashrank_reranker import FlashRankReranker
 
-        reranker = FlashRankReranker()
+        model_name = FLASHRANK_MODELS[reranker_type]
+        reranker = FlashRankReranker(model_name=model_name)
     elif reranker_type == "dity":
         from app.services.reranker.dity_reranker import DiTyReranker
 
@@ -270,18 +279,48 @@ async def main() -> None:
             print(f"Время: {elapsed:.1f} мс")
             results.append(("Без реранкера", elapsed, res))
 
-        if "flashrank" in methods:
+        if "flashrank-tiny" in methods:
             print(f"\n{'=' * 80}")
-            print("Метод: FlashRank")
+            print("Метод: FlashRank TinyBERT")
             print(f"{'=' * 80}")
             try:
-                reranker = get_reranker("flashrank")
+                reranker = get_reranker("flashrank-tiny")
                 res, elapsed = await search_with_reranker(
                     embedding_service, chunk_repo, bm25_index, reranker,
                     args.query, rerank_limit=args.rerank_limit
                 )
                 print(f"Время: {elapsed:.1f} мс")
-                results.append(("FlashRank", elapsed, res))
+                results.append(("FlashRank TinyBERT", elapsed, res))
+            except Exception as e:
+                print(f"Ошибка: {e}")
+
+        if "flashrank-minilm" in methods:
+            print(f"\n{'=' * 80}")
+            print("Метод: FlashRank MiniLM")
+            print(f"{'=' * 80}")
+            try:
+                reranker = get_reranker("flashrank-minilm")
+                res, elapsed = await search_with_reranker(
+                    embedding_service, chunk_repo, bm25_index, reranker,
+                    args.query, rerank_limit=args.rerank_limit
+                )
+                print(f"Время: {elapsed:.1f} мс")
+                results.append(("FlashRank MiniLM", elapsed, res))
+            except Exception as e:
+                print(f"Ошибка: {e}")
+
+        if "flashrank-multi" in methods:
+            print(f"\n{'=' * 80}")
+            print("Метод: FlashRank MultiBERT")
+            print(f"{'=' * 80}")
+            try:
+                reranker = get_reranker("flashrank-multi")
+                res, elapsed = await search_with_reranker(
+                    embedding_service, chunk_repo, bm25_index, reranker,
+                    args.query, rerank_limit=args.rerank_limit
+                )
+                print(f"Время: {elapsed:.1f} мс")
+                results.append(("FlashRank MultiBERT", elapsed, res))
             except Exception as e:
                 print(f"Ошибка: {e}")
 
