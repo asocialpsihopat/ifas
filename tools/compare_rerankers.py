@@ -64,6 +64,44 @@ from app.utils.text_processing import lemmatize_text
 logger = get_logger(__name__)
 
 _reranker_cache: dict[str, Any] = {}
+_hybrid_cache: dict[int, int] = {}
+
+
+def build_hybrid_position_map(hybrid_results: list[tuple[int, float]]) -> dict[int, int]:
+    """Создаёт map: chunk_id -> position (1-based) для гибридных результатов."""
+    return {chunk_id: pos for pos, (chunk_id, _) in enumerate(hybrid_results, 1)}
+
+
+def calculate_stats(
+    method_results: list[tuple[int, float]],
+    hybrid_map: dict[int, int],
+    top_k: int,
+) -> dict[str, float]:
+    """Рассчитывает статистику для метода относительно гибридных результатов."""
+    if not hybrid_map:
+        return {"avg_position_shift": 0.0, "top10_in_top50": 0, "top10_in_top100": 0}
+
+    method_top = {cid for cid, _ in method_results[:top_k]}
+    hybrid_top_50 = set(hybrid_map.keys()) & set(range(1, 51))
+    hybrid_top_100 = set(hybrid_map.keys()) & set(range(1, 101))
+
+    in_top50 = len(method_top & hybrid_top_50)
+    in_top100 = len(method_top & hybrid_top_100)
+
+    position_shifts = []
+    for rank, (chunk_id, _) in enumerate(method_results[:top_k], 1):
+        if chunk_id in hybrid_map:
+            old_pos = hybrid_map[chunk_id]
+            position_shifts.append(old_pos - rank)
+
+    avg_shift = sum(position_shifts) / len(position_shifts) if position_shifts else 0.0
+
+    return {
+        "avg_position_shift": avg_shift,
+        "top10_in_top50": in_top50,
+        "top10_in_top100": in_top100,
+    }
+
 
 FLASHRANK_MODELS = {
     "flashrank-tiny": "ms-marco-TinyBERT-L-2-v2",
@@ -268,6 +306,7 @@ async def main() -> None:
         embedding_service = EmbeddingService()
 
         results = []
+        hybrid_results = None
 
         if "none" in methods:
             print(f"\n{'=' * 80}")
@@ -277,6 +316,7 @@ async def main() -> None:
                 embedding_service, chunk_repo, bm25_index, args.query
             )
             print(f"Время: {elapsed:.1f} мс")
+            hybrid_results = res
             results.append(("Без реранкера", elapsed, res))
 
         if "flashrank-tiny" in methods:
@@ -342,19 +382,42 @@ async def main() -> None:
         print(f"\n{'=' * 80}")
         print("СВОДНАЯ ТАБЛИЦА")
         print(f"{'=' * 80}")
-        print(f"{'Метод':<20} | {'Время (мс)':<15} | {'Результатов'}")
-        print("-" * 60)
-        for name, elapsed, _ in results:
-            print(f"{name:<20} | {elapsed:<15.1f} | {args.top_k}")
+
+        hybrid_map = build_hybrid_position_map(hybrid_results) if hybrid_results else {}
+
+        print(f"{'Метод':<22} | {'Время (мс)':<12} | {'В топ-50':<10} | {'В топ-100':<10} | {'Ср. сдвиг':<10}")
+        print("-" * 80)
+
+        for name, elapsed, res in results:
+            if name == "Без реранкера":
+                print(f"{name:<22} | {elapsed:<12.1f} | {'-':<10} | {'-':<10} | {'-':<10}")
+            else:
+                stats = calculate_stats(res, hybrid_map, args.top_k)
+                top50 = stats["top10_in_top50"]
+                top100 = stats["top10_in_top100"]
+                shift = stats["avg_position_shift"]
+                print(f"{name:<22} | {elapsed:<12.1f} | {top50:<10} | {top100:<10} | {shift:<10.1f}")
 
         for name, _elapsed, res in results:
+            method_positions = {cid: pos for pos, (cid, _) in enumerate(res, 1)}
+
             print(f"\n=== {name} (топ {args.top_k}) ===")
-            chunk_ids = [id for id, _ in res[:args.top_k]]
-            chunks = await get_chunk_details(chunk_repo, chunk_ids)
-            for rank, (chunk_id, score) in enumerate(res[:args.top_k], 1):
-                chunk = next((c for c in chunks if c["id"] == chunk_id), None)
-                text = chunk["text"][:100] if chunk else ""
-                print(f"{rank:2}. id={chunk_id} score={score:.4f} | {text}")
+
+            if name == "Без реранкера":
+                for rank, (chunk_id, score) in enumerate(res[:args.top_k], 1):
+                    print(f"{rank:2}. id={chunk_id} score={score:.4f}")
+            else:
+                chunk_ids = [id for id, _ in res[:args.top_k]]
+                chunks = await get_chunk_details(chunk_repo, chunk_ids)
+
+                for rank, (chunk_id, score) in enumerate(res[:args.top_k], 1):
+                    chunk = next((c for c in chunks if c["id"] == chunk_id), None)
+                    text = chunk["text"][:80] if chunk else ""
+
+                    method_pos = method_positions.get(chunk_id, -1)
+                    hybrid_pos = hybrid_map.get(chunk_id, -1)
+
+                    print(f"{rank:2}. id={chunk_id} score={score:.4f} | (Метод:{method_pos}, До:{hybrid_pos}) | {text}")
 
     await engine.dispose()
 

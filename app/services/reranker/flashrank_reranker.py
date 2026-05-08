@@ -86,7 +86,7 @@ class FlashRankReranker(BaseReranker):
                     self.ranker.rerank,
                     rerank_request,
                 ),
-                timeout=120.0,
+                timeout=300.0,
             )
         except TimeoutError:
             logger.error("rerank_timeout", query=query, num_docs=len(documents))
