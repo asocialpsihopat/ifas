@@ -276,7 +276,7 @@ async def search_with_reranker(
 async def main() -> None:
     parser = argparse.ArgumentParser(description="Сравнение реранкеров")
     parser.add_argument("--query", required=True, help="Текст запроса")
-    parser.add_argument("--top-k", type=int, default=10, help="Количество результатов")
+    parser.add_argument("--top-k", type=int, default=30, help="Количество результатов")
     parser.add_argument("--rrf-k", type=int, default=60, help="Константа k для RRF")
     parser.add_argument("--rerank-limit", type=int, default=20, help="Количество чанков для реранкинга")
     parser.add_argument("--verbose", action="store_true", help="Выводить полный текст")
@@ -398,26 +398,32 @@ async def main() -> None:
                 shift = stats["avg_position_shift"]
                 print(f"{name:<22} | {elapsed:<12.1f} | {top50:<10} | {top100:<10} | {shift:<10.1f}")
 
-        for name, _elapsed, res in results:
-            method_positions = {cid: pos for pos, (cid, _) in enumerate(res, 1)}
+        all_method_maps = {}
+    for method_name, _, res in results:
+        all_method_maps[method_name] = {cid: pos for pos, (cid, _) in enumerate(res, 1)}
 
-            print(f"\n=== {name} (топ {args.top_k}) ===")
+    method_order = ["Без реранкера", "FlashRank TinyBERT", "FlashRank MiniLM", "FlashRank MultiBERT", "DiTy"]
 
-            if name == "Без реранкера":
-                for rank, (chunk_id, score) in enumerate(res[:args.top_k], 1):
-                    print(f"{rank:2}. id={chunk_id} score={score:.4f}")
-            else:
-                chunk_ids = [id for id, _ in res[:args.top_k]]
-                chunks = await get_chunk_details(chunk_repo, chunk_ids)
+    for name, _elapsed, res in results:
+        chunk_ids = [id for id, _ in res[:args.top_k]]
+        chunks = await get_chunk_details(chunk_repo, chunk_ids)
 
-                for rank, (chunk_id, score) in enumerate(res[:args.top_k], 1):
-                    chunk = next((c for c in chunks if c["id"] == chunk_id), None)
-                    text = chunk["text"][:80] if chunk else ""
+        print(f"\n=== {name} (топ {args.top_k}) ===")
 
-                    method_pos = method_positions.get(chunk_id, -1)
-                    hybrid_pos = hybrid_map.get(chunk_id, -1)
+        for rank, (chunk_id, score) in enumerate(res[:args.top_k], 1):
+            chunk = next((c for c in chunks if c["id"] == chunk_id), None)
+            text = chunk["text"][:80] if chunk else ""
 
-                    print(f"{rank:2}. id={chunk_id} score={score:.4f} | (Метод:{method_pos}, До:{hybrid_pos}) | {text}")
+            positions = []
+            for m in method_order:
+                if m == name:
+                    positions.append(f"{rank}")
+                elif m in all_method_maps:
+                    pos = all_method_maps[m].get(chunk_id, -1)
+                    positions.append(str(pos) if pos > 0 else "-")
+
+            pos_str = f"({', '.join(positions)})"
+            print(f"{rank:2}. id={chunk_id} score={score:.4f} | {pos_str} | {text}")
 
     await engine.dispose()
 
