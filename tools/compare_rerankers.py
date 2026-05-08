@@ -4,11 +4,35 @@
 
 Позволяет сравнить скорость и качество различных реранкеров:
 - Без реранкера (только hybrid RRF)
-- FlashRank (MiniLM, быстрый)
-- DiTy (русский, точнее но медленнее)
+- FlashRank (MiniLM, быстрый, ~0.3 сек/документ)
+- DiTy (русский, точнее на русском тексте, но медленнее, ~18 сек/100 док)
+
+=== Важные замечания ===
+
+1. Мемоизация: Скрипт использует кэширование реранкеров. При первом вызове
+   метода (flashrank/dity) модель загружается, при последующих — переиспользуется.
+   Однако при каждом новом запуске скрипта (docker compose exec ...) модель
+   загружается заново, так как каждый вызов создаёт новый Python-процесс.
+
+2. Отличие от основного приложения: Этот скрипт создаёт собственные инстансы
+   реранкеров и НЕ использует реранкер, инициализированный при старте основного
+   приложения (app/core/main.py). Для тестирования реранкера в контексте API
+   используйте эндпоинт /api/search с параметром use_reranker=true.
+
+3. Диагностика проблем:
+   - Если реранкер медленно работает при первом вызове — это нормально,
+     модель загружается из интернета и кэшируется в ~/.cache/huggingface/
+   - Для повторного запуска без перезагрузки модели используйте API приложения:
+     curl "http://localhost:8000/api/search?q=запрос&use_reranker=true"
 
 Usage:
     python tools/compare_rerankers.py --query "ваш запрос" [опции]
+
+    # Запуск внутри Docker:
+    docker compose exec app python3 -m tools.compare_rerankers --query "платные туалеты"
+
+    # Сравнить все методы:
+    docker compose exec app python3 -m tools.compare_rerankers --query "туалеты" --methods none,flashrank,dity
 
 Options:
     --query TEXT        Текст запроса (обязательно)
@@ -36,6 +60,39 @@ from app.services.chunking import EmbeddingService
 from app.utils.text_processing import lemmatize_text
 
 logger = get_logger(__name__)
+
+_reranker_cache: dict[str, Any] = {}
+
+
+def get_reranker(reranker_type: str) -> Any:
+    """
+    Получает или создаёт реранкер с мемоизацией.
+
+    Созданные инстансы кэшируются в рамках одного запуска скрипта.
+    Это позволяет избежать повторной загрузки модели при последовательных запросах.
+
+    Args:
+        reranker_type: Тип реранкера ('flashrank' или 'dity')
+
+    Returns:
+        Инициализированный реранкер
+    """
+    if reranker_type in _reranker_cache:
+        return _reranker_cache[reranker_type]
+
+    if reranker_type == "flashrank":
+        from app.services.reranker.flashrank_reranker import FlashRankReranker
+
+        reranker = FlashRankReranker()
+    elif reranker_type == "dity":
+        from app.services.reranker.dity_reranker import DiTyReranker
+
+        reranker = DiTyReranker()
+    else:
+        raise ValueError(f"Unknown reranker type: {reranker_type}")
+
+    _reranker_cache[reranker_type] = reranker
+    return reranker
 
 
 @dataclass
@@ -218,9 +275,7 @@ async def main() -> None:
             print("Метод: FlashRank")
             print(f"{'=' * 80}")
             try:
-                from app.services.reranker.flashrank_reranker import FlashRankReranker
-
-                reranker = FlashRankReranker()
+                reranker = get_reranker("flashrank")
                 res, elapsed = await search_with_reranker(
                     embedding_service, chunk_repo, bm25_index, reranker,
                     args.query, rerank_limit=args.rerank_limit
@@ -235,9 +290,7 @@ async def main() -> None:
             print("Метод: DiTy Russian")
             print(f"{'=' * 80}")
             try:
-                from app.services.reranker.dity_reranker import DiTyReranker
-
-                reranker = DiTyReranker()
+                reranker = get_reranker("dity")
                 res, elapsed = await search_with_reranker(
                     embedding_service, chunk_repo, bm25_index, reranker,
                     args.query, rerank_limit=args.rerank_limit

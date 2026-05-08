@@ -72,12 +72,19 @@ class FlashRankReranker(BaseReranker):
         if not documents:
             return []
 
+        from flashrank import RerankRequest
+
+        passages = [
+            {"id": i, "text": doc}
+            for i, doc in enumerate(documents)
+        ]
+        rerank_request = RerankRequest(query=query, passages=passages)
+
         try:
             results = await asyncio.wait_for(
                 asyncio.to_thread(
-                    self.ranker.rank,
-                    query=query,
-                    passages=documents,
+                    self.ranker.rerank,
+                    rerank_request,
                 ),
                 timeout=30.0,
             )
@@ -85,5 +92,5 @@ class FlashRankReranker(BaseReranker):
             logger.error("rerank_timeout", query=query, num_docs=len(documents))
             return []
 
-        ranked = [(item["idx"], item["score"]) for item in results]
+        ranked = [(item["id"], item["score"]) for item in results]
         return ranked
