@@ -23,6 +23,7 @@ from app.db.repositories import (
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 from app.services.chunking import EmbeddingService
 from app.utils.colors import get_chunk_color, get_sentiment_color
+from app.workers.tasks import process_csv_upload
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -90,6 +91,12 @@ async def admin_index(request: Request, authenticated: bool = Depends(verify_cre
     )
 
 
+def get_current_year() -> int:
+    """Возвращает текущий год для списка лет в админке."""
+    from app.workers.tasks import get_current_year as _func
+    return _func()
+
+
 @router.get("/feedbacks", response_class=HTMLResponse)
 async def list_feedbacks(
     request: Request,
@@ -113,10 +120,6 @@ async def list_feedbacks(
     pages = (total + limit - 1) // limit
 
     years = list(range(2020, get_current_year() + 2))
-
-def get_current_year():
-    from app.workers.tasks import get_current_year as _func
-    return _func()
 
     return templates.TemplateResponse(
         "feedbacks/list.html",

@@ -240,11 +240,17 @@ class TestViewFeedback:
             mock_answer_repo = AsyncMock()
             mock_answer_repo.get_by_feedback_id = AsyncMock(return_value=[mock_answer])
 
+            mock_chunk_topic_repo = AsyncMock()
+            mock_chunk_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
+
             with (
                 patch("app.api.admin.FeedbackRepository", side_effect=lambda s: mock_feedback_repo),
                 patch("app.api.admin.ChunkRepository", side_effect=lambda s: mock_chunk_repo),
                 patch(
                     "app.api.admin.FeedbackAnswerRepository", side_effect=lambda s: mock_answer_repo
+                ),
+                patch(
+                    "app.api.admin.ChunkTopicRepository", side_effect=lambda s: mock_chunk_topic_repo
                 ),
                 patch("app.api.admin.get_app_settings") as mock_app_settings,
                 patch("app.api.admin.templates.TemplateResponse", side_effect=capture_context),
@@ -260,8 +266,8 @@ class TestViewFeedback:
                     authenticated=True,
                 )
 
-                assert captured_context["chunk_map"][10] == mock_chunk1
-                assert captured_context["chunk_map"][20] == mock_chunk2
+                assert captured_context["chunk_topics_map"][10] == []
+                assert captured_context["chunk_topics_map"][20] == []
                 assert captured_context["answers"]["praise"] == "Great!"
 
 
@@ -393,12 +399,22 @@ class TestUploadCsv:
         mock_file.filename = "data.csv"
         mock_file.read = AsyncMock(return_value=b"col1,col2\nval1,val2")
 
-        with patch("app.api.admin.process_csv_upload") as mock_task:
-            result = await upload_csv(file=mock_file, year=2025, authenticated=True)
+        with patch("app.api.admin.get_session_maker") as mock_get_session:
+            mock_session = AsyncMock()
+            mock_cm = AsyncMock()
+            mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_cm.__aexit__ = AsyncMock(return_value=None)
+            mock_get_session.return_value = lambda: mock_cm
 
-            mock_task.delay.assert_called_once()
-            assert isinstance(result, RedirectResponse)
-            assert "upload_success" in result.headers["location"]
+            mock_task = MagicMock()
+            mock_task.delay = MagicMock()
+
+            with patch("app.api.admin.process_csv_upload", mock_task):
+                result = await upload_csv(file=mock_file, year=2025, authenticated=True)
+
+                mock_task.delay.assert_called_once()
+                assert isinstance(result, RedirectResponse)
+                assert "upload_success" in result.headers["location"]
 
 
 class TestCreateQuestion:

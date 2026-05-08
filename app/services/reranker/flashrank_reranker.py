@@ -46,6 +46,7 @@ class FlashRankReranker(BaseReranker):
 
         self.model_name = model_name
         self.max_length = max_length
+        self.timeout = 300.0
 
         logger.info("loading_reranker_model", model=model_name, backend="FlashRank")
 
@@ -86,7 +87,7 @@ class FlashRankReranker(BaseReranker):
                     self.ranker.rerank,
                     rerank_request,
                 ),
-                timeout=300.0,
+                timeout=self.timeout,
             )
         except TimeoutError:
             logger.error("rerank_timeout", query=query, num_docs=len(documents))

@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from tools.config import get_question_mapping
+from tools.config import get_question_mapping, get_question_to_type_mapping
 
 
 class TestParseCsvRow:
@@ -12,10 +12,7 @@ class TestParseCsvRow:
 
     def setup_method(self):
         """Получаем маппинг вопросов перед каждым тестом."""
-        self.question_to_type = get_question_mapping()
-        # Берём реальный текст вопроса для vibe
-        questions = {v: k for k, v in self.question_to_type.items()}
-        self.vibe_question = questions.get("vibe", "Что такое «Бессонница» для вас?")
+        self.question_to_type = get_question_to_type_mapping()
 
     def test_parse_csv_row_all_fields(self):
         """Тест: parse_csv_row корректно парсит все поля."""
@@ -28,7 +25,7 @@ class TestParseCsvRow:
             "Какая у вас позиция?": "Senior",
             "Вы были первый раз на «Бессоннице»?": "да",
             "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?": "нет",
-            self.vibe_question: "Это свобода",
+            "Что такое «Бессонница» для вас?": "Это свобода",
         }
 
         answers, metadata, answered_at, first_time, willing_to_help = parse_csv_row(
@@ -55,7 +52,7 @@ class TestParseCsvRow:
             "Какая у вас позиция?": "",
             "Вы были первый раз на «Бессоннице»?": "",
             "Готовы ли вы лично помочь нам решить какую-либо из обозначенных вами проблем или претворить в жизнь идею?": "",
-            self.vibe_question: "",
+            "Что такое «Бессонница» для вас?": "",
         }
         question_to_type = self.question_to_type
 
@@ -74,15 +71,31 @@ class TestProcessFeedbackChunkingAsync:
     @pytest.mark.asyncio
     async def test_process_feedback_chunking_async_not_found(self):
         """Тест: process_feedback_chunking_async возвращает нули если отзыв не найден."""
+        from app.db.repositories import FeedbackRepository
         from app.workers.tasks import process_feedback_chunking_async
 
-        mock_session = AsyncMock()
+        mock_session = MagicMock()
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = []
+        mock_session.execute = MagicMock(return_value=mock_result)
+        mock_session.commit = MagicMock()
         mock_cm = AsyncMock()
         mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
         mock_cm.__aexit__ = AsyncMock(return_value=None)
 
-        mock_feedback_repo = AsyncMock()
-        mock_feedback_repo.get_by_id = AsyncMock(return_value=None)
+        mock_feedback = MagicMock()
+        mock_feedback.id = 999
+        mock_feedback.source_id = 1
+        mock_feedback.year = 2025
+
+        mock_feedback_repo = MagicMock()
+        mock_feedback_repo.get_by_id = AsyncMock(return_value=mock_feedback)
+
+        mock_answer_repo = MagicMock()
+        mock_answer_repo.get_by_feedback_id = AsyncMock(return_value=[])
+
+        mock_chunk_repo = AsyncMock()
+        mock_chunk_repo.get_by_feedback_id = AsyncMock(return_value=[])
 
         with (
             patch(
@@ -90,9 +103,24 @@ class TestProcessFeedbackChunkingAsync:
                 return_value=mock_cm,
             ),
             patch(
-                "app.db.repositories.FeedbackRepository", side_effect=lambda s: mock_feedback_repo
+                "app.workers.tasks.FeedbackRepository",
+                return_value=mock_feedback_repo,
             ),
+            patch(
+                "app.db.repositories.FeedbackAnswerRepository",
+                return_value=mock_answer_repo,
+            ),
+            patch(
+                "app.db.repositories.ChunkRepository",
+                return_value=mock_chunk_repo,
+            ),
+            patch("app.workers.tasks.ChunkingService"),
+            patch("app.workers.tasks.EmbeddingService"),
+            patch("app.workers.tasks.get_app_settings") as mock_settings,
         ):
+            mock_settings.return_value.stage1_enabled = False
+            mock_settings.return_value.stage2_enabled = False
+
             result = await process_feedback_chunking_async(feedback_id=999)
 
         assert result["chunks_created"] == 0

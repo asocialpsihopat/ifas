@@ -55,7 +55,7 @@ def get_question_to_type_mapping() -> dict[str, str]:
     Returns:
         dict[str, str]: Словарь {текст_вопроса: тип_ответа}.
     """
-    return get_question_mapping()
+    return get_type_to_question_mapping()
 
 
 def get_embedding_batch_size() -> int:

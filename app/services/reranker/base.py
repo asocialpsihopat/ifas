@@ -20,6 +20,8 @@ class BaseReranker(ABC):
     все конкретные реранкеры.
     """
 
+    timeout: float = 120.0
+
     @abstractmethod
     async def rerank(self, query: str, documents: list[str]) -> list[tuple[int, float]]:
         """

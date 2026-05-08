@@ -50,6 +50,7 @@ class DiTyReranker(BaseReranker):
         self.model_name = model_name
         self.max_length = max_length
         self.device = device
+        self.timeout = 120.0
 
         logger.info("loading_reranker_model", model=model_name, backend="sentence-transformers")
 
@@ -87,7 +88,7 @@ class DiTyReranker(BaseReranker):
                     batch_size=32,
                     show_progress_bar=False,
                 ),
-                timeout=120.0,
+                timeout=self.timeout,
             )
         except TimeoutError:
             logger.error("rerank_timeout", query=query, num_docs=len(documents))

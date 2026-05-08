@@ -244,11 +244,12 @@ class TestEmbeddingServiceIntegration:
         )
 
         chunks = [
-            {"text": "Текст 1", "chunk_type": "praise", "topics": []},
-            {"text": "Текст 2", "chunk_type": "problem", "topics": []},
+            {"text": "Текст 1", "chunk_type": "praise", "topics": [], "chunk_id": 1},
+            {"text": "Текст 2", "chunk_type": "problem", "topics": [], "chunk_id": 2},
         ]
 
-        result = await embedding_service.embed_texts(chunks)
+        with patch("app.services.chunking.format_chunk_for_embedding", side_effect=lambda text, ct, cid, session: text):
+            result = await embedding_service.embed_texts(chunks, session=None)
 
         assert result is not None
         assert len(result) == 2
@@ -257,7 +258,7 @@ class TestEmbeddingServiceIntegration:
     @pytest.mark.asyncio
     async def test_embed_texts_empty(self, embedding_service):
         """Тест: пустой батч возвращает пустой список."""
-        result = await embedding_service.embed_texts([])
+        result = await embedding_service.embed_texts([], session=None)
         assert result == []
 
 

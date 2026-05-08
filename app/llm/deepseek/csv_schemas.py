@@ -7,7 +7,7 @@ Pydantic v2 модели для валидации CSV данных.
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 def create_csv_feedback_row_model():
@@ -17,7 +17,7 @@ def create_csv_feedback_row_model():
     Returns:
         type: Класс модели с актуальными описаниями вопросов.
     """
-    from app.tools.config import get_app_settings
+    from app.core.config import get_app_settings
 
     settings = get_app_settings()
     questions = settings.csv.get("questions", {})
@@ -58,6 +58,27 @@ def create_csv_feedback_row_model():
         year: int | None = Field(default=None, description="Год фестиваля")
         answered_at: datetime | None = Field(default=None, description="Дата и время ответа")
 
+        @field_validator("first_time", mode="before")
+        @classmethod
+        def validate_first_time(cls, v):
+            """Валидирует поле 'первый раз'."""
+            if v is None or v == "":
+                return None
+            if isinstance(v, bool):
+                return v
+            return str(v).strip().lower().startswith("да")
+
+        @field_validator("willing_to_help", mode="before")
+        @classmethod
+        def validate_willing_to_help(cls, v):
+            """Валидирует поле 'готов помочь'."""
+            if v is None or v == "":
+                return None
+            if isinstance(v, bool):
+                return v
+            return str(v).strip().lower().startswith("да")
+
+        @field_validator("age", mode="before")
         @classmethod
         def validate_age(cls, v: str | None) -> str | None:
             """Валидирует формат возрастной группы."""
@@ -67,23 +88,5 @@ def create_csv_feedback_row_model():
             if v not in valid_ages:
                 return v
             return v
-
-        @classmethod
-        def validate_first_time(cls, v) -> bool | None:
-            """Валидирует поле 'первый раз'."""
-            if v is None or v == "":
-                return None
-            if isinstance(v, bool):
-                return v
-            return str(v).strip().lower().startswith("да")
-
-        @classmethod
-        def validate_willing_to_help(cls, v) -> bool | None:
-            """Валидирует поле 'готов помочь'."""
-            if v is None or v == "":
-                return None
-            if isinstance(v, bool):
-                return v
-            return str(v).strip().lower().startswith("да")
 
     return CSVFeedbackRow
