@@ -81,8 +81,13 @@ class DiTyReranker(BaseReranker):
 
         try:
             scores = await asyncio.wait_for(
-                asyncio.to_thread(self.model.predict, pairs),
-                timeout=30.0,
+                asyncio.to_thread(
+                    self.model.predict,
+                    pairs,
+                    batch_size=32,
+                    show_progress_bar=False,
+                ),
+                timeout=120.0,
             )
         except TimeoutError:
             logger.error("rerank_timeout", query=query, num_docs=len(documents))
