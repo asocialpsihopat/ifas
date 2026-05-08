@@ -282,8 +282,20 @@ async def main() -> None:
     parser.add_argument("--verbose", action="store_true", help="Выводить полный текст")
     parser.add_argument(
         "--methods",
-        default="none,flashrank,dity",
-        help="Методы: none,flashrank,dity",
+        default="none,flashrank-tiny,flashrank-minilm,flashrank-multi,dity",
+        help="Методы: none,flashrank-tiny,flashrank-minilm,flashrank-multi,dity",
+    )
+    parser.add_argument(
+        "--mmr",
+        action="store_true",
+        default=True,
+        help="Применить MMR для сокращения кандидатов",
+    )
+    parser.add_argument(
+        "--mmr-top-k",
+        type=int,
+        default=30,
+        help="Количество кандидатов после MMR",
     )
 
     args = parser.parse_args()

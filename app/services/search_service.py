@@ -9,6 +9,7 @@ Classes:
     SearchResult: DTO с результатами поиска.
 """
 
+import math
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -75,6 +76,142 @@ class SearchService:
         self.embedding_service = embedding_service
         self.reranker = reranker
 
+    def _get_mmr_config(self) -> dict:
+        """Получает конфигурацию MMR из настроек."""
+        return get_app_settings().reranker.get("mmr", {})
+
+    async def _apply_length_bonus(
+        self,
+        candidates: list[tuple[int, float]],
+        session: "AsyncSession",
+        threshold: int = 50,
+    ) -> list[tuple[int, float]]:
+        """
+        Применяет бонус за длину текста.
+
+        weight = min(1.0, 0.7 + 0.3 * log(1 + len(text) / threshold))
+
+        Args:
+            candidates: Список (chunk_id, score) после RRF.
+            session: Сессия БД.
+            threshold: Порог для расчёта бонуса (символов).
+
+        Returns:
+            Список с модифицированными скорами.
+        """
+        if not candidates:
+            return []
+
+        chunk_ids = [chunk_id for chunk_id, _ in candidates]
+        texts = await self.chunk_repository.get_texts_batch(chunk_ids)
+
+        scored_candidates = []
+        for chunk_id, original_score in candidates:
+            text = texts.get(chunk_id, "")
+            text_len = len(text) if text else 0
+            weight = min(1.0, 0.7 + 0.3 * math.log(1 + text_len / threshold))
+            new_score = original_score * weight
+            scored_candidates.append((chunk_id, new_score))
+
+        scored_candidates.sort(key=lambda x: x[1], reverse=True)
+        return scored_candidates
+
+    async def _apply_mmr(
+        self,
+        candidates: list[tuple[int, float]],
+        query_embedding: list[float],
+        session: "AsyncSession",
+        lambda_param: float = 0.6,
+        top_k: int = 30,
+    ) -> list[tuple[int, float]]:
+        """
+        Применяет Maximal Marginal Relevance.
+
+        Алгоритм:
+        1. Загрузить эмбеддинги кандидатов одним SQL-запросом
+        2. Для каждого кандидата вычислить:
+           mmr = lambda * score - (1-lambda) * max_similarity_to_selected
+        3. Выбрать кандидат с максимальным mmr
+        4. Повторить top_k раз
+
+        Args:
+            candidates: Список (chunk_id, score) после бонуса длины.
+            query_embedding: Эмбеддинг запроса.
+            lambda_param: Баланс между релевантностью и разнообразием (0-1).
+            top_k: Количество кандидатов для отбора.
+            session: Сессия БД.
+
+        Returns:
+            Список отобранных кандидатов.
+        """
+        if not candidates or top_k >= len(candidates):
+            return candidates
+
+        chunk_ids = [chunk_id for chunk_id, _ in candidates]
+        embeddings = await self.chunk_repository.get_embeddings_batch(chunk_ids)
+
+        if not embeddings:
+            return candidates[:top_k]
+
+        candidate_scores = {chunk_id: score for chunk_id, score in candidates}
+
+        selected = []
+        selected_ids = set()
+        selected_embeddings = []
+
+        remaining_ids = [cid for cid, _ in candidates]
+
+        for _ in range(min(top_k, len(candidates))):
+            best_id = None
+            best_mmr = float("-inf")
+
+            for chunk_id in remaining_ids:
+                if chunk_id in selected_ids:
+                    continue
+
+                score = candidate_scores.get(chunk_id, 0)
+
+                max_sim = 0.0
+                if selected_embeddings and chunk_id in embeddings:
+                    cand_emb = embeddings[chunk_id]
+                    for sel_emb in selected_embeddings:
+                        sim = self._cosine_similarity(cand_emb, sel_emb)
+                        if sim > max_sim:
+                            max_sim = sim
+
+                mmr = lambda_param * score - (1 - lambda_param) * max_sim
+
+                if mmr > best_mmr:
+                    best_mmr = mmr
+                    best_id = chunk_id
+
+            if best_id is None:
+                break
+
+            selected.append((best_id, candidate_scores.get(best_id, 0)))
+            selected_ids.add(best_id)
+
+            if best_id in embeddings:
+                selected_embeddings.append(embeddings[best_id])
+
+            remaining_ids = [cid for cid in remaining_ids if cid not in selected_ids]
+
+        return selected
+
+    def _cosine_similarity(self, a: list[float], b: list[float]) -> float:
+        """Вычисляет косинусное сходство между двумя векторами."""
+        if not a or not b:
+            return 0.0
+
+        dot_product = sum(x * y for x, y in zip(a, b))
+        norm_a = math.sqrt(sum(x * x for x in a))
+        norm_b = math.sqrt(sum(x * x for x in b))
+
+        if norm_a == 0 or norm_b == 0:
+            return 0.0
+
+        return dot_product / (norm_a * norm_b)
+
     async def search(
         self,
         query: str,
@@ -119,6 +256,40 @@ class SearchService:
         final_results = self._rrf_fusion(
             vector_results, bm25_results, limit=top_k if mode == "quick" else 500
         )
+
+        mmr_config = self._get_mmr_config()
+        mmr_enabled = mmr_config.get("top_k", 30) < 500
+
+        mmr_time_ms = 0
+        length_bonus_time_ms = 0
+
+        if mmr_enabled:
+            length_start = time.time()
+            final_results = await self._apply_length_bonus(
+                final_results,
+                session,
+                threshold=mmr_config.get("length_threshold", 50),
+            )
+            length_bonus_time_ms = round((time.time() - length_start) * 1000)
+
+            mmr_start = time.time()
+            final_results = await self._apply_mmr(
+                final_results,
+                embedding if embedding else [],
+                session,
+                lambda_param=mmr_config.get("lambda", 0.6),
+                top_k=mmr_config.get("top_k", 30),
+            )
+            mmr_time_ms = round((time.time() - mmr_start) * 1000)
+
+            logger.info(
+                "mmr_applied",
+                query=query[:50],
+                original_candidates=mmr_config.get("top_k", 30),
+                selected=len(final_results),
+                length_bonus_ms=length_bonus_time_ms,
+                mmr_ms=mmr_time_ms,
+            )
 
         # 3.5. Реранкинг (если включен)
         if self.reranker and final_results:

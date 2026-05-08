@@ -656,6 +656,89 @@ class ChunkRepository:
                 original_error=e,
             ) from e
 
+    async def get_embeddings_batch(
+        self,
+        chunk_ids: list[int],
+    ) -> dict[int, list[float]]:
+        """
+        Получает эмбеддинги для списка чанков одним запросом.
+
+        Args:
+            chunk_ids: Список ID чанков.
+
+        Returns:
+            dict[int, list[float]]: Словарь {chunk_id: embedding}.
+        """
+        if not chunk_ids:
+            return {}
+
+        try:
+            query = (
+                select(Chunk.id, Chunk.embedding)
+                .where(Chunk.id.in_(chunk_ids))
+                .where(Chunk.embedding.isnot(None))
+            )
+            result = await self.session.execute(query)
+            rows = result.all()
+
+            embeddings = {}
+            for chunk_id, embedding in rows:
+                if embedding is not None:
+                    embeddings[chunk_id] = embedding.tolist()
+
+            logger.debug("embeddings_batch_loaded", requested=len(chunk_ids), found=len(embeddings))
+            return embeddings
+        except Exception as e:
+            logger.error(
+                "embeddings_batch_failed",
+                operation="get_embeddings_batch",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось загрузить эмбеддинги",
+                operation="get_embeddings_batch",
+                original_error=e,
+            ) from e
+
+    async def get_texts_batch(
+        self,
+        chunk_ids: list[int],
+    ) -> dict[int, str]:
+        """
+        Получает тексты для списка чанков одним запросом.
+
+        Args:
+            chunk_ids: Список ID чанков.
+
+        Returns:
+            dict[int, str]: Словарь {chunk_id: text}.
+        """
+        if not chunk_ids:
+            return {}
+
+        try:
+            query = (
+                select(Chunk.id, Chunk.text)
+                .where(Chunk.id.in_(chunk_ids))
+            )
+            result = await self.session.execute(query)
+            rows = result.all()
+
+            texts = {chunk_id: text for chunk_id, text in rows}
+            logger.debug("texts_batch_loaded", requested=len(chunk_ids), found=len(texts))
+            return texts
+        except Exception as e:
+            logger.error(
+                "texts_batch_failed",
+                operation="get_texts_batch",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось загрузить тексты",
+                operation="get_texts_batch",
+                original_error=e,
+            ) from e
+
     async def delete_by_feedback_id(self, feedback_id: int) -> int:
         """
         Удаляет все чанки связанные с отзывом.
