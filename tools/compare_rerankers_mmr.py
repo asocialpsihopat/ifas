@@ -59,8 +59,8 @@ from app.db.database import async_sessionmaker, create_async_engine
 from app.db.repositories.repositories import ChunkRepository
 from app.services.bm25_index import BM25Index
 from app.services.chunking import EmbeddingService
+from app.services.search_service import SearchService
 from app.utils.knee import find_knee_point
-from app.utils.text_processing import lemmatize_text
 
 logger = get_logger(__name__)
 
@@ -205,25 +205,30 @@ async def search_hybrid(
     chunk_repo: ChunkRepository,
     bm25_index: BM25Index,
     query: str,
-    top_k: int = 500,
-    rrf_k: int = 60,
-) -> tuple[list[tuple[int, float]], float]:
-    """Выполняет гибридный поиск без реранкера."""
+    session: AsyncSession,
+    top_k: int = 50,
+) -> tuple[list[tuple[int, float]], float, int | None]:
+    """Выполняет гибридный поиск без реранкера через SearchService (mode=analytics)."""
     start = time.perf_counter()
 
-    embedding = await embedding_service.embed_text(query)
-    vector_results = []
-    if embedding:
-        candidates = await chunk_repo.search_by_embedding_with_scores(embedding, top_k=500)
-        vector_results = [(c.id, score) for c, score in candidates]
+    search_service = SearchService(
+        chunk_repository=chunk_repo,
+        bm25_index=bm25_index,
+        embedding_service=embedding_service,
+        reranker=None,
+    )
 
-    query_lemma = lemmatize_text(query)
-    bm25_results = bm25_index.search(query_lemma, top_k=500)
+    result = await search_service.search(
+        query=query,
+        session=session,
+        mode="analytics",
+        top_k=top_k,
+    )
 
-    results = rrf_fusion(vector_results, bm25_results, k=rrf_k, limit=top_k)
     elapsed_ms = (time.perf_counter() - start) * 1000
 
-    return results, elapsed_ms
+    results = [(item["id"], item["score"]) for item in result.items]
+    return results, elapsed_ms, result.cutoff_index
 
 
 async def search_with_reranker(
@@ -232,46 +237,30 @@ async def search_with_reranker(
     bm25_index: BM25Index,
     reranker: Any,
     query: str,
-    top_k: int = 500,
-    rrf_k: int = 60,
-    rerank_limit: int = 50,
-) -> tuple[list[tuple[int, float]], float]:
-    """Выполняет гибридный поиск с реранкером."""
+    session: AsyncSession,
+    top_k: int = 50,
+) -> tuple[list[tuple[int, float]], float, int | None]:
+    """Выполняет гибридный поиск с реранкером через SearchService (mode=analytics)."""
     start = time.perf_counter()
 
-    embedding = await embedding_service.embed_text(query)
-    vector_results = []
-    if embedding:
-        candidates = await chunk_repo.search_by_embedding_with_scores(embedding, top_k=500)
-        vector_results = [(c.id, score) for c, score in candidates]
+    search_service = SearchService(
+        chunk_repository=chunk_repo,
+        bm25_index=bm25_index,
+        embedding_service=embedding_service,
+        reranker=reranker,
+    )
 
-    query_lemma = lemmatize_text(query)
-    bm25_results = bm25_index.search(query_lemma, top_k=500)
-
-    hybrid_results = rrf_fusion(vector_results, bm25_results, k=rrf_k, limit=500)
-
-    if hybrid_results and reranker:
-        rerank_candidates = hybrid_results[:rerank_limit]
-        texts = []
-        chunk_id_map = {}
-
-        for idx, (chunk_id, _) in enumerate(rerank_candidates):
-            chunk = await chunk_repo.get_by_id(chunk_id)
-            if chunk:
-                texts.append(chunk.text)
-                chunk_id_map[idx] = chunk_id
-
-        if texts:
-            ranked = await reranker.rerank(query, texts)
-            new_results = []
-            for idx, new_score in ranked:
-                if idx < len(texts):
-                    orig_chunk_id = chunk_id_map[idx]
-                    new_results.append((orig_chunk_id, new_score))
-            hybrid_results = new_results[:top_k]
+    result = await search_service.search(
+        query=query,
+        session=session,
+        mode="analytics",
+        top_k=top_k,
+    )
 
     elapsed_ms = (time.perf_counter() - start) * 1000
-    return hybrid_results[:top_k], elapsed_ms
+
+    results = [(item["id"], item["score"]) for item in result.items]
+    return results, elapsed_ms, result.cutoff_index
 
 
 async def main() -> None:
@@ -327,12 +316,14 @@ async def main() -> None:
             print(f"\n{'=' * 80}")
             print("Метод: Без реранкера (только hybrid RRF)")
             print(f"{'=' * 80}")
-            res, elapsed = await search_hybrid(
-                embedding_service, chunk_repo, bm25_index, args.query
+            res, elapsed, cutoff = await search_hybrid(
+                embedding_service, chunk_repo, bm25_index, args.query, session
             )
             print(f"Время: {elapsed:.1f} мс")
+            if cutoff is not None:
+                print(f"--- Knee point: {cutoff} ---")
             hybrid_results = res
-            results.append(("Без реранкера", elapsed, res))
+            results.append(("Без реранкера", elapsed, res, cutoff))
 
         if "flashrank-tiny" in methods:
             print(f"\n{'=' * 80}")
@@ -340,16 +331,19 @@ async def main() -> None:
             print(f"{'=' * 80}")
             try:
                 reranker = get_reranker("flashrank-tiny")
-                res, elapsed = await search_with_reranker(
+                res, elapsed, cutoff = await search_with_reranker(
                     embedding_service,
                     chunk_repo,
                     bm25_index,
                     reranker,
                     args.query,
-                    rerank_limit=args.rerank_limit,
+                    session,
+                    top_k=args.rerank_limit,
                 )
                 print(f"Время: {elapsed:.1f} мс")
-                results.append(("FlashRank TinyBERT", elapsed, res))
+                if cutoff is not None:
+                    print(f"--- Knee point: {cutoff} ---")
+                results.append(("FlashRank TinyBERT", elapsed, res, cutoff))
             except Exception as e:
                 print(f"Ошибка: {e}")
 
@@ -359,16 +353,19 @@ async def main() -> None:
             print(f"{'=' * 80}")
             try:
                 reranker = get_reranker("flashrank-minilm")
-                res, elapsed = await search_with_reranker(
+                res, elapsed, cutoff = await search_with_reranker(
                     embedding_service,
                     chunk_repo,
                     bm25_index,
                     reranker,
                     args.query,
-                    rerank_limit=args.rerank_limit,
+                    session,
+                    top_k=args.rerank_limit,
                 )
                 print(f"Время: {elapsed:.1f} мс")
-                results.append(("FlashRank MiniLM", elapsed, res))
+                if cutoff is not None:
+                    print(f"--- Knee point: {cutoff} ---")
+                results.append(("FlashRank MiniLM", elapsed, res, cutoff))
             except Exception as e:
                 print(f"Ошибка: {e}")
 
@@ -378,16 +375,19 @@ async def main() -> None:
             print(f"{'=' * 80}")
             try:
                 reranker = get_reranker("flashrank-multi")
-                res, elapsed = await search_with_reranker(
+                res, elapsed, cutoff = await search_with_reranker(
                     embedding_service,
                     chunk_repo,
                     bm25_index,
                     reranker,
                     args.query,
-                    rerank_limit=args.rerank_limit,
+                    session,
+                    top_k=args.rerank_limit,
                 )
                 print(f"Время: {elapsed:.1f} мс")
-                results.append(("FlashRank MultiBERT", elapsed, res))
+                if cutoff is not None:
+                    print(f"--- Knee point: {cutoff} ---")
+                results.append(("FlashRank MultiBERT", elapsed, res, cutoff))
             except Exception as e:
                 print(f"Ошибка: {e}")
 
@@ -397,16 +397,19 @@ async def main() -> None:
             print(f"{'=' * 80}")
             try:
                 reranker = get_reranker("dity")
-                res, elapsed = await search_with_reranker(
+                res, elapsed, cutoff = await search_with_reranker(
                     embedding_service,
                     chunk_repo,
                     bm25_index,
                     reranker,
                     args.query,
-                    rerank_limit=args.rerank_limit,
+                    session,
+                    top_k=args.rerank_limit,
                 )
                 print(f"Время: {elapsed:.1f} мс")
-                results.append(("DiTy", elapsed, res))
+                if cutoff is not None:
+                    print(f"--- Knee point: {cutoff} ---")
+                results.append(("DiTy", elapsed, res, cutoff))
             except Exception as e:
                 print(f"Ошибка: {e}")
 
@@ -421,7 +424,7 @@ async def main() -> None:
         )
         print("-" * 80)
 
-        for name, elapsed, res in results:
+        for name, elapsed, res, cutoff in results:
             if name == "Без реранкера":
                 print(f"{name:<22} | {elapsed:<12.1f} | {'-':<10} | {'-':<10} | {'-':<10}")
             else:
@@ -434,7 +437,7 @@ async def main() -> None:
                 )
 
         all_method_maps = {}
-    for method_name, _, res in results:
+    for method_name, _, res, _cutoff in results:
         all_method_maps[method_name] = {cid: pos for pos, (cid, _) in enumerate(res, 1)}
 
     method_order = [
@@ -445,7 +448,7 @@ async def main() -> None:
         "DiTy",
     ]
 
-    for name, _elapsed, res in results:
+    for name, _elapsed, res, _cutoff in results:
         chunk_ids = [id for id, _ in res[: args.top_k]]
         chunks = await get_chunk_details(chunk_repo, chunk_ids)
 

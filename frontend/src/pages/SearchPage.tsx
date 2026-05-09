@@ -225,7 +225,7 @@ export default function SearchPage() {
       year: filters.year,
       limit,
       offset: (page - 1) * limit,
-      mode: 'quick',
+      mode: 'analytics',
     }),
     enabled: !!q,
   });
@@ -428,11 +428,34 @@ export default function SearchPage() {
             <div className="space-y-4 max-w-3xl mx-auto">
               <div className="text-sm text-gray-500">
                 Найдено: {searchQuery.data?.total_count} чанков
+                {searchQuery.data?.cutoff_index !== null && searchQuery.data?.cutoff_index !== undefined && (
+                  <span className="ml-2 text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
+                    Рекомендуемая граница: позиция {searchQuery.data.cutoff_index + 1}
+                  </span>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4">
-                {searchQuery.data?.items.map(chunk => (
-                  <ChunkCard key={chunk.id} chunk={chunk} colors={config.sentiment} chunkTypeNames={config.chunk_type_names} />
+                {searchQuery.data?.items.map((chunk, idx) => (
+                  <div key={chunk.id}>
+                    <ChunkCard
+                      chunk={chunk}
+                      colors={config.sentiment}
+                      chunkTypeNames={config.chunk_type_names}
+                    />
+                    {searchQuery.data?.cutoff_index !== null &&
+                      searchQuery.data?.cutoff_index !== undefined &&
+                      idx === searchQuery.data.cutoff_index && (
+                        <div className="relative my-2">
+                          <div className="absolute inset-0 flex items-center">
+                            <div className="w-full border-t-2 border-dashed border-amber-400"></div>
+                          </div>
+                          <span className="relative mx-auto flex w-fit text-xs text-amber-600 bg-amber-50 px-2">
+                            Рекомендуемая граница (knee point)
+                          </span>
+                        </div>
+                      )}
+                  </div>
                 ))}
               </div>
 

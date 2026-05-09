@@ -24,4 +24,5 @@ export interface ChunkSearchItem {
 export interface SearchResponse {
   total_count: number;
   items: ChunkSearchItem[];
+  cutoff_index: number | null;
 }
