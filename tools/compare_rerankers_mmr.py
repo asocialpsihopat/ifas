@@ -422,8 +422,12 @@ async def main() -> None:
         chunks = await get_chunk_details(chunk_repo, chunk_ids)
 
         # Knee detection
+        from app.core.config import get_app_settings
+        knee_config = get_app_settings().reranker.get("knee", {})
+        sensitivity = knee_config.get("sensitivity", 0.5)
+        early_bias = knee_config.get("early_bias", 0.3)
         scores = [score for _, score in res[:args.top_k]]
-        cutoff_index = find_knee_point(scores)
+        cutoff_index = find_knee_point(scores, sensitivity=sensitivity, early_bias=early_bias)
 
         print(f"\n=== {name} (топ {args.top_k}) ===")
 

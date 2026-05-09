@@ -1455,3 +1455,31 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ 16 unit-тестов для DFDT
   - ✅ Менее чувствителен к равномерному снижению (std < 0.01 → None)
   - ⚠️ Требуется тестирование на реальных данных с разными паттернами
+
+### AD-075: Vectara Knee Reranking (L-Method + Quality Ratio)
+
+- **Дата**: 2026-05-09
+- **Контекст**: DFDT (из AD-074) анализирует только скорость падения скоров. Для разных запросов
+  распределение скоров может сильно отличаться — нужен более универсальный метод.
+- **Решение**:
+  - Заменён алгоритм на Vectara Knee Reranking (L-Method + Quality Ratio)
+  - Источник: Vectara Documentation (https://docs.vectara.com/docs/api-reference/search-apis/knee-detection)
+  - L-Method использует глобальный регрессионный анализ:
+    1. Для каждой точки k: аппроксимация слева и справа линейной регрессией
+    2. Точка с минимальной общей ошибкой — кандидат на колено
+  - Quality Ratio: `pre_knee_avg / (post_knee_avg + epsilon)`
+  - Decay Factor: `normalized[k] / normalized[0]`
+  - Условие: `quality_ratio > (2.0 - sensitivity) AND decay_factor < (0.5 + 0.5 * early_bias)`
+  - Конфигурация в settings.yaml:
+    ```yaml
+    reranker:
+      knee:
+        sensitivity: 0.5  # порог Quality Ratio (0.0 = строже, 1.0 = мягче)
+        early_bias: 0.3  # штраф за позднее колено
+    ```
+
+- **Последствия**:
+  - ✅ L-Method адаптируется к разным распределениям скоров
+  - ✅ Vectara — industry-standard решение (используется в production)
+  - ✅ 14 unit-тестов для Vectara
+  - ✅ Параметры читаются из конфига (не хардкод)

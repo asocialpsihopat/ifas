@@ -194,24 +194,29 @@ reranker:
     sensitivity: 1.0
 ```
 
-### Knee Detection (2026-05-09, обновлено: DFDT)
+### Knee Detection (2026-05-09, обновлено: Vectara)
 
 Автоматическое определение порога релевантности (точка "колена"):
 
-**Алгоритм DFDT** (Discrete First Derivative Thresholding):
-- Источник: Antunes et al., IEEE BigDataService 2018
-- В отличие от Kneedle, работает на монотонно убывающих данных
+**Алгоритм Vectara Knee Reranking** (L-Method + Quality Ratio):
+- Источник: Vectara Documentation (https://docs.vectara.com/docs/api-reference/search-apis/knee-detection)
+- L-Method использует глобальный регрессионный анализ для поиска точки раздела
 - Алгоритм:
-  1. Нормализация скоров в [0, 1]
-  2. Вычисление дискретной первой производной (разницы между соседними)
-  3. Порог: `threshold = -sensitivity * std(differences)`
-  4. Возврат позиции с максимальным падением, если `min_diff < threshold`
-  5. Доп. проверка: `pre_knee_avg > post_knee_avg`
+  1. Для каждой точки k: аппроксимация слева и справа линейной регрессией
+  2. Точка с минимальной общей ошибкой — кандидат на колено
+  3. Quality Ratio: `pre_knee_avg / (post_knee_avg + epsilon)`
+  4. Decay Factor: `normalized[k] / normalized[0]`
+  5. Условие: `quality_ratio > (2.0 - sensitivity) AND decay_factor < (0.5 + 0.5 * early_bias)`
 
-**Параметры:**
-- `sensitivity`: 1.0 по умолчанию (0.5 = чувствительнее, 5.0 = строже)
-- Результат: `cutoff_index` — позиция после которой результаты считаются шумными
-- Если std(differences) < 0.01 → возвращает None (равномерное снижение)
+**Параметры** (config/settings.yaml):
+```yaml
+reranker:
+  knee:
+    sensitivity: 0.5  # порог Quality Ratio (0.0 = строже, 1.0 = мягче)
+    early_bias: 0.3    # штраф за позднее колено (0.0 = без штрафа, 1.0 = максимальный)
+```
+- `sensitivity`: 0.5 по умолчанию (выше = строже фильтр Quality Ratio)
+- `early_bias`: 0.3 по умолчанию (выше = склонность к раннему отсечению)
 
 **API:**
 - `GET /api/search?auto_cutoff=true` — автоматически обрезает до knee point

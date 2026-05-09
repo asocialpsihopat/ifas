@@ -330,14 +330,16 @@ class SearchService:
         if final_results:
             scores = [score for _, score in final_results[:top_k]]
             knee_config = get_app_settings().reranker.get("knee", {})
-            sensitivity = knee_config.get("sensitivity", 1.0)
-            cutoff_index = find_knee_point(scores, sensitivity=sensitivity)
+            sensitivity = knee_config.get("sensitivity", 0.5)
+            early_bias = knee_config.get("early_bias", 0.3)
+            cutoff_index = find_knee_point(scores, sensitivity=sensitivity, early_bias=early_bias)
             if cutoff_index:
                 logger.info(
                     "knee_detected",
                     query=query[:50],
                     cutoff_index=cutoff_index,
                     sensitivity=sensitivity,
+                    early_bias=early_bias,
                 )
 
         # 4. Применяем фильтры
