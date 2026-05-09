@@ -87,8 +87,14 @@ Instruction prefix добавляется к тексту чанка перед 
 | Модель | Скорость | Качество | Описание |
 |--------|----------|----------|-----------|
 | `Ms-MiniLM-L12-H384-v1` | ~0.3 сек/документ | Среднее | FlashRank (рекомендуется для CPU) |
-| `DiTy/cross-encoder-russian-msmarco` | ~2-5 сек/документ | Выше на русском | Russian BERT |
+| `DiTy/cross-encoder-russian-msmarco` | ~2-5 сек/документ | Выше на русском | ONNX-оптимизирован (2026-05-09) |
 | ~~`Qwen/Qwen3-Reranker-0.6B`~~ | ~~27+ сек/документ~~ | ~~Высокое~~ | ~~Удалён (требует GPU)~~ |
+
+### ONNX-оптимизация DiTy (2026-05-09)
+- Бэкенд: `backend="onnx"` в CrossEncoder
+- Provider: `CPUExecutionProvider` с `intra_op_num_threads=2`
+- Зависимость: `sentence-transformers[onnx]`
+- Кэш: `/home/appuser/.cache/huggingface/`
 
 ### Интеграция
 - Реранкинг выполняется в `SearchService.search()` после RRF и перед фильтрами
@@ -158,7 +164,8 @@ reranker:
 ### Реализации
 - **FlashRank**: ONNX Runtime, работает на CPU (~0.3 сек/документ)
   - Модели: TinyBERT-L-2-v2 (4MB), MiniLM-L-12-v2 (34MB), MultiBERT-L-12 (150MB)
-- **DiTy**: sentence-transformers, лучше на русском (~17 сек на 100 кандидатах)
+- **DiTy**: ONNX-оптимизированный sentence-transformers (~2-5 сек на 50 кандидатах)
+  - Бэкенд: `backend="onnx"` + `CPUExecutionProvider(intra_op_num_threads=2)`
   - Модель: DiTy/cross-encoder-russian-msmarco
 
 ### MMR и бонус длины (2026-05-09)

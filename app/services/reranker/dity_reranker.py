@@ -1,7 +1,7 @@
 """
 Реализация реранкера на базе DiTy/cross-encoder-russian-msmarco.
 
-Использует sentence-transformers CrossEncoder с российской моделью.
+Использует sentence-transformers CrossEncoder с ONNX-бэкендом для ускорения инференса.
 """
 
 import asyncio
@@ -22,8 +22,8 @@ class DiTyReranker(BaseReranker):
     """
     Реализация реранкера с использованием DiTy Russian MS MARCO.
 
-    Использует sentence-transformers CrossEncoder с российской моделью,
-    обученной на русскоязычных данных MS MARCO.
+    Использует ONNX-бэкенд sentence-transformers для ускорения инференса на CPU.
+    При первом запуске модель автоматически конвертируется в ONNX и кэшируется.
 
     Attributes:
         model_name: Название модели на HuggingFace.
@@ -38,7 +38,7 @@ class DiTyReranker(BaseReranker):
         device: str = "cpu",
     ) -> None:
         """
-        Инициализирует реранкер.
+        Инициализирует реранкер с ONNX-бэкендом.
 
         Args:
             model_name: Название модели на HuggingFace.
@@ -52,12 +52,16 @@ class DiTyReranker(BaseReranker):
         self.device = device
         self.timeout = 120.0
 
-        logger.info("loading_reranker_model", model=model_name, backend="sentence-transformers")
+        logger.info("loading_reranker_model", model=model_name, backend="onnx")
 
         self.model = CrossEncoder(
             model_name_or_path=model_name,
+            backend="onnx",
             max_length=max_length,
-            device=device,
+            model_kwargs={
+                "provider": "CPUExecutionProvider",
+                "provider_options": {"intra_op_num_threads": 2},
+            },
         )
 
         logger.info("reranker_model_loaded", model=model_name)

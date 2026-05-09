@@ -5,7 +5,6 @@
 (flashrank, sentence_transformers), которые могут не быть установлены в тестовом окружении.
 """
 
-import asyncio
 import sys
 from unittest.mock import MagicMock
 
@@ -214,3 +213,29 @@ class TestDiTyReranker:
         result = await reranker.rerank("query", ["doc0"])
 
         assert result == []
+
+    def test_onnx_backend_configuration(self):
+        """Тест: DiTyReranker инициализируется с ONNX-бэкендом и CPUExecutionProvider."""
+        import sys
+        from unittest.mock import MagicMock
+
+        mock_cross_encoder_class = MagicMock()
+        mock_cross_encoder_instance = MagicMock()
+        mock_cross_encoder_class.return_value = mock_cross_encoder_instance
+
+        mock_st = MagicMock()
+        mock_st.CrossEncoder = mock_cross_encoder_class
+
+        with pytest.MonkeyPatch.context() as monkey:
+            monkey.setitem(sys.modules, "sentence_transformers", mock_st)
+
+            from app.services.reranker.dity_reranker import DiTyReranker
+
+            reranker = DiTyReranker()
+            _ = reranker.model
+
+            call_kwargs = mock_cross_encoder_class.call_args.kwargs
+
+            assert call_kwargs.get("backend") == "onnx"
+            assert call_kwargs.get("model_kwargs", {}).get("provider") == "CPUExecutionProvider"
+            assert call_kwargs["model_kwargs"]["provider_options"]["intra_op_num_threads"] == 2

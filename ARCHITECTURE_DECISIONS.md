@@ -1483,3 +1483,22 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Vectara — industry-standard решение (используется в production)
   - ✅ 14 unit-тестов для Vectara
   - ✅ Параметры читаются из конфига (не хардкод)
+
+### AD-076: ONNX-оптимизация DiTy реранкера
+
+- **Дата**: 2026-05-09
+- **Контекст**: DiTy/cross-encoder-russian-msmarco работает медленно на CPU (~20с первый запуск, 13-15с повторный).
+  Нужно ускорить инференс без использования GPU.
+- **Решение**:
+  - Использован ONNX-бэкенд sentence-transformers с CPUExecutionProvider
+  - Ограничены потоки: `intra_op_num_threads=2` для изоляции от других процессов на VPS
+  - Зависимость: `sentence-transformers[onnx]>=3.0.0`
+  - При первом запуске модель автоматически конвертируется в ONNX и кэшируется
+  - Кэш: `/home/appuser/.cache/huggingface/` (volume в docker-compose)
+
+- **Последствия**:
+  - Ожидаемое ускорение: ~20с → 2-5с на 50 документах
+  - ✅ ONNX-бэкенд активирован в dity_reranker.py
+  - ✅ CPUExecutionProvider с 2 потоками
+  - ✅ Unit-тест для проверки конфигурации
+  - ⚠️ Требуется замер в Docker после пересборки образа
