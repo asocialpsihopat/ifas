@@ -254,17 +254,22 @@ class SearchService:
         bm25_results = self.bm25_index.search(query_lemma, top_k=500)
 
         # 3. RRF объединение
-        final_results = self._rrf_fusion(
-            vector_results, bm25_results, limit=top_k if mode == "quick" else 500
-        )
-
         mmr_config = self._get_mmr_config()
-        mmr_enabled = mmr_config.get("top_k", 30) < 500
+        mmr_enabled = mmr_config.get("top_k", 50) < 500
+
+        preselection_top = mmr_config.get("preselection_top", 150)
+        mmr_top_k = mmr_config.get("top_k", 50)
+
+        final_results = self._rrf_fusion(
+            vector_results, bm25_results, limit=top_k if mode == "quick" else preselection_top
+        )
 
         mmr_time_ms = 0
         length_bonus_time_ms = 0
 
         if mmr_enabled:
+            # Двухпроходная схема: сначала preselection, затем MMR
+            # Шаг 1: бонус длины для preselection_top кандидатов
             length_start = time.time()
             final_results = await self._apply_length_bonus(
                 final_results,
@@ -273,20 +278,22 @@ class SearchService:
             )
             length_bonus_time_ms = round((time.time() - length_start) * 1000)
 
+            # Шаг 2: MMR с top_k из preselection
             mmr_start = time.time()
             final_results = await self._apply_mmr(
                 final_results,
                 embedding if embedding else [],
                 session,
                 lambda_param=mmr_config.get("lambda", 0.6),
-                top_k=mmr_config.get("top_k", 30),
+                top_k=mmr_top_k,
             )
             mmr_time_ms = round((time.time() - mmr_start) * 1000)
 
             logger.info(
                 "mmr_applied",
                 query=query[:50],
-                original_candidates=mmr_config.get("top_k", 30),
+                preselection=preselection_top,
+                mmr_top_k=mmr_top_k,
                 selected=len(final_results),
                 length_bonus_ms=length_bonus_time_ms,
                 mmr_ms=mmr_time_ms,

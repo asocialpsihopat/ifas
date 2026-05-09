@@ -40,7 +40,7 @@ Options:
     --query TEXT        Текст запроса (обязательно)
     --top-k INT         Количество результатов (по умолчанию 10)
     --rrf-k INT         Константа k для RRF (по умолчанию 60)
-    --rerank-limit INT  Количество чанков для реранкинга (по умолчанию 20)
+    --rerank-limit INT  Количество чанков для реранкинга (по умолчанию 50)
     --verbose           Выводить полный текст чанков
     --methods LIST      Методы через запятую: none,flashrank-tiny,flashrank-minilm,flashrank-multi,dity
 """
@@ -234,7 +234,7 @@ async def search_with_reranker(
     query: str,
     top_k: int = 500,
     rrf_k: int = 60,
-    rerank_limit: int = 20,
+    rerank_limit: int = 50,
 ) -> tuple[list[tuple[int, float]], float]:
     """Выполняет гибридный поиск с реранкером."""
     start = time.perf_counter()
@@ -279,7 +279,7 @@ async def main() -> None:
     parser.add_argument("--query", required=True, help="Текст запроса")
     parser.add_argument("--top-k", type=int, default=30, help="Количество результатов")
     parser.add_argument("--rrf-k", type=int, default=60, help="Константа k для RRF")
-    parser.add_argument("--rerank-limit", type=int, default=20, help="Количество чанков для реранкинга")
+    parser.add_argument("--rerank-limit", type=int, default=50, help="Количество чанков для реранкинга")
     parser.add_argument("--verbose", action="store_true", help="Выводить полный текст")
     parser.add_argument(
         "--methods",

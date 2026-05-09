@@ -177,7 +177,8 @@ reranker:
   instruction: "Given a question about a festival, assess whether the following attendee feedback passage is relevant to answering it"
   mmr:
     lambda: 0.6  # баланс между релевантностью и разнообразием (0-1)
-    top_k: 30  # количество кандидатов после MMR
+    top_k: 50  # количество кандидатов после MMR
+    preselection_top: 150  # количество кандидатов до MMR (двухпроходная схема)
     length_bonus: true  # включить бонус за длину
     length_threshold: 50  # порог для расчёта бонуса (символов)
   knee:
