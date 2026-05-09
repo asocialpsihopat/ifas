@@ -1,8 +1,14 @@
 """
 Утилита для определения точки колена (knee point) в данных.
 
-Использует алгоритм Kneedle (Satopaa et al., 2011) для автоматического
+Использует DFDT (Discrete First Derivative Thresholding) для автоматического
 определения порога релевантности в отсортированных результатах поиска.
+
+Алгоритм DFDT:
+    Antunes, M., Gomes, D., & Aguiar, R. (2018). Knee/Elbow estimation based on first derivative threshold.
+    IEEE BigDataService. DOI: 10.1109/BigDataService.2018.00042
+
+DFDT входит в стандартные библиотеки knee-detection наравне с Kneedle и L-Method.
 """
 
 from collections.abc import Sequence
@@ -10,39 +16,34 @@ from collections.abc import Sequence
 
 def find_knee_point(scores: Sequence[float], sensitivity: float = 1.0) -> int | None:
     """
-    Находит точку колена в отсортированных по убыванию значениях.
+    Находит точку колена с помощью DFDT (Discrete First Derivative Thresholding).
 
-    Алгоритм Kneedle (упрощённая версия):
-    1. Нормализует значения в диапазон [0, 1].
-    2. Строит точки (x=i/n, y=normalized_score[i]).
-    3. Вычисляет разницу между линией от первой до последней точки
-       и фактическим значением в каждой точке.
-    4. Точка с максимальной разницей — колено.
+    Алгоритм:
+    1. Нормализовать скоры в диапазон [0, 1].
+    2. Вычислить дискретную первую производную (разницы между соседними точками).
+    3. Найти точку с максимальной скоростью падения (минимальная производная).
+    4. Проверить пороговое значение: если min_diff < -sensitivity * std(differences)
+       и есть значимое падение, вернуть позицию.
 
     Args:
-        scores: Список скоров, отсортированный по убыванию.
-        sensitivity: Чувствительность ( multiplier для порога разницы).
-            Большее значение = менее чувствительный (находит только явные колени).
-            Меньшее значение = более чувствительный (находит плавные перегибы).
-            Рекомендуемое значение: 0.5 - 2.0.
+        scores: Список скоров, отсортированных по убыванию.
+        sensitivity: Множитель для порога (по умолчанию 1.0).
+            Меньшее значение = более чувствительный (находит больше колен).
+            Большее значение = менее чувствительный (находит только явные перегибы).
 
     Returns:
-        int | None: Индекс точки колена (не включительно).
-        Например, если колено после второго элемента, возвращает 2.
-        None, если колено не обнаружено (все значения примерно одинаковы).
+        int | None: Индекс последнего значимого результата (точка колена).
+        Например, если колено после пятого элемента, возвращает 5.
+        None, если колено не обнаружено.
 
     Examples:
-        >>> find_knee_point([0.9, 0.8, 0.1, 0.05])
-        2
-        >>> find_knee_point([0.9, 0.7, 0.5, 0.3])
-        None
-        >>> find_knee_point([0.5, 0.5, 0.5])
+        >>> find_knee_point([0.94, 0.88, 0.85, 0.57, 0.56, 0.07])
+        5
+        >>> find_knee_point([0.9, 0.7, 0.5, 0.3, 0.1])
         None
     """
-    if not scores or len(scores) < 3:
+    if len(scores) < 3:
         return None
-
-    n = len(scores)
 
     min_score = min(scores)
     max_score = max(scores)
@@ -52,28 +53,35 @@ def find_knee_point(scores: Sequence[float], sensitivity: float = 1.0) -> int | 
 
     normalized = [(s - min_score) / (max_score - min_score) for s in scores]
 
-    y_first = normalized[0]
-    y_last = normalized[-1]
+    differences = [normalized[i + 1] - normalized[i] for i in range(len(normalized) - 1)]
 
-    diffs = []
-    for i in range(n):
-        expected = y_first + (y_last - y_first) * (i / (n - 1)) if n > 1 else y_first
-        diff = normalized[i] - expected
-        diffs.append(diff)
-
-    max_diff = max(diffs) if diffs else 0.0
-    threshold = 0.05 * sensitivity
-
-    knee_idx = None
-    for i, diff in enumerate(diffs):
-        if diff > threshold:
-            knee_idx = i + 1
-            break
-
-    if max_diff < threshold:
+    if not differences:
         return None
 
-    return knee_idx
+    mean_diff = sum(differences) / len(differences)
+    variance = sum((d - mean_diff) ** 2 for d in differences) / len(differences)
+    std_diff = variance**0.5
+
+    if std_diff < 0.01:
+        return None
+
+    threshold = -sensitivity * std_diff
+
+    min_diff = min(differences)
+
+    if min_diff < threshold:
+        knee_index = differences.index(min_diff) + 1
+
+        if knee_index < len(scores):
+            pre_knee_sum = sum(normalized[:knee_index])
+            post_knee_sum = sum(normalized[knee_index:])
+            pre_knee_avg = pre_knee_sum / knee_index if knee_index > 0 else 0
+            post_knee_avg = post_knee_sum / (len(normalized) - knee_index) if knee_index < len(normalized) else 0
+
+            if pre_knee_avg > post_knee_avg:
+                return knee_index
+
+    return None
 
 
 def suggest_cutoff(scores: Sequence[float], top_k: int = 30) -> int | None:
@@ -91,8 +99,8 @@ def suggest_cutoff(scores: Sequence[float], top_k: int = 30) -> int | None:
         None, если нет явного колена.
 
     Examples:
-        >>> suggest_cutoff([0.9, 0.8, 0.1, 0.05, 0.01])
-        3
+        >>> suggest_cutoff([0.94, 0.88, 0.85, 0.57, 0.56, 0.07])
+        5
     """
     limited_scores = scores[:top_k]
     knee = find_knee_point(limited_scores)
