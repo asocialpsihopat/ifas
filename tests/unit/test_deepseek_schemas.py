@@ -61,7 +61,6 @@ class TestChunkResponse:
         chunk = ChunkResponse(chunk_type="test", text="text", sentiment=0.0)
 
 
-
 class TestAnswerDetailResponse:
     """Тесты для AnswerDetailResponse модели."""
 

@@ -69,25 +69,20 @@ def _create_search_service(reranker=None):
     # Настраиваем асинхронные моки
     service.embedding_service.embed_text = AsyncMock(return_value=[0.1] * 1024)
     service.bm25_index.search = MagicMock(return_value=[])
-    service.chunk_repository.search_by_embedding_with_scores = AsyncMock(
-        return_value=[]
-    )
+    service.chunk_repository.search_by_embedding_with_scores = AsyncMock(return_value=[])
+
     # Моки для MMR и бонуса длины
     # Возвращаем одинаковые эмбеддинги - тогда MMR выберет по score
     def mock_get_embeddings(chunk_ids):
         return {cid: [0.5] * 1024 for cid in chunk_ids}
 
-    service.chunk_repository.get_embeddings_batch = AsyncMock(
-        side_effect=mock_get_embeddings
-    )
+    service.chunk_repository.get_embeddings_batch = AsyncMock(side_effect=mock_get_embeddings)
 
     # Возвращаем тексты чтобы бонус длины работал
     def mock_get_texts(chunk_ids):
         return {cid: f"text for chunk {cid}" for cid in chunk_ids}
 
-    service.chunk_repository.get_texts_batch = AsyncMock(
-        side_effect=mock_get_texts
-    )
+    service.chunk_repository.get_texts_batch = AsyncMock(side_effect=mock_get_texts)
 
     return service
 
@@ -229,9 +224,7 @@ class TestSearchServiceWithoutReranker:
         test_results = [(1, 0.5), (2, 0.3), (3, 0.2)]
 
         with patch.object(service, "_rrf_fusion", return_value=test_results):
-            service.chunk_repository.get_by_id = AsyncMock(
-                side_effect=[chunk1, chunk2, chunk3]
-            )
+            service.chunk_repository.get_by_id = AsyncMock(side_effect=[chunk1, chunk2, chunk3])
 
             with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
                 mock_topic_repo = MagicMock()
@@ -285,9 +278,7 @@ class TestRerankerErrorHandling:
 
         service.embedding_service.embed_text = AsyncMock(return_value=[0.1] * 1024)
         service.bm25_index.search = MagicMock(return_value=[])
-        service.chunk_repository.search_by_embedding_with_scores = AsyncMock(
-            return_value=[]
-        )
+        service.chunk_repository.search_by_embedding_with_scores = AsyncMock(return_value=[])
         # Моки для MMR
         service.chunk_repository.get_texts_batch = AsyncMock(return_value={1: "test"})
         service.chunk_repository.get_embeddings_batch = AsyncMock(return_value={1: [0.5] * 1024})

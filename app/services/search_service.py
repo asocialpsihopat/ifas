@@ -362,15 +362,17 @@ class SearchService:
             chunk = await self.chunk_repository.get_by_id(chunk_id)
             if chunk:
                 topics = await topic_repo.get_by_chunk_id(chunk_id)
-                items.append({
-                    "id": chunk.id,
-                    "text": chunk.text,
-                    "chunk_type": chunk.chunk_type,
-                    "sentiment": chunk.sentiment,
-                    "topics": topics,
-                    "feedback_id": chunk.feedback_id,
-                    "score": score,
-                })
+                items.append(
+                    {
+                        "id": chunk.id,
+                        "text": chunk.text,
+                        "chunk_type": chunk.chunk_type,
+                        "sentiment": chunk.sentiment,
+                        "topics": topics,
+                        "feedback_id": chunk.feedback_id,
+                        "score": score,
+                    }
+                )
 
         elapsed = round(time.time() - start_time, 2)
         logger.info(
@@ -433,9 +435,7 @@ class SearchService:
             score = 1 / (rrf_k + rank_v) + 1 / (rrf_k + rank_b)
             rrf_scores[chunk_id] = score
 
-        sorted_results = sorted(
-            rrf_scores.items(), key=lambda x: x[1], reverse=True
-        )
+        sorted_results = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
         return sorted_results[:limit]
 
     def _apply_filters(

@@ -279,7 +279,9 @@ async def main() -> None:
     parser.add_argument("--query", required=True, help="Текст запроса")
     parser.add_argument("--top-k", type=int, default=30, help="Количество результатов")
     parser.add_argument("--rrf-k", type=int, default=60, help="Константа k для RRF")
-    parser.add_argument("--rerank-limit", type=int, default=50, help="Количество чанков для реранкинга")
+    parser.add_argument(
+        "--rerank-limit", type=int, default=50, help="Количество чанков для реранкинга"
+    )
     parser.add_argument("--verbose", action="store_true", help="Выводить полный текст")
     parser.add_argument(
         "--methods",
@@ -339,8 +341,12 @@ async def main() -> None:
             try:
                 reranker = get_reranker("flashrank-tiny")
                 res, elapsed = await search_with_reranker(
-                    embedding_service, chunk_repo, bm25_index, reranker,
-                    args.query, rerank_limit=args.rerank_limit
+                    embedding_service,
+                    chunk_repo,
+                    bm25_index,
+                    reranker,
+                    args.query,
+                    rerank_limit=args.rerank_limit,
                 )
                 print(f"Время: {elapsed:.1f} мс")
                 results.append(("FlashRank TinyBERT", elapsed, res))
@@ -354,8 +360,12 @@ async def main() -> None:
             try:
                 reranker = get_reranker("flashrank-minilm")
                 res, elapsed = await search_with_reranker(
-                    embedding_service, chunk_repo, bm25_index, reranker,
-                    args.query, rerank_limit=args.rerank_limit
+                    embedding_service,
+                    chunk_repo,
+                    bm25_index,
+                    reranker,
+                    args.query,
+                    rerank_limit=args.rerank_limit,
                 )
                 print(f"Время: {elapsed:.1f} мс")
                 results.append(("FlashRank MiniLM", elapsed, res))
@@ -369,8 +379,12 @@ async def main() -> None:
             try:
                 reranker = get_reranker("flashrank-multi")
                 res, elapsed = await search_with_reranker(
-                    embedding_service, chunk_repo, bm25_index, reranker,
-                    args.query, rerank_limit=args.rerank_limit
+                    embedding_service,
+                    chunk_repo,
+                    bm25_index,
+                    reranker,
+                    args.query,
+                    rerank_limit=args.rerank_limit,
                 )
                 print(f"Время: {elapsed:.1f} мс")
                 results.append(("FlashRank MultiBERT", elapsed, res))
@@ -384,8 +398,12 @@ async def main() -> None:
             try:
                 reranker = get_reranker("dity")
                 res, elapsed = await search_with_reranker(
-                    embedding_service, chunk_repo, bm25_index, reranker,
-                    args.query, rerank_limit=args.rerank_limit
+                    embedding_service,
+                    chunk_repo,
+                    bm25_index,
+                    reranker,
+                    args.query,
+                    rerank_limit=args.rerank_limit,
                 )
                 print(f"Время: {elapsed:.1f} мс")
                 results.append(("DiTy", elapsed, res))
@@ -398,7 +416,9 @@ async def main() -> None:
 
         hybrid_map = build_hybrid_position_map(hybrid_results) if hybrid_results else {}
 
-        print(f"{'Метод':<22} | {'Время (мс)':<12} | {'В топ-50':<10} | {'В топ-100':<10} | {'Ср. сдвиг':<10}")
+        print(
+            f"{'Метод':<22} | {'Время (мс)':<12} | {'В топ-50':<10} | {'В топ-100':<10} | {'Ср. сдвиг':<10}"
+        )
         print("-" * 80)
 
         for name, elapsed, res in results:
@@ -409,29 +429,38 @@ async def main() -> None:
                 top50 = stats["top10_in_top50"]
                 top100 = stats["top10_in_top100"]
                 shift = stats["avg_position_shift"]
-                print(f"{name:<22} | {elapsed:<12.1f} | {top50:<10} | {top100:<10} | {shift:<10.1f}")
+                print(
+                    f"{name:<22} | {elapsed:<12.1f} | {top50:<10} | {top100:<10} | {shift:<10.1f}"
+                )
 
         all_method_maps = {}
     for method_name, _, res in results:
         all_method_maps[method_name] = {cid: pos for pos, (cid, _) in enumerate(res, 1)}
 
-    method_order = ["Без реранкера", "FlashRank TinyBERT", "FlashRank MiniLM", "FlashRank MultiBERT", "DiTy"]
+    method_order = [
+        "Без реранкера",
+        "FlashRank TinyBERT",
+        "FlashRank MiniLM",
+        "FlashRank MultiBERT",
+        "DiTy",
+    ]
 
     for name, _elapsed, res in results:
-        chunk_ids = [id for id, _ in res[:args.top_k]]
+        chunk_ids = [id for id, _ in res[: args.top_k]]
         chunks = await get_chunk_details(chunk_repo, chunk_ids)
 
         # Knee detection
         from app.core.config import get_app_settings
+
         knee_config = get_app_settings().reranker.get("knee", {})
         sensitivity = knee_config.get("sensitivity", 0.5)
         early_bias = knee_config.get("early_bias", 0.3)
-        scores = [score for _, score in res[:args.top_k]]
+        scores = [score for _, score in res[: args.top_k]]
         cutoff_index = find_knee_point(scores, sensitivity=sensitivity, early_bias=early_bias)
 
         print(f"\n=== {name} (топ {args.top_k}) ===")
 
-        for rank, (chunk_id, score) in enumerate(res[:args.top_k], 1):
+        for rank, (chunk_id, score) in enumerate(res[: args.top_k], 1):
             chunk = next((c for c in chunks if c["id"] == chunk_id), None)
             text = chunk["text"][:80] if chunk else ""
 

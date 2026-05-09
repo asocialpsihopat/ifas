@@ -36,6 +36,8 @@ COPY --from=builder /usr/lib/python3/dist-packages /usr/lib/python3/dist-package
 COPY --from=builder /usr/local/bin /usr/local/bin
 COPY --chown=appuser:appuser . .
 
+RUN python3 tools/export_onnx.py
+
 USER appuser
 
 RUN mkdir -p /home/appuser/.cache/huggingface && \

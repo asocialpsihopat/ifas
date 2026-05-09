@@ -96,8 +96,9 @@ class AnalyticsRepository:
                     Chunk.chunk_type,
                 )
                 .select_from(
-                    join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id)
-                    .join(Topic, ChunkTopic.topic_id == Topic.id)
+                    join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id).join(
+                        Topic, ChunkTopic.topic_id == Topic.id
+                    )
                 )
                 .subquery()
             )
@@ -230,8 +231,9 @@ class AnalyticsRepository:
                     func.sum(func.cast(Chunk.chunk_type == "vibe", Integer)).label("vibe"),
                 )
                 .select_from(
-                    join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id)
-                    .join(Topic, ChunkTopic.topic_id == Topic.id)
+                    join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id).join(
+                        Topic, ChunkTopic.topic_id == Topic.id
+                    )
                 )
                 .group_by(Topic.display_name)
                 .subquery()
@@ -312,8 +314,9 @@ class AnalyticsRepository:
                     Chunk.sentiment,
                 )
                 .select_from(
-                    join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id)
-                    .join(Topic, ChunkTopic.topic_id == Topic.id)
+                    join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id).join(
+                        Topic, ChunkTopic.topic_id == Topic.id
+                    )
                 )
                 .where(Chunk.chunk_type == chunk_type)
                 .subquery()
@@ -393,26 +396,17 @@ class AnalyticsRepository:
         """
         try:
             # Используем JOIN с chunk_topics вместо Chunk.topics.contains
-            topic_join = (
-                join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id)
-                .join(Topic, ChunkTopic.topic_id == Topic.id)
+            topic_join = join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id).join(
+                Topic, ChunkTopic.topic_id == Topic.id
             )
             base_filter = Topic.display_name == topic_name
 
-            stmt = (
-                select(Chunk)
-                .select_from(topic_join)
-                .where(base_filter)
-            )
+            stmt = select(Chunk).select_from(topic_join).where(base_filter)
 
             if chunk_type:
                 stmt = stmt.where(Chunk.chunk_type == chunk_type)
 
-            count_stmt = (
-                select(func.count(Chunk.id))
-                .select_from(topic_join)
-                .where(base_filter)
-            )
+            count_stmt = select(func.count(Chunk.id)).select_from(topic_join).where(base_filter)
             if chunk_type:
                 count_stmt = count_stmt.where(Chunk.chunk_type == chunk_type)
 

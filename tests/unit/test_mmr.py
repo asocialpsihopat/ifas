@@ -40,9 +40,7 @@ class TestLengthBonus:
             }
         )
 
-        result = await search_service._apply_length_bonus(
-            candidates, MagicMock(), threshold=50
-        )
+        result = await search_service._apply_length_bonus(candidates, MagicMock(), threshold=50)
 
         result_dict = {chunk_id: score for chunk_id, score in result}
 
@@ -61,9 +59,7 @@ class TestLengthBonus:
             return_value={1: "ABC"}  # 3 символа
         )
 
-        result = await search_service._apply_length_bonus(
-            candidates, MagicMock(), threshold=50
-        )
+        result = await search_service._apply_length_bonus(candidates, MagicMock(), threshold=50)
 
         result_dict = {chunk_id: score for chunk_id, score in result}
 
@@ -79,13 +75,9 @@ class TestLengthBonus:
         """Пустой текст должен получить минимальный weight = 0.7."""
         candidates = [(1, 0.5)]
 
-        search_service.chunk_repository.get_texts_batch = AsyncMock(
-            return_value={1: ""}
-        )
+        search_service.chunk_repository.get_texts_batch = AsyncMock(return_value={1: ""})
 
-        result = await search_service._apply_length_bonus(
-            candidates, MagicMock(), threshold=50
-        )
+        result = await search_service._apply_length_bonus(candidates, MagicMock(), threshold=50)
 
         result_dict = {chunk_id: score for chunk_id, score in result}
 
@@ -100,9 +92,7 @@ class TestLengthBonus:
             return_value={1: "A", 2: "BB", 3: "CCC"}
         )
 
-        result = await search_service._apply_length_bonus(
-            candidates, MagicMock(), threshold=50
-        )
+        result = await search_service._apply_length_bonus(candidates, MagicMock(), threshold=50)
 
         result_ids = {chunk_id for chunk_id, _ in result}
         assert result_ids == {1, 2, 3}
@@ -194,9 +184,7 @@ class TestMMR:
         """При отсутствии эмбеддингов возвращаются первые top_k кандидатов."""
         candidates = [(1, 1.0), (2, 0.9), (3, 0.8), (4, 0.7), (5, 0.6)]
 
-        search_service.chunk_repository.get_embeddings_batch = AsyncMock(
-            return_value={}
-        )
+        search_service.chunk_repository.get_embeddings_batch = AsyncMock(return_value={})
 
         result = await search_service._apply_mmr(
             candidates,

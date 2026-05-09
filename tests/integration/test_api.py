@@ -61,7 +61,6 @@ class TestChunkingService:
         summary_mock.main_topics = ["topic1"]
         summary_mock.writing_style = "narrative"
 
-
         result = MagicMock()
         result.feedback_id = 1
         result.feedback_summary = summary_mock

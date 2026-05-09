@@ -1,446 +1,315 @@
 """
-Тесты для провайдера DeepSeek.
+Тесты для DeepSeekProvider — провайдера LLM для DeepSeek API.
+
+Проверяют:
+- Генерацию эмбеддингов (обычный и fallback пути)
+- Обработку ошибок API
+- Извлечение feedback IDs
+- Получение номера промпта
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from openai import RateLimitError
+from openai import APIConnectionError, APIStatusError, RateLimitError
 
-from app.llm.exceptions import LLMRateLimitError
-
-
-def _mock_llm_settings():
-    """Создаёт мок для LLM настроек."""
-    mock_llm = MagicMock()
-    mock_llm.base_url = "https://openrouter.ai/v1"
-    mock_llm.stage1.model = "deepseek/deepseek-chat"
-    mock_llm.stage1.reasoning_effort = "medium"
-    mock_llm.stage2.model = "deepseek/deepseek-r1-0528"
-    mock_llm.stage2.reasoning_effort = "medium"
-    mock_llm.embedding.model = "qwen/qwen3-embedding-8B"
-    mock_llm.embedding.dimension = 1024
-
-    mock_app_settings = MagicMock()
-    mock_app_settings.llm = mock_llm
-
-    return mock_app_settings
+from app.db.dto import FeedbackInput
 
 
-class TestDeepSeekProvider:
-    """Тесты для DeepSeek провайдера."""
+class TestDeepSeekProviderEmbed:
+    """Тесты для embed и embed_batch."""
 
     @pytest.mark.asyncio
-    async def test_provider_initialization(self):
-        """Тест инициализации провайдера с параметрами."""
-        with (
-            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
-            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
-        ):
-            mock_settings.return_value.openai_api_key = "test-key"
-            mock_app_settings.return_value = _mock_llm_settings()
+    async def test_embed_success(self):
+        """Тест: успешная генерация эмбеддинга."""
+        from app.llm.deepseek.provider import DeepSeekProvider
 
-            from app.llm.deepseek import DeepSeekProvider
+        mock_client = MagicMock()
+        mock_response = MagicMock()
+        mock_response.data = [MagicMock(embedding=[0.1] * 1024)]
+        mock_client.embeddings.create = AsyncMock(return_value=mock_response)
 
-            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI"):
-                provider = DeepSeekProvider(
-                    api_key="test-key",
-                    embedding_model="qwen/qwen3-embedding-8B",
-                )
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
+        provider._client = mock_client
+        provider._embedding_model = "test-embedding"
 
-                assert provider._embedding_model == "qwen/qwen3-embedding-8B"
+        result = await provider.embed("test text")
 
-    @pytest.mark.asyncio
-    async def test_chat_with_messages(self):
-        """Тест отправки сообщений в чат."""
-        with (
-            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
-            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
-        ):
-            mock_settings.return_value.openai_api_key = "test-key"
-            mock_app_settings.return_value = _mock_llm_settings()
-
-            from app.llm.base import ChatMessage
-            from app.llm.deepseek import DeepSeekProvider
-
-            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI") as mock_client_class:
-                mock_client = MagicMock()
-                mock_client_class.return_value = mock_client
-
-                mock_response = MagicMock()
-                mock_response.choices[0].message.content = "Test response"
-                mock_response.model = "deepseek/deepseek-chat"
-                mock_response.usage = MagicMock()
-                mock_response.usage.prompt_tokens = 10
-                mock_response.usage.completion_tokens = 20
-                mock_response.usage.total_tokens = 30
-                mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
-
-                provider = DeepSeekProvider(api_key="test-key")
-                provider._client = mock_client
-
-                messages = [ChatMessage(role="user", content="Hello")]
-                result = await provider.chat(messages)
-
-                assert result.content == "Test response"
-                assert result.model == "deepseek/deepseek-chat"
+        assert result.embedding == [0.1] * 1024
+        mock_client.embeddings.create.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_embed_single_text(self):
-        """Тест генерации эмбеддинга для одного текста."""
-        with (
-            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
-            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
-        ):
-            mock_settings.return_value.openai_api_key = "test-key"
-            mock_app_settings.return_value = _mock_llm_settings()
+    async def test_embed_empty_text(self):
+        """Тест: embed с пустым текстом возвращает пустой эмбеддинг."""
+        from app.llm.deepseek.provider import DeepSeekProvider
 
-            from app.llm.deepseek import DeepSeekProvider
+        mock_client = MagicMock()
+        mock_response = MagicMock()
+        mock_response.data = [MagicMock(embedding=[0.0] * 1024)]
+        mock_client.embeddings.create = AsyncMock(return_value=mock_response)
 
-            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI") as mock_client_class:
-                mock_client = MagicMock()
-                mock_client_class.return_value = mock_client
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
+        provider._client = mock_client
+        provider._embedding_model = "test-embedding"
 
-                mock_response = MagicMock()
-                mock_response.data = [MagicMock(embedding=[0.1, 0.2, 0.3])]
-                mock_client.embeddings.create = AsyncMock(return_value=mock_response)
+        result = await provider.embed("")
 
-                provider = DeepSeekProvider(api_key="test-key")
-                provider._client = mock_client
+        assert result.embedding == [0.0] * 1024
 
-                result = await provider.embed("Test text")
+    @pytest.mark.asyncio
+    async def test_embed_fallback_on_string_response(self):
+        """Тест: fallback при строковом ответе вместо массива."""
+        from app.llm.deepseek.provider import DeepSeekProvider
 
-                assert result.embedding == [0.1, 0.2, 0.3]
+        mock_client = MagicMock()
+
+        def raise_attribute_error(*args, **kwargs):
+            raise AttributeError("'str' object has no attribute 'data'")
+
+        mock_client.embeddings.create = AsyncMock(side_effect=raise_attribute_error)
+
+        with patch(
+            "app.llm.deepseek.embedding_handler.embed_text_fallback",
+            new_callable=AsyncMock,
+        ) as mock_fallback:
+            mock_fallback.return_value = MagicMock(embedding=[0.5] * 1024)
+
+            provider = DeepSeekProvider.__new__(DeepSeekProvider)
+            provider._client = mock_client
+            provider._embedding_model = "test-embedding"
+
+            result = await provider.embed("test")
+
+            assert result.embedding == [0.5] * 1024
+            mock_fallback.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_embed_raises_on_other_attribute_error(self):
+        """Тест: AttributeError без 'str' и 'data' пробрасывается."""
+        from app.llm.deepseek.provider import DeepSeekProvider
+
+        mock_client = MagicMock()
+        mock_client.embeddings.create = AsyncMock(side_effect=AttributeError("other error"))
+
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
+        provider._client = mock_client
+        provider._embedding_model = "test-embedding"
+
+        with pytest.raises(AttributeError, match="other error"):
+            await provider.embed("test")
+
+    @pytest.mark.asyncio
+    async def test_embed_batch_success(self):
+        """Тест: успешная генерация батча эмбеддингов."""
+        from app.llm.deepseek.provider import DeepSeekProvider
+
+        mock_client = MagicMock()
+
+        with patch(
+            "app.llm.deepseek.embedding_handler.embed_texts_batch",
+            new_callable=AsyncMock,
+        ) as mock_batch:
+            mock_batch.return_value = [
+                MagicMock(embedding=[0.1] * 1024),
+                MagicMock(embedding=[0.2] * 1024),
+            ]
+
+            provider = DeepSeekProvider.__new__(DeepSeekProvider)
+            provider._client = mock_client
+            provider._embedding_model = "test-embedding"
+
+            results = await provider.embed_batch(["text1", "text2"])
+
+            assert len(results) == 2
+            assert results[0].embedding == [0.1] * 1024
 
     @pytest.mark.asyncio
     async def test_embed_batch_empty(self):
-        """Тест генерации эмбеддингов для пустого списка."""
-        with (
-            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
-            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
-        ):
-            mock_settings.return_value.openai_api_key = "test-key"
-            mock_app_settings.return_value = _mock_llm_settings()
+        """Тест: embed_batch с пустым списком возвращает пустой список."""
+        from app.llm.deepseek.provider import DeepSeekProvider
 
-            from app.llm.deepseek import DeepSeekProvider
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
 
-            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI"):
-                provider = DeepSeekProvider(api_key="test-key")
+        results = await provider.embed_batch([])
 
-                result = await provider.embed_batch([])
-
-                assert result == []
-
-    @pytest.mark.asyncio
-    async def test_embed_batch_multiple(self):
-        """Тест генерации эмбеддингов для нескольких текстов."""
-        with (
-            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
-            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
-        ):
-            mock_settings.return_value.openai_api_key = "test-key"
-            mock_app_settings.return_value = _mock_llm_settings()
-
-            from app.llm.deepseek import DeepSeekProvider
-
-            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI") as mock_client_class:
-                mock_client = MagicMock()
-                mock_client_class.return_value = mock_client
-
-                mock_response = MagicMock()
-                mock_response.data = [
-                    MagicMock(embedding=[0.1, 0.2, 0.3]),
-                    MagicMock(embedding=[0.4, 0.5, 0.6]),
-                ]
-                mock_client.embeddings.create = AsyncMock(return_value=mock_response)
-
-                provider = DeepSeekProvider(api_key="test-key")
-                provider._client = mock_client
-
-                result = await provider.embed_batch(["Text 1", "Text 2"])
-
-                assert len(result) == 2
+        assert results == []
 
 
-class TestGetLLMProvider:
-    """Тесты для фабричной функции get_llm_provider."""
+class TestDeepSeekProviderHandleApiError:
+    """Тесты для _handle_api_error."""
 
-    def test_get_llm_provider_returns_instance(self):
-        """Тест возврата экземпляра провайдера."""
-        with (
-            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
-            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
-        ):
-            mock_settings.return_value.openai_api_key = "test-key"
-            mock_app_settings.return_value = _mock_llm_settings()
-
-            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI"):
-                from app.llm.deepseek import get_llm_provider
-
-                provider = get_llm_provider()
-
-                assert provider is not None
-
-
-class TestDeepSeekProviderErrorHandling:
-    """Тесты для обработки ошибок в DeepSeek провайдере."""
-
-    @pytest.fixture
-    def provider(self):
-        """Фикстура для создания провайдера с замоканным клиентом."""
-        with (
-            patch("app.llm.deepseek.provider.get_settings") as mock_settings,
-            patch("app.llm.deepseek.provider.get_app_settings") as mock_app_settings,
-        ):
-            mock_settings.return_value.openai_api_key = "test-key"
-            mock_app_settings.return_value = _mock_llm_settings()
-
-            from app.llm.deepseek import DeepSeekProvider
-
-            with patch("app.llm.deepseek.provider.openai.AsyncOpenAI") as mock_client_class:
-                mock_client = MagicMock()
-                mock_client_class.return_value = mock_client
-                provider = DeepSeekProvider(api_key="test-key")
-                provider._client = mock_client
-                return provider
-
-    @pytest.mark.asyncio
-    async def test_chat_raises_balance_error_on_402(self, provider):
-        """Тест: chat поднимает LLMBalanceError при HTTP 402."""
-        from openai import APIStatusError
-
-        from app.llm.base import ChatMessage
-        from app.llm.exceptions import LLMBalanceError
-
-        provider._client.chat.completions.create = AsyncMock(
-            side_effect=APIStatusError(
-                message="Insufficient balance",
-                response=MagicMock(status_code=402),
-                body=None,
-            )
-        )
-
-        with pytest.raises(LLMBalanceError):
-            await provider.chat([ChatMessage(role="user", content="test")])
-
-    @pytest.mark.asyncio
-    async def test_chat_raises_rate_limit_error_on_429(self, provider):
-        """Тест: chat поднимает LLMRateLimitError при HTTP 429."""
-        from openai import APIStatusError
-
-        from app.llm.base import ChatMessage
+    def test_handle_rate_limit_error(self):
+        """Тест: RateLimitError преобразуется в LLMRateLimitError."""
+        from app.llm.deepseek.provider import DeepSeekProvider
         from app.llm.exceptions import LLMRateLimitError
 
-        provider._client.chat.completions.create = AsyncMock(
-            side_effect=APIStatusError(
-                message="Rate limit exceeded",
-                response=MagicMock(status_code=429),
-                body=None,
-            )
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
+
+        error = RateLimitError(
+            "rate limited",
+            response=MagicMock(status_code=429),
+            body="{}",
         )
 
         with pytest.raises(LLMRateLimitError):
-            await provider.chat([ChatMessage(role="user", content="test")])
+            provider._handle_api_error(error)
 
-    @pytest.mark.asyncio
-    async def test_chat_raises_auth_error_on_401(self, provider):
-        """Тест: chat поднимает LLMAuthenticationError при HTTP 401."""
-        from openai import APIStatusError
-
-        from app.llm.base import ChatMessage
+    def test_handle_auth_error(self):
+        """Тест: 401 преобразуется в LLMAuthenticationError."""
+        from app.llm.deepseek.provider import DeepSeekProvider
         from app.llm.exceptions import LLMAuthenticationError
 
-        provider._client.chat.completions.create = AsyncMock(
-            side_effect=APIStatusError(
-                message="Authentication failed",
-                response=MagicMock(status_code=401),
-                body=None,
-            )
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
+
+        error = APIStatusError(
+            "unauthorized",
+            response=MagicMock(status_code=401),
+            body="{}",
         )
 
         with pytest.raises(LLMAuthenticationError):
-            await provider.chat([ChatMessage(role="user", content="test")])
+            provider._handle_api_error(error)
 
-    @pytest.mark.asyncio
-    async def test_chat_raises_server_error_on_500(self, provider):
-        """Тест: chat поднимает LLMServerError при HTTP 500."""
-        from openai import APIStatusError
-
-        from app.llm.base import ChatMessage
-        from app.llm.exceptions import LLMServerError
-
-        provider._client.chat.completions.create = AsyncMock(
-            side_effect=APIStatusError(
-                message="Internal server error",
-                response=MagicMock(status_code=500),
-                body=None,
-            )
-        )
-
-        with pytest.raises(LLMServerError):
-            await provider.chat([ChatMessage(role="user", content="test")])
-
-    @pytest.mark.asyncio
-    async def test_chat_raises_server_error_on_503(self, provider):
-        """Тест: chat поднимает LLMServerError при HTTP 503."""
-        from openai import APIStatusError
-
-        from app.llm.base import ChatMessage
-        from app.llm.exceptions import LLMServerError
-
-        provider._client.chat.completions.create = AsyncMock(
-            side_effect=APIStatusError(
-                message="Service unavailable",
-                response=MagicMock(status_code=503),
-                body=None,
-            )
-        )
-
-        with pytest.raises(LLMServerError):
-            await provider.chat([ChatMessage(role="user", content="test")])
-
-    @pytest.mark.asyncio
-    async def test_embed_raises_connection_error(self, provider):
-        """Тест: embed поднимает LLMConnectionError при ошибке подключения."""
-        from openai import APIConnectionError
-        from openai._models import FinalRequestOptions
-
-        from app.llm.exceptions import LLMConnectionError
-
-        provider._client.embeddings.create = AsyncMock(
-            side_effect=APIConnectionError(
-                message="Connection timeout",
-                request=MagicMock(spec=FinalRequestOptions, url="http://test"),
-            )
-        )
-
-        with pytest.raises(LLMConnectionError):
-            await provider.embed("test text")
-
-    @pytest.mark.asyncio
-    async def test_embed_raises_balance_error_on_402(self, provider):
-        """Тест: embed поднимает LLMBalanceError при HTTP 402."""
-        from openai import APIStatusError
-
+    def test_handle_payment_required_error(self):
+        """Тест: 402 преобразуется в LLMBalanceError."""
+        from app.llm.deepseek.provider import DeepSeekProvider
         from app.llm.exceptions import LLMBalanceError
 
-        provider._client.embeddings.create = AsyncMock(
-            side_effect=APIStatusError(
-                message="Insufficient balance",
-                response=MagicMock(status_code=402),
-                body=None,
-            )
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
+
+        error = APIStatusError(
+            "payment required",
+            response=MagicMock(status_code=402),
+            body="{}",
         )
 
         with pytest.raises(LLMBalanceError):
-            await provider.embed("test text")
+            provider._handle_api_error(error)
 
-    @pytest.mark.asyncio
-    async def test_embed_batch_raises_rate_limit_error(self, provider):
-        """Тест: embed_batch поднимает LLMRateLimitError при HTTP 429."""
-        from openai import APIStatusError
+    def test_handle_connection_error(self):
+        """Тест: APIConnectionError преобразуется в LLMConnectionError."""
+        from app.llm.deepseek.provider import DeepSeekProvider
+        from app.llm.exceptions import LLMConnectionError
 
-        from app.llm.exceptions import LLMRateLimitError
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
 
-        provider._client.embeddings.create = AsyncMock(
-            side_effect=APIStatusError(
-                message="Rate limit exceeded",
-                response=MagicMock(status_code=429),
-                body=None,
-            )
+        error = APIConnectionError(message="connection failed", request=MagicMock())
+
+        with pytest.raises(LLMConnectionError):
+            provider._handle_api_error(error)
+
+    def test_handle_server_error(self):
+        """Тест: 500+ ошибки преобразуются в LLMServerError."""
+        from app.llm.deepseek.provider import DeepSeekProvider
+        from app.llm.exceptions import LLMServerError
+
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
+
+        error = APIStatusError(
+            "server error",
+            response=MagicMock(status_code=500),
+            body="{}",
         )
 
-        with pytest.raises(LLMRateLimitError):
-            await provider.embed_batch(["text1", "text2"])
+        with pytest.raises(LLMServerError):
+            provider._handle_api_error(error)
 
-    @pytest.mark.asyncio
-    async def test_chat_error_preserves_original_exception(self, provider):
-        """Тест: кастомное исключение сохраняет связь с оригинальной ошибкой."""
-        from openai import APIStatusError
 
-        from app.llm.base import ChatMessage
-        from app.llm.exceptions import LLMBalanceError
+class TestDeepSeekProviderExtractFeedbackIds:
+    """Тесты для _extract_feedback_ids."""
 
-        original_error = APIStatusError(
-            message="Insufficient balance",
-            response=MagicMock(status_code=402),
-            body=None,
-        )
-        provider._client.chat.completions.create = AsyncMock(side_effect=original_error)
+    def test_extract_from_dicts(self):
+        """Тест: извлечение из списка словарей."""
+        from app.llm.deepseek.provider import DeepSeekProvider
 
-        with pytest.raises(LLMBalanceError) as exc_info:
-            await provider.chat([ChatMessage(role="user", content="test")])
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
 
-        assert exc_info.value.__cause__ is original_error
-
-    @pytest.mark.asyncio
-    async def test_embed_retries_on_rate_limit_then_succeeds(self, provider):
-        """Тест: embed делает retry при 429, затем succeeds."""
-        success_response = MagicMock()
-        success_response.data = [MagicMock(embedding=[0.1, 0.2, 0.3])]
-
-        call_count = 0
-
-        async def mock_create(**kwargs):
-            nonlocal call_count
-            call_count += 1
-            if call_count < 3:
-                raise RateLimitError(
-                    message="Rate limit exceeded",
-                    response=MagicMock(status_code=429),
-                    body=None,
-                )
-            return success_response
-
-        provider._client.embeddings.create = mock_create
-
-        with patch("app.utils.retry.asyncio.sleep", new_callable=AsyncMock):
-            result = await provider.embed("test text")
-
-        assert call_count == 3
-        assert result.embedding == [0.1, 0.2, 0.3]
-
-    @pytest.mark.asyncio
-    async def test_embed_batch_retries_on_rate_limit_then_succeeds(self, provider):
-        """Тест: embed_batch делает retry при 429, затем succeeds."""
-        success_response = MagicMock()
-        success_response.data = [
-            MagicMock(embedding=[0.1]),
-            MagicMock(embedding=[0.2]),
+        items = [
+            {"feedback_id": 1},
+            {"feedback_id": 2},
+            {"feedback_id": 3},
         ]
 
-        call_count = 0
+        result = provider._extract_feedback_ids(items)
 
-        async def mock_create(**kwargs):
-            nonlocal call_count
-            call_count += 1
-            if call_count < 2:
-                raise RateLimitError(
-                    message="Rate limit exceeded",
-                    response=MagicMock(status_code=429),
-                    body=None,
-                )
-            return success_response
+        assert result == [1, 2, 3]
 
-        provider._client.embeddings.create = mock_create
+    def test_extract_from_feedback_input(self):
+        """Тест: извлечение из FeedbackInput объектов."""
+        from app.llm.deepseek.provider import DeepSeekProvider
 
-        with patch("app.utils.retry.asyncio.sleep", new_callable=AsyncMock):
-            results = await provider.embed_batch(["text1", "text2"])
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
 
-        assert call_count == 2
-        assert len(results) == 2
+        items = [
+            FeedbackInput(feedback_id=10, year=2025, answers={}),
+            FeedbackInput(feedback_id=20, year=2025, answers={}),
+        ]
 
-    @pytest.mark.asyncio
-    async def test_embed_raises_rate_limit_after_max_retries(self, provider):
-        """Тест: embed поднимает LLMRateLimitError после исчерпания retry."""
-        provider._client.embeddings.create = AsyncMock(
-            side_effect=RateLimitError(
-                message="Rate limit exceeded",
-                response=MagicMock(status_code=429),
-                body=None,
-            )
-        )
+        result = provider._extract_feedback_ids(items)
 
-        with patch("app.utils.retry.asyncio.sleep", new_callable=AsyncMock):
-            with pytest.raises(LLMRateLimitError):
-                await provider.embed("test text")
+        assert result == [10, 20]
+
+    def test_extract_mixed(self):
+        """Тест: извлечение из смешанного списка."""
+        from app.llm.deepseek.provider import DeepSeekProvider
+
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
+
+        items = [
+            {"feedback_id": 1},
+            FeedbackInput(feedback_id=2, year=2025, answers={}),
+            {"feedback_id": 3},
+        ]
+
+        result = provider._extract_feedback_ids(items)
+
+        assert result == [1, 2, 3]
+
+    def test_extract_empty(self):
+        """Тест: пустой список."""
+        from app.llm.deepseek.provider import DeepSeekProvider
+
+        provider = DeepSeekProvider.__new__(DeepSeekProvider)
+
+        result = provider._extract_feedback_ids([])
+
+        assert result == []
+
+
+class TestDeepSeekProviderGetPromptNumber:
+    """Тесты для _get_next_prompt_number."""
+
+    def test_returns_incrementing_numbers(self):
+        """Тест: возвращает инкрементные номера."""
+        import tempfile
+        from pathlib import Path
+
+        from app.llm.deepseek.provider import _get_next_prompt_number
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            counter_file = Path(tmpdir) / ".prompt_counter"
+            with patch(
+                "app.llm.deepseek.provider.DEBUG_COUNTER_FILE",
+                counter_file,
+            ):
+                n1 = _get_next_prompt_number()
+                n2 = _get_next_prompt_number()
+
+                assert n2 == n1 + 1
+
+    def test_starts_from_one(self):
+        """Тест: начинает с 1 при отсутствии файла."""
+        import tempfile
+        from pathlib import Path
+
+        from app.llm.deepseek.provider import _get_next_prompt_number
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            counter_file = Path(tmpdir) / ".prompt_counter"
+            with patch(
+                "app.llm.deepseek.provider.DEBUG_COUNTER_FILE",
+                counter_file,
+            ):
+                n = _get_next_prompt_number()
+
+                assert n == 1

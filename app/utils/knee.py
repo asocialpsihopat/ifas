@@ -106,12 +106,16 @@ def find_knee_point(
         left_x = list(range(len(left)))
         left_slope, left_intercept = _linear_regression(left_x, left)
         left_pred = [left_slope * x_val + left_intercept for x_val in left_x]
-        left_error = sum((l_val - p_val) ** 2 for l_val, p_val in zip(left, left_pred, strict=True)) / len(left)
+        left_error = sum(
+            (l_val - p_val) ** 2 for l_val, p_val in zip(left, left_pred, strict=True)
+        ) / len(left)
 
         right_x = list(range(len(right)))
         right_slope, right_intercept = _linear_regression(right_x, right)
         right_pred = [right_slope * x_val + right_intercept for x_val in right_x]
-        right_error = sum((r_val - p_val) ** 2 for r_val, p_val in zip(right, right_pred, strict=True)) / len(right)
+        right_error = sum(
+            (r_val - p_val) ** 2 for r_val, p_val in zip(right, right_pred, strict=True)
+        ) / len(right)
 
         total_error = left_error + right_error
 
@@ -120,11 +124,7 @@ def find_knee_point(
             best_k = k
 
     pre_knee_avg = sum(normalized[: best_k + 1]) / (best_k + 1)
-    post_knee_avg = (
-        sum(normalized[best_k + 1 :]) / (n - best_k - 1)
-        if n - best_k - 1 > 0
-        else 0
-    )
+    post_knee_avg = sum(normalized[best_k + 1 :]) / (n - best_k - 1) if n - best_k - 1 > 0 else 0
     quality_ratio = pre_knee_avg / (post_knee_avg + 1e-10)
 
     decay_factor = normalized[best_k] / (normalized[0] + 1e-10)

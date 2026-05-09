@@ -250,7 +250,8 @@ class TestViewFeedback:
                     "app.api.admin.FeedbackAnswerRepository", side_effect=lambda s: mock_answer_repo
                 ),
                 patch(
-                    "app.api.admin.ChunkTopicRepository", side_effect=lambda s: mock_chunk_topic_repo
+                    "app.api.admin.ChunkTopicRepository",
+                    side_effect=lambda s: mock_chunk_topic_repo,
                 ),
                 patch("app.api.admin.get_app_settings") as mock_app_settings,
                 patch("app.api.admin.templates.TemplateResponse", side_effect=capture_context),

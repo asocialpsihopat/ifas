@@ -86,9 +86,6 @@ def _get_next_prompt_number() -> int:
     except PermissionError:
         logger.warning("prompt_counter_permission_denied")
         return int(time.time() * 1000) % 100000
-    except PermissionError:
-        logger.warning("prompt_counter_permission_denied")
-        return int(time.time() * 1000) % 100000
 
 
 class DeepSeekProvider(LLMProvider):
@@ -279,6 +276,7 @@ class DeepSeekProvider(LLMProvider):
             duration = time.time() - start_time
 
             from app.api import metrics as app_metrics
+
             app_metrics.increment_llm_requests("chat")
             app_metrics.observe_llm_duration("chat", duration)
 

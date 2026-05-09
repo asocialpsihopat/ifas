@@ -94,6 +94,7 @@ async def admin_index(request: Request, authenticated: bool = Depends(verify_cre
 def get_current_year() -> int:
     """Возвращает текущий год для списка лет в админке."""
     from app.workers.tasks import get_current_year as _func
+
     return _func()
 
 

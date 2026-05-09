@@ -222,3 +222,75 @@ class TestEventEmitter:
 
         assert chunk_handler_called == [1]
         assert question_handler_called == [2]
+
+
+class TestHandleChunkCreatedBm25:
+    """Тесты обработчика BM25-обновления в handle_chunk_created."""
+
+    def test_handle_chunk_created_skips_bm25_when_no_lemma_text(self):
+        """Тест: при отсутствии lemma_text BM25 не обновляется."""
+        from app.events.handlers import handle_chunk_created
+
+        event = ChunkCreated(
+            chunk_id=42,
+            text="Test chunk",
+            feedback_id=1,
+            chunk_type="praise",
+            lemma_text=None,
+            timestamp=datetime.now(),
+        )
+
+        with patch("app.workers.tasks.generate_embeddings_batch") as mock_task:
+            with patch("threading.Thread") as mock_thread:
+                handle_chunk_created(event)
+
+                mock_task.delay.assert_called_once_with([42])
+                mock_thread.assert_not_called()
+
+    def test_handle_chunk_created_schedules_bm25_update(self):
+        """Тест: при наличии lemma_text запускается daemon thread для BM25."""
+        from app.events.handlers import handle_chunk_created
+
+        event = ChunkCreated(
+            chunk_id=42,
+            text="Test chunk",
+            feedback_id=1,
+            chunk_type="praise",
+            lemma_text="test chunk lemma text",
+            timestamp=datetime.now(),
+        )
+
+        with patch("app.workers.tasks.generate_embeddings_batch"):
+            with patch("threading.Thread") as mock_thread:
+                handle_chunk_created(event)
+
+                mock_thread.assert_called_once()
+                call_kwargs = mock_thread.call_args.kwargs
+                assert call_kwargs.get("target") is not None
+                assert call_kwargs.get("daemon") is True
+                mock_thread.return_value.start.assert_called_once()
+
+    def test_handle_chunk_created_bm25_thread_failure_is_handled(self):
+        """Тест: ошибка в BM25-thread логируется но не крашит обработчик."""
+        from app.events.handlers import handle_chunk_created
+
+        event = ChunkCreated(
+            chunk_id=42,
+            text="Test chunk",
+            feedback_id=1,
+            chunk_type="praise",
+            lemma_text="test lemma",
+            timestamp=datetime.now(),
+        )
+
+        def bad_thread(*args, **kwargs):
+            raise RuntimeError("threading error")
+
+        with patch("app.workers.tasks.generate_embeddings_batch"):
+            with patch("threading.Thread", side_effect=bad_thread):
+                with patch("app.events.handlers.logger") as mock_logger:
+                    handle_chunk_created(event)
+
+                    mock_logger.warning.assert_called()
+                    warning_calls = list(mock_logger.warning.call_args_list)
+                    assert len(warning_calls) >= 1

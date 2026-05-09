@@ -5,6 +5,7 @@ Revision ID: 018
 Revises: 017
 Create Date: 2026-05-03 13:00:00.000000
 """
+
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import TEXT

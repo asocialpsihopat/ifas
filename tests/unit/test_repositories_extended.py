@@ -157,7 +157,7 @@ class TestFeedbackAnswerRepository:
     @pytest.mark.asyncio
     async def test_create_answer(self):
         """Тест создания ответа на вопрос."""
-        mock_session = AsyncMock()
+        mock_session = MagicMock()
         mock_session.flush = AsyncMock()
         mock_session.refresh = AsyncMock()
 
@@ -182,7 +182,7 @@ class TestFeedbackAnswerRepository:
     @pytest.mark.asyncio
     async def test_create_batch_answers(self):
         """Тест создания нескольких ответов."""
-        mock_session = AsyncMock()
+        mock_session = MagicMock()
         mock_session.flush = AsyncMock()
         mock_session.refresh = AsyncMock()
 

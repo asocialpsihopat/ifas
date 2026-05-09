@@ -5,6 +5,7 @@ API эндпоинты для гибридного поиска.
 и полнотекстового поиска чанков через RRF.
 
 """
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,7 +73,7 @@ async def search(
 
         chunk_repo = ChunkRepository(session)
         embedding_service = EmbeddingService()
-        
+
         # Получаем BM25 индекс
         bm25_index = await get_bm25_index()
 

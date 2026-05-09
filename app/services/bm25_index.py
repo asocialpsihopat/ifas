@@ -58,9 +58,7 @@ class BM25Index:
 
         session = self.session_maker()
         try:
-            stmt = select(Chunk.id, Chunk.lemma_text).where(
-                Chunk.lemma_text.isnot(None)
-            )
+            stmt = select(Chunk.id, Chunk.lemma_text).where(Chunk.lemma_text.isnot(None))
             result = await session.execute(stmt)
             rows = result.all()
         finally:
@@ -91,9 +89,7 @@ class BM25Index:
 
         await self.build_index()
 
-    def search(
-        self, query_text: str, top_k: int = 500
-    ) -> list[tuple[int, float]]:
+    def search(self, query_text: str, top_k: int = 500) -> list[tuple[int, float]]:
         """
         Выполняет BM25 поиск по корпусу чанков.
 
@@ -119,19 +115,20 @@ class BM25Index:
 def _get_session_maker() -> "AsyncSessionMaker":
     """
     Ленивая загрузка session_maker.
-    
+
     Returns:
         async_sessionmaker для создания сессий.
     """
     from app.db.database import get_session_maker
+
     return get_session_maker()
 
 
 class _LazyBM25Index:
     """Lazy wrapper для BM25 индекса."""
-    
+
     _instance: BM25Index | None = None
-    
+
     async def build(self) -> BM25Index:
         """Build индекс если еще не создан."""
         if self._instance is None:
@@ -139,7 +136,7 @@ class _LazyBM25Index:
             self._instance = BM25Index(session_maker)
             await self._instance.build_index()
         return self._instance
-    
+
     def get(self) -> BM25Index | None:
         """Возвращает готовый индекс."""
         return self._instance

@@ -84,7 +84,6 @@ class TestParseFeedbacksResultsV2Stage2:
                         "is_detailed": True,
                         "main_topics": ["атмосфера"],
                         "writing_style": "позитивный",
-
                     },
                 }
             ]
@@ -113,7 +112,6 @@ class TestParseFeedbacksResultsV2Stage2:
                         "is_detailed": False,
                         "main_topics": [],
                         "writing_style": None,
-
                     },
                 },
                 {
@@ -152,7 +150,6 @@ class TestBuildFeedbackResultFromStage2:
                 "headline": "Проблемы с инфраструктурой",
                 "main_topics": ["парковка"],
                 "writing_style": "критический",
-
             },
         }
         validated = Stage2FeedbackResponse.model_validate(stage2_data)
@@ -213,7 +210,6 @@ class TestStageCompatibility:
                         "is_detailed": False,
                         "main_topics": [],
                         "writing_style": None,
-
                     },
                 }
             ]

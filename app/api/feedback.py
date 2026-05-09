@@ -153,7 +153,9 @@ def _validate_sort_by(sort_by: str) -> str:
 @router.get("/feedbacks", response_model=FeedbacksListResponse)
 async def list_feedbacks(
     year: int = Query(..., description="Год (обязательно)"),
-    type: list[str] | None = Query(None, description="Тип ответа (можно несколько: type=praise&type=problem)"),
+    type: list[str] | None = Query(
+        None, description="Тип ответа (можно несколько: type=praise&type=problem)"
+    ),
     age: str | None = Query(None, description="Возрастная группа"),
     occupation: str | None = Query(None, description="Сфера деятельности"),
     position: str | None = Query(None, description="Позиция/должность"),
@@ -222,9 +224,13 @@ async def list_feedbacks(
             answers_result = await answer_repo.get_by_feedback_id(fb_data["id"])
             sorted_answers = sorted(
                 answers_result,
-                key=lambda a: {"vibe": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}.get(
-                    a.question_type, 99
-                ),
+                key=lambda a: {
+                    "vibe": 0,
+                    "praise": 1,
+                    "problem": 2,
+                    "solution": 3,
+                    "proposal": 4,
+                }.get(a.question_type, 99),
             )
 
             answers = [
@@ -312,7 +318,9 @@ async def get_feedback_detail(
 
         # Сортировка chunks по position
         chunks = feedback_data["chunks"]
-        sorted_chunks = sorted(chunks, key=lambda c: c["position"] if c["position"] is not None else 999999)
+        sorted_chunks = sorted(
+            chunks, key=lambda c: c["position"] if c["position"] is not None else 999999
+        )
 
         return FeedbackDetailResponse(
             id=feedback_data["id"],
@@ -410,7 +418,9 @@ async def get_config() -> ConfigResponse:
 @router.get("/topics/cloud", response_model=TopicsCloudResponse)
 async def get_topics_cloud(
     year: int | None = Query(None, description="Год (опционально)"),
-    type: list[str] | None = Query(None, description="Типы (vibe/praise/problem/solution/proposal)"),
+    type: list[str] | None = Query(
+        None, description="Типы (vibe/praise/problem/solution/proposal)"
+    ),
     min_count: int = Query(1, ge=1, description="Минимальное количество"),
     limit: int = Query(100, ge=1, le=500, description="Максимум результатов"),
     session: AsyncSession = Depends(get_db),

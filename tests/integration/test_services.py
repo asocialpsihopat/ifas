@@ -73,7 +73,6 @@ class TestChunkingServiceIntegration:
                 is_detailed=True,
                 main_topics=["атмосфера"],
                 writing_style="восторженный",
-
             ),
         )
         mock_provider.analyze_feedbacks = AsyncMock(return_value=([stage1_result], []))
@@ -131,7 +130,6 @@ class TestChunkingServiceIntegration:
                     is_detailed=False,
                     main_topics=[],
                     writing_style=None,
-
                 ),
             )
         ]
@@ -166,7 +164,6 @@ class TestChunkingServiceIntegration:
                     is_detailed=False,
                     main_topics=[],
                     writing_style=None,
-
                 ),
             )
         ]
@@ -192,7 +189,6 @@ class TestChunkingServiceIntegration:
                     is_detailed=True,
                     main_topics=["тема"],
                     writing_style="стиль",
-
                 ),
             )
         ]
@@ -248,7 +244,10 @@ class TestEmbeddingServiceIntegration:
             {"text": "Текст 2", "chunk_type": "problem", "topics": [], "chunk_id": 2},
         ]
 
-        with patch("app.services.chunking.format_chunk_for_embedding", side_effect=lambda text, ct, cid, session: text):
+        with patch(
+            "app.services.chunking.format_chunk_for_embedding",
+            side_effect=lambda text, ct, cid, session: text,
+        ):
             result = await embedding_service.embed_texts(chunks, session=None)
 
         assert result is not None

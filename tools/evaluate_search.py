@@ -40,9 +40,7 @@ from app.services.chunking import EmbeddingService
 
 
 async def main():  # noqa: PLR0915
-    parser = argparse.ArgumentParser(
-        description="Инструмент для оценки качества гибридного поиска"
-    )
+    parser = argparse.ArgumentParser(description="Инструмент для оценки качества гибридного поиска")
     parser.add_argument("--query", required=True, help="Текст запроса")
     parser.add_argument(
         "--mode", default="analytics", choices=["analytics", "quick"], help="Режим поиска"
@@ -148,25 +146,27 @@ async def main():  # noqa: PLR0915
     }
 
     for i, item in enumerate(result.items[:20], 1):
-        text_preview = (
-            item["text"] if args.verbose else item["text"][:100] + "..."
+        text_preview = item["text"] if args.verbose else item["text"][:100] + "..."
+        print(
+            f"{i:2}. score={item['score']:.4f} | {item['chunk_type']:8} | "
+            f"sent={item['sentiment']:+.2f} | {item['feedback_id']}"
         )
-        print(f"{i:2}. score={item['score']:.4f} | {item['chunk_type']:8} | "
-              f"sent={item['sentiment']:+.2f} | {item['feedback_id']}")
         print(f"    {text_preview}")
         if item["topics"]:
             print(f"    темы: {', '.join(item['topics'])}")
         print()
 
-        output_data["items"].append({
-            "rank": i,
-            "score": item["score"],
-            "chunk_type": item["chunk_type"],
-            "sentiment": item["sentiment"],
-            "text": item["text"],
-            "topics": item["topics"],
-            "feedback_id": item["feedback_id"],
-        })
+        output_data["items"].append(
+            {
+                "rank": i,
+                "score": item["score"],
+                "chunk_type": item["chunk_type"],
+                "sentiment": item["sentiment"],
+                "text": item["text"],
+                "topics": item["topics"],
+                "feedback_id": item["feedback_id"],
+            }
+        )
 
     # Сохранение в JSON
     if args.output:

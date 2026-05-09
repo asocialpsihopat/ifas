@@ -381,10 +381,10 @@ class Chunk(Base):
             value: Список тем (строк).
         """
         from app.core.logging import get_logger
+
         logger = get_logger(__name__)
         logger.warning(
-            "Direct assignment to chunk.topics is deprecated. "
-            "Use ChunkTopicRepository instead."
+            "Direct assignment to chunk.topics is deprecated. Use ChunkTopicRepository instead."
         )
         # Не создаём объекты здесь, так как нужен chunk.id (после flush)
         # Темы должны сохраняться через репозиторий
@@ -418,9 +418,7 @@ class Topic(Base):
     normalized_name: Mapped[str] = mapped_column(
         Text, unique=True, nullable=False, doc="Нормализованное имя (лемма)"
     )
-    display_name: Mapped[str] = mapped_column(
-        Text, nullable=False, doc="Имя для отображения"
-    )
+    display_name: Mapped[str] = mapped_column(Text, nullable=False, doc="Имя для отображения")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

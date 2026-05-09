@@ -116,12 +116,25 @@ class TestListFeedbacks:
         mock_session = MagicMock()
 
         feedback_data = [
-            {"id": i, "year": 2025, "age": None, "occupation": None,
-             "position": None, "first_time": None, "willing_to_help": None,
-             "answered_at": None, "is_processed": True, "processing_stage": "completed",
-             "overall_sentiment": 0.0, "headline": None, "main_topics": [],
-             "is_detailed": None, "writing_style": None, "chunks_count": 0,
-             "response_length": 0}
+            {
+                "id": i,
+                "year": 2025,
+                "age": None,
+                "occupation": None,
+                "position": None,
+                "first_time": None,
+                "willing_to_help": None,
+                "answered_at": None,
+                "is_processed": True,
+                "processing_stage": "completed",
+                "overall_sentiment": 0.0,
+                "headline": None,
+                "main_topics": [],
+                "is_detailed": None,
+                "writing_style": None,
+                "chunks_count": 0,
+                "response_length": 0,
+            }
             for i in range(1, 51)  # 50 items
         ]
 
@@ -261,14 +274,21 @@ class TestTopicsCloud:
         mock_session = MagicMock()
 
         topics_data = [
-            {"topic": "туалеты", "total": 112, "praise": 11, "problem": 68,
-             "solution": 25, "proposal": 8, "vibe": 0,
-             "total_median_sentiment": -0.4,
-             "praise_median_sentiment": None,
-             "problem_median_sentiment": -0.5,
-             "solution_median_sentiment": 0.1,
-             "proposal_median_sentiment": 0.2,
-             "vibe_median_sentiment": None}
+            {
+                "topic": "туалеты",
+                "total": 112,
+                "praise": 11,
+                "problem": 68,
+                "solution": 25,
+                "proposal": 8,
+                "vibe": 0,
+                "total_median_sentiment": -0.4,
+                "praise_median_sentiment": None,
+                "problem_median_sentiment": -0.5,
+                "solution_median_sentiment": 0.1,
+                "proposal_median_sentiment": 0.2,
+                "vibe_median_sentiment": None,
+            }
         ]
 
         with patch("app.api.feedback.AnalyticsRepository") as mock_repo_cls:
@@ -297,12 +317,26 @@ class TestTopicsCloud:
         mock_session = MagicMock()
 
         topics_data = [
-            {"topic": "туалеты", "total": 112, "praise": 11, "problem": 68,
-             "solution": 25, "proposal": 8, "vibe": 0,
-             "total_median_sentiment": -0.4},
-            {"topic": "атмосфера", "total": 50, "praise": 30, "problem": 5,
-             "solution": 10, "proposal": 5, "vibe": 0,
-             "total_median_sentiment": 0.7},
+            {
+                "topic": "туалеты",
+                "total": 112,
+                "praise": 11,
+                "problem": 68,
+                "solution": 25,
+                "proposal": 8,
+                "vibe": 0,
+                "total_median_sentiment": -0.4,
+            },
+            {
+                "topic": "атмосфера",
+                "total": 50,
+                "praise": 30,
+                "problem": 5,
+                "solution": 10,
+                "proposal": 5,
+                "vibe": 0,
+                "total_median_sentiment": 0.7,
+            },
         ]
 
         with patch("app.api.feedback.AnalyticsRepository") as mock_repo_cls:
@@ -328,15 +362,36 @@ class TestTopicsCloud:
         mock_session = MagicMock()
 
         topics_data = [
-            {"topic": "туалеты", "total": 112, "praise": 11, "problem": 68,
-             "solution": 25, "proposal": 8, "vibe": 0,
-             "total_median_sentiment": -0.4},
-            {"topic": "атмосфера", "total": 50, "praise": 30, "problem": 5,
-             "solution": 10, "proposal": 5, "vibe": 0,
-             "total_median_sentiment": 0.7},
-            {"topic": "отдых", "total": 40, "praise": 0, "problem": 0,
-             "solution": 0, "proposal": 0, "vibe": 40,
-             "total_median_sentiment": 0.8},
+            {
+                "topic": "туалеты",
+                "total": 112,
+                "praise": 11,
+                "problem": 68,
+                "solution": 25,
+                "proposal": 8,
+                "vibe": 0,
+                "total_median_sentiment": -0.4,
+            },
+            {
+                "topic": "атмосфера",
+                "total": 50,
+                "praise": 30,
+                "problem": 5,
+                "solution": 10,
+                "proposal": 5,
+                "vibe": 0,
+                "total_median_sentiment": 0.7,
+            },
+            {
+                "topic": "отдых",
+                "total": 40,
+                "praise": 0,
+                "problem": 0,
+                "solution": 0,
+                "proposal": 0,
+                "vibe": 40,
+                "total_median_sentiment": 0.8,
+            },
         ]
 
         with patch("app.api.feedback.AnalyticsRepository") as mock_repo_cls:

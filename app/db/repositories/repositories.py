@@ -363,6 +363,7 @@ class ChunkRepository:
             # Сохраняем связи чанк-тема в таблицу chunk_topics
             if topic_ids:
                 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
+
                 topic_repo = ChunkTopicRepository(self.session)
                 topics_data = [{"chunk_id": chunk.id, "topic_id": tid} for tid in topic_ids]
                 await topic_repo.create_batch(topics_data)
@@ -717,10 +718,7 @@ class ChunkRepository:
             return {}
 
         try:
-            query = (
-                select(Chunk.id, Chunk.text)
-                .where(Chunk.id.in_(chunk_ids))
-            )
+            query = select(Chunk.id, Chunk.text).where(Chunk.id.in_(chunk_ids))
             result = await self.session.execute(query)
             rows = result.all()
 
@@ -1187,7 +1185,6 @@ class FeedbackRepository:
                 original_error=e,
             ) from e
 
-
     async def get_feedbacks_with_filters(  # noqa: PLR0912
         self,
         year: int,
@@ -1246,7 +1243,7 @@ class FeedbackRepository:
             stmt = stmt.where(Feedback.year == year)
 
             # Фильтр по type (наличие ответа нужного типа)
-            if type and len(type) >0:
+            if type and len(type) > 0:
                 type_subquery = (
                     select(FeedbackAnswer.feedback_id)
                     .where(
@@ -1289,7 +1286,9 @@ class FeedbackRepository:
             elif sort_by == "overall_sentiment":
                 stmt = stmt.order_by(sort_order_func(Feedback.overall_sentiment))
             elif sort_by == "chunks_count":
-                stmt = stmt.order_by(sort_order_func(func.coalesce(chunks_count_stmt.c.chunks_count, 0)))
+                stmt = stmt.order_by(
+                    sort_order_func(func.coalesce(chunks_count_stmt.c.chunks_count, 0))
+                )
             elif sort_by == "response_length":
                 stmt = stmt.order_by(sort_order_func(Feedback.response_length))
             else:  # id по умолчанию
@@ -1375,14 +1374,12 @@ class FeedbackRepository:
             # Ответы (сортировка по фиксированному порядку)
             type_order = {"vibe": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}
             sorted_answers = sorted(
-                feedback.answers,
-                key=lambda a: type_order.get(a.question_type, 99)
+                feedback.answers, key=lambda a: type_order.get(a.question_type, 99)
             )
 
             # Чанки (сортировка по position)
             sorted_chunks = sorted(
-                feedback.chunks,
-                key=lambda c: c.position if c.position is not None else 999999
+                feedback.chunks, key=lambda c: c.position if c.position is not None else 999999
             )
 
             # Получаем topics для всех чанков

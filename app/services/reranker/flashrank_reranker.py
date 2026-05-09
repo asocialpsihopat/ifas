@@ -75,10 +75,7 @@ class FlashRankReranker(BaseReranker):
 
         from flashrank import RerankRequest
 
-        passages = [
-            {"id": i, "text": doc}
-            for i, doc in enumerate(documents)
-        ]
+        passages = [{"id": i, "text": doc} for i, doc in enumerate(documents)]
         rerank_request = RerankRequest(query=query, passages=passages)
 
         try:

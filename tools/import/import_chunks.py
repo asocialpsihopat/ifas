@@ -371,7 +371,6 @@ async def _import_stage2(
                 feedback.writing_style = summary.writing_style
 
 
-
 async def main() -> None:
     """Главная функция."""
     args = parse_args()

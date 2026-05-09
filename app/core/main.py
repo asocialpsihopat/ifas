@@ -39,11 +39,16 @@ async def lifespan(app: FastAPI):
             max_length = reranker_config.get("max_length", 512)
             device = reranker_config.get("device", "cpu")
 
-            if "MiniLM" in model_name or model_name in ("ms-marco-MiniLM-L-12-v2", "ms-marco-TinyBERT-L-2-v2"):
+            if "MiniLM" in model_name or model_name in (
+                "ms-marco-MiniLM-L-12-v2",
+                "ms-marco-TinyBERT-L-2-v2",
+            ):
                 from app.services.reranker.flashrank_reranker import FlashRankReranker
+
                 reranker = FlashRankReranker(model_name=model_name, max_length=max_length)
             elif "DiTy" in model_name or "russian" in model_name:
                 from app.services.reranker.dity_reranker import DiTyReranker
+
                 reranker = DiTyReranker(model_name=model_name, max_length=max_length, device=device)
             else:
                 logger.warning("unknown_reranker_model", model=model_name)

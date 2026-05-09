@@ -2,17 +2,19 @@
 Тести для TopicRepository (with mocks).
 """
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from app.db.models import Topic
+import pytest
+
 from app.db.repositories.topic_repository import TopicRepository
 
 
 @pytest.mark.asyncio
 async def test_get_or_create_new():
     """Тест створення нової теми."""
-    mock_session = AsyncMock()
+    mock_session = MagicMock()
+    mock_session.flush = AsyncMock()
+    mock_session.refresh = AsyncMock()
     repo = TopicRepository(mock_session)
 
     # Настраиваем поведение для создания новой темы
@@ -27,10 +29,10 @@ async def test_get_or_create_new():
     # и для INSERT (ничего не возвращает)
     mock_result = MagicMock()
     mock_result.scalar_one_or_none.return_value = None
-    mock_session.execute.return_value = mock_result
+    mock_session.execute = AsyncMock(return_value=mock_result)
 
     # Вызываем метод
-    topic = await repo.get_or_create("test_lemma")
+    await repo.get_or_create("test_lemma")
 
     # Проверяем, что был вызван execute для поиска и создания
     assert mock_session.execute.called

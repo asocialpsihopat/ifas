@@ -77,9 +77,7 @@ def handle_chunk_created(event: ChunkCreated) -> None:
                     loop = asyncio.new_event_loop()
                     asyncio.set_event_loop(loop)
                     bm25_index = loop.run_until_complete(get_bm25_index())
-                    loop.run_until_complete(
-                        bm25_index.add_chunk(event.chunk_id, event.lemma_text)
-                    )
+                    loop.run_until_complete(bm25_index.add_chunk(event.chunk_id, event.lemma_text))
                     loop.close()
                 except Exception as inner_e:
                     logger.warning(

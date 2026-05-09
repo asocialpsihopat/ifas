@@ -35,6 +35,7 @@ class ChunkResponse(BaseModel):
 
 class AnswerDetailResponse(BaseModel):
     """Детали ответа (Stage 2)."""
+
     headline: str | None = Field(None, description="Эмоциональный заголовок")
     sentiment: float = Field(0.0, ge=-1.0, le=1.0)
     is_detailed: bool = Field(True)
@@ -48,6 +49,7 @@ class AnswerDetailResponse(BaseModel):
 
 class AnswerBasicResponse(BaseModel):
     """Базовые метаданные ответа (Stage 1)."""
+
     sentiment: float = Field(..., ge=-1.0, le=1.0, description="Тональность ответа")
     is_detailed: bool = Field(..., description="Развёрнутость ответа")
 

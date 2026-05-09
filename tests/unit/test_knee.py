@@ -5,7 +5,6 @@ Tests:
     TestVectaraKneeReranking: Тесты алгоритма Vectara Knee Reranking (L-Method + Quality Ratio).
 """
 
-
 from app.utils.knee import find_knee_point, suggest_cutoff
 
 

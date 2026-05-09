@@ -70,7 +70,7 @@ class TestChunkModel:
 class TestSourceFeedbackRepository:
     @pytest.mark.asyncio
     async def test_create(self):
-        mock_session = AsyncMock()
+        mock_session = MagicMock()
         mock_session.flush = AsyncMock()
         mock_session.refresh = AsyncMock()
 
@@ -89,9 +89,8 @@ class TestSourceFeedbackRepository:
     @pytest.mark.asyncio
     async def test_create_returns_object(self):
         """Тест: проверяем что созданный объект имеет правильные поля."""
-        mock_session = AsyncMock()
+        mock_session = MagicMock()
         mock_session.flush = AsyncMock()
-
         mock_session.refresh = AsyncMock()
 
         from app.db.repositories import SourceFeedbackRepository
@@ -110,7 +109,7 @@ class TestSourceFeedbackRepository:
 class TestChunkRepository:
     @pytest.mark.asyncio
     async def test_create(self):
-        mock_session = AsyncMock()
+        mock_session = MagicMock()
         mock_session.flush = AsyncMock()
         mock_session.refresh = AsyncMock()
 
@@ -131,7 +130,7 @@ class TestChunkRepository:
 
     @pytest.mark.asyncio
     async def test_create_batch(self):
-        mock_session = AsyncMock()
+        mock_session = MagicMock()
         mock_session.flush = AsyncMock()
         mock_session.refresh = AsyncMock()
 

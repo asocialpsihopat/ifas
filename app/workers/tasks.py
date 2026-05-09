@@ -56,13 +56,17 @@ def _get_app_metrics():
     """Lazy import для избежания circular imports."""
     try:
         from app.api import metrics as _app_metrics
+
         return _app_metrics
     except ImportError:
+
         class NoOpMetrics:
             def increment_celery_task(self, *args, **kwargs):
                 pass
+
             def observe_celery_task_duration(self, *args, **kwargs):
                 pass
+
         return NoOpMetrics()
 
 
@@ -206,7 +210,11 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
                 try:
                     embeddings = await embedding_service.embed_texts(chunks_for_embedding, session)
                 except Exception as embed_err:
-                    logger.error("embeddings_generation_failed", error=str(embed_err), feedback_id=feedback_id)
+                    logger.error(
+                        "embeddings_generation_failed",
+                        error=str(embed_err),
+                        feedback_id=feedback_id,
+                    )
                     embeddings = None
 
                 chunks_to_create = []
@@ -387,7 +395,9 @@ async def generate_embeddings_async(chunk_ids: list[int]) -> dict:
                     embedding = await embedding_service.embed_text(chunk.text)
                     chunk.embedding = embedding
                 except Exception as embed_err:
-                    logger.error("embedding_generation_failed", chunk_id=chunk_id, error=str(embed_err))
+                    logger.error(
+                        "embedding_generation_failed", chunk_id=chunk_id, error=str(embed_err)
+                    )
                     embedding = None
                     failed_count += 1
 
@@ -809,7 +819,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         feedback.main_topics = summary.main_topics
                         feedback.writing_style = summary.writing_style
 
-
                 # Stage 1: update sentiment and is_detailed for ALL answers from answers_basics
                 if result.feedback_id in answers_basics:
                     for question_type, detail in answers_basics[result.feedback_id].items():
@@ -856,7 +865,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                         feedback.is_detailed = summary.is_detailed
                         feedback.main_topics = summary.main_topics
                         feedback.writing_style = summary.writing_style
-
 
                 # Stage 2: update answers — always update sentiment/is_detailed,
                 # but only update headline/detailed_topics if they exist
@@ -953,7 +961,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         # Prepare data for creating chunks and embeddings
         chunks_to_create = []
         chunks_for_embedding: list[ChunkData] = []
-        
+
         for feedback_id, chunk in all_chunks:
             chunk_text = chunk.text
 
