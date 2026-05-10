@@ -83,8 +83,7 @@ services:
   worker:
     build:
       context: .
-      dockerfile: Dockerfile
-    command: celery -A app.workers.celery worker --loglevel=info
+      dockerfile: Dockerfile.worker
     env_file:
       - .env
     depends_on:
