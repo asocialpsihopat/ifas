@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { getTopicsCloud } from '../api/feedbacks';
 import { getChunksByTopic } from '../api/topics';
 import { useAppConfig } from '../hooks/useAppConfig';
+import type { ChunkWithAnswer } from '../types/topics';
 import TopicsFilters from '../components/TopicsFilters';
 import TopicCloud from '../components/TopicCloud';
 import TopicsTable from '../components/TopicsTable';
@@ -142,15 +143,15 @@ export default function TopicsPage() {
   }, [cloudQuery.data]);
 
   const groupedChunks = useMemo(() => {
-    if (!chunksQuery.data?.items) return new Map<number, NonNullable<typeof chunksQuery.data.items>>();
-    const groups = new Map<number, NonNullable<typeof chunksQuery.data.items>>();
+    if (!chunksQuery.data?.items) return new Map<number, ChunkWithAnswer[]>();
+    const groups = new Map<number, ChunkWithAnswer[]>();
     for (const chunk of chunksQuery.data.items) {
       const existing = groups.get(chunk.feedback_id) ?? [];
       existing.push(chunk);
       groups.set(chunk.feedback_id, existing);
     }
     return groups;
-  }, [chunksQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chunksQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps -- grouping by feedback_id only
 
   if (isLoading) {
     return (

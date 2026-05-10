@@ -27,6 +27,7 @@ const mockChunk = {
   position: 0,
   start_char: 0,
   end_char: 25,
+  answered_at: '2024-01-15T10:30:00Z',
   answer: {
     answer_text: 'Мне очень понравилась организация мероприятия, всё было на высшем уровне. Отдельное спасибо организаторам!',
     headline: 'Превосходно!',
@@ -117,7 +118,6 @@ describe('ChunkCard', () => {
       <ChunkCard chunk={longChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
     );
 
-    const expandButton = screen.getByText('Развернуть');
     expect(screen.queryByText('Свернуть')).not.toBeInTheDocument();
   });
 

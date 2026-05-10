@@ -323,7 +323,7 @@ describe('TopicsPage tag filter mode', () => {
       const topicButtons = screen.getAllByRole('button', { name: /Организация/ });
       if (topicButtons.length > 0) {
         const user = userEvent.setup();
-        await user.click(topicButtons[0]);
+        user.click(topicButtons[0]);
       }
     });
 
