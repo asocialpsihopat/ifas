@@ -12,7 +12,7 @@ WORKDIR /app
 
 COPY requirements-app.txt .
 RUN python3 -m venv /opt/app-venv && \
-    /opt/app-venv/bin/pip install --no-cache-dir -r requirements-app.txt
+    /opt/app-venv/bin/pip install -r requirements-app.txt
 
 FROM debian:13-slim
 

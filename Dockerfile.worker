@@ -12,7 +12,7 @@ WORKDIR /app
 
 COPY requirements-worker.txt .
 RUN python3 -m venv /opt/worker-venv && \
-    /opt/worker-venv/bin/pip install --no-cache-dir -r requirements-worker.txt
+    /opt/worker-venv/bin/pip install -r requirements-worker.txt
 
 FROM debian:13-slim
 

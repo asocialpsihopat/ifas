@@ -12,7 +12,7 @@ WORKDIR /app
 
 COPY requirements-bot.txt .
 RUN python3 -m venv /opt/bot-venv && \
-    /opt/bot-venv/bin/pip install --no-cache-dir -r requirements-bot.txt
+    /opt/bot-venv/bin/pip install -r requirements-bot.txt
 
 FROM debian:13-slim
 
