@@ -1,0 +1,8 @@
+# Minimal dependencies for bot (Telegram)
+aiogram==3.7.0
+redis==5.2.1
+pydantic==2.10.6
+pydantic-settings==2.7.1
+httpx==0.28.1
+structlog==25.1.0
+python-dotenv==1.2.2

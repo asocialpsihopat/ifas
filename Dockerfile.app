@@ -1,0 +1,44 @@
+FROM debian:13-slim AS builder
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 python3-pip python3-venv \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements-app.txt .
+RUN python3 -m venv /opt/app-venv && \
+    /opt/app-venv/bin/pip install --no-cache-dir -r requirements-app.txt
+
+FROM debian:13-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 libpq5 curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --shell /bin/bash appuser
+
+WORKDIR /app
+
+COPY --from=builder /opt/app-venv/lib/python3.13/site-packages /usr/local/lib/python3.13/dist-packages
+COPY --from=builder /opt/app-venv/bin /usr/local/bin
+COPY --chown=appuser:appuser . .
+
+RUN python3 tools/export_onnx.py
+
+USER appuser
+
+RUN mkdir -p /home/appuser/.cache/huggingface && \
+    chown -R appuser:appuser /home/appuser/.cache/huggingface && \
+    chmod -R 755 /home/appuser/.cache/huggingface
+
+EXPOSE 8000
+
+CMD ["python3", "-m", "uvicorn", "app.core.main:app", "--host", "0.0.0.0", "--port", "8000"]
