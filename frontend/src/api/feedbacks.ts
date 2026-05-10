@@ -1,7 +1,7 @@
 import { apiFetch } from './client';
-import type { 
-  FeedbacksListResponse, 
-  FeedbackDetailResponse, 
+import type {
+  FeedbacksListResponse,
+  FeedbackDetailResponse,
   TopicsCloudResponse,
   ConfigResponse,
 } from '../types/feedback';
@@ -32,6 +32,9 @@ export async function getFeedbackDetail(id: number): Promise<FeedbackDetailRespo
 export interface GetTopicsCloudParams {
   year?: number;
   type?: string[];
+  sentiment_min?: number;
+  sentiment_max?: number;
+  filter_topics?: string[];
   min_count?: number;
   limit?: number;
 }

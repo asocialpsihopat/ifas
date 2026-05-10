@@ -7,6 +7,7 @@ import TopicsPage from '../pages/TopicsPage';
 
 const mockGetTopicsCloud = vi.fn();
 const mockGetConfig = vi.fn();
+const mockGetChunksByTopic = vi.fn();
 
 vi.mock('../api/feedbacks', () => ({
   getTopicsCloud: (...args: unknown[]) => mockGetTopicsCloud(...args),
@@ -14,6 +15,10 @@ vi.mock('../api/feedbacks', () => ({
   getConfigColors: vi.fn().mockResolvedValue({
     sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
   }),
+}));
+
+vi.mock('../api/topics', () => ({
+  getChunksByTopic: (...args: unknown[]) => mockGetChunksByTopic(...args),
 }));
 
 const mockTopics = [
@@ -40,6 +45,66 @@ const mockTopics = [
   },
 ];
 
+const mockConfig = {
+  sentiment: {
+    positive: '#22c55e',
+    neutral: '#6b7280',
+    negative: '#ef4444',
+    labels: {
+      positive: '😍',
+      neutral: '😐',
+      negative: '😡',
+    },
+  },
+  chunk_type_names: {
+    praise: 'Похвала',
+    problem: 'Проблема',
+    solution: 'Решение',
+    proposal: 'Предложение',
+    vibe: 'Атмосфера',
+  },
+};
+
+const mockChunks = {
+  total_count: 2,
+  items: [
+    {
+      id: 1,
+      text: 'Отличная организация мероприятия',
+      chunk_type: 'praise',
+      sentiment: 0.8,
+      topics: ['Организация'],
+      feedback_id: 100,
+      position: 0,
+      start_char: 0,
+      end_char: 30,
+      answer: {
+        answer_text: 'Мне очень понравилась организация мероприятия',
+        headline: 'Превосходно!',
+        sentiment: 0.9,
+        detailed_topics: ['Организация'],
+      },
+    },
+    {
+      id: 2,
+      text: 'Длинные очереди в буфет',
+      chunk_type: 'problem',
+      sentiment: -0.6,
+      topics: ['Питание'],
+      feedback_id: 101,
+      position: 0,
+      start_char: 0,
+      end_char: 20,
+      answer: {
+        answer_text: 'Были длинные очереди в буфет, хотелось бы улучшить',
+        headline: 'Очереди в буфет',
+        sentiment: -0.5,
+        detailed_topics: ['Питание'],
+      },
+    },
+  ],
+};
+
 const renderWithProviders = (component: React.ReactElement) => {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -49,9 +114,7 @@ const renderWithProviders = (component: React.ReactElement) => {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        {component}
-      </BrowserRouter>
+      <BrowserRouter>{component}</BrowserRouter>
     </QueryClientProvider>
   );
 };
@@ -60,16 +123,8 @@ describe('TopicsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
-    mockGetConfig.mockResolvedValue({
-      sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
-      chunk_type_names: {
-        praise: 'Похвала',
-        problem: 'Проблема',
-        solution: 'Решение',
-        proposal: 'Предложение',
-        vibe: 'Атмосфера',
-      },
-    });
+    mockGetConfig.mockResolvedValue(mockConfig);
+    mockGetChunksByTopic.mockResolvedValue(mockChunks);
   });
 
   it('отображает заголовок страницы', () => {
@@ -100,7 +155,7 @@ describe('TopicsPage', () => {
       expect(screen.getByRole('heading', { name: 'Облако тем' })).toBeInTheDocument();
     });
 
-    const cloudButtons = screen.getAllByRole('button', { name: /Организация|Питание|Музыка/ });
+    const cloudButtons = screen.getAllByRole('button', { name: /Организация:Питание|Музыка/ });
     expect(cloudButtons.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -131,16 +186,8 @@ describe('TopicsTable sorting', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
-    mockGetConfig.mockResolvedValue({
-      sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
-      chunk_type_names: {
-        praise: 'Похвала',
-        problem: 'Проблема',
-        solution: 'Решение',
-        proposal: 'Предложение',
-        vibe: 'Атмосфера',
-      },
-    });
+    mockGetConfig.mockResolvedValue(mockConfig);
+    mockGetChunksByTopic.mockResolvedValue(mockChunks);
   });
 
   it('сортировка по total_count по умолчанию (desc)', async () => {
@@ -179,9 +226,9 @@ describe('TopicsTable sorting', () => {
       expect(screen.getByRole('heading', { name: 'Все темы' })).toBeInTheDocument();
     });
 
-    const topicHeaders = screen.getAllByRole('columnheader').filter(h => h.textContent?.includes('Тема'));
+    const topicHeaders = screen.getAllByRole('columnheader').filter((h) => h.textContent?.includes('Тема'));
     expect(topicHeaders.length).toBeGreaterThan(0);
-    
+
     const topicHeader = topicHeaders[0];
     await user.click(topicHeader);
 
@@ -193,16 +240,8 @@ describe('TopicsFilters', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
-    mockGetConfig.mockResolvedValue({
-      sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
-      chunk_type_names: {
-        praise: 'Похвала',
-        problem: 'Проблема',
-        solution: 'Решение',
-        proposal: 'Предложение',
-        vibe: 'Атмосфера',
-      },
-    });
+    mockGetConfig.mockResolvedValue(mockConfig);
+    mockGetChunksByTopic.mockResolvedValue(mockChunks);
   });
 
   it('изменение года обновляет URL параметры', async () => {
@@ -227,7 +266,9 @@ describe('TopicsFilters', () => {
       expect(screen.getByText('Типы чанков')).toBeInTheDocument();
     });
 
-    const vibeCheckbox = screen.getAllByRole('checkbox').find(cb => cb.nextElementSibling?.textContent === 'Атмосфера');
+    const vibeCheckbox = screen
+      .getAllByRole('checkbox')
+      .find((cb) => cb.nextElementSibling?.textContent === 'Атмосфера');
     expect(vibeCheckbox).toBeDefined();
     if (vibeCheckbox) await user.click(vibeCheckbox);
 
@@ -249,20 +290,39 @@ describe('TopicsFilters', () => {
   });
 });
 
+describe('TopicsPage tag filter mode', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
+    mockGetConfig.mockResolvedValue(mockConfig);
+    mockGetChunksByTopic.mockResolvedValue(mockChunks);
+  });
+
+  it('при выборе тега появляются чанки', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TopicsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Темы' })).toBeInTheDocument();
+    });
+
+    const topicButtons = screen.getAllByRole('button', { name: /Организация/ });
+    expect(topicButtons.length).toBeGreaterThan(0);
+
+    await user.click(topicButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText('Чанки по темам')).toBeInTheDocument();
+    });
+  });
+});
+
 describe('TopicsPage empty state', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: [] });
-    mockGetConfig.mockResolvedValue({
-      sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
-      chunk_type_names: {
-        praise: 'Похвала',
-        problem: 'Проблема',
-        solution: 'Решение',
-        proposal: 'Предложение',
-        vibe: 'Атмосфера',
-      },
-    });
+    mockGetConfig.mockResolvedValue(mockConfig);
+    mockGetChunksByTopic.mockResolvedValue({ total_count: 0, items: [] });
   });
 
   it('показывает сообщение при пустом списке', async () => {

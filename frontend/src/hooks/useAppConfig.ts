@@ -4,7 +4,16 @@ import type { ConfigResponse } from '../types/feedback';
 import { getChunkBadgeColor } from '../utils/chunkColors';
 
 const DEFAULT_COLORS: ConfigResponse = {
-  sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+  sentiment: {
+    positive: '#22c55e',
+    neutral: '#6b7280',
+    negative: '#ef4444',
+    labels: {
+      positive: '😍',
+      neutral: '😐',
+      negative: '😡',
+    },
+  },
   chunk_type_names: {
     praise: 'Похвала',
     problem: 'Проблема',

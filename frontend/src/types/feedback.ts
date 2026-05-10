@@ -63,11 +63,19 @@ export interface TopicsCloudResponse {
   topics: TopicCloudItem[];
 }
 
+export interface SentimentLabels {
+  positive: string;
+  neutral: string;
+  negative: string;
+}
+
+export interface SentimentColors {
+  positive: string;
+  neutral: string;
+  negative: string;
+}
+
 export interface ConfigResponse {
-  sentiment: {
-    positive: string;
-    neutral: string;
-    negative: string;
-  };
+  sentiment: SentimentColors & { labels: SentimentLabels };
   chunk_type_names: Record<string, string>;
 }

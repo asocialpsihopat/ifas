@@ -2,6 +2,6 @@
 API пакет.
 """
 
-from app.api import admin, feedback, search
+from app.api import admin, chunks, feedback, search
 
-__all__ = ["admin", "feedback", "search"]
+__all__ = ["admin", "chunks", "feedback", "search"]

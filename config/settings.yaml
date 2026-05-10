@@ -127,6 +127,11 @@ colors:
       positive: "#22c55e"  # зелёный (sentiment = 1.0)
       neutral: "#6b7280"   # серый (sentiment = 0.0)
       negative: "#ef4444"  # красный (sentiment = -1.0)
+    # Emoji-метки для сентимента (отображаются под слайдером)
+    sentiment_labels:
+      positive: "😍"   # восторженная со звёздами
+      neutral: "😐"   # нейтральная
+      negative: "😡"  # раздражённая
 
 emojis:
   praise: "👏"

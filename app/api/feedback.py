@@ -379,10 +379,19 @@ class ConfigChunkTypeNamesResponse(BaseModel):
     chunk_type_names: dict[str, str]
 
 
+class SentimentLabelsResponse(BaseModel):
+    """Метки сентимента с emoji."""
+
+    positive: str
+    neutral: str
+    negative: str
+
+
 class ConfigResponse(BaseModel):
     """Полный ответ конфигурации для фронтенда."""
 
     sentiment: dict[str, str]
+    sentiment_labels: SentimentLabelsResponse
     chunk_type_names: dict[str, str]
 
 
@@ -394,6 +403,7 @@ async def get_config() -> ConfigResponse:
     try:
         app_settings = get_app_settings()
         sentiment_colors = app_settings.colors.get("sentiment", {})
+        sentiment_labels_raw = app_settings.colors.get("sentiment_labels", {})
         chunk_type_names = app_settings.chunk_type_names
 
         return ConfigResponse(
@@ -402,6 +412,11 @@ async def get_config() -> ConfigResponse:
                 "neutral": sentiment_colors.get("neutral", "#6b7280"),
                 "negative": sentiment_colors.get("negative", "#ef4444"),
             },
+            sentiment_labels=SentimentLabelsResponse(
+                positive=sentiment_labels_raw.get("positive", "😍"),
+                neutral=sentiment_labels_raw.get("neutral", "😐"),
+                negative=sentiment_labels_raw.get("negative", "😡"),
+            ),
             chunk_type_names={
                 "praise": chunk_type_names.get("praise", "Похвала"),
                 "problem": chunk_type_names.get("problem", "Проблема"),
@@ -421,6 +436,11 @@ async def get_topics_cloud(
     type: list[str] | None = Query(
         None, description="Типы (vibe/praise/problem/solution/proposal)"
     ),
+    sentiment_min: float | None = Query(None, ge=-1, le=1, description="Мин. сентимент"),
+    sentiment_max: float | None = Query(None, ge=-1, le=1, description="Макс. сентимент"),
+    filter_topics: list[str] | None = Query(
+        None, description="Темы для фильтрации по совместной встречаемости"
+    ),
     min_count: int = Query(1, ge=1, description="Минимальное количество"),
     limit: int = Query(100, ge=1, le=500, description="Максимум результатов"),
     session: AsyncSession = Depends(get_db),
@@ -431,6 +451,9 @@ async def get_topics_cloud(
     Args:
         year: Год (опционально).
         type: Список типов (опционально). Тема включается если есть хотя бы один из типов.
+        sentiment_min: Минимальный сентимент (опционально).
+        sentiment_max: Максимальный сентимент (опционально).
+        filter_topics: Темы для фильтрации по совместной встречаемости (опционально).
         min_count: Минимальное количество.
         limit: Максимум результатов.
         session: Сессия БД.
@@ -443,19 +466,35 @@ async def get_topics_cloud(
 
         analytics_repo = AnalyticsRepository(session)
 
-        topics_data, _ = await analytics_repo.get_topics_summary(
-            limit=limit,
-            offset=0,
-            sort_by="count",
-            sort_order="desc",
-        )
+        if filter_topics:
+            topics_data, _ = await analytics_repo.get_topics_by_cooccurrence(
+                filter_topics=filter_topics,
+                limit=limit,
+                offset=0,
+                sort_by="count",
+                sort_order="desc",
+                year=year,
+                sentiment_min=sentiment_min,
+                sentiment_max=sentiment_max,
+                types=validated_types,
+            )
+        else:
+            topics_data, _ = await analytics_repo.get_topics_summary(
+                limit=limit,
+                offset=0,
+                sort_by="count",
+                sort_order="desc",
+                year=year,
+                sentiment_min=sentiment_min,
+                sentiment_max=sentiment_max,
+            )
 
         filtered_topics = []
         for topic in topics_data:
             if topic["total"] < min_count:
                 continue
 
-            if validated_types:
+            if validated_types and not filter_topics:
                 if not any(topic.get(t, 0) > 0 for t in validated_types):
                     continue
 

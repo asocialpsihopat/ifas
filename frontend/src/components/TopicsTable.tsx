@@ -1,4 +1,4 @@
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import type { TopicCloudItem } from '../types/feedback';
 import { useSentimentColor } from '../hooks/useSentimentColor';
 import { useAppConfig } from '../hooks/useAppConfig';
@@ -7,6 +7,8 @@ import Pagination from '../components/Pagination';
 
 interface TopicsTableProps {
   topics: TopicCloudItem[];
+  onTagClick?: (topic: string) => void;
+  onTagClickWithType?: (topic: string, type: string) => void;
 }
 
 type SortKey = 'topic' | 'total_count' | 'median_sentiment' | 'praise' | 'problem' | 'solution' | 'proposal' | 'vibe';
@@ -28,8 +30,7 @@ function SortIndicator({ column, sortKey, sortOrder }: { column: SortKey; sortKe
   return <span className="ml-1">{sortOrder === 'asc' ? '↑' : '↓'}</span>;
 }
 
-export default function TopicsTable({ topics }: TopicsTableProps) {
-  const navigate = useNavigate();
+export default function TopicsTable({ topics, onTagClick, onTagClickWithType }: TopicsTableProps) {
   const getSentimentColor = useSentimentColor();
   const getChunkBadgeStyle = useChunkBadgeStyle();
   const { config } = useAppConfig();
@@ -68,12 +69,21 @@ export default function TopicsTable({ topics }: TopicsTableProps) {
   };
 
   const handleRowClick = (topic: string) => {
-    navigate(`/search?q=${encodeURIComponent(topic)}`);
+    onTagClick?.(topic);
+  };
+
+  const handleBadgeClick = (e: React.MouseEvent, topic: string, type?: string) => {
+    e.stopPropagation();
+    if (type) {
+      onTagClickWithType?.(topic, type);
+    } else {
+      onTagClick?.(topic);
+    }
   };
 
   if (topics.length === 0) return null;
 
-  const typeColumns = TYPE_KEYS.map(key => ({
+  const typeColumns = TYPE_KEYS.map((key) => ({
     key,
     label: config.chunk_type_names[key] || key,
   }));
@@ -104,7 +114,7 @@ export default function TopicsTable({ topics }: TopicsTableProps) {
               >
                 Медиана<SortIndicator column="median_sentiment" sortKey={sortKey} sortOrder={sortOrder} />
               </th>
-              {typeColumns.map(col => (
+              {typeColumns.map((col) => (
                 <th
                   key={col.key}
                   className="text-center px-3 py-3 font-medium text-gray-700 cursor-pointer select-none hover:bg-gray-100"
@@ -125,8 +135,10 @@ export default function TopicsTable({ topics }: TopicsTableProps) {
                 <td className="px-4 py-3 font-medium text-gray-900">{topic.topic}</td>
                 <td className="px-4 py-3 text-center">
                   <span
-                    className="inline-block text-xs px-2 py-1 rounded-md font-bold text-white"
+                    className="inline-block text-xs px-2 py-1 rounded-md font-bold text-white cursor-pointer hover:opacity-80"
                     style={{ backgroundColor: getSentimentColor(topic.median_sentiment) }}
+                    onClick={(e) => handleBadgeClick(e, topic.topic)}
+                    title={`${topic.topic}: всего ${topic.total_count}`}
                   >
                     {topic.total_count}
                   </span>
@@ -143,7 +155,7 @@ export default function TopicsTable({ topics }: TopicsTableProps) {
                     <span className="text-gray-400">—</span>
                   )}
                 </td>
-                {TYPE_KEYS.map(typeKey => {
+                {TYPE_KEYS.map((typeKey) => {
                   const count = topic.counts_by_type[typeKey] ?? 0;
                   const medianSentiment = topic.median_sentiment_by_type?.[typeKey] ?? null;
                   const badgeStyle = getChunkBadgeStyle(typeKey, medianSentiment);
@@ -152,13 +164,19 @@ export default function TopicsTable({ topics }: TopicsTableProps) {
                     <td key={typeKey} className="px-3 py-3 text-center">
                       {count > 0 ? (
                         <span
-                          className="inline-block text-xs px-2 py-1 rounded-md font-bold text-white"
+                          className="inline-block text-xs px-2 py-1 rounded-md font-bold text-white cursor-pointer hover:opacity-80"
                           style={{ backgroundColor: badgeStyle.backgroundColor }}
+                          onClick={(e) => handleBadgeClick(e, topic.topic, typeKey)}
+                          title={
+                            medianSentiment != null
+                              ? `${typeKey}: сентимент ${medianSentiment >= 0 ? '+' : ''}${medianSentiment.toFixed(2)}`
+                              : `${typeKey}: ${count}`
+                          }
                         >
                           {count}
                         </span>
                       ) : (
-                        <span className="inline-block text-xs px-2 py-1 rounded-md font-bold text-white" style={{ backgroundColor: '#6b7280' }}>
+                        <span className="inline-block text-xs px-2 py-1 rounded-md font-bold text-white bg-gray-300">
                           0
                         </span>
                       )}
@@ -172,11 +190,7 @@ export default function TopicsTable({ topics }: TopicsTableProps) {
       </div>
 
       {totalPages > 1 && (
-        <Pagination
-          total={sorted.length}
-          page={page}
-          per_page={PAGE_SIZE}
-        />
+        <Pagination total={sorted.length} page={page} per_page={PAGE_SIZE} />
       )}
     </div>
   );

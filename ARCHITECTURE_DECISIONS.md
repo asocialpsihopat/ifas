@@ -1496,9 +1496,46 @@ New decisions should be added with date, context, decision, and consequences.
   - При первом запуске модель автоматически конвертируется в ONNX и кэшируется
   - Кэш: `/home/appuser/.cache/huggingface/` (volume в docker-compose)
 
-- **Последствия**:
+  - **Последствия**:
   - Ожидаемое ускорение: ~20с → 2-5с на 50 документах
   - ✅ ONNX-бэкенд активирован в dity_reranker.py
   - ✅ CPUExecutionProvider с 2 потоками
   - ✅ Unit-тест для проверки конфигурации
   - ⚠️ Требуется замер в Docker после пересборки образа
+
+### AD-069: Фасетная фильтрация тем с drill-down и dual-thumb slider
+
+- **Дата**: 2026-05-10
+- **Контекст**: Страница `/topics` требовала переработки для поддержки:
+  - Фасетной фильтрации (год, типы, сентимент) на единой странице
+  - Drill-down по тегам: клик на тег → отображение связанных тем и чанков
+  - Единого стиля карточек чанков с тултипом у курсора
+  - Dual-thumb slider для сентимента с emoji-метками из конфига
+
+- **Решение**:
+  - **Бэкенд**:
+    - Расширен `GET /api/config` с `sentiment_labels` (positive/neutral/negative emoji)
+    - Расширен `GET /api/topics/cloud` с параметрами: `sentiment_min/max`, `filter_topics`
+    - Добавлен новый эндпоинт `GET /api/chunks/by-topic` для получения чанков по тегам
+    - Расширен `AnalyticsRepository`:
+      - `get_topics_summary()` — добавлены фильтры `year`, `sentiment_min`, `sentiment_max`
+      - `get_topics_by_cooccurrence()` — темы, встречающиеся вместе с заданными
+      - `get_chunks_by_topics()` — чанки с вложенным объектом `answer`
+
+  - **Фронтенд**:
+    - URL-driven state для всех фильтров (`year`, `type[]`, `sentiment_min/max`, `tag[]`)
+    - Два режима: базовый (облако + таблица) и режим фильтрации по тегу (+ чанки)
+    - `SentimentRangeSlider`: Radix UI dual-thumb slider с градиентом фона и emoji-метками
+    - `TagInput`: автодополнение + badge removal
+    - `ChunkCard`: вынесен из SearchPage, тултип позиционируется у курсора
+    - `TopicsFilters`: sticky positioning + sentiment slider
+    - `TopicCloud`/`TopicsTable`: callback-based вместо навигации
+
+- **Последствия**:
+  - ✅ Фасетная фильтрация работает мгновенно (URL params → API params)
+  - ✅ Drill-down: клик на тег → добавление тега, отображение связанных тем
+  - ✅ Единый стиль карточек: `/search` и `/topics` используют `ChunkCard`
+  - ✅ Цвета и emoji читаются из конфига (settings.yaml → API config)
+  - ✅ Radix UI slider для accessibility
+  - ⚠️ Новая зависимость `@radix-ui/react-slider`
+  - ⚠️ Требуется тестирование с реальными данными
