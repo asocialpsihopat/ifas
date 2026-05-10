@@ -33,9 +33,9 @@ class ChunkWithAnswerItem(BaseModel):
     sentiment: float
     topics: list[str]
     feedback_id: int
-    position: int
     start_char: int | None
     end_char: int | None
+    answered_at: str | None
     answer: AnswerResponse | None
 
 
@@ -61,6 +61,8 @@ async def get_chunks_by_topic(
     type: list[str] | None = Query(None, description="Типы чанков (vibe/praise/problem/solution/proposal)"),
     sentiment_min: float | None = Query(None, ge=-1, le=1, description="Мин. сентимент"),
     sentiment_max: float | None = Query(None, ge=-1, le=1, description="Макс. сентимент"),
+    sort_by: str = Query("sentiment", description="Поле сортировки: sentiment, answered_at"),
+    sort_order: str = Query("asc", description="Направление сортировки: asc, desc"),
     page: int = Query(1, ge=1, description="Номер страницы"),
     per_page: int = Query(20, ge=1, le=100, description="Количество на странице"),
     session: AsyncSession = Depends(get_db),
@@ -74,6 +76,8 @@ async def get_chunks_by_topic(
         type: Фильтр по типам чанков.
         sentiment_min: Минимальный сентимент (опционально).
         sentiment_max: Максимальный сентимент (опционально).
+        sort_by: Поле сортировки (sentiment, answered_at).
+        sort_order: Направление сортировки (asc, desc).
         page: Номер страницы.
         per_page: Количество результатов на странице.
         session: Сессия БД.
@@ -94,6 +98,8 @@ async def get_chunks_by_topic(
             sentiment_min=sentiment_min,
             sentiment_max=sentiment_max,
             types=validated_types,
+            sort_by=sort_by,
+            sort_order=sort_order,
         )
 
         items = [
@@ -104,9 +110,9 @@ async def get_chunks_by_topic(
                 sentiment=item["sentiment"],
                 topics=item["topics"],
                 feedback_id=item["feedback_id"],
-                position=item["position"],
                 start_char=item["start_char"],
                 end_char=item["end_char"],
+                answered_at=item["answered_at"],
                 answer=AnswerResponse(**item["answer"]) if item["answer"] else None,
             )
             for item in items_data

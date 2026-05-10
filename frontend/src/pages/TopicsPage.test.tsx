@@ -315,6 +315,24 @@ describe('TopicsPage tag filter mode', () => {
       expect(screen.getByText('Чанки по темам')).toBeInTheDocument();
     });
   });
+
+  it('отображает элементы управления сортировкой', async () => {
+    renderWithProviders(<TopicsPage />);
+
+    await waitFor(() => {
+      const topicButtons = screen.getAllByRole('button', { name: /Организация/ });
+      if (topicButtons.length > 0) {
+        const user = userEvent.setup();
+        await user.click(topicButtons[0]);
+      }
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Сортировка:')).toBeInTheDocument();
+      expect(screen.getByText('По сентименту')).toBeInTheDocument();
+      expect(screen.getByText('По дате')).toBeInTheDocument();
+    });
+  });
 });
 
 describe('TopicsPage empty state', () => {

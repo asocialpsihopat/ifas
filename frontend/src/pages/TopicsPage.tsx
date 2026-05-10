@@ -9,6 +9,7 @@ import TopicCloud from '../components/TopicCloud';
 import TopicsTable from '../components/TopicsTable';
 import { TagInput } from '../components/TagInput';
 import { ChunkCard } from '../components/ChunkCard';
+import { ChunkSortControls } from '../components/ChunkSortControls';
 import Pagination from '../components/Pagination';
 
 const CLOUD_LIMIT = 100;
@@ -31,6 +32,8 @@ export default function TopicsPage() {
     [tagsParam]
   );
   const chunksPage = parseInt(searchParams.get('page') || '1');
+  const sortBy = (searchParams.get('sort_by') as 'sentiment' | 'answered_at') || 'sentiment';
+  const sortOrder = (searchParams.get('sort_order') as 'asc' | 'desc') || 'desc';
 
   const hasSelectedTags = selectedTags.length > 0;
 
@@ -56,7 +59,7 @@ export default function TopicsPage() {
   });
 
   const chunksQuery = useQuery({
-    queryKey: ['chunks-by-topic', selectedTags, year, types, sentimentMin, sentimentMax, chunksPage],
+    queryKey: ['chunks-by-topic', selectedTags, year, types, sentimentMin, sentimentMax, chunksPage, sortBy, sortOrder],
     queryFn: () =>
       getChunksByTopic({
         topics: selectedTags,
@@ -64,6 +67,8 @@ export default function TopicsPage() {
         type: types.length > 0 ? types : undefined,
         sentiment_min: sentimentMin !== -1 ? sentimentMin : undefined,
         sentiment_max: sentimentMax !== 1 ? sentimentMax : undefined,
+        sort_by: sortBy,
+        sort_order: sortOrder,
         page: chunksPage,
         per_page: CHUNKS_PER_PAGE,
       }),
@@ -113,6 +118,21 @@ export default function TopicsPage() {
     setSearchParams(newParams);
   };
 
+  const handleClearAllTags = () => {
+    const newParams = new URLSearchParams(searchParams);
+    newParams.delete('tag');
+    newParams.set('page', '1');
+    setSearchParams(newParams);
+  };
+
+  const handleSortChange = (newSortBy: 'sentiment' | 'answered_at', newSortOrder: 'asc' | 'desc') => {
+    const newParams = new URLSearchParams(searchParams);
+    newParams.set('sort_by', newSortBy);
+    newParams.set('sort_order', newSortOrder);
+    newParams.set('page', '1');
+    setSearchParams(newParams);
+  };
+
   const suggestions = useMemo(() => {
     const allTopics = new Set<string>();
     if (cloudQuery.data?.topics) {
@@ -122,18 +142,12 @@ export default function TopicsPage() {
   }, [cloudQuery.data]);
 
   const groupedChunks = useMemo(() => {
-    if (!chunksQuery.data?.items) return new Map<number, typeof chunksQuery.data.items>();
-    const groups = new Map<number, typeof chunksQuery.data.items>();
+    if (!chunksQuery.data?.items) return new Map<number, NonNullable<typeof chunksQuery.data.items>>();
+    const groups = new Map<number, NonNullable<typeof chunksQuery.data.items>>();
     for (const chunk of chunksQuery.data.items) {
       const existing = groups.get(chunk.feedback_id) ?? [];
       existing.push(chunk);
       groups.set(chunk.feedback_id, existing);
-    }
-    for (const [fbId, chunks] of groups) {
-      groups.set(
-        fbId,
-        [...chunks].sort((a, b) => a.position - b.position)
-      );
     }
     return groups;
   }, [chunksQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -248,6 +262,12 @@ export default function TopicsPage() {
                   </span>
                 )}
               </h2>
+
+              <ChunkSortControls
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onChange={handleSortChange}
+              />
 
               {chunksQuery.isLoading ? (
                 <div className="text-center py-8">

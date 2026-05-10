@@ -116,39 +116,6 @@ export default function FeedbackFilters() {
         </div>
       </div>
 
-      {/* Demographics - Placeholders */}
-      <div className="pt-2 border-t">
-        <p className="text-sm text-gray-500 mb-2">Демография (в разработке):</p>
-        <div className="space-y-2">
-          <input
-            type="text"
-            placeholder="Возраст (age)"
-            disabled
-            className="w-full border border-gray-200 rounded px-3 py-2 text-sm bg-gray-50"
-          />
-          <input
-            type="text"
-            placeholder="Сфера деятельности"
-            disabled
-            className="w-full border border-gray-200 rounded px-3 py-2 text-sm bg-gray-50"
-          />
-          <input
-            type="text"
-            placeholder="Должность"
-            disabled
-            className="w-full border border-gray-200 rounded px-3 py-2 text-sm bg-gray-50"
-          />
-          <label className="flex items-center gap-2 cursor-not-allowed">
-            <input type="checkbox" disabled className="rounded" />
-            <span className="text-sm text-gray-400">Первый раз</span>
-          </label>
-          <label className="flex items-center gap-2 cursor-not-allowed">
-            <input type="checkbox" disabled className="rounded" />
-            <span className="text-sm text-gray-400">Готов помочь</span>
-          </label>
-        </div>
-      </div>
-
       {/* Reset Button */}
       <button
         onClick={handleReset}

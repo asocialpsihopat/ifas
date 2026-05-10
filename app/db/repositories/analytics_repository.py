@@ -698,6 +698,8 @@ class AnalyticsRepository:
         sentiment_min: float | None = None,
         sentiment_max: float | None = None,
         types: list[str] | None = None,
+        sort_by: str = "sentiment",
+        sort_order: str = "asc",
     ) -> tuple[list[dict], int]:
         """
         Получает чанки, отфильтрованные по тегам.
@@ -710,6 +712,8 @@ class AnalyticsRepository:
             sentiment_min: Минимальный сентимент (опционально).
             sentiment_max: Максимальный сентимент (опционально).
             types: Фильтр по типам чанков (опционально).
+            sort_by: Поле сортировки (sentiment, answered_at).
+            sort_order: Направление сортировки (asc, desc).
 
         Returns:
             tuple[list[dict], int]: Список чанков с данными об ответах и общее количество.
@@ -721,7 +725,6 @@ class AnalyticsRepository:
                 .join(Feedback, Chunk.feedback_id == Feedback.id)
             )
 
-            # Фильтры
             filters = [Topic.display_name.in_(topics)]
             if year is not None:
                 filters.append(Feedback.year == year)
@@ -740,21 +743,46 @@ class AnalyticsRepository:
             total_result = await self.session.execute(count_stmt)
             total = total_result.scalar() or 0
 
+            # Для сортировки получаем все чанки (без limit) и сортируем в памяти
             chunks_stmt = (
                 select(Chunk)
                 .options(joinedload(Chunk.feedback).joinedload(Feedback.answers))
                 .select_from(base_join)
                 .where(and_(*filters))
                 .order_by(Chunk.feedback_id, Chunk.position)
-                .limit(limit)
-                .offset(offset)
             )
             result = await self.session.execute(chunks_stmt)
             chunks = result.scalars().unique().all()
 
-            items = []
+            # Группируем чанки по feedback_id
+            feedback_groups: dict[int, list[dict]] = {}
+            feedback_metadata: dict[int, dict] = {}
+
             for chunk in chunks:
                 feedback = chunk.feedback
+
+                # Определяем дату ответа (answered_at или fallback на created_at)
+                if feedback and feedback.answered_at:
+                    answered_at = feedback.answered_at
+                else:
+                    answered_at = chunk.created_at
+
+                # Вычисляем агрегированный сентимент для группы (ещё не знаем всех чанков)
+                item = {
+                    "id": chunk.id,
+                    "text": chunk.text,
+                    "chunk_type": chunk.chunk_type,
+                    "sentiment": chunk.sentiment,
+                    "topics": [ct.topic.display_name for ct in chunk.chunk_topics if ct.topic],
+                    "feedback_id": chunk.feedback_id,
+                    "position": chunk.position or 0,
+                    "start_char": chunk.start_char,
+                    "end_char": chunk.end_char,
+                    "answered_at": answered_at.isoformat() if answered_at else None,
+                    "feedback_avg_sentiment": 0.0,  # будет вычислено
+                }
+
+                # Добавляем answer
                 answer = None
                 if feedback and feedback.answers:
                     matching_answer = next(
@@ -768,29 +796,53 @@ class AnalyticsRepository:
                             "sentiment": matching_answer.sentiment,
                             "detailed_topics": matching_answer.detailed_topics or [],
                         }
+                item["answer"] = answer
 
-                topics_for_chunk = [
-                    ct.topic.display_name
-                    for ct in chunk.chunk_topics
-                    if ct.topic
-                ]
-
-                items.append(
-                    {
-                        "id": chunk.id,
-                        "text": chunk.text,
-                        "chunk_type": chunk.chunk_type,
-                        "sentiment": chunk.sentiment,
-                        "topics": topics_for_chunk,
-                        "feedback_id": chunk.feedback_id,
-                        "position": chunk.position or 0,
-                        "start_char": chunk.start_char,
-                        "end_char": chunk.end_char,
-                        "answer": answer,
+                fb_id = chunk.feedback_id
+                if fb_id not in feedback_groups:
+                    feedback_groups[fb_id] = []
+                    feedback_metadata[fb_id] = {
+                        "answered_at": answered_at,
+                        "sentiments": [],
                     }
-                )
+                feedback_groups[fb_id].append(item)
+                feedback_metadata[fb_id]["sentiments"].append(chunk.sentiment)
 
-            return items, total
+            # Вычисляем средний сентимент для каждой группы
+            for fb_id in feedback_metadata:
+                sentiments = feedback_metadata[fb_id]["sentiments"]
+                feedback_metadata[fb_id]["avg_sentiment"] = sum(sentiments) / len(sentiments) if sentiments else 0.0
+
+            # Сортируем группы
+            is_desc = sort_order == "desc"
+
+            def get_group_key(fb_id: int) -> tuple:
+                if sort_by == "answered_at":
+                    date = feedback_metadata[fb_id]["answered_at"]
+                    # Для NULL дат используем минимальную дату
+                    if date is None:
+                        date_val = 0
+                    else:
+                        date_val = date.timestamp() if hasattr(date, 'timestamp') else 0
+                    return (date_val if is_desc else -date_val, 0)
+                else:  # sentiment
+                    return (feedback_metadata[fb_id]["avg_sentiment"] if is_desc else -feedback_metadata[fb_id]["avg_sentiment"], 0)
+
+            sorted_feedback_ids = sorted(feedback_groups.keys(), key=get_group_key, reverse=is_desc)
+
+            # Формируем финальный список с учётом offset и limit
+            all_items: list[dict] = []
+            for fb_id in sorted_feedback_ids:
+                chunks_in_group = sorted(feedback_groups[fb_id], key=lambda x: x["position"])
+                for item in chunks_in_group:
+                    del item["position"]  # удаляем служебное поле
+                    del item["feedback_avg_sentiment"]  # удаляем служебное поле
+                all_items.extend(chunks_in_group)
+
+            total_count = len(all_items)
+            paginated_items = all_items[offset : offset + limit]
+
+            return paginated_items, total_count
         except Exception as e:
             logger.error(
                 "chunks_by_topic_failed",

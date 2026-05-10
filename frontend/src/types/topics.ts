@@ -23,9 +23,9 @@ export interface ChunkWithAnswer {
   sentiment: number;
   topics: string[];
   feedback_id: number;
-  position: number;
   start_char: number | null;
   end_char: number | null;
+  answered_at: string | null;
   answer: {
     answer_text: string | null;
     headline: string | null;
@@ -45,6 +45,8 @@ export interface GetChunksByTopicParams {
   type?: string[];
   sentiment_min?: number;
   sentiment_max?: number;
+  sort_by?: 'sentiment' | 'answered_at';
+  sort_order?: 'asc' | 'desc';
   page?: number;
   per_page?: number;
 }

@@ -139,6 +139,39 @@ async def test_get_chunks_by_topic_multiple_topics(async_client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_get_chunks_by_topic_with_sorting(async_client: AsyncClient):
+    """Проверка сортировки."""
+    response = await async_client.get(
+        "/api/chunks/by-topic?topics=организация&sort_by=sentiment&sort_order=asc"
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert "items" in data
+
+
+@pytest.mark.asyncio
+async def test_get_chunks_by_topic_with_date_sorting(async_client: AsyncClient):
+    """Проверка сортировки по дате."""
+    response = await async_client.get(
+        "/api/chunks/by-topic?topics=организация&sort_by=answered_at&sort_order=desc"
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert "items" in data
+
+
+@pytest.mark.asyncio
+async def test_get_chunks_by_topic_includes_answered_at(async_client: AsyncClient):
+    """Проверка что ответ содержит answered_at."""
+    response = await async_client.get("/api/chunks/by-topic?topics=организация")
+    assert response.status_code == 200
+    data = response.json()
+    if data["items"]:
+        item = data["items"][0]
+        assert "answered_at" in item
+
+
+@pytest.mark.asyncio
 async def test_get_config_includes_sentiment_labels(async_client: AsyncClient):
     """Проверка что конфиг содержит sentiment_labels."""
     response = await async_client.get("/api/config")
