@@ -1,0 +1,12 @@
+# Minimal dependencies for worker (no ML/ONNX)
+celery[redis]==5.4.0
+redis==5.2.1
+asyncpg==0.30.0
+sqlalchemy[asyncio]==2.0.36
+pydantic==2.10.6
+pydantic-settings==2.7.1
+httpx==0.28.1
+tenacity==9.0.0
+pymorphy3==2.0.2
+rank-bm25==0.2.2
+sentence-transformers==4.1.0
