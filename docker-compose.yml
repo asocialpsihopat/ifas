@@ -67,7 +67,6 @@ services:
     volumes:
       - ./config:/app/config:ro
       - ./test_data:/app/test_data:ro
-      - hf_cache:/home/appuser/.cache/huggingface   # <-- кэш моделей
 
   frontend:
     build:
@@ -115,4 +114,3 @@ services:
 volumes:
   postgres_data:
   postgres_test_data:
-  hf_cache:
