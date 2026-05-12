@@ -1188,6 +1188,7 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
 
     except Exception as exc:
         duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
         self.retry(exc=exc, countdown=120 * (2**self.request.retries))
