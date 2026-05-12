@@ -32,8 +32,6 @@ COPY --from=builder /opt/app-venv/lib/python3.13/site-packages /usr/local/lib/py
 COPY --from=builder /opt/app-venv/bin /usr/local/bin
 COPY --chown=appuser:appuser . .
 
-RUN python3 tools/export_onnx.py
-
 USER appuser
 
 RUN mkdir -p /home/appuser/.cache/huggingface && \
