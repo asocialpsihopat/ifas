@@ -28,7 +28,16 @@ export function useAppConfig() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    getConfig().then(setConfig).catch(() => {}).finally(() => setLoaded(true));
+    getConfig().then((apiConfig) => {
+      const sentimentLabels = (apiConfig as any).sentiment_labels;
+      setConfig({
+        sentiment: {
+          ...apiConfig.sentiment,
+          labels: sentimentLabels ?? DEFAULT_COLORS.sentiment.labels,
+        },
+        chunk_type_names: apiConfig.chunk_type_names,
+      });
+    }).catch(() => {}).finally(() => setLoaded(true));
   }, []);
 
   return { config, loaded };
