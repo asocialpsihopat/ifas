@@ -40,6 +40,7 @@ from app.db.repositories import (
     ChunkRepository,
     FeedbackAnswerRepository,
     FeedbackRepository,
+    SourceFeedbackRepository,
 )
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 from app.db.repositories.feedback_batch_repository import FeedbackBatchRepository
@@ -518,8 +519,6 @@ async def _process_csv_rows(
                 answers=answers,
             )
 
-            from app.db.repositories import FeedbackRepository
-
             feedback_repo = FeedbackRepository(session)
             response_length = sum(len(v) for v in answers.values()) if answers else 0
             feedback = await feedback_repo.create(
@@ -610,6 +609,7 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 
     except Exception as exc:
         duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
         app_metrics.increment_celery_task(task_name, "fail")
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
         self.retry(exc=exc, countdown=120 * (2**self.request.retries))
