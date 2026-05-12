@@ -2,7 +2,7 @@
 
 ## Краткосрочные
 - [ ] **Рефакторинг инициализации бота**: Перенести `rag_service = RagService()` и `conversation_context = ConversationContext()` с модуля на ленивую инициализацию (lazy loading) через функции `get_rag_service()` и `get_conversation_context()`. Это позволит мокать сервисы в тестах и довести покрытие `app/bot/handlers.py` до 80%+.
-- [ ] **Alembic в тестах**: Перевести интеграционные тесты с `Base.metadata.create_all` на использование реальных миграций Alembic для гарантии идентичности схем.
+- [ ] **Разорвать циклическую зависимость worker → app.api**: Worker (через `llm_caller`) импортирует `app.api.metrics`, что тянет за собой ВСЁ API (admin, chunks, feedback, search) и внешние пакеты (mistune, fastapi, starlette, jinja2, python-multipart). Решение: вынести `app_metrics` в отдельный модуль `app/core/metrics.py` без импорта FastAPI. Тогда worker будет работать с минимальным набором зависимостей (celery, redis, pgvector, httpx, pydantic, openai, tiktoken, pyyaml, structlog).
 - [ ] **Починить ONNX-экспорт DiTy модели при билде**:
   Проблема: `optimum` при экспорте модели DiTy/cross-encoder-russian-msmarco
   пытается понизить opset с 18 до 14. Это вызывает Assertion failure в
