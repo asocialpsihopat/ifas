@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY --from=builder /opt/bot-venv/lib/python3.13/site-packages /usr/local/lib/python3.13/dist-packages
-COPY --from=builder /opt/bot-venv/bin /usr/local/bin
+COPY --from=builder /opt/bot-venv/bin/ /usr/local/bin/
 COPY --chown=appuser:appuser . .
 
 USER appuser
