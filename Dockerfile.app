@@ -30,6 +30,7 @@ WORKDIR /app
 
 COPY --from=builder /opt/app-venv/lib/python3.13/site-packages /usr/local/lib/python3.13/dist-packages
 COPY --from=builder /opt/app-venv/bin/ /usr/local/bin/
+RUN sed -i '1s|^#!/opt/app-venv/bin/python3$|#!/usr/bin/env python3|' /usr/local/bin/*
 COPY --chown=appuser:appuser . .
 
 USER appuser
