@@ -13,7 +13,7 @@ WORKDIR /app
 COPY requirements-bot.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
     python3 -m venv /opt/bot-venv && \
-    /opt/bot-venv/bin/pip install --retries 10 --retry-delay 5 -r requirements-bot.txt
+    /opt/bot-venv/bin/pip install --retries 10 -r requirements-bot.txt
 
 FROM debian:13-slim
 

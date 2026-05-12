@@ -13,7 +13,7 @@ WORKDIR /app
 COPY requirements-app.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
     python3 -m venv /opt/app-venv && \
-    /opt/app-venv/bin/pip install --retries 10 --retry-delay 5 -r requirements-app.txt
+    /opt/app-venv/bin/pip install --retries 10 -r requirements-app.txt
 
 FROM debian:13-slim
 
