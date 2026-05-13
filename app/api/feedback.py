@@ -164,8 +164,8 @@ async def list_feedbacks(
     is_detailed: bool | None = Query(None, description="Развернутый ответ?"),
     page: int = Query(1, ge=1, description="Номер страницы"),
     per_page: int = Query(50, ge=1, le=100, description="Количество на страницу"),
-    sort_by: str = Query("id", description="Поле для сортировки"),
-    sort_order: Literal["asc", "desc"] = Query("asc", description="Направление сортировки"),
+        sort_by: str = Query("answered_at", description="Поле для сортировки"),
+        sort_order: Literal["asc", "desc"] = Query("desc", description="Направление сортировки"),
     session: AsyncSession = Depends(get_db),
 ) -> FeedbacksListResponse:
     """

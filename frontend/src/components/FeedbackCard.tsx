@@ -38,6 +38,11 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
         {/* Left Column - Metadata */}
         <div className="space-y-2">
           <div className="text-sm text-gray-500">ID: {feedback.id}</div>
+          {feedback.answered_at && (
+            <div className="text-sm text-gray-500">
+              <span className="font-medium">Дата:</span> {new Date(feedback.answered_at).toLocaleDateString('ru-RU')}
+            </div>
+          )}
           {feedback.age && (
             <div className="text-sm text-gray-600">
               <span className="font-medium">Возраст:</span> {feedback.age}

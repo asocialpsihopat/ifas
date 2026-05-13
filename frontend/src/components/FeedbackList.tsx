@@ -13,6 +13,8 @@ export default function FeedbackList() {
     year: Number(searchParams.get('year')) || 2025,
     page: Number(searchParams.get('page')) || 1,
     per_page: 50,
+    sort_by: 'answered_at',
+    sort_order: 'desc',
   };
   
   const typeParams = searchParams.getAll('type');

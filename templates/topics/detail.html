@@ -36,10 +36,7 @@
                 <tr>
                     <th style="width: 50px;">Тип</th>
                     <th>Текст чанка</th>
-                    <th style="width: 150px;">Возраст</th>
-                    <th style="width: 150px;">Сфера</th>
-                    <th style="width: 150px;">Позиция</th>
-                    <th style="width: 80px;">Первый раз</th>
+                    <th>ID отзыва</th>
                 </tr>
             </thead>
             <tbody>
@@ -49,22 +46,11 @@
                     <td>
                         <a class="topic-link" href="/admin/feedbacks/{{ chunk.feedback_id }}">{{ chunk.text }}</a>
                     </td>
-                    <td>{{ chunk.age or '-' }}</td>
-                    <td>{{ chunk.job_field or '-' }}</td>
-                    <td>{{ chunk.position or '-' }}</td>
-                    <td>
-                        {% if chunk.first_time == 'Да' %}
-                        {{ emojis.first_time_yes }}
-                        {% elif chunk.first_time == 'Нет' %}
-                        {{ emojis.first_time_no }}
-                        {% else %}
-                        -
-                        {% endif %}
-                    </td>
+                    <td>{{ chunk.feedback_id }}</td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="6" class="text-center">Чанки не найдены</td>
+                    <td colspan="3" class="text-center">Чанки не найдены</td>
                 </tr>
                 {% endfor %}
             </tbody>

@@ -725,7 +725,7 @@ class AnalyticsRepository:
                 .join(Feedback, Chunk.feedback_id == Feedback.id)
             )
 
-            filters = [Topic.display_name.in_(topics)]
+            filters = [Topic.normalized_name.in_(topics)]
             if year is not None:
                 filters.append(Feedback.year == year)
             if sentiment_min is not None:
@@ -750,6 +750,8 @@ class AnalyticsRepository:
                 .select_from(base_join)
                 .where(and_(*filters))
                 .order_by(Chunk.feedback_id, Chunk.position)
+                .limit(limit * 3)
+                .offset(offset)
             )
             result = await self.session.execute(chunks_stmt)
             chunks = result.scalars().unique().all()
