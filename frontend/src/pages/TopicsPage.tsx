@@ -243,7 +243,16 @@ export default function TopicsPage() {
             <div className="text-center py-12 text-gray-500">
               Нет тем, соответствующих фильтрам
             </div>
-          ) : !hasSelectedTags || activeTab === 'cloud' ? (
+          ) : !hasSelectedTags ? (
+            <>
+              <TopicCloud topics={topicsForCloud} onTagClick={handleTagClick} />
+              <TopicsTable
+                topics={topicsForTable}
+                onTagClick={handleTagClick}
+                onTagClickWithType={handleTagClickWithType}
+              />
+            </>
+          ) : activeTab === 'cloud' ? (
             <TopicCloud topics={topicsForCloud} onTagClick={handleTagClick} />
           ) : (
             <TopicsTable
