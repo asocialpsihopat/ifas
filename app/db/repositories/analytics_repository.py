@@ -746,7 +746,10 @@ class AnalyticsRepository:
             # Для сортировки получаем все чанки (без limit) и сортируем в памяти
             chunks_stmt = (
                 select(Chunk)
-                .options(joinedload(Chunk.feedback).joinedload(Feedback.answers))
+                .options(
+                    joinedload(Chunk.chunk_topics).joinedload(ChunkTopic.topic),
+                    joinedload(Chunk.feedback).joinedload(Feedback.answers),
+                )
                 .select_from(base_join)
                 .where(and_(*filters))
                 .order_by(Chunk.feedback_id, Chunk.position)
