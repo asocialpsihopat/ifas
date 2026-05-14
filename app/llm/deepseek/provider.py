@@ -275,7 +275,7 @@ class DeepSeekProvider(LLMProvider):
 
             duration = time.time() - start_time
 
-            from app.api import metrics as app_metrics
+            from app.core import metrics as app_metrics
 
             app_metrics.increment_llm_requests("chat")
             app_metrics.observe_llm_duration("chat", duration)

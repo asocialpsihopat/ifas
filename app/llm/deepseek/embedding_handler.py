@@ -10,7 +10,7 @@ import time
 
 import httpx
 
-from app.api import metrics as app_metrics
+from app.core import metrics as app_metrics
 from app.core.logging import get_logger
 from app.llm.base import EmbeddingResult
 

@@ -56,7 +56,7 @@ logger = get_logger(__name__)
 def _get_app_metrics():
     """Lazy import для избежания circular imports."""
     try:
-        from app.api import metrics as _app_metrics
+        from app.core import metrics as _app_metrics
 
         return _app_metrics
     except ImportError:
@@ -1214,6 +1214,7 @@ def _handle_stage_error(self, request, exc, traceback, stage: str = "unknown"):
         error=str(exc),
         traceback=str(traceback),
     )
+    app_metrics = _get_app_metrics()
     app_metrics.increment_celery_task(f"process_feedbacks_batch_{stage}", "error")
 
 

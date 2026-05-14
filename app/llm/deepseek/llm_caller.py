@@ -11,7 +11,7 @@ import time
 
 from openai import RateLimitError
 
-from app.api import metrics as app_metrics
+from app.core import metrics as app_metrics
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)

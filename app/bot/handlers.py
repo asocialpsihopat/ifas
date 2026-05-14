@@ -18,7 +18,7 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
-from app.api import metrics as app_metrics
+from app.core import metrics as app_metrics
 from app.bot.context import ConversationContext
 from app.bot.templates import get_bot_messages, render_bot_template
 from app.core.config import get_app_settings, get_settings
