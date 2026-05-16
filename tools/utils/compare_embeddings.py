@@ -10,18 +10,8 @@ import asyncio
 from sqlalchemy import select
 
 from app.db.models import Chunk, Question
-from tools.common import create_tool_session_maker
+from tools.common import cosine_similarity, create_tool_session_maker
 from tools.config import get_rag_top_k
-
-
-def cosine_similarity(v1: list[float], v2: list[float]) -> float:
-    """Вычисляет косинусное сходство между двумя векторами."""
-    dot_product = sum(a * b for a, b in zip(v1, v2, strict=True))
-    norm1 = sum(a * a for a in v1) ** 0.5
-    norm2 = sum(b * b for b in v2) ** 0.5
-    if norm1 == 0 or norm2 == 0:
-        return 0.0
-    return dot_product / (norm1 * norm2)
 
 
 async def compare_embeddings(

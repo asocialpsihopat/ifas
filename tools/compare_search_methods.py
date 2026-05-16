@@ -32,15 +32,11 @@ from typing import TYPE_CHECKING, Any
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
-from app.db.database import (
-    AsyncSession,
-    async_sessionmaker,
-    create_async_engine,
-)
 from app.db.repositories.repositories import ChunkRepository
 from app.services.bm25_index import BM25Index
 from app.services.chunking import EmbeddingService
 from app.utils.text_processing import lemmatize_text
+from tools.common import create_tool_session_maker, rrf_fusion
 
 if TYPE_CHECKING:
     from app.services.reranker.base import BaseReranker
@@ -56,42 +52,6 @@ class MethodResult:
     execution_time_ms: float
     results: list[tuple[int, float]]  # (chunk_id, score)
     chunk_data: list[dict[str, Any]] = field(default_factory=list)
-
-
-def rrf_fusion(
-    vector_results: list[tuple[int, float]],
-    bm25_results: list[tuple[int, float]],
-    k: int = 60,
-    limit: int = 10,
-) -> list[tuple[int, float]]:
-    """
-    Объединяет результаты через Reciprocal Rank Fusion.
-
-    Score = 1/(k + rank_vector) + 1/(k + rank_bm25)
-
-    Args:
-        vector_results: Результаты векторного поиска (chunk_id, score).
-        bm25_results: Результаты BM25 поиска (chunk_id, score).
-        k: Константа для RRF (по умолчанию 60).
-        limit: Максимальное количество результатов.
-
-    Returns:
-        list[tuple[int, float]]: Отсортированные по RRF score.
-    """
-    vector_map = {chunk_id: rank for rank, (chunk_id, _) in enumerate(vector_results, 1)}
-    bm25_map = {chunk_id: rank for rank, (chunk_id, _) in enumerate(bm25_results, 1)}
-
-    all_ids = set(vector_map.keys()) | set(bm25_map.keys())
-    rrf_scores: dict[int, float] = {}
-
-    for chunk_id in all_ids:
-        rank_v = vector_map.get(chunk_id, 1000)
-        rank_b = bm25_map.get(chunk_id, 1000)
-        score = 1.0 / (k + rank_v) + 1.0 / (k + rank_b)
-        rrf_scores[chunk_id] = score
-
-    sorted_results = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
-    return sorted_results[:limit]
 
 
 def format_parallel_table(
@@ -425,16 +385,12 @@ async def main() -> None:  # noqa: PLR0912, PLR0915
     settings = get_settings()
 
     if args.db_host or args.db_port:
-        host = args.db_host if args.db_host else settings.postgres_host
-        port = args.db_port if args.db_port else settings.postgres_port
-        database_url = f"postgresql+asyncpg://{settings.postgres_user}:{settings.postgres_password}@{host}:{port}/{settings.postgres_db}"
-        engine = create_async_engine(database_url, echo=False)
-        session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+        host = args.db_host or settings.postgres_host
+        port = args.db_port or settings.postgres_port
+        session_maker = create_tool_session_maker(f"{host}:{port}")
         logger.info("using_custom_db_connection", host=host, port=port)
     else:
-        from app.db.database import get_session_maker
-
-        session_maker = get_session_maker()
+        session_maker = create_tool_session_maker()
 
     # Инициализация компонентов
     bm25_index = BM25Index(session_maker)

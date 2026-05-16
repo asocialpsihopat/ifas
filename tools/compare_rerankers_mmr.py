@@ -53,14 +53,13 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
-from app.db.database import async_sessionmaker, create_async_engine
 from app.db.repositories.repositories import ChunkRepository
 from app.services.bm25_index import BM25Index
 from app.services.chunking import EmbeddingService
 from app.services.search_service import SearchService
 from app.utils.knee import find_knee_point
+from tools.common import create_tool_session_maker
 
 logger = get_logger(__name__)
 
@@ -151,29 +150,6 @@ class MethodResult:
     execution_time_ms: float
     results: list[tuple[int, float]]
     chunk_data: list[dict[str, Any]] = field(default_factory=list)
-
-
-def rrf_fusion(
-    vector_results: list[tuple[int, float]],
-    bm25_results: list[tuple[int, float]],
-    k: int = 60,
-    limit: int = 10,
-) -> list[tuple[int, float]]:
-    """Объединяет результаты через Reciprocal Rank Fusion."""
-    vector_map = {chunk_id: rank for rank, (chunk_id, _) in enumerate(vector_results, 1)}
-    bm25_map = {chunk_id: rank for rank, (chunk_id, _) in enumerate(bm25_results, 1)}
-
-    all_ids = set(vector_map.keys()) | set(bm25_map.keys())
-    rrf_scores: dict[int, float] = {}
-
-    for chunk_id in all_ids:
-        rank_v = vector_map.get(chunk_id, 1000)
-        rank_b = bm25_map.get(chunk_id, 1000)
-        score = 1.0 / (k + rank_v) + 1.0 / (k + rank_b)
-        rrf_scores[chunk_id] = score
-
-    sorted_results = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
-    return sorted_results[:limit]
 
 
 async def get_chunk_details(
@@ -294,10 +270,7 @@ async def main() -> None:
 
     configure_logging()
 
-    settings = get_settings()
-    database_url = f"postgresql+asyncpg://{settings.postgres_user}:{settings.postgres_password}@{settings.postgres_host}:{settings.postgres_port}/{settings.postgres_db}"
-    engine = create_async_engine(database_url, echo=False)
-    session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    session_maker = create_tool_session_maker()
 
     bm25_index = BM25Index(session_maker)
     if not bm25_index.corpus:

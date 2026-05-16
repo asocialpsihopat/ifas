@@ -7,25 +7,14 @@
 
 import argparse
 import asyncio
-import math
 from typing import Any
 
 from sqlalchemy import select
 
 from app.db.models import Chunk
 from app.services.chunking import ChunkData, EmbeddingService
-from tools.common import create_tool_session_maker
+from tools.common import cosine_similarity, create_tool_session_maker
 from tools.config import get_embedding_batch_size
-
-
-def cosine_similarity(v1: list[float], v2: list[float]) -> float:
-    """Вычисляет косинусную близость между двумя векторами."""
-    dot_product = sum(a * b for a, b in zip(v1, v2, strict=True))
-    norm1 = math.sqrt(sum(a * a for a in v1))
-    norm2 = math.sqrt(sum(b * b for b in v2))
-    if norm1 == 0 or norm2 == 0:
-        return 0.0
-    return dot_product / (norm1 * norm2)
 
 
 async def get_chunks(session_maker, n: int = 32) -> list[Chunk]:

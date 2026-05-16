@@ -12,7 +12,7 @@ import asyncio
 from sqlalchemy import select
 
 from tools.common import create_tool_session_maker
-from tools.repositories import ToolChunkRepository, ToolQuestionRepository
+from tools._repositories import ToolChunkRepository, ToolQuestionRepository
 
 
 async def clear_embeddings(session_maker, dry_run: bool) -> tuple[int, int]:

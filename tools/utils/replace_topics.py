@@ -21,7 +21,7 @@ from sqlalchemy import select
 
 from app.db.models import Chunk
 from tools.common import create_tool_session_maker
-from tools.repositories import ToolChunkRepository
+from tools._repositories import ToolChunkRepository
 
 
 async def replace_topics(

@@ -13,29 +13,24 @@
 
 import argparse
 import asyncio
-import re
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.config import get_settings
 from app.db.models import Chunk, Feedback
-from tools.repositories import ToolFeedbackAnswerRepository
+from tools._repositories import ToolFeedbackAnswerRepository
+from tools.common import create_tool_session_maker
+
+
+def _get_maker(db_host: str | None = None) -> async_sessionmaker[AsyncSession]:
+    """Возвращает кэшированную фабрику сессий."""
+    if not hasattr(_get_maker, "_cache"):
+        _get_maker._cache = create_tool_session_maker(db_host)  # type: ignore[attr-defined]
+    return _get_maker._cache  # type: ignore[attr-defined]
 
 
 async def analyze_feedback_stats(db_host: str | None = None) -> None:
-    settings = get_settings()
-    url = settings.database_url
-
-    if db_host:
-        if ":" in db_host:
-            host, port = db_host.rsplit(":", 1)
-            url = re.sub(r"@[^:/]+(?::\d+)?/", f"@{host}:{port}/", url)
-        else:
-            url = re.sub(r"@([^:]+):", f"@{db_host}:", url)
-
-    engine = create_async_engine(url, echo=False)
-    session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    session_maker = _get_maker(db_host)
 
     async with session_maker() as session:
         stmt = select(Feedback)
