@@ -158,7 +158,7 @@ class Settings(BaseSettings):
 
     # Admin
     admin_username: str = Field(default="admin", alias="ADMIN_USERNAME")
-    admin_password: str = Field(default="", alias="ADMIN_PASSWORD")
+    admin_password: str = Field(default="", min_length=1, alias="ADMIN_PASSWORD")
 
     # Application
     app_host: str = Field(default="0.0.0.0", alias="APP_HOST")

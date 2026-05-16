@@ -65,6 +65,48 @@ async def lifespan(app: FastAPI):
     logger.info("application_shutdown")
 
 
+def add_cors_middleware(app: FastAPI) -> None:
+    """Добавляет CORS middleware для доступа с других доменов."""
+    from fastapi.middleware.cors import CORSMiddleware
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
+def add_exception_handlers(app: FastAPI) -> None:
+    """Регистрирует глобальные обработчики исключений."""
+    from app.db.exceptions import DatabaseNotFoundError
+    from app.llm.exceptions import LLMError
+
+    @app.exception_handler(DatabaseNotFoundError)
+    async def database_not_found_handler(request, exc: DatabaseNotFoundError):
+        return JSONResponse(
+            status_code=404,
+            content={"detail": str(exc), "error_code": "NOT_FOUND"},
+        )
+
+    @app.exception_handler(LLMError)
+    async def llm_error_handler(request, exc: LLMError):
+        return JSONResponse(
+            status_code=502,
+            content={"detail": str(exc), "error_code": "LLM_ERROR"},
+        )
+
+    from fastapi.exceptions import RequestValidationError
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(request, exc: RequestValidationError):
+        return JSONResponse(
+            status_code=422,
+            content={"detail": exc.errors(), "error_code": "VALIDATION_ERROR"},
+        )
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     app_settings = get_app_settings()
@@ -75,6 +117,9 @@ def create_app() -> FastAPI:
         debug=settings.debug,
         lifespan=lifespan,
     )
+
+    add_cors_middleware(app)
+    add_exception_handlers(app)
 
     from app.api import admin
 
