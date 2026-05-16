@@ -1,0 +1,94 @@
+# Example production docker-compose configuration with Traefik.
+#
+# How to use:
+#   1. Copy this file to docker-compose.prod.yml
+#   2. Set your domain, secrets, and UID/GID
+#   3. Run: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Assumes Traefik is already running with:
+#   - Docker provider enabled
+#   - Network "frontend" created: docker network create frontend
+#   - Let's Encrypt configured
+
+services:
+  # ---- Database: no public ports, internal only ----
+  db:
+    ports: []  # Убедись, что БД не торчит наружу
+
+  # ---- Redis: no public ports, internal only ----
+  redis:
+    ports: []
+
+  # ---- App: exposed via Traefik ----
+  app:
+    ports: []  # Traefik проксирует, порты с хоста не нужны
+    networks:
+      - default
+      - frontend
+    labels:
+      - "traefik.enable=true"
+
+      # API + Admin endpoints
+      - "traefik.http.routers.app.rule=Host(`ifas.example.com`) && (PathPrefix(`/api`) || PathPrefix(`/admin`) || PathPrefix(`/health`) || PathPrefix(`/metrics`))"
+      - "traefik.http.routers.app.entrypoints=websecure"
+      - "traefik.http.routers.app.tls=true"
+      - "traefik.http.routers.app.tls.certresolver=letsencrypt"
+      - "traefik.http.services.app.loadbalancer.server.port=8000"
+
+      # HTTP -> HTTPS redirect
+      - "traefik.http.routers.app-http.rule=Host(`ifas.example.com`) && (PathPrefix(`/api`) || PathPrefix(`/admin`) || PathPrefix(`/health`) || PathPrefix(`/metrics`))"
+      - "traefik.http.routers.app-http.entrypoints=web"
+      - "traefik.http.routers.app-http.middlewares=redirect-to-https@docker"
+
+      # Rate limiting (опционально)
+      - "traefik.http.middlewares.api-ratelimit.ratelimit.average=30"
+      - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=50"
+      - "traefik.http.routers.app.middlewares=api-ratelimit@docker"
+
+    # debug — пока staging, в реальном production убрать
+    volumes:
+      - ./debug:/app/debug:rw
+
+  # ---- Frontend: static files via Traefik ----
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports: []  # Traefik проксирует
+    networks:
+      - default
+      - frontend
+    labels:
+      - "traefik.enable=true"
+
+      # Main frontend route
+      - "traefik.http.routers.frontend.rule=Host(`ifas.example.com`)"
+      - "traefik.http.routers.frontend.entrypoints=websecure"
+      - "traefik.http.routers.frontend.tls=true"
+      - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
+      - "traefik.http.services.frontend.loadbalancer.server.port=80"
+
+      # HTTP -> HTTPS redirect
+      - "traefik.http.routers.frontend-http.rule=Host(`ifas.example.com`)"
+      - "traefik.http.routers.frontend-http.entrypoints=web"
+      - "traefik.http.routers.frontend-http.middlewares=redirect-to-https@docker"
+
+    # Override nginx config: prod variant (static only, no /api/ proxy)
+    volumes:
+      - ./frontend/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+
+  # ---- Worker: no public ports ----
+  worker:
+    user: "${UID:-5014}:${GID:-5014}"
+    ports: []
+    # debug volume for LLM analysis (keep while staging)
+    volumes:
+      - ./debug:/app/debug:rw
+
+  # ---- Bot: no public ports ----
+  bot:
+    ports: []
+
+networks:
+  frontend:
+    external: true

@@ -39,13 +39,14 @@ dmypy.json
 .DS_Store
 .opencode
 test_data/
+
+# Production override (contains domain names, secrets)
+docker-compose.prod.yml
 backups/
 debug/
 docs/source/_build/
 benchmark/output/
 .swp
-INSTRUCTIONS.md
-README_OPENCODE.md
 INSTRUCTIONS.md
 README_OPENCODE.md
 prompts/

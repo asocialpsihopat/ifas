@@ -20,14 +20,29 @@ clean:
 	find . -type f -name "*.pyc" -delete
 	rm -rf .pytest_cache .coverage htmlcov
 
-docker-up:
-	docker-compose up -d
+dev-up:
+	docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 
-docker-down:
-	docker-compose down
+dev-down:
+	docker compose -f docker-compose.yml -f docker-compose.dev.yml down
 
-docker-logs:
-	docker-compose logs -f
+dev-logs:
+	docker compose -f docker-compose.yml -f docker-compose.dev.yml logs -f
+
+dev-build:
+	docker compose -f docker-compose.yml -f docker-compose.dev.yml build
+
+prod-up:
+	docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+prod-down:
+	docker compose -f docker-compose.yml -f docker-compose.prod.yml down
+
+prod-logs:
+	docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f
+
+prod-build:
+	docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 
 migrate:
 	alembic upgrade head

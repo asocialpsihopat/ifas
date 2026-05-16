@@ -4,57 +4,37 @@ services:
       context: .
       dockerfile: Dockerfile.postgres
     environment:
-      POSTGRES_USER: ifas
-      POSTGRES_PASSWORD: ifas_password
-      POSTGRES_DB: ifas
+      POSTGRES_USER: ${POSTGRES_USER:-ifas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-ifas}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ifas"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ifas}"]
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   redis:
     image: redis:8.4-alpine
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
-
-  db-test:
-    build:
-      context: .
-      dockerfile: Dockerfile.postgres
-    environment:
-      POSTGRES_USER: ifas
-      POSTGRES_PASSWORD: ifas_password
-      POSTGRES_DB: ifas
-    volumes:
-      - postgres_test_data:/var/lib/postgresql/data
-    ports:
-      - "5433:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ifas"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+    restart: unless-stopped
 
   app:
     build:
       context: .
       dockerfile: Dockerfile.app
-    ports:
-      - "8000:8000"
     env_file:
       - .env
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:-db}
     depends_on:
-      db-test:
+      db:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -66,19 +46,7 @@ services:
       start_period: 60s
     volumes:
       - ./config:/app/config:ro
-      - ./test_data:/app/test_data:ro
-
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    ports:
-      - "3000:80"
-    depends_on:
-      app:
-        condition: service_healthy
-    volumes:
-      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf
+    restart: unless-stopped
 
   worker:
     build:
@@ -86,30 +54,34 @@ services:
       dockerfile: Dockerfile.worker
     env_file:
       - .env
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:-db}
     depends_on:
-      db-test:
+      db:
         condition: service_healthy
       redis:
         condition: service_healthy
     volumes:
       - ./config:/app/config:ro
       - ./debug:/app/debug:rw
+    restart: unless-stopped
 
   bot:
     build:
       context: .
       dockerfile: Dockerfile.bot
-    command: python3 -m app.bot.main
     env_file:
       - .env
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:-db}
     depends_on:
-      db-test:
+      db:
         condition: service_healthy
       redis:
         condition: service_healthy
     volumes:
       - ./config:/app/config:ro
+    restart: unless-stopped
 
 volumes:
   postgres_data:
-  postgres_test_data:
