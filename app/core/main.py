@@ -1,10 +1,13 @@
+import asyncio
+import signal
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import get_app_settings, get_settings
-from app.core.correlation import set_correlation_id, generate_correlation_id
+from app.core.correlation import generate_correlation_id, set_correlation_id
 from app.core.logging import configure_logging, get_logger
 from app.db import models  # noqa: F401 - needed for Base.metadata
 from app.db.database import check_db_connection, close_db, ensure_pgvector, get_db
@@ -59,8 +62,20 @@ async def lifespan(app: FastAPI):
 
     app.state.reranker = reranker
 
+    # Настраиваем graceful shutdown
+    shutdown_event = asyncio.Event()
+
+    def _handle_signal(sig, frame):
+        logger.info("received_signal", signal=sig)
+        shutdown_event.set()
+
+    loop = asyncio.get_event_loop()
+    loop.add_signal_handler(signal.SIGTERM, _handle_signal, signal.SIGTERM, None)
+    loop.add_signal_handler(signal.SIGINT, _handle_signal, signal.SIGINT, None)
+
     yield
 
+    logger.info("shutting_down")
     await close_db()
     logger.info("application_shutdown")
 

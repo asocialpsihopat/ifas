@@ -17,6 +17,22 @@ import structlog
 
 from app.core.config import get_app_settings
 
+_SENSITIVE_KEYS = frozenset({
+    "api_key", "api_secret", "password", "token", "secret",
+    "authorization", "access_token", "refresh_token",
+    "openai_key", "telegram_token",
+})
+
+
+def _filter_sensitive_data(logger, method_name: str, event_dict: dict) -> dict:
+    """Маскирует значения чувствительных полей в логах."""
+    for key in list(event_dict.keys()):
+        if isinstance(key, str) and key.lower() in _SENSITIVE_KEYS:
+            event_dict[key] = "***"
+        elif isinstance(event_dict.get(key), dict):
+            event_dict[key] = _filter_sensitive_data(logger, method_name, event_dict[key])
+    return event_dict
+
 
 def configure_logging() -> None:
     """
@@ -36,17 +52,12 @@ def configure_logging() -> None:
     # Настраиваем процессоры structlog
     # Порядок важен - каждый процессор трансформирует данные
     processors = [
-        # Добавляем контекстные переменные в логи
         structlog.contextvars.merge_contextvars,
-        # Добавляем уровень логирования
         structlog.stdlib.add_log_level,
-        # Добавляем имя логгера
         structlog.stdlib.add_logger_name,
-        # Добавляем временную метку в ISO формате
         structlog.processors.TimeStamper(fmt="iso"),
-        # Добавляем информацию о стеке
+        _filter_sensitive_data,
         structlog.processors.StackInfoRenderer(),
-        # Добавляем информацию об исключениях
         structlog.processors.format_exc_info,
     ]
 

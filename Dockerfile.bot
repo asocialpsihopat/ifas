@@ -22,7 +22,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 libpq5 curl ca-certificates \
+    python3 libpq5 curl ca-certificates dumb-init \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /bin/bash appuser
 
@@ -34,4 +34,5 @@ COPY --chown=appuser:appuser . .
 
 USER appuser
 
+ENTRYPOINT ["/usr/bin/dumb-init", "--"]
 CMD ["python3", "-m", "app.bot.main"]

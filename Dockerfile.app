@@ -22,7 +22,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 libpq5 curl ca-certificates \
+    python3 libpq5 curl ca-certificates dumb-init \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /bin/bash appuser
 
@@ -41,4 +41,5 @@ RUN mkdir -p /home/appuser/.cache/huggingface && \
 
 EXPOSE 8000
 
+ENTRYPOINT ["/usr/bin/dumb-init", "--"]
 CMD ["python3", "-m", "uvicorn", "app.core.main:app", "--host", "0.0.0.0", "--port", "8000"]
