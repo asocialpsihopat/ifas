@@ -54,7 +54,8 @@ def _validate_type(types: list[str] | None) -> list[str] | None:
     return [t for t in types if t.lower() in allowed]
 
 
-@router.get("/chunks/by-topic", response_model=ChunksByTopicResponse)
+@router.get("/chunks", response_model=ChunksByTopicResponse, deprecated=True)
+@router.get("/chunks/by-topic", response_model=ChunksByTopicResponse, include_in_schema=False)
 async def get_chunks_by_topic(
     topics: list[str] = Query(..., description="Список тем для фильтрации"),
     year: int | None = Query(None, description="Год (опционально)"),
