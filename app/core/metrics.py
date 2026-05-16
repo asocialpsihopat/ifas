@@ -254,6 +254,24 @@ def observe_celery_task_duration(task_name: str, status: str, duration: float) -
         )
 
 
+def set_celery_queue_length(queue: str, length: int) -> None:
+    """Устанавливает длину очереди Celery."""
+    if _is_metrics_enabled():
+        _get_metric("CELERY_QUEUE_LENGTH").labels(queue=queue).set(length)
+
+
+def set_db_pool_active(count: int) -> None:
+    """Устанавливает количество активных соединений в пуле БД."""
+    if _is_metrics_enabled():
+        _get_metric("DB_POOL_ACTIVE").set(count)
+
+
+def set_batch_buffer_size(size: int) -> None:
+    """Устанавливает размер текущего буфера батча."""
+    if _is_metrics_enabled():
+        _get_metric("BATCH_BUFFER_SIZE").set(size)
+
+
 def time_metric(
     metric_func: Callable, metric_name: str, *args: object, **kwargs: object
 ) -> Callable:

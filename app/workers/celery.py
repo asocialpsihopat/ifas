@@ -9,8 +9,10 @@
 """
 
 from celery import Celery
+from celery.signals import before_task_publish, task_prerun
 
 from app.core.config import get_app_settings, get_settings
+from app.core.correlation import get_correlation_id, set_correlation_id
 
 # Получаем настройки
 settings = get_settings()
@@ -43,3 +45,23 @@ celery_app.conf.update(
         },
     },
 )
+
+
+@before_task_publish.connect
+def propagate_correlation_id(sender=None, headers=None, **kwargs):
+    """Пробрасывает correlation_id из контекста вызывающего кода в заголовки Celery задачи."""
+    if headers is None:
+        return
+    cid = get_correlation_id()
+    if cid:
+        headers["X-Correlation-ID"] = cid
+
+
+@task_prerun.connect
+def receive_correlation_id(sender=None, task=None, **kwargs):
+    """Восстанавливает correlation_id из заголовков Celery задачи в контекст worker."""
+    if task is None:
+        return
+    cid = task.request.headers.get("X-Correlation-ID", "")
+    if cid:
+        set_correlation_id(cid)

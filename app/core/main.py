@@ -3,8 +3,8 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.core.config import get_app_settings, get_settings
+from app.core.correlation import set_correlation_id, generate_correlation_id
 from app.core.logging import configure_logging, get_logger
 from app.db import models  # noqa: F401 - needed for Base.metadata
 from app.db.database import check_db_connection, close_db, ensure_pgvector, get_db
@@ -65,6 +65,17 @@ async def lifespan(app: FastAPI):
     logger.info("application_shutdown")
 
 
+def add_correlation_middleware(app: FastAPI) -> None:
+    """Добавляет middleware для correlation_id."""
+    @app.middleware("http")
+    async def correlation_middleware(request, call_next):
+        correlation_id = request.headers.get("X-Correlation-ID", generate_correlation_id())
+        set_correlation_id(correlation_id)
+        response = await call_next(request)
+        response.headers["X-Correlation-ID"] = correlation_id
+        return response
+
+
 def add_cors_middleware(app: FastAPI) -> None:
     """Добавляет CORS middleware для доступа с других доменов."""
     from fastapi.middleware.cors import CORSMiddleware
@@ -118,6 +129,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    add_correlation_middleware(app)
     add_cors_middleware(app)
     add_exception_handlers(app)
 
@@ -151,9 +163,32 @@ app = create_app()
 @app.get("/health")
 async def health_check(db: AsyncSession = Depends(get_db)):
     db_connected = await check_db_connection()
-    if db_connected:
-        return {"status": "healthy", "database": "connected"}
+
+    redis_connected = False
+    try:
+        from app.core.config import get_settings
+
+        settings = get_settings()
+        import redis.asyncio as aredis
+
+        r = aredis.from_url(settings.redis_url)
+        await r.ping()
+        redis_connected = True
+        await r.aclose()
+    except Exception:
+        redis_connected = False
+
+    all_ok = db_connected and redis_connected
     return JSONResponse(
-        status_code=503,
-        content={"status": "unhealthy", "database": "disconnected"},
+        status_code=200 if all_ok else 503,
+        content={
+            "status": "healthy" if all_ok else "unhealthy",
+            "database": "connected" if db_connected else "disconnected",
+            "redis": "connected" if redis_connected else "disconnected",
+        },
     )
+
+
+@app.get("/ready")
+async def readiness_check():
+    return {"status": "ready"}
