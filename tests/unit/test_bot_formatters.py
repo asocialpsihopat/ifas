@@ -832,42 +832,19 @@ class TestCmdTopic:
         message.answer.assert_called_once()
         assert "не найдена" in message.answer.call_args[0][0]
 
-    async def test_cmd_topic_underscore_found(self, mock_settings):
-        """Тема найдена через /topic_еда."""
-        from app.bot.handlers import cmd_topic_underscore
+    async def test_cmd_topic_legacy_forwards(self, mock_settings):
+        """/topic_еда перенаправляется на /topic еда."""
+        from app.bot.handlers import cmd_topic_legacy
 
         message = MagicMock(spec=Message)
-        message.answer = AsyncMock()
         message.text = "/topic_еда"
-
-        mock_topic_repo = MagicMock()
-        mock_topic_repo.get_topic_details = AsyncMock(
-            return_value={
-                "chunks": [
-                    {
-                        "text": "test",
-                        "sentiment": 0.5,
-                        "feedback_id": 1,
-                        "id": 1,
-                        "topic_name": "еда",
-                    }
-                ],
-                "total_chunks": 1,
-                "unique_feedbacks": 1,
-            }
-        )
-
-        mock_session_ctx = MagicMock()
-        mock_session_ctx.__aenter__ = AsyncMock(return_value=MagicMock())
-        mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
+        message.answer = AsyncMock()
 
         with (
-            patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx),
-            patch("app.bot.handlers.TopicRepository", return_value=mock_topic_repo),
-            patch("app.bot.handlers.format_topic_details_message", return_value="Formatted"),
-            patch("app.bot.handlers.send_long_message", AsyncMock()),
+            patch("app.bot.handlers.cmd_topic", AsyncMock()),
         ):
-            await cmd_topic_underscore(message)
+            await cmd_topic_legacy(message)
+            assert message.text == "/topic еда"
 
 
 @pytest.mark.asyncio
