@@ -463,7 +463,7 @@ class TestCommandHandlers:
         with (
             patch("app.bot.handlers.get_app_settings", return_value=mock_settings),
             patch("app.bot.handlers.get_session_maker", mock_get_session_maker),
-            patch("app.bot.handlers.TopicRepository", return_value=mock_repo),
+            patch("app.bot.handlers.AnalyticsRepository", return_value=mock_repo),
         ):
             await cmd_topics(message)
 
@@ -490,7 +490,7 @@ class TestCommandHandlers:
         with (
             patch("app.bot.handlers.get_app_settings", return_value=mock_settings),
             patch("app.bot.handlers.get_session_maker", mock_get_session_maker),
-            patch("app.bot.handlers.TopicRepository", return_value=mock_repo),
+            patch("app.bot.handlers.AnalyticsRepository", return_value=mock_repo),
         ):
             await cmd_topic_praises(message)
 
@@ -800,7 +800,8 @@ class TestCmdTopic:
 
         with (
             patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx),
-            patch("app.bot.handlers.TopicRepository", return_value=mock_topic_repo),
+            patch("app.bot.handlers.AnalyticsRepository", return_value=mock_topic_repo),
+            patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx),
             patch("app.bot.handlers.format_topic_details_message", return_value="Formatted"),
             patch("app.bot.handlers.send_long_message", AsyncMock()),
         ):
@@ -825,11 +826,13 @@ class TestCmdTopic:
 
         with (
             patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx),
-            patch("app.bot.handlers.TopicRepository", return_value=mock_topic_repo),
+            patch("app.bot.handlers.AnalyticsRepository", return_value=mock_topic_repo),
+            patch("app.bot.handlers.get_session_maker", return_value=lambda: mock_session_ctx),
+            patch("app.bot.handlers.format_topic_details_message", return_value="Formatted"),
+            patch("app.bot.handlers.send_long_message", AsyncMock()),
         ):
             await cmd_topic(message)
-
-        message.answer.assert_called_once()
+            message.answer.assert_called_once()
         assert "не найдена" in message.answer.call_args[0][0]
 
     async def test_cmd_topic_legacy_forwards(self, mock_settings):

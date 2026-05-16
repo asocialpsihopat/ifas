@@ -26,8 +26,6 @@ commands:
     description: "темы в предложениях"
   - command: "/topic <название> [тип]"
     description: "детали темы"
-  - command: "/topic_<название>"
-    description: "детали темы (альтернатива)"
 
 errors:
   feedback_not_found: "Отзыв с таким ID не найден."

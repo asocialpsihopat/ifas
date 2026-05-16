@@ -24,8 +24,7 @@ from app.core import metrics as app_metrics
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
-from app.db.repositories import ChunkRepository
-from app.db.repositories.topic_repository import TopicRepository
+from app.db.repositories import AnalyticsRepository, ChunkRepository
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMBalanceError,
@@ -382,8 +381,8 @@ async def cmd_topics(message: Message) -> None:
     Показывает список всех тем с разбивкой по типам.
     """
     async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
-        topics, _ = await topic_repo.get_topics_summary()
+        analytics_repo = AnalyticsRepository(session)
+        topics, _ = await analytics_repo.get_topics_summary()
 
     result = await format_topics_message(topics, show_scale=True, show_breakdown=True)
     await message.answer(f"Все темы:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -396,8 +395,8 @@ async def cmd_topic_praises(message: Message) -> None:
     Показывает темы только из похвалы.
     """
     async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
-        topics, _ = await topic_repo.get_topics_by_chunk_type("praise")
+        analytics_repo = AnalyticsRepository(session)
+        topics, _ = await analytics_repo.get_topics_by_chunk_type("praise")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в похвале:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -410,8 +409,8 @@ async def cmd_topic_problems(message: Message) -> None:
     Показывает темы только из проблем.
     """
     async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
-        topics, _ = await topic_repo.get_topics_by_chunk_type("problem")
+        analytics_repo = AnalyticsRepository(session)
+        topics, _ = await analytics_repo.get_topics_by_chunk_type("problem")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в проблемах:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -424,8 +423,8 @@ async def cmd_topic_proposals(message: Message) -> None:
     Показывает темы только из предложений.
     """
     async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
-        topics, _ = await topic_repo.get_topics_by_chunk_type("proposal")
+        analytics_repo = AnalyticsRepository(session)
+        topics, _ = await analytics_repo.get_topics_by_chunk_type("proposal")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в предложениях:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -438,8 +437,8 @@ async def cmd_topic_solutions(message: Message) -> None:
     Показывает темы только из решений.
     """
     async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
-        topics, _ = await topic_repo.get_topics_by_chunk_type("solution")
+        analytics_repo = AnalyticsRepository(session)
+        topics, _ = await analytics_repo.get_topics_by_chunk_type("solution")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -452,8 +451,8 @@ async def cmd_topic_vibes(message: Message) -> None:
     Показывает темы только из вайбов.
     """
     async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
-        topics, _ = await topic_repo.get_topics_by_chunk_type("vibe")
+        analytics_repo = AnalyticsRepository(session)
+        topics, _ = await analytics_repo.get_topics_by_chunk_type("vibe")
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в вайбах:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -562,8 +561,8 @@ async def cmd_topic(message: Message) -> None:
         chunk_type = _CHUNK_TYPE_MAP[chunk_type]
 
     async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
-        topic_data = await topic_repo.get_topic_details(
+        analytics_repo = AnalyticsRepository(session)
+        topic_data = await analytics_repo.get_topic_details(
             topic_name=topic_name,
             chunk_type=chunk_type,
             limit=10000,
