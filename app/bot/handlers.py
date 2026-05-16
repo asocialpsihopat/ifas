@@ -18,9 +18,9 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
-from app.core import metrics as app_metrics
 from app.bot.context import ConversationContext
 from app.bot.templates import get_bot_messages, render_bot_template
+from app.core import metrics as app_metrics
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
@@ -34,7 +34,6 @@ from app.llm.exceptions import (
     LLMServerError,
 )
 from app.utils.error_messages import get_error_message
-from app.utils.translit import to_cyrillic, to_latin
 
 
 def escape_html(text: str) -> str:
@@ -338,7 +337,7 @@ async def format_topics_message(
     for topic in display_topics:
         topic_name = topic["topic"]
         total = topic.get("total", topic.get("count", 0))
-        topic_link = f"/topic_{to_latin(topic_name).replace(' ', '_')}"
+        topic_link = f"/topic {escape_html(topic_name)}"
 
         if show_scale and include_sentiment:
             sentiment = topic.get("median_sentiment", 0)
@@ -586,51 +585,24 @@ async def cmd_topic(message: Message) -> None:
 
 
 @router.message(F.text.regexp(r"^/topic_(\S+)(?:\s+(\w+))?$", flags=re.IGNORECASE))
-async def cmd_topic_underscore(message: Message) -> None:
-    """Обработчик команды /topic_<название> [тип].
+async def cmd_topic_legacy(message: Message) -> None:
+    """Обработчик устаревшей команды /topic_<название> (с подчёркиванием).
 
-    Показывает детали конкретной темы.
-    Формат: /topic_<название> [тип]
-    Примеры:
-        /topic_еда
-        /topic_еда_организация
-        /topic_еда похвала
+    Перенаправляет на /topic <название> — просто удаляет символ подчёркивания
+    и заменяет его пробелом.
+
+    Deprecated: будет удалён после миграции всех пользователей.
     """
     match = re.match(r"^/topic_(\S+)(?:\s+(\w+))?$", message.text, flags=re.IGNORECASE)
     if not match:
         return
-
-    topic_name_input = match.group(1)
-    topic_name_input = (
-        topic_name_input.replace("_", "\x00").replace("\x00\x00", "-").replace("\x00", " ")
-    )
-    topic_name = to_cyrillic(topic_name_input)
+    topic_name = match.group(1).replace("_", " ")
     chunk_type = match.group(2)
-
-    if chunk_type and chunk_type in _CHUNK_TYPE_MAP:
-        chunk_type = _CHUNK_TYPE_MAP[chunk_type]
-
-    async with get_session_maker()() as session:
-        topic_repo = TopicRepository(session)
-        topic_data = await topic_repo.get_topic_details(
-            topic_name=topic_name,
-            chunk_type=chunk_type,
-            limit=10000,
-            offset=0,
-        )
-
-    if not topic_data or not topic_data.get("chunks"):
-        await message.answer(f"Тема «{topic_name}» не найдена.")
-        return
-
-    result = await format_topic_details_message(
-        topic_name=topic_name,
-        chunks=topic_data["chunks"],
-        chunk_type=chunk_type,
-        total_count=topic_data["total_chunks"],
-        unique_feedbacks=topic_data["unique_feedbacks"],
-    )
-    await send_long_message(message, result)
+    new_text = f"/topic {topic_name}"
+    if chunk_type:
+        new_text += f" {chunk_type}"
+    message.text = new_text
+    await cmd_topic(message)
 
 
 @router.message()

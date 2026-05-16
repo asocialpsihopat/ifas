@@ -11,7 +11,7 @@ app/
 ├── events/           # Domain Events (ChunkCreated, QuestionCreated, EventEmitter)
 ├── llm/              # LLM провайдеры (deepseek/, base.py, token_counter.py)
 ├── services/         # Бизнес-логика (chunking.py, embeddings.py, batch_batcher.py, batch_accumulator.py, rag.py)
-├── utils/            # Production-утилиты (colors.py, retry.py, translit.py, error_messages.py)
+├── utils/            # Production-утилиты (colors.py, retry.py, error_messages.py)
 └── workers/          # Celery задачи и конфигурация (tasks.py, celery.py)
 ```
 

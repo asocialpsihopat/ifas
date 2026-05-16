@@ -52,7 +52,6 @@ ifas/
 │   ├── utils/              # Production-утилиты
 │   │   ├── colors.py       # Цвета чанков
 │   │   ├── retry.py        # Механизм повторов
-│   │   ├── translit.py     # Транслитерация
 │   │   └── error_messages.py # Сообщения об ошибках
 │   └── workers/            # Celery
 │       ├── celery.py       # Конфигурация Celery
@@ -84,7 +83,6 @@ ifas/
 ### `bot/` — Telegram бот (aiogram)
 - Команды: `/topics`, `/topic_*`, `/sources`, `/feedback_<id>`, `/topic <name>`
 - RAG-диалог: поиск похожих чанков, генерация ответа через LLM
-- Транслитерация названий тем для команд
 
 ### `core/` — Конфигурация
 - `config.py`:
@@ -147,7 +145,6 @@ ifas/
 ### `utils/` — Production-утилиты
 - `colors.py` — цвета чанков (фиксированные + градиент по сентименту)
 - `retry.py` — механизм повторов с экспоненциальной задержкой
-- `translit.py` — транслитерация для команд бота
 - `error_messages.py` — пользовательские сообщения об ошибках
 
 ### `workers/` — Celery
