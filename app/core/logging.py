@@ -56,7 +56,7 @@ def configure_logging() -> None:
         processors.append(structlog.processors.JSONRenderer())
     else:
         # Текстовый формат для разработки
-        structlog.dev.ConsoleRenderer()
+        processors.append(structlog.dev.ConsoleRenderer())
 
     # Конфигурируем structlog
     # TODO: рассмотреть использование Protocol для более строгой типизации (вариант 2)

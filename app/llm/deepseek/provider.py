@@ -23,8 +23,8 @@ import openai
 import yaml
 from openai import APIConnectionError, APIStatusError, RateLimitError
 
+from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
-from app.core.config import get_settings, get_app_settings
 from app.db.dto import FeedbackInput
 from app.llm.base import (
     TOOL_STAGE1_CHUNKING,
@@ -521,7 +521,7 @@ class DeepSeekProvider(LLMProvider):
                 for m in messages
             ]
 
-            response_message, usage = await execute_and_parse(
+            response_message, _usage, _reasoning_text = await execute_and_parse(
                 caller=self._llm_caller,
                 messages=messages_dicts,
                 tool_schema=tool_schema,

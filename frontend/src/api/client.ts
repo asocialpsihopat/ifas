@@ -34,7 +34,9 @@ export async function apiFetch<T>(endpoint: string, options: FetchOptions = {}):
     });
     
     if (!response.ok) {
-      throw new Error(`API Error: ${response.status}`);
+      const err = new Error(`API Error: ${response.status}`) as Error & { status: number };
+      err.status = response.status;
+      throw err;
     }
     
     return response.json();

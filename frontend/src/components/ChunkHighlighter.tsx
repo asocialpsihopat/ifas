@@ -89,7 +89,7 @@ export default function ChunkHighlighter({
               className="text-xs px-2 py-0.5 rounded font-medium text-white"
               style={{ backgroundColor: getChunkHighlightColor(hoveredChunk.chunk_type, hoveredChunk.sentiment).replace('0.25', '1') }}
             >
-              {hoveredChunk.sentiment >= 0 ? '+' : ''}{hoveredChunk.sentiment.toFixed(2)}
+              {(hoveredChunk.sentiment ?? 0) >= 0 ? '+' : ''}{(hoveredChunk.sentiment ?? 0).toFixed(2)}
             </span>
           </div>
           {hoveredChunk.topics.length > 0 && (

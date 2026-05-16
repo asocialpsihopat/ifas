@@ -590,7 +590,7 @@ class ChunkRepository:
                 .limit(top_k)
             )
 
-            if sentiment_filter:
+            if sentiment_filter is not None:
                 query = query.where(Chunk.sentiment == sentiment_filter)
             if chunk_type_filter:
                 query = query.where(Chunk.chunk_type == chunk_type_filter)

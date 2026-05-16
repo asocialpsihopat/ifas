@@ -1,10 +1,10 @@
-from sqlalchemy import Integer, asc, desc, func, select, and_, or_
+from sqlalchemy import Integer, and_, asc, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import join, joinedload
 
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
-from app.db.models import Chunk, ChunkTopic, Topic, Feedback, FeedbackAnswer
+from app.db.models import Chunk, ChunkTopic, Feedback, Topic
 
 logger = get_logger(__name__)
 
@@ -743,7 +743,7 @@ class AnalyticsRepository:
             total_result = await self.session.execute(count_stmt)
             total = total_result.scalar() or 0
 
-            # Для сортировки получаем все чанки (без limit) и сортируем в памяти
+            # Для сортировки получаем достаточно чанков и сортируем в памяти
             chunks_stmt = (
                 select(Chunk)
                 .options(
@@ -753,8 +753,7 @@ class AnalyticsRepository:
                 .select_from(base_join)
                 .where(and_(*filters))
                 .order_by(Chunk.feedback_id, Chunk.position)
-                .limit(limit * 3)
-                .offset(offset)
+                .limit(limit * 3 + offset)
             )
             result = await self.session.execute(chunks_stmt)
             chunks = result.scalars().unique().all()
@@ -844,7 +843,7 @@ class AnalyticsRepository:
                     del item["feedback_avg_sentiment"]  # удаляем служебное поле
                 all_items.extend(chunks_in_group)
 
-            total_count = len(all_items)
+            total_count = total
             paginated_items = all_items[offset : offset + limit]
 
             return paginated_items, total_count

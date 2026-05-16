@@ -95,7 +95,7 @@ batch_processing:
   # Stage1: input → чанки = input + metadata ≈ 2x input
   # input + output ≤ 384K (max_completion_tokens)
   # 3 * input ≤ 384K → input ≤ 128K (консервативно)
-  imax_batch_tokens: 32000
+  max_batch_tokens: 32000
   reserve_tokens_for_response: 128000  # 2x input на выход
   batch_timeout_seconds: 30
 

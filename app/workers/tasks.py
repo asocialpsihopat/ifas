@@ -144,7 +144,6 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
             await session.commit()
 
         chunking_service = ChunkingService()
-        embedding_service = EmbeddingService()
 
         answers_dict = {fa.question_type: fa.answer_text for fa in feedback_answers}
 
@@ -204,74 +203,49 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
             all_chunks = chunks_by_feedback.get(feedback.id, [])
 
             if all_chunks:
-                chunks_for_embedding = [
-                    {"text": chunk.text, "chunk_type": chunk.chunk_type, "topics": chunk.topics}
-                    for chunk in all_chunks
-                ]
-                try:
-                    embeddings = await embedding_service.embed_texts(chunks_for_embedding, session)
-                except Exception as embed_err:
-                    logger.error(
-                        "embeddings_generation_failed",
-                        error=str(embed_err),
-                        feedback_id=feedback_id,
-                    )
-                    embeddings = None
-
                 chunks_to_create = []
-                for idx, chunk in enumerate(all_chunks):
-                    embedding = embeddings[idx] if embeddings else None
+                for chunk in all_chunks:
                     chunks_to_create.append(
                         {
                             "feedback_id": feedback.id,
                             "text": chunk.text,
-                            "embedding": embedding,
+                            "embedding": None,
                             "sentiment": chunk.sentiment,
-                            "topics": chunk.topics,
                             "chunk_type": chunk.chunk_type,
                         }
                     )
                 await chunk_repo.create_batch(chunks_to_create)
+                await session.commit()
                 logger.info("chunks_created", count=len(chunks_to_create), feedback_id=feedback_id)
 
-                # Emit events for created chunks
+                # Emit events for created chunks (после commit, чтобы Celery видел данные)
                 from app.events import ChunkCreated, emit
 
                 created_chunks = await chunk_repo.get_by_feedback_id(feedback.id)
                 for chunk in created_chunks:
-                    has_embedding = chunk.embedding is not None and len(chunk.embedding) > 0
                     logger.info(
                         "emit_chunk_created",
                         chunk_id=chunk.id,
                         chunk_type=chunk.chunk_type,
-                        has_embedding=has_embedding,
                         feedback_id=feedback.id,
                     )
-                    if has_embedding:  # только что созданные чанки
-                        try:
-                            emit(
-                                ChunkCreated(
-                                    chunk_id=chunk.id,
-                                    text=chunk.text,
-                                    feedback_id=chunk.feedback_id,
-                                    chunk_type=chunk.chunk_type,
-                                    timestamp=chunk.created_at,
-                                )
+                    try:
+                        emit(
+                            ChunkCreated(
+                                chunk_id=chunk.id,
+                                text=chunk.text,
+                                feedback_id=chunk.feedback_id,
+                                chunk_type=chunk.chunk_type,
+                                timestamp=chunk.created_at,
                             )
-                        except Exception as emit_err:
-                            logger.error(
-                                "emit_failed",
-                                error=str(emit_err),
-                                chunk_text=chunk.text[:50] if chunk.text else None,
-                            )
-                            raise
-
-                if not embeddings:
-                    logger.warning(
-                        "chunks_saved_without_embeddings",
-                        count=len(chunks_to_create),
-                        feedback_id=feedback_id,
-                    )
+                        )
+                    except Exception as emit_err:
+                        logger.error(
+                            "emit_failed",
+                            error=str(emit_err),
+                            chunk_text=chunk.text[:50] if chunk.text else None,
+                        )
+                        raise
 
         # Process Stage 2 failed IDs
         if multistage_result.stage2_failed_ids:

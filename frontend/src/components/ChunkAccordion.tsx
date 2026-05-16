@@ -29,7 +29,7 @@ export default function ChunkAccordion({ chunks }: { chunks: ChunkItem[] }) {
                   className="text-xs px-2 py-0.5 rounded font-medium text-white"
                   style={{ backgroundColor: getChunkColor(chunk.chunk_type, chunk.sentiment) }}
                 >
-                  {chunk.sentiment >= 0 ? '+' : ''}{chunk.sentiment.toFixed(2)}
+                  {(chunk.sentiment ?? 0) >= 0 ? '+' : ''}{(chunk.sentiment ?? 0).toFixed(2)}
                 </span>
               </div>
               <div className="text-sm text-gray-800 whitespace-pre-wrap mb-2">{chunk.text}</div>
