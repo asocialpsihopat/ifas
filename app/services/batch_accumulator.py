@@ -1,56 +1,44 @@
 """
 Модуль аккумулятора батчей для потоковой обработки.
 
-Использует Redis для накопления отзывов перед отправкой на обработку.
+Использует async Redis для накопления отзывов перед отправкой на обработку.
 Буфер автоматически отправляется при достижении лимита токенов или по таймауту.
 
 Classes:
-    BatchAccumulator: Аккумулятор для потоковой обработки отзывов.
+    BatchAccumulator: Асинхронный аккумулятор для потоковой обработки отзывов.
 """
 
 import json
 import time
 from typing import Any
 
-import redis
+from redis.asyncio import Redis
 
 from app.core.config import get_app_settings, get_settings
 
 
 class BatchAccumulator:
     """
-    Аккумулятор для потоковой обработки отзывов через Redis.
+    Асинхронный аккумулятор для потоковой обработки отзывов через Redis.
 
     Хранит накапливаемые отзывы в Redis хэше до достижения лимита
     токенов или таймаута. Обеспечивает атомарность операций через
     Lua-скрипты.
 
     Attributes:
-        redis_client: Синхронный Redis клиент.
+        redis_client: Асинхронный Redis клиент.
         settings: Настройки приложения.
         buffer_prefix: Префикс ключа буфера в Redis.
-
-    Example:
-        accumulator = BatchAccumulator()
-        should_flush, flushed_ids = accumulator.add_feedback(feedback_id, tokens)
-        if should_flush:
-            process_feedbacks_batch_async.delay(flushed_ids, stage="stage1")
     """
 
     BUFFER_PREFIX = "batch_buffer:stage1"
 
-    def __init__(self, redis_client: redis.Redis | None = None) -> None:
-        """
-        Инициализирует аккумулятор.
-
-        Args:
-            redis_client: Опциональный Redis клиент (создаётся автоматически).
-        """
+    def __init__(self, redis_client: Redis | None = None) -> None:
         if redis_client is not None:
             self._redis = redis_client
         else:
             settings = get_settings()
-            self._redis = redis.from_url(settings.redis_url, decode_responses=True)
+            self._redis = Redis.from_url(settings.redis_url, decode_responses=True)
         self._settings = get_app_settings()
 
     @property
@@ -66,7 +54,7 @@ class BatchAccumulator:
         """Возвращает паттерн для сканирования всех буферов."""
         return f"{self.buffer_prefix}:*"
 
-    def add_feedback(
+    async def add_feedback(
         self,
         feedback_id: int,
         tokens: int,
@@ -74,7 +62,7 @@ class BatchAccumulator:
         """
         Добавляет отзыв в буфер.
 
-        Атомарно проверяет лимит токенов и добавляет отзыв.
+        Атомарно проверяет лимит токенов и добавляет отзыв через Lua-скрипт.
         Если добавление превышает лимит - сначала отправляет текущий буфер.
 
         Args:
@@ -98,35 +86,29 @@ class BatchAccumulator:
         local reserve = tonumber(ARGV[4])
         local now = tonumber(ARGV[5])
 
-        -- Получаем текущие данные
         local data = redis.call('HMGET', key, 'feedback_ids', 'total_tokens', 'first_added')
         local feedback_ids = data[1]
         local total_tokens = tonumber(data[2] or 0)
         local first_added = tonumber(data[3] or 0)
 
-        -- Парсим feedback_ids
         if feedback_ids then
             feedback_ids = cjson.decode(feedback_ids)
         else
             feedback_ids = {}
         end
 
-        -- Проверяем нужен ли flush
         local effective_limit = max_tokens - reserve
         if total_tokens + new_tokens > effective_limit and #feedback_ids > 0 then
-            -- Flush текущего буфера
             redis.call('DEL', key)
             return {1, cjson.encode(feedback_ids)}
         end
 
-        -- Добавляем новый отзыв
         table.insert(feedback_ids, tonumber(feedback_id))
         total_tokens = total_tokens + new_tokens
         if first_added == 0 then
             first_added = now
         end
 
-        -- Сохраняем
         redis.call('HMSET', key,
             'feedback_ids', cjson.encode(feedback_ids),
             'total_tokens', tostring(total_tokens),
@@ -136,7 +118,7 @@ class BatchAccumulator:
         return {0, '{}'}
         """
 
-        result = self._redis.eval(
+        result = await self._redis.eval(
             lua_script,
             1,
             buffer_key,
@@ -153,7 +135,7 @@ class BatchAccumulator:
 
         return False, None
 
-    def flush_buffer(self, buffer_key: str | None = None) -> list[int] | None:
+    async def flush_buffer(self, buffer_key: str | None = None) -> list[int] | None:
         """
         Принудительно отправляет буфер и очищает его.
 
@@ -165,7 +147,7 @@ class BatchAccumulator:
         """
         key = buffer_key or self._get_buffer_key()
 
-        data = self._redis.hmget(key, "feedback_ids", "total_tokens")
+        data = await self._redis.hmget(key, "feedback_ids", "total_tokens")
         feedback_ids_json = data[0]
 
         if not feedback_ids_json:
@@ -173,11 +155,11 @@ class BatchAccumulator:
 
         feedback_ids = json.loads(feedback_ids_json)
 
-        self._redis.delete(key)
+        await self._redis.delete(key)
 
         return feedback_ids
 
-    def get_buffer_info(self, buffer_key: str | None = None) -> dict[str, Any] | None:
+    async def get_buffer_info(self, buffer_key: str | None = None) -> dict[str, Any] | None:
         """
         Возвращает информацию о текущем буфере.
 
@@ -189,7 +171,7 @@ class BatchAccumulator:
         """
         key = buffer_key or self._get_buffer_key()
 
-        data = self._redis.hmget(key, "feedback_ids", "total_tokens", "first_added")
+        data = await self._redis.hmget(key, "feedback_ids", "total_tokens", "first_added")
 
         if not data[0]:
             return None
@@ -203,14 +185,13 @@ class BatchAccumulator:
             "first_added": int(data[2]) if data[2] else 0,
         }
 
-    def get_timed_out_buffers(self) -> list[tuple[str, list[int]]]:
+    async def get_timed_out_buffers(self) -> list[tuple[str, list[int]]]:
         """
-        Возвращает все буферы, превысившие таймаут, БЕЗ удаления.
+        Возвращает все буферы, превысившие таймаут, без удаления.
 
-        Сканирует все буферы и возвращает те, у которых
-        с момента first_added прошло больше batch_timeout_seconds.
-        Ключи НЕ удаляются — вызывающий код должен удалить их
-        самостоятельно после успешной отправки задач.
+        Сканирует все буферы и возвращает просроченные.
+        Ключи не удаляются - вызывающий код должен удалить их
+        после успешной отправки задач.
 
         Returns:
             list[tuple[str, list[int]]]: Список кортежей (ключ, feedback_ids).
@@ -219,14 +200,14 @@ class BatchAccumulator:
         current_time = int(time.time())
         result: list[tuple[str, list[int]]] = []
 
-        cursor = 0
+        cursor = "0"
         pattern = self._get_scan_pattern()
 
         while True:
-            cursor, keys = self._redis.scan(cursor, match=pattern, count=100)
+            cursor, keys = await self._redis.scan(cursor=cursor, match=pattern, count=100)
 
             for key in keys:
-                data = self._redis.hmget(key, "first_added", "feedback_ids")
+                data = await self._redis.hmget(key, "first_added", "feedback_ids")
 
                 if not data[0] or not data[1]:
                     continue
@@ -236,56 +217,43 @@ class BatchAccumulator:
                     feedback_ids = json.loads(data[1])
                     result.append((key, feedback_ids))
 
-            if cursor == 0:
+            if cursor == 0 or not cursor:
                 break
 
         return result
 
-    def flush_timed_out_buffers(self) -> list[list[int]]:
+    async def flush_timed_out_buffers(self) -> list[list[int]]:
         """
         Отправляет все буферы, превысившие таймаут.
-
-        Сканирует все буферы и отправляет те, у которых
-        с момента first_added прошло больше batch_timeout_seconds.
 
         Returns:
             list[list[int]]: Список списков feedback_ids отправленных буферов.
         """
-        timed_out = self.get_timed_out_buffers()
+        timed_out = await self.get_timed_out_buffers()
         flushed: list[list[int]] = []
         for key, feedback_ids in timed_out:
-            self._redis.delete(key)
+            await self._redis.delete(key)
             flushed.append(feedback_ids)
         return flushed
 
-    def get_all_buffer_keys(self) -> list[str]:
-        """
-        Возвращает список всех ключей буферов.
-
-        Returns:
-            list[str]: Список ключей буферов.
-        """
+    async def get_all_buffer_keys(self) -> list[str]:
+        """Возвращает список всех ключей буферов."""
         keys = []
-        cursor = 0
+        cursor = "0"
         pattern = self._get_scan_pattern()
 
         while True:
-            cursor, found_keys = self._redis.scan(cursor, match=pattern, count=100)
+            cursor, found_keys = await self._redis.scan(cursor=cursor, match=pattern, count=100)
             keys.extend(found_keys)
 
-            if cursor == 0:
+            if cursor == 0 or not cursor:
                 break
 
         return keys
 
-    def clear_all_buffers(self) -> int:
-        """
-        Очищает все буферы.
-
-        Returns:
-            int: Количество удалённых буферов.
-        """
-        keys = self.get_all_buffer_keys()
+    async def clear_all_buffers(self) -> int:
+        """Очищает все буферы."""
+        keys = await self.get_all_buffer_keys()
         if keys:
-            return self._redis.delete(*keys)
+            return await self._redis.delete(*keys)
         return 0

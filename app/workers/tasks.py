@@ -1307,16 +1307,12 @@ def generate_question_embeddings_batch(self, question_ids: list[int]):
         self.retry(exc=exc, countdown=120 * (2**self.request.retries))
 
 
-def add_feedback_to_buffer(
+async def add_feedback_to_buffer_async(
     feedback_id: int,
     answers: dict[str, str],
 ) -> tuple[bool, list[int] | None]:
     """
     Добавляет отзыв в Redis-буфер для потоковой обработки.
-
-    Используется при добавлении новых отзывов (не через CSV).
-    Буфер автоматически отправляется при достижении лимита токенов
-    или по таймауту (через flush_batch_buffers).
 
     Args:
         feedback_id: ID отзыва.
@@ -1333,7 +1329,7 @@ def add_feedback_to_buffer(
     tokens = count_feedback_tokens(answers)
     accumulator = BatchAccumulator()
 
-    should_flush, flushed_ids = accumulator.add_feedback(feedback_id, tokens)
+    should_flush, flushed_ids = await accumulator.add_feedback(feedback_id, tokens)
 
     if should_flush and flushed_ids:
         process_feedbacks_batch.delay(flushed_ids, stage="stage1")  # type: ignore[attr-defined]
@@ -1351,13 +1347,17 @@ def flush_batch_buffers(self):
     """
     Периодическая задача для отправки буферов по таймауту.
 
-    Запускается через Celery Beat каждые N секунд
-    (batch_timeout_seconds / 2). Сканирует все буферы и
-    отправляет те, которые превысили таймаут.
+    Запускается через Celery Beat каждые N секунд.
+    Сканирует все буферы и отправляет те, которые превысили таймаут.
 
     Returns:
         dict: Статистика выполнения.
     """
+    return asyncio.run(_flush_batch_buffers_async())
+
+
+async def _flush_batch_buffers_async() -> dict:
+    """Асинхронная реализация flush_batch_buffers."""
     from app.services.batch_accumulator import BatchAccumulator
 
     start_time = time.time()
@@ -1365,7 +1365,7 @@ def flush_batch_buffers(self):
 
     try:
         accumulator = BatchAccumulator()
-        timed_out_buffers = accumulator.get_timed_out_buffers()
+        timed_out_buffers = await accumulator.get_timed_out_buffers()
 
         flushed_count = 0
         total_feedbacks = 0
@@ -1379,7 +1379,7 @@ def flush_batch_buffers(self):
                 total_feedbacks += len(feedback_ids)
 
         for key in dispatched_keys:
-            accumulator._redis.delete(key)
+            await accumulator._redis.delete(key)
 
         duration = time.time() - start_time
         app_metrics = _get_app_metrics()
