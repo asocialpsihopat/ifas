@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
@@ -456,6 +457,37 @@ class ChunkRepository:
             raise DatabaseOperationError(
                 "Не удалось получить чанк",
                 operation="get_chunk_by_id",
+                original_error=e,
+            ) from e
+
+    async def get_by_ids(self, chunk_ids: list[int]) -> list[Chunk]:
+        """
+        Получает чанки по списку ID.
+
+        Args:
+            chunk_ids: Список ID чанков.
+
+        Returns:
+            list[Chunk]: Найденные чанки.
+        """
+        if not chunk_ids:
+            return []
+        try:
+            stmt = select(Chunk).options(
+                joinedload(Chunk.feedback),
+            ).where(Chunk.id.in_(chunk_ids))
+            result = await self.session.execute(stmt)
+            return list(result.scalars().unique().all())
+        except Exception as e:
+            logger.error(
+                "chunks_get_by_ids_failed",
+                operation="get_chunks_by_ids",
+                chunk_ids=chunk_ids,
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить чанки по IDs",
+                operation="get_chunks_by_ids",
                 original_error=e,
             ) from e
 

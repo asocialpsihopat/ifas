@@ -29,23 +29,26 @@ class TopicRepository:
         """
         Возвращает тему по normalized_name или создаёт новую.
 
+        Использует INSERT ... ON CONFLICT DO NOTHING для защиты
+        от race condition при параллельных вызовах.
+
         Args:
             normalized_name: Нормализованное имя темы (лемма).
 
         Returns:
             Topic: Объект темы.
         """
-        stmt = select(Topic).where(Topic.normalized_name == normalized_name)
-        result = await self.session.execute(stmt)
-        topic = result.scalar_one_or_none()
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-        if topic:
-            return topic
+        stmt = pg_insert(Topic).values(
+            normalized_name=normalized_name,
+            display_name=normalized_name,
+        ).on_conflict_do_nothing(index_elements=["normalized_name"])
+        await self.session.execute(stmt)
 
-        topic = Topic(normalized_name=normalized_name, display_name=normalized_name)
-        self.session.add(topic)
-        await self.session.flush()
-        await self.session.refresh(topic)
+        select_stmt = select(Topic).where(Topic.normalized_name == normalized_name)
+        result = await self.session.execute(select_stmt)
+        topic = result.scalar_one()
         return topic
 
     async def get_by_id(self, topic_id: int) -> Topic | None:

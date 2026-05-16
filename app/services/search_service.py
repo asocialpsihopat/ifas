@@ -350,7 +350,7 @@ class SearchService:
                 )
 
         # 4. Применяем фильтры
-        final_results = self._apply_filters(final_results, filters)
+        final_results = await self._apply_filters(final_results, filters, session)
 
         # 5. Формируем ответ
         total = len(final_results)
@@ -438,10 +438,11 @@ class SearchService:
         sorted_results = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
         return sorted_results[:limit]
 
-    def _apply_filters(
+    async def _apply_filters(
         self,
         results: list[tuple[int, float]],
         filters: dict,
+        session: AsyncSession,
     ) -> list[tuple[int, float]]:
         """
         Применяет фильтры к результатам.
@@ -451,6 +452,7 @@ class SearchService:
         Args:
             results: Список (chunk_id, score).
             filters: Словарь фильтров.
+            session: Сессия БД для загрузки данных чанков.
 
         Returns:
             list[tuple[int, float]]: Отфильтрованные результаты.
@@ -458,4 +460,36 @@ class SearchService:
         if not filters:
             return results
 
-        return results
+        year = filters.get("year")
+        sentiment_min = filters.get("sentiment_min")
+        sentiment_max = filters.get("sentiment_max")
+
+        if year is None and sentiment_min is None and sentiment_max is None:
+            return results
+
+        # Загружаем чанки для фильтрации
+        from app.db.repositories.repositories import ChunkRepository
+
+        chunk_repo = ChunkRepository(session)
+        chunk_ids = [cid for cid, _ in results]
+        chunks = await chunk_repo.get_by_ids(chunk_ids)
+        chunk_map = {c.id: c for c in chunks}
+
+        filtered = []
+        for chunk_id, score in results:
+            chunk = chunk_map.get(chunk_id)
+            if not chunk:
+                continue
+
+            if year is not None and chunk.feedback and chunk.feedback.year != year:
+                continue
+
+            if sentiment_min is not None and chunk.sentiment < sentiment_min:
+                continue
+
+            if sentiment_max is not None and chunk.sentiment > sentiment_max:
+                continue
+
+            filtered.append((chunk_id, score))
+
+        return filtered

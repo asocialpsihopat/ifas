@@ -15,11 +15,12 @@ Handlers:
 Best Practices (2026):
     - Single Responsibility: события отделены от бизнес-логики
     - Loose coupling: издатели не знают о подписчиках
-    - Async processing: обработчики могут быть асинхронными
+    - Async processing: обработчики выполняются асинхронно
     - Testability: легко тестировать независимо
 """
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -52,11 +53,15 @@ class QuestionCreated:
     timestamp: datetime
 
 
+EventHandler = Callable[..., Coroutine[Any, Any, None] | None]
+
+
 class EventEmitter:
     """
-    Простой эмиттер событий.
+    Асинхронный эмиттер событий.
 
-    Позволяет подписываться на события и emitить их.
+    Позволяет подписываться на события, emitить их и ожидать
+    выполнения всех обработчиков.
     """
 
     def __init__(self) -> None:
@@ -68,13 +73,18 @@ class EventEmitter:
             self._handlers[event_type] = []
         self._handlers[event_type].append(handler)
 
-    def emit(self, event_obj: ChunkCreated | QuestionCreated) -> None:
+    async def emit(self, event_obj: ChunkCreated | QuestionCreated) -> None:
         """Испускает событие всем подписанным обработчикам."""
         event_type = type(event_obj)
         handlers = self._handlers.get(event_type, [])
+        if not handlers:
+            return
+        results = []
         for handler in handlers:
             try:
-                handler(event_obj)
+                result = handler(event_obj)
+                if asyncio.iscoroutine(result):
+                    results.append(result)
             except Exception as e:
                 logger.error(
                     "event_handler_failed",
@@ -82,6 +92,8 @@ class EventEmitter:
                     handler_name=handler.__name__,
                     error=str(e),
                 )
+        if results:
+            await asyncio.gather(*results, return_exceptions=True)
 
 
 _event_emitter = EventEmitter()
@@ -92,6 +104,6 @@ def get_event_emitter() -> EventEmitter:
     return _event_emitter
 
 
-def emit(event: ChunkCreated | QuestionCreated) -> None:
-    """Упрощённый интерфейс для испускания событий."""
-    _event_emitter.emit(event)
+async def emit(event: ChunkCreated | QuestionCreated) -> None:
+    """Упрощённый асинхронный интерфейс для испускания событий."""
+    await _event_emitter.emit(event)

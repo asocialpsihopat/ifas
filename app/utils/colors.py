@@ -6,14 +6,16 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 
+@lru_cache(maxsize=1)
 def _load_colors() -> dict[str, Any]:
-    """Загружает конфигурацию цветов из settings.yaml."""
+    """Загружает конфигурацию цветов из settings.yaml (кэшируется)."""
     config_path = Path("config/settings.yaml")
     if config_path.exists():
         with open(config_path) as f:

@@ -230,7 +230,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
                         feedback_id=feedback.id,
                     )
                     try:
-                        emit(
+                        await emit(
                             ChunkCreated(
                                 chunk_id=chunk.id,
                                 text=chunk.text,
@@ -1047,7 +1047,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
                 chunk_id=chunk.id,
                 chunk_type=chunk.chunk_type,
             )
-            emit(
+            await emit(
                 ChunkCreated(
                     chunk_id=chunk.id,
                     text=chunk.text,
