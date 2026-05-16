@@ -256,9 +256,7 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:  # noqa: PL
 
         # Process Stage 2 results (headlines, detailed_topics, summary)
         if app_settings.stage2_enabled and multistage_result.stage2_results:
-            # Update processing stage to stage2
             feedback.processing_stage = "stage2"
-            await session.commit()
 
             try:
                 stage2_results = multistage_result.stage2_results
@@ -1108,6 +1106,7 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
 
         return {
             "feedbacks_processed": len(valid_feedback_ids),
+            "valid_ids": valid_feedback_ids,
             "chunks_created": len(chunks_created),
         }
 
@@ -1147,8 +1146,9 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
         if stage == "stage1" and result.get("feedbacks_processed", 0) > 0:
             app_settings = get_app_settings()
             if app_settings.stage2_enabled:
+                valid_ids = result.get("valid_ids", feedback_ids)
                 process_feedbacks_batch.apply_async(
-                    args=[feedback_ids],
+                    args=[valid_ids],
                     kwargs={"stage": "stage2"},
                     link_error=_handle_stage_error.s(stage="stage2"),
                 )

@@ -79,7 +79,9 @@ class BM25Index:
 
     async def add_chunk(self, chunk_id: int, lemma_text: str) -> None:
         """
-        Добавляет чанк в индекс и перестраивает индекс.
+        Добавляет чанк в индекс без перестройки всего индекса из БД.
+
+        Добавляет в корпус и перестраивает BM25Okapi из памяти (O(n)).
 
         Args:
             chunk_id: ID чанка.
@@ -87,7 +89,10 @@ class BM25Index:
         """
         logger.debug("adding_chunk_to_bm25_index", chunk_id=chunk_id)
 
-        await self.build_index()
+        tokens = lemma_text.split()
+        self.corpus.append(tokens)
+        self.chunk_ids.append(chunk_id)
+        self.index = BM25Okapi(self.corpus)
 
     def search(self, query_text: str, top_k: int = 500) -> list[tuple[int, float]]:
         """

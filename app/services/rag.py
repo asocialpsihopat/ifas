@@ -166,11 +166,7 @@ class RagService:
         if chunk_ids:
             async with self._get_session_maker()() as session:
                 chunk_repo = ChunkRepository(session)
-                chunks = []
-                for cid in chunk_ids:
-                    chunk = await chunk_repo.get_by_id(cid)
-                    if chunk:
-                        chunks.append(chunk)
+                chunks = await chunk_repo.get_by_ids(chunk_ids)
         else:
             # Ищем похожие чанки в базе (с retry логикой)
             chunks = await self._search_chunks_with_retry(
