@@ -22,6 +22,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+          pip install pip-audit
+          
+      - name: Run pre-commit
+        run: |
+          pip install pre-commit
+          pre-commit run --all-files --show-diff-on-failure
+        continue-on-error: true
           
       - name: Run linter
         run: |
@@ -30,6 +37,10 @@ jobs:
       - name: Run type checker
         run: |
           mypy app/
+          
+      - name: Run vulnerability scan
+        run: |
+          pip-audit --strict --desc on
         continue-on-error: true
           
       - name: Run tests
