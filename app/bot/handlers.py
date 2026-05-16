@@ -33,7 +33,6 @@ from app.llm.exceptions import (
     LLMRateLimitError,
     LLMServerError,
 )
-from app.services.rag import RagService
 from app.utils.error_messages import get_error_message
 from app.utils.translit import to_cyrillic, to_latin
 
@@ -68,6 +67,8 @@ def get_rag_service():
     """Возвращает экземпляр RagService с ленивой инициализацией."""
     global _rag_service_instance  # noqa: PLW0603
     if _rag_service_instance is None:
+        from app.services.rag import RagService
+
         _rag_service_instance = RagService()
     return _rag_service_instance
 
