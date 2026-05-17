@@ -68,7 +68,7 @@ export default function ChunkHighlighter({
               key={idx}
               className="rounded px-0.5 cursor-pointer transition-colors"
               style={{
-                backgroundColor: hoveredChunkId === seg.chunk.id
+                backgroundColor: hoveredChunkId === seg.chunk?.id
                   ? getChunkHighlightColor(seg.chunk.chunk_type, seg.chunk.sentiment)
                   : 'transparent',
               }}
