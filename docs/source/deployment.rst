@@ -224,6 +224,24 @@ Docker Compose развёртывание
 
     docker-compose restart
 
+ONNX экспорт реранкера
+==========================
+
+Модель ``DiTy/cross-encoder-russian-msmarco`` используется для реранкинга
+результатов поиска. Для ускорения инференса она предварительно экспортируется
+в ONNX формат.
+
+**На dev:** экспорт выполняется при сборке Docker-образа через
+``tools/export_onnx.py`` (build arg ``EXPORT_ONNX=true``).
+Модель сохраняется в ``/app/models/dity-onnx/`` внутри образа.
+
+**На prod:** build arg не задан, экспорт не выполняется.
+ONNX-файлы предоставляются через bind mount
+``./hf_cache:/home/appuser/.cache/huggingface:ro``.
+Перенос выполняется вручную с dev-машины.
+
+Подробнее: ``docs/deployment/traefik.md``.
+
 Резервное копирование
 ====================
 

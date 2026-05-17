@@ -240,4 +240,6 @@ C4 модель - это иерархическая система для виз
 - **Redis** - кэш и брокер сообщений
 - **DeepSeek V3.2** - LLM для анализа и генерации
 - **Qwen3-Embedding** - модель для эмбеддингов (dim=1024)
+- **ONNX Runtime** - оптимизированный инференс модели реранкера
+- **sentence-transformers CrossEncoder** - реализация реранкера ``DiTy/cross-encoder-russian-msmarco`` с ONNX-бэкендом
 - **Prometheus** - мониторинг метрик

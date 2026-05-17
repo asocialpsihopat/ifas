@@ -89,3 +89,43 @@ services:
 - `test_data/` is only needed for data import and can be omitted normally.
 - Worker runs with a specific `UID:GID` for filesystem permissions.
   Adjust in `docker-compose.prod.yml`.
+
+## ONNX reranker in production
+
+The ONNX reranker model (`DiTy/cross-encoder-russian-msmarco`) is **not exported
+at build time** in production (build arg `EXPORT_ONNX=false` by default).
+
+Instead, the model is exported on a dev machine and the ONNX files are placed
+into `hf_cache/`, which is bind-mounted into the `app` container:
+
+```yaml
+services:
+  app:
+    volumes:
+      - ./hf_cache:/home/appuser/.cache/huggingface:ro
+```
+
+### Transfer workflow
+
+```bash
+# On dev: tar the ONNX export
+tar czf onnx_export.tar.gz -C hf_cache/ .
+
+# On prod: extract to the bind mount directory
+scp onnx_export.tar.gz user@prod-server:~/ifas/
+cd ~/ifas && tar xzf onnx_export.tar.gz -C hf_cache/
+
+# Ensure correct ownership
+chown -R UID:GID hf_cache/
+
+# Deploy (EXPORT_ONNX not needed — model files are already present)
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+### Important
+
+- The `hf_cache/` bind mount is `:ro` (read-only) on prod to prevent any writes.
+- Version of `onnxruntime`, `optimum`, and `sentence-transformers` on prod must
+  match dev — otherwise the ONNX binary may be incompatible.
+- If no `hf_cache/` is mounted, the reranker falls back to lazy export from
+  HuggingFace Hub (not recommended — first request will be slow and memory-heavy).

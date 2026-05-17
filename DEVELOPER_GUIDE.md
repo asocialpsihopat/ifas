@@ -178,6 +178,12 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml logs -f
 
 # Пересборка
 make dev-build
+# Примечание: первый make dev-build скачает модель DiTy/cross-encoder-russian-msmarco
+# (~1.5 ГБ) и экспортирует в ONNX (opset=18). Это занимает 2-5 минут.
+# Результат кэшируется в Docker layer — последующие сборки быстрые.
+
+# Сборка без ONNX-экспорта (например, для быстрой проверки)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml build --build-arg EXPORT_ONNX=false app
 
 # Остановка
 make dev-down

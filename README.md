@@ -44,6 +44,10 @@ cp .env.example .env
 
 3. Запустить dev-окружение:
 ```bash
+# Сборка (первая — скачает модель ~1.5 ГБ для ONNX-реранкера, 2-5 мин)
+make dev-build
+
+# Запуск
 make dev-up
 # или: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```

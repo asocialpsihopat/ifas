@@ -1611,3 +1611,32 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Единый формат ошибок для всех эндпоинтов
   - ✅ Правильные HTTP-статусы (404, 502 вместо 500)
   - ⚠️ Старые `try/except HTTPException` в эндпоинтах остаются (не конфликтуют)
+
+### AD-082: Build-time ONNX export с EXPORT_ONNX build arg
+
+- **Дата**: 2026-05-17
+- **Контекст**: ONNX-экспорт модели `DiTy/cross-encoder-russian-msmarco` через optimum падает на production из-за нехватки RAM (OOM), а в Docker runtime — из-за краша `onnxscript.version_converter` при понижении opset с 18 до 14. Старый `tools/export_onnx.py` был удалён (коммит `ed42fbf`), реранкер отключён.
+- **Решение**:
+  - Создан `tools/export_onnx.py`, использующий `optimum.exporters.onnx.main_export(opset=18)` — явное указание opset предотвращает downgrade и краш
+  - Добавлен Docker build arg `EXPORT_ONNX` (default `false`), при `true` запускает pre-export при сборке образа
+  - На dev (`docker-compose.dev.yml`) `EXPORT_ONNX=true` — модель экспортируется в `/app/models/dity-onnx/`
+  - На prod (base `docker-compose.yml`) `EXPORT_ONNX` не задан → default `false` → export не выполняется
+  - `DiTyReranker` загружает модель из `/app/models/dity-onnx/` если директория существует, иначе с HF Hub (lazy export)
+  - Для прода: bind mount `./hf_cache:/home/appuser/.cache/huggingface:ro` с готовыми ONNX-файлами, перенесёнными с dev
+- **Изменения**:
+  - `tools/export_onnx.py` — новый скрипт экспорта
+  - `Dockerfile.app` — `ARG EXPORT_ONNX=false` + условный `RUN`
+  - `docker-compose.dev.yml` — `build.args.EXPORT_ONNX: "true"`
+  - `app/services/reranker/dity_reranker.py` — загрузка из локального пути
+  - `.dockerignore` — `hf_cache/`
+  - `.gitignore` — `hf_cache/`
+  - `docker-compose.dev.yml` — bind mount `./hf_cache:/home/appuser/.cache/huggingface:rw`
+  - `docs/deployment/docker-compose.prod.example.yml` — bind mount `./hf_cache:/home/appuser/.cache/huggingface:ro`
+  - Документация: DEVELOPER_GUIDE.md, README.md, .opencode/rules/deployment.md, docs/source/deployment.rst, docs/source/architecture.rst, docs/deployment/traefik.md
+- **Последствия**:
+  - ✅ На dev модель предэкспортируется при сборке — первый запрос быстрый
+  - ✅ На prod export не запускается (нет EXPORT_ONNX) — нет риска OOM
+  - ✅ Production использует готовые ONNX-файлы через bind mount
+  - ✅ Выход из строя export на dev приводит к ошибке сборки — проблема видна сразу
+  - ⚠️ Первый `make dev-build` после добавления скачивает ~1.5 ГБ модели (+2-5 минут)
+  - ⚠️ Docker layer cache определяет переэкспорт при изменении `tools/export_onnx.py`

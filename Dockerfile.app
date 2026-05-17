@@ -33,6 +33,12 @@ COPY --from=builder /opt/app-venv/bin/ /usr/local/bin/
 RUN sed -i '1s|^#!/opt/app-venv/bin/python3$|#!/usr/bin/env python3|' /usr/local/bin/*
 COPY --chown=appuser:appuser . .
 
+ARG EXPORT_ONNX=false
+RUN if [ "$EXPORT_ONNX" = "true" ]; then \
+        python3 tools/export_onnx.py && \
+        chown -R appuser:appuser /app/models; \
+    fi
+
 USER appuser
 
 RUN mkdir -p /home/appuser/.cache/huggingface && \
