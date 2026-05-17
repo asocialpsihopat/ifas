@@ -53,7 +53,7 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
 
   return (
     <div className="border rounded-lg bg-white shadow-sm hover:shadow-md transition-shadow p-4">
-      {/* Top row — always visible */}
+      {/* Top row — always visible. Headline visible when showRightInfo */}
       <div className="flex items-center gap-2 text-sm text-gray-500 flex-wrap">
         <button
           onClick={() => toggleFeedback(feedback.id)}
@@ -66,20 +66,31 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
           ID: {feedback.id}
         </Link>
         <span className="text-gray-300">|</span>
-
         <span>{formatDate(feedback.answered_at)}</span>
         <span className="text-gray-300">|</span>
-
         <span>{feedback.response_length} симв.</span>
-        <span className="text-gray-300">|</span>
 
-        {feedback.writing_style && (
-          <span className="inline-flex items-center gap-1">
-            {writingStyleEmoji(feedback.writing_style)} {feedback.writing_style}
-          </span>
+        {showRightInfo && overallBadgeStyle && feedback.overall_sentiment != null && (
+          <>
+            <span className="text-gray-300">|</span>
+            <span style={overallBadgeStyle} className="text-xs px-2 py-0.5 rounded font-medium">
+              {feedback.overall_sentiment >= 0 ? '+' : ''}{feedback.overall_sentiment.toFixed(2)}
+            </span>
+          </>
+        )}
+        {showRightInfo && feedback.headline && (
+          <span className="text-gray-900 font-medium truncate max-w-[300px]">{feedback.headline}</span>
         )}
 
-        {feedback.is_detailed !== null && feedback.is_detailed !== undefined && (
+        {showRightInfo && feedback.writing_style && (
+          <>
+            <span className="text-gray-300">|</span>
+            <span className="inline-flex items-center gap-1">
+              {writingStyleEmoji(feedback.writing_style)} {feedback.writing_style}
+            </span>
+          </>
+        )}
+        {showRightInfo && feedback.is_detailed !== null && feedback.is_detailed !== undefined && (
           <>
             <span className="text-gray-300">|</span>
             <span className={`inline-block px-1.5 py-0.5 rounded text-xs ${
@@ -92,7 +103,15 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
       </div>
 
       {!isCollapsed && (
-        <div className="grid grid-cols-1 md:grid-cols-[200px_1fr_300px] gap-4 mt-4">
+        <div className={`grid grid-cols-1 gap-4 mt-4 ${
+          showMeta && showRightInfo
+            ? 'md:grid-cols-[200px_1fr_300px]'
+            : showMeta
+              ? 'md:grid-cols-[200px_1fr]'
+              : showRightInfo
+                ? 'md:grid-cols-[1fr_300px]'
+                : ''
+        }`}>
           {/* Left Column - Metadata */}
           <div className={`space-y-2 ${showMeta ? '' : 'hidden'}`}>
             {feedback.age && (
@@ -119,7 +138,7 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
             )}
           </div>
 
-          {/* Center Column - Original texts only (no AI info) */}
+          {/* Center Column - Original texts only */}
           <div className="space-y-4">
             {sortedAnswers.map((answer, idx) => (
               <div key={idx}>
@@ -129,7 +148,7 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
             ))}
           </div>
 
-          {/* Right Column - AI info (headline, sentiment, per-answer) */}
+          {/* Right Column - AI info (headline + per-answer) — hidden on md when showRightInfo=false, stacked underneath on mobile */}
           <div className={`space-y-4 ${showRightInfo ? '' : 'hidden'}`}>
             {feedback.headline && (
               <div className="space-y-2">
@@ -152,7 +171,9 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
             )}
 
             {sortedAnswers.map((answer, idx) => (
-              <AiInfoBlock key={idx} answer={answer} typeNames={config.chunk_type_names} />
+              <div key={idx}>
+                <AiInfoBlock answer={answer} typeNames={config.chunk_type_names} />
+              </div>
             ))}
           </div>
         </div>
