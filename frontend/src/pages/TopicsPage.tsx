@@ -295,7 +295,9 @@ export default function TopicsPage() {
                 </div>
               ) : chunksQuery.data?.items.length === 0 ? (
                 <div className="text-center py-8 text-gray-500">
-                  Нет чанков для выбранных тем
+                  {selectedTags.length > 1
+                    ? `Нет чанков, содержащих одновременно все выбранные темы: ${selectedTags.join(', ')}`
+                    : `Нет чанков для темы «${selectedTags[0]}»`}
                 </div>
               ) : (
                 <>

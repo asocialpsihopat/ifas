@@ -143,7 +143,8 @@ def _validate_sort_by(sort_by: str) -> str:
     """Валидация и нормализация sort_by."""
     allowed = {"id", "answered_at", "overall_sentiment", "chunks_count", "response_length"}
     if sort_by not in allowed:
-        return "id"
+        from fastapi import HTTPException
+        raise HTTPException(status_code=422, detail=f"Invalid sort_by: {sort_by}. Allowed: {', '.join(sorted(allowed))}")
     return sort_by
 
 

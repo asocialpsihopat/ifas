@@ -93,7 +93,7 @@
                 <div class="row">
                     <div class="col-md-12">
                         <p><strong>Reasoning:</strong></p>
-                        <div class="reasoning-text" style="max-height: 300px; overflow-y: auto; background: #f5f5f5; padding: 10px;">{{ batch.reasoning_text | markdown | safe }}</div>
+                        <pre class="reasoning-text" style="max-height: 300px; overflow-y: auto; background: #f5f5f5; padding: 10px; white-space: pre-wrap;">{{ batch.reasoning_text }}</pre>
                     </div>
                 </div>
                 {% endif %}

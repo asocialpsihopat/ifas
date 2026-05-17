@@ -826,21 +826,14 @@ class AnalyticsRepository:
                 feedback_metadata[fb_id]["avg_sentiment"] = sum(sentiments) / len(sentiments) if sentiments else 0.0
 
             # Сортируем группы
-            is_desc = sort_order == "desc"
-
             def get_group_key(fb_id: int) -> tuple:
                 if sort_by == "answered_at":
                     date = feedback_metadata[fb_id]["answered_at"]
-                    # Для NULL дат используем минимальную дату
-                    if date is None:
-                        date_val = 0
-                    else:
-                        date_val = date.timestamp() if hasattr(date, 'timestamp') else 0
-                    return (date_val if is_desc else -date_val, 0)
-                else:  # sentiment
-                    return (feedback_metadata[fb_id]["avg_sentiment"] if is_desc else -feedback_metadata[fb_id]["avg_sentiment"], 0)
+                    date_val = date.timestamp() if date else 0
+                    return (date_val, 0)
+                return (feedback_metadata[fb_id]["avg_sentiment"], 0)
 
-            sorted_feedback_ids = sorted(feedback_groups.keys(), key=get_group_key, reverse=is_desc)
+            sorted_feedback_ids = sorted(feedback_groups.keys(), key=get_group_key, reverse=(sort_order == "desc"))
 
             # Формируем финальный список с учётом offset и limit
             all_items: list[dict] = []
