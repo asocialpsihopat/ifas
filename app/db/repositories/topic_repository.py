@@ -25,7 +25,7 @@ class TopicRepository:
         """
         self.session = session
 
-    async def get_or_create(self, normalized_name: str) -> Topic:
+    async def get_or_create(self, normalized_name: str, display_name: str | None = None) -> Topic:
         """
         Возвращает тему по normalized_name или создаёт новую.
 
@@ -34,15 +34,17 @@ class TopicRepository:
 
         Args:
             normalized_name: Нормализованное имя темы (лемма).
+            display_name: Имя для отображения (оригинал). Если None — используется normalized_name.
 
         Returns:
             Topic: Объект темы.
         """
         from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+        name_to_show = display_name or normalized_name
         stmt = pg_insert(Topic).values(
             normalized_name=normalized_name,
-            display_name=normalized_name,
+            display_name=name_to_show,
         ).on_conflict_do_nothing(index_elements=["normalized_name"])
         await self.session.execute(stmt)
 

@@ -740,7 +740,7 @@ async def _create_chunk_topics(all_chunks, chunks_created, chunk_topic_repo, top
         await chunk_topic_repo.delete_by_chunk_id(created_chunk.id)
         for topic_text in chunk.topics:
             topic_normalized = lemmatize_text(topic_text) or topic_text.lower()
-            topic = await topic_repo.get_or_create(topic_normalized)
+            topic = await topic_repo.get_or_create(topic_normalized, topic_text)
             topics_to_create.append({"chunk_id": created_chunk.id, "topic_id": topic.id})
 
     if topics_to_create:

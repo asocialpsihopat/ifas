@@ -16,6 +16,10 @@ export function ChunkSortControls({ sortBy, sortOrder, onChange }: ChunkSortCont
   };
 
   const isDesc = sortOrder === 'desc';
+  const isByDate = sortBy === 'answered_at';
+
+  const labelDesc = isByDate ? 'Сначала новые' : 'Сначала негативные';
+  const labelAsc = isByDate ? 'Сначала старые' : 'Сначала позитивные';
 
   return (
     <div className="chunk-sort-controls">
@@ -33,8 +37,8 @@ export function ChunkSortControls({ sortBy, sortOrder, onChange }: ChunkSortCont
         onChange={handleSortOrderChange}
         className="sort-select"
       >
-        <option value="desc">{isDesc ? '↓' : '↑'} {isDesc ? 'Сначала негативные' : 'Сначала позитивные'}</option>
-        <option value="asc">{isDesc ? '↑' : '↓'} {isDesc ? 'Сначала позитивные' : 'Сначала негативные'}</option>
+        <option value="desc">{isDesc ? '↓' : '↑'} {isDesc ? labelDesc : labelAsc}</option>
+        <option value="asc">{isDesc ? '↑' : '↓'} {isDesc ? labelAsc : labelDesc}</option>
       </select>
     </div>
   );

@@ -143,11 +143,11 @@ emojis:
   first_time_no: "🔄"
 
 chunk_type_names:
+  vibe: "атмосфера"
   praise: "похвала"
   problem: "проблема"
-  proposal: "предложение"
   solution: "решение"
-  vibe: "атмосфера"
+  proposal: "предложение"
 
 embedding:
   use_instruction_prefix: true

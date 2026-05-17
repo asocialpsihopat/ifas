@@ -418,11 +418,11 @@ async def get_config() -> ConfigResponse:
                 negative=sentiment_labels_raw.get("negative", "😡"),
             ),
             chunk_type_names={
+                "vibe": chunk_type_names.get("vibe", "Атмосфера"),
                 "praise": chunk_type_names.get("praise", "Похвала"),
                 "problem": chunk_type_names.get("problem", "Проблема"),
-                "proposal": chunk_type_names.get("proposal", "Предложение"),
                 "solution": chunk_type_names.get("solution", "Решение"),
-                "vibe": chunk_type_names.get("vibe", "Атмосфера"),
+                "proposal": chunk_type_names.get("proposal", "Предложение"),
             },
         )
     except Exception as e:

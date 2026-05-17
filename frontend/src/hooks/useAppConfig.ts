@@ -1,46 +1,39 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { getConfig } from '../api/feedbacks';
 import type { ConfigResponse } from '../types/feedback';
 import { getChunkBadgeColor } from '../utils/chunkColors';
 
-const DEFAULT_COLORS: ConfigResponse = {
+const FALLBACK: ConfigResponse = {
   sentiment: {
     positive: '#22c55e',
     neutral: '#6b7280',
     negative: '#ef4444',
-    labels: {
-      positive: '😍',
-      neutral: '😐',
-      negative: '😡',
-    },
+    labels: { positive: '😍', neutral: '😐', negative: '😡' },
   },
-  chunk_type_names: {
-    praise: 'Похвала',
-    problem: 'Проблема',
-    proposal: 'Предложение',
-    solution: 'Решение',
-    vibe: 'Атмосфера',
-  },
+  chunk_type_names: {},
 };
 
+function normalizeConfig(apiConfig: ConfigResponse): ConfigResponse {
+  const sentimentLabels = (apiConfig as any).sentiment_labels;
+  return {
+    sentiment: {
+      ...apiConfig.sentiment,
+      labels: sentimentLabels ?? FALLBACK.sentiment.labels,
+    },
+    chunk_type_names: apiConfig.chunk_type_names,
+  };
+}
+
 export function useAppConfig() {
-  const [config, setConfig] = useState<ConfigResponse>(DEFAULT_COLORS);
-  const [loaded, setLoaded] = useState(false);
+  const query = useQuery({
+    queryKey: ['app-config'],
+    queryFn: () => getConfig().then(normalizeConfig),
+    staleTime: 300_000,
+    retry: false,
+  });
 
-  useEffect(() => {
-    getConfig().then((apiConfig) => {
-      const sentimentLabels = (apiConfig as any).sentiment_labels;
-      setConfig({
-        sentiment: {
-          ...apiConfig.sentiment,
-          labels: sentimentLabels ?? DEFAULT_COLORS.sentiment.labels,
-        },
-        chunk_type_names: apiConfig.chunk_type_names,
-      });
-    }).catch(() => {}).finally(() => setLoaded(true));
-  }, []);
-
-  return { config, loaded };
+  return { config: query.data ?? FALLBACK, loaded: !query.isLoading };
 }
 
 export function useChunkBadgeStyle() {

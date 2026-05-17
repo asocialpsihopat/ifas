@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { FeedbackItem } from '../types/feedback';
 import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
 
@@ -37,7 +38,7 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
         
         {/* Left Column - Metadata */}
         <div className="space-y-2">
-          <div className="text-sm text-gray-500">ID: {feedback.id}</div>
+          <Link to={`/feedback/${feedback.id}`} className="text-sm text-blue-600 hover:underline">ID: {feedback.id}</Link>
           {feedback.answered_at && (
             <div className="text-sm text-gray-500">
               <span className="font-medium">Дата:</span> {new Date(feedback.answered_at).toLocaleDateString('ru-RU')}

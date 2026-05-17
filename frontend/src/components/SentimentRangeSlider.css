@@ -1,5 +1,5 @@
 .sentiment-range-slider {
-  padding: 0.5rem 0;
+  padding: 0.5rem 0 1.5rem;
 }
 
 .slider-labels-top {
@@ -11,6 +11,11 @@
 
 .emoji-label {
   font-size: 1.25rem;
+}
+
+.slider-wrapper {
+  position: relative;
+  margin-bottom: 0.25rem;
 }
 
 .slider-root {
@@ -79,28 +84,16 @@
   cursor: grabbing;
 }
 
-.slider-labels-bottom {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 0.5rem;
-  padding: 0 0.25rem;
-}
-
-.value-label {
+.slider-value-label {
   font-size: 0.75rem;
   font-weight: 600;
-  min-width: 2.5rem;
-  text-align: center;
-}
-
-.emoji-label-small {
-  font-size: 0.875rem;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 @media (max-width: 640px) {
   .sentiment-range-slider {
-    padding: 0.25rem 0;
+    padding: 0.25rem 0 1.25rem;
   }
 
   .emoji-label {
