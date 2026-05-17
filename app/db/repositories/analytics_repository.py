@@ -557,7 +557,8 @@ class AnalyticsRepository:
                 select(ChunkTopic.chunk_id)
                 .select_from(selected_topics_join)
                 .where(Topic.display_name.in_(filter_topics))
-                .distinct()
+                .group_by(ChunkTopic.chunk_id)
+                .having(func.count(ChunkTopic.id) >= len(filter_topics))
                 .subquery()
             )
 
@@ -725,7 +726,14 @@ class AnalyticsRepository:
                 .join(Feedback, Chunk.feedback_id == Feedback.id)
             )
 
-            filters = [Topic.display_name.in_(topics)]
+            matching_chunks = (
+                select(ChunkTopic.chunk_id)
+                .join(Topic, ChunkTopic.topic_id == Topic.id)
+                .where(Topic.display_name.in_(topics))
+                .group_by(ChunkTopic.chunk_id)
+                .having(func.count(ChunkTopic.id) >= len(topics))
+            )
+            filters = [Chunk.id.in_(matching_chunks)]
             if year is not None:
                 filters.append(Feedback.year == year)
             if sentiment_min is not None:
