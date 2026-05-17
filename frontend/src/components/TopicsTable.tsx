@@ -9,6 +9,7 @@ interface TopicsTableProps {
   topics: TopicCloudItem[];
   onTagClick?: (topic: string) => void;
   onTagClickWithType?: (topic: string, type: string) => void;
+  onTagTotalClick?: (topic: string) => void;
 }
 
 type SortKey = 'topic' | 'total_count' | 'median_sentiment' | 'praise' | 'problem' | 'solution' | 'proposal' | 'vibe';
@@ -30,7 +31,7 @@ function SortIndicator({ column, sortKey, sortOrder }: { column: SortKey; sortKe
   return <span className="ml-1">{sortOrder === 'asc' ? '↑' : '↓'}</span>;
 }
 
-export default function TopicsTable({ topics, onTagClick, onTagClickWithType }: TopicsTableProps) {
+export default function TopicsTable({ topics, onTagClick, onTagClickWithType, onTagTotalClick }: TopicsTableProps) {
   const getSentimentColor = useSentimentColor();
   const getChunkBadgeStyle = useChunkBadgeStyle();
   const { config } = useAppConfig();
@@ -77,7 +78,7 @@ export default function TopicsTable({ topics, onTagClick, onTagClickWithType }: 
     if (type) {
       onTagClickWithType?.(topic, type);
     } else {
-      onTagClick?.(topic);
+      onTagTotalClick?.(topic);
     }
   };
 

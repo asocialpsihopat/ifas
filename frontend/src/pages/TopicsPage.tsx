@@ -99,11 +99,25 @@ export default function TopicsPage() {
     setSearchParams(newParams);
   };
 
+  const handleTotalClick = (topic: string) => {
+    const newTags = selectedTags.includes(topic)
+      ? selectedTags
+      : [...selectedTags, topic];
+    const newParams = new URLSearchParams(searchParams);
+    newParams.delete('type');
+    newParams.set('tag', newTags.join(','));
+    newParams.set('page', '1');
+    setSearchParams(newParams);
+  };
+
   const handleTagClickWithType = (topic: string, type: string) => {
+    const newTags = selectedTags.includes(topic)
+      ? selectedTags
+      : [...selectedTags, topic];
     const newParams = new URLSearchParams(searchParams);
     newParams.delete('type');
     newParams.append('type', type);
-    newParams.set('tag', [...selectedTags, topic].join(','));
+    newParams.set('tag', newTags.join(','));
     newParams.set('page', '1');
     setSearchParams(newParams);
   };
@@ -249,6 +263,7 @@ export default function TopicsPage() {
               <TopicsTable
                 topics={topicsForTable}
                 onTagClick={handleTagClick}
+                onTagTotalClick={handleTotalClick}
                 onTagClickWithType={handleTagClickWithType}
               />
             </>
@@ -258,6 +273,7 @@ export default function TopicsPage() {
             <TopicsTable
               topics={topicsForTable}
               onTagClick={handleTagClick}
+              onTagTotalClick={handleTotalClick}
               onTagClickWithType={handleTagClickWithType}
             />
           )}
