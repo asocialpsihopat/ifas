@@ -725,7 +725,7 @@ class AnalyticsRepository:
                 .join(Feedback, Chunk.feedback_id == Feedback.id)
             )
 
-            filters = [Topic.normalized_name.in_(topics)]
+            filters = [Topic.display_name.in_(topics)]
             if year is not None:
                 filters.append(Feedback.year == year)
             if sentiment_min is not None:
