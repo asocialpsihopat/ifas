@@ -221,8 +221,8 @@ async def _handle_single_stage2_results(
     if not multistage_result.stage2_results:
         return
 
-    feedback.processing_stage = "stage2"
     try:
+        feedback.processing_stage = "stage2"
         stage2_results = multistage_result.stage2_results
         answers_details = chunking_service.extract_answers_details_from_results(stage2_results)
         feedback_summary = chunking_service.extract_summaries_from_results(stage2_results)
@@ -792,6 +792,75 @@ async def _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_
         logger.error("batch_commit_failed", batch_id=batch_id, error=str(e), traceback=traceback.format_exc())
 
 
+async def _process_batch_stage1(
+    results, valid_feedback_ids, feedbacks_data, feedback_answer_repo, chunking_service,
+    chunk_repo, session, feedback_answers_map, position_counter,
+    usage, reasoning_text, measured_duration_ms, batch_repo, batch_id,
+) -> dict:
+    """Обрабатывает результаты Stage 1: создаёт чанки, темы, эмитит события."""
+    answers_basics = chunking_service.extract_answers_basics_from_results(results)
+    summaries = chunking_service.extract_summaries_from_results(results)
+
+    await _update_batch_summaries(results, summaries, feedbacks_data)
+    for result in results:
+        if result.feedback_id in answers_basics:
+            for qtype, detail in answers_basics[result.feedback_id].items():
+                s = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
+                d = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
+                await feedback_answer_repo.update_by_feedback_and_type(result.feedback_id, qtype, headline=None, sentiment=s, is_detailed=d, detailed_topics=None)
+        fb = feedbacks_data.get(result.feedback_id)
+        if fb:
+            fb.processing_stage = "stage1"
+
+    all_chunks: list[tuple[int, ChunkResult]] = []
+    for result in results:
+        for chunk in chunking_service.extract_chunks_from_results([result]).get(result.feedback_id, []):
+            all_chunks.append((result.feedback_id, chunk))
+
+    if not all_chunks:
+        await _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session)
+        return {"feedbacks_processed": len(valid_feedback_ids), "valid_ids": valid_feedback_ids, "chunks_created": 0}
+
+    chunks_to_create, _ = await _prepare_chunk_records(all_chunks, feedback_answers_map, position_counter)
+    chunks_created = await chunk_repo.create_batch(chunks_to_create) if chunks_to_create else []
+
+    chunk_topic_repo = ChunkTopicRepository(session)
+    topic_repo = TopicRepository(session)
+    await _create_chunk_topics(all_chunks, chunks_created, chunk_topic_repo, topic_repo)
+
+    await session.commit()
+    await _emit_chunk_events(chunks_created)
+    await _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session)
+    return {"feedbacks_processed": len(valid_feedback_ids), "valid_ids": valid_feedback_ids, "chunks_created": len(chunks_created)}
+
+
+async def _process_batch_stage2(
+    results, valid_feedback_ids, feedbacks_data, feedback_answer_repo, chunking_service,
+    usage, reasoning_text, measured_duration_ms, batch_repo, batch_id, session,
+) -> dict:
+    """Обрабатывает результаты Stage 2: обновляет answers и summaries."""
+    answers_details = chunking_service.extract_answers_details_from_results(results)
+    summaries = chunking_service.extract_summaries_from_results(results)
+
+    await _update_batch_summaries(results, summaries, feedbacks_data)
+    for result in results:
+        if result.feedback_id in answers_details:
+            for qtype, detail in answers_details[result.feedback_id].items():
+                h = detail.get("headline") if isinstance(detail, dict) else detail.headline
+                s = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
+                d = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
+                dt = detail.get("detailed_topics") if isinstance(detail, dict) else detail.detailed_topics
+                await feedback_answer_repo.update_by_feedback_and_type(result.feedback_id, qtype, headline=h or None, sentiment=s, is_detailed=d, detailed_topics=dt or None)
+        fb = feedbacks_data.get(result.feedback_id)
+        if fb:
+            fb.processing_stage = "completed"
+            fb.is_processed = True
+
+    await session.commit()
+    await _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session)
+    return {"feedbacks_processed": len(valid_feedback_ids), "valid_ids": valid_feedback_ids, "chunks_created": 0}
+
+
 async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "stage1") -> dict:
     """
     Обрабатывает несколько отзывов за один LLM вызов.
@@ -813,7 +882,6 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         if not feedbacks_for_llm:
             return {"feedbacks_processed": 0, "chunks_created": 0}
 
-        # Answers map for substring search
         feedback_answers_map: dict[int, dict[str, str]] = {}
         for fb_id in valid_feedback_ids:
             answers = await feedback_answer_repo.get_by_feedback_id(fb_id)
@@ -824,11 +892,9 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         batch_id = batch.id
         position_counter: dict[int, int] = {}
 
-        # Stage2 data enrichment
         if stage == "stage2":
             feedbacks_for_llm = await _prepare_stage2_feedbacks(feedbacks_for_llm, feedback_answer_repo)
 
-        # LLM call
         start_time = time.time()
         batch_result = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)
 
@@ -839,66 +905,17 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
 
         measured_duration_ms = (time.time() - start_time) * 1000
 
-        answers_details = chunking_service.extract_answers_details_from_results(results)
-        answers_basics = chunking_service.extract_answers_basics_from_results(results)
-        summaries = chunking_service.extract_summaries_from_results(results)
-
         if stage == "stage1":
-            await _update_batch_summaries(results, summaries, feedbacks_data)
-            for result in results:
-                if result.feedback_id in answers_basics:
-                    for qtype, detail in answers_basics[result.feedback_id].items():
-                        s = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-                        d = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
-                        await feedback_answer_repo.update_by_feedback_and_type(result.feedback_id, qtype, headline=None, sentiment=s, is_detailed=d, detailed_topics=None)
-                fb = feedbacks_data.get(result.feedback_id)
-                if fb:
-                    fb.processing_stage = "stage1"
+            return await _process_batch_stage1(
+                results, valid_feedback_ids, feedbacks_data, feedback_answer_repo, chunking_service,
+                chunk_repo, session, feedback_answers_map, position_counter,
+                usage, reasoning_text, measured_duration_ms, batch_repo, batch_id,
+            )
 
-            all_chunks: list[tuple[int, ChunkResult]] = []
-            for result in results:
-                for chunk in chunking_service.extract_chunks_from_results([result]).get(result.feedback_id, []):
-                    all_chunks.append((result.feedback_id, chunk))
-
-            if not all_chunks:
-                await _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session)
-                return {"feedbacks_processed": len(valid_feedback_ids), "valid_ids": valid_feedback_ids, "chunks_created": 0}
-
-            chunks_to_create, _ = await _prepare_chunk_records(all_chunks, feedback_answers_map, position_counter)
-            chunks_created = await chunk_repo.create_batch(chunks_to_create) if chunks_to_create else []
-
-            chunk_topic_repo = ChunkTopicRepository(session)
-            topic_repo = TopicRepository(session)
-            await _create_chunk_topics(all_chunks, chunks_created, chunk_topic_repo, topic_repo)
-
-            await session.commit()
-            await _emit_chunk_events(chunks_created)
-            await _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session)
-
-            return {
-                "feedbacks_processed": len(valid_feedback_ids),
-                "valid_ids": valid_feedback_ids,
-                "chunks_created": len(chunks_created),
-            }
-
-        # Stage 2
-        await _update_batch_summaries(results, summaries, feedbacks_data)
-        for result in results:
-            if result.feedback_id in answers_details:
-                for qtype, detail in answers_details[result.feedback_id].items():
-                    h = detail.get("headline") if isinstance(detail, dict) else detail.headline
-                    s = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-                    d = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
-                    dt = detail.get("detailed_topics") if isinstance(detail, dict) else detail.detailed_topics
-                    await feedback_answer_repo.update_by_feedback_and_type(result.feedback_id, qtype, headline=h or None, sentiment=s, is_detailed=d, detailed_topics=dt or None)
-            fb = feedbacks_data.get(result.feedback_id)
-            if fb:
-                fb.processing_stage = "completed"
-                fb.is_processed = True
-
-        await session.commit()
-        await _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session)
-        return {"feedbacks_processed": len(valid_feedback_ids), "valid_ids": valid_feedback_ids, "chunks_created": 0}
+        return await _process_batch_stage2(
+            results, valid_feedback_ids, feedbacks_data, feedback_answer_repo, chunking_service,
+            usage, reasoning_text, measured_duration_ms, batch_repo, batch_id, session,
+        )
 
 
 @celery_app.task(bind=True, max_retries=3)
