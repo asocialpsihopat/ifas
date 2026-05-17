@@ -49,9 +49,10 @@ export default function ChunkHighlighter({
   answerText: string;
   chunks: ChunkItem[];
 }) {
-  const [hoveredChunk, setHoveredChunk] = useState<ChunkItem | null>(null);
+  const [hoveredChunkId, setHoveredChunkId] = useState<number | null>(null);
 
   const segments = buildSegments(answerText, chunks);
+  const hoveredChunk = chunks.find(c => c.id === hoveredChunkId);
 
   const hasHighlights = segments.some(s => s.chunk !== null);
   if (!hasHighlights) {
@@ -67,12 +68,12 @@ export default function ChunkHighlighter({
               key={idx}
               className="rounded px-0.5 cursor-pointer transition-colors"
               style={{
-                backgroundColor: hoveredChunk === seg.chunk
+                backgroundColor: hoveredChunkId === seg.chunk.id
                   ? getChunkHighlightColor(seg.chunk.chunk_type, seg.chunk.sentiment)
                   : 'transparent',
               }}
-              onMouseEnter={() => setHoveredChunk(seg.chunk)}
-              onMouseLeave={() => setHoveredChunk(null)}
+              onMouseEnter={() => setHoveredChunkId(seg.chunk.id)}
+              onMouseLeave={() => setHoveredChunkId(null)}
             >
               {seg.text}
             </span>

@@ -53,83 +53,57 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
 
   return (
     <div className="border rounded-lg bg-white shadow-sm hover:shadow-md transition-shadow p-4">
-      {/* Top row — always visible. Headline visible when showRightInfo */}
+      {/* Top row — всегда видна */}
       <div className="flex items-center gap-2 text-sm text-gray-500 flex-wrap">
-        <button
-          onClick={() => toggleFeedback(feedback.id)}
-          className="text-xs text-gray-400 hover:text-gray-600 transition"
-        >
+        <button onClick={() => toggleFeedback(feedback.id)} className="text-xs text-gray-400 hover:text-gray-600 transition">
           {isCollapsed ? '▶' : '▼'}
         </button>
-
-        <Link to={`/feedback/${feedback.id}`} className="text-blue-600 hover:underline font-medium">
-          ID: {feedback.id}
-        </Link>
+        <Link to={`/feedback/${feedback.id}`} className="text-blue-600 hover:underline font-medium">ID: {feedback.id}</Link>
         <span className="text-gray-300">|</span>
         <span>{formatDate(feedback.answered_at)}</span>
         <span className="text-gray-300">|</span>
         <span>{feedback.response_length} симв.</span>
 
-        {showRightInfo && overallBadgeStyle && feedback.overall_sentiment != null && (
-          <>
-            <span className="text-gray-300">|</span>
-            <span style={overallBadgeStyle} className="text-xs px-2 py-0.5 rounded font-medium">
-              {feedback.overall_sentiment >= 0 ? '+' : ''}{feedback.overall_sentiment.toFixed(2)}
-            </span>
-          </>
+        {overallBadgeStyle && feedback.overall_sentiment != null && (
+          <><span className="text-gray-300">|</span>
+          <span style={overallBadgeStyle} className="text-xs px-2 py-0.5 rounded font-medium">
+            {feedback.overall_sentiment >= 0 ? '+' : ''}{feedback.overall_sentiment.toFixed(2)}
+          </span></>
         )}
-        {showRightInfo && feedback.headline && (
+        {feedback.headline && (
           <span className="text-gray-900 font-medium truncate max-w-[300px]">{feedback.headline}</span>
         )}
-
-        {showRightInfo && feedback.writing_style && (
-          <>
-            <span className="text-gray-300">|</span>
-            <span className="inline-flex items-center gap-1">
-              {writingStyleEmoji(feedback.writing_style)} {feedback.writing_style}
-            </span>
-          </>
+        {feedback.main_topics && feedback.main_topics.length > 0 && (
+          <span className="text-gray-400 text-xs truncate max-w-[200px]">
+            {feedback.main_topics.join(', ')}
+          </span>
         )}
-        {showRightInfo && feedback.is_detailed !== null && feedback.is_detailed !== undefined && (
-          <>
-            <span className="text-gray-300">|</span>
-            <span className={`inline-block px-1.5 py-0.5 rounded text-xs ${
-              feedback.is_detailed ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
-            }`}>
-              {feedback.is_detailed ? '📝 Развёрнутый' : '📋 Краткий'}
-            </span>
-          </>
+
+        {feedback.writing_style && (
+          <><span className="text-gray-300">|</span>
+          <span className="inline-flex items-center gap-1">
+            {writingStyleEmoji(feedback.writing_style)} {feedback.writing_style}
+          </span></>
+        )}
+        {feedback.is_detailed !== null && feedback.is_detailed !== undefined && (
+          <><span className="text-gray-300">|</span>
+          <span className={`inline-block px-1.5 py-0.5 rounded text-xs ${
+            feedback.is_detailed ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+          }`}>
+            {feedback.is_detailed ? '📝 Развёрнутый' : '📋 Краткий'}
+          </span></>
         )}
       </div>
 
       {!isCollapsed && (
-        <div className={`grid grid-cols-1 gap-4 mt-4 ${
-          showMeta && showRightInfo
-            ? 'md:grid-cols-[200px_1fr_300px]'
-            : showMeta
-              ? 'md:grid-cols-[200px_1fr]'
-              : showRightInfo
-                ? 'md:grid-cols-[1fr_300px]'
-                : ''
-        }`}>
-          {/* Left Column - Metadata */}
+        <div className={`grid grid-cols-1 gap-4 mt-4 ${showMeta ? 'md:grid-cols-[200px_1fr]' : ''}`}>
+          {/* Left - Metadata */}
           <div className={`space-y-2 ${showMeta ? '' : 'hidden'}`}>
-            {feedback.age && (
-              <div className="text-sm text-gray-600"><span className="font-medium">Возраст:</span> {feedback.age}</div>
-            )}
-            {feedback.occupation && (
-              <div className="text-sm text-gray-600"><span className="font-medium">Сфера:</span> {feedback.occupation}</div>
-            )}
-            {feedback.position && (
-              <div className="text-sm text-gray-600"><span className="font-medium">Должность:</span> {feedback.position}</div>
-            )}
-            {feedback.first_time !== null && feedback.first_time !== undefined && (
-              <div className="text-sm text-gray-600"><span className="font-medium">Первый раз:</span> {feedback.first_time ? 'Да' : 'Нет'}</div>
-            )}
-            {feedback.willing_to_help !== null && feedback.willing_to_help !== undefined && (
-              <div className="text-sm text-gray-600"><span className="font-medium">Готов помочь:</span> {feedback.willing_to_help ? 'Да' : 'Нет'}</div>
-            )}
-
+            {feedback.age && <div className="text-sm text-gray-600"><span className="font-medium">Возраст:</span> {feedback.age}</div>}
+            {feedback.occupation && <div className="text-sm text-gray-600"><span className="font-medium">Сфера:</span> {feedback.occupation}</div>}
+            {feedback.position && <div className="text-sm text-gray-600"><span className="font-medium">Должность:</span> {feedback.position}</div>}
+            {feedback.first_time !== null && <div className="text-sm text-gray-600"><span className="font-medium">Первый раз:</span> {feedback.first_time ? 'Да' : 'Нет'}</div>}
+            {feedback.willing_to_help !== null && <div className="text-sm text-gray-600"><span className="font-medium">Готов помочь:</span> {feedback.willing_to_help ? 'Да' : 'Нет'}</div>}
             {vibeAnswer && (
               <div className="mt-4 text-xs text-gray-700">
                 <div className="font-medium">{vibeAnswer.question_text}</div>
@@ -138,41 +112,17 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
             )}
           </div>
 
-          {/* Center Column - Original texts only */}
+          {/* Right area — per-answer AnswerRow */}
           <div className="space-y-4">
             {sortedAnswers.map((answer, idx) => (
-              <div key={idx}>
-                <div className="font-bold italic text-sm text-gray-700 mb-1">{answer.question_text}</div>
-                <div className="text-sm text-gray-900 whitespace-pre-wrap">{answer.answer_text}</div>
-              </div>
-            ))}
-          </div>
-
-          {/* Right Column - AI info (headline + per-answer) — hidden on md when showRightInfo=false, stacked underneath on mobile */}
-          <div className={`space-y-4 ${showRightInfo ? '' : 'hidden'}`}>
-            {feedback.headline && (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {feedback.overall_sentiment != null && overallBadgeStyle && (
-                    <span style={overallBadgeStyle} className="text-xs px-2 py-1 rounded font-medium">
-                      {feedback.overall_sentiment >= 0 ? '+' : ''}{feedback.overall_sentiment.toFixed(2)}
-                    </span>
-                  )}
-                  <span className="font-medium text-gray-900">{feedback.headline}</span>
+              <div key={idx} className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
+                <div>
+                  <div className="font-bold italic text-sm text-gray-700 mb-1">{answer.question_text}</div>
+                  <div className="text-sm text-gray-900 whitespace-pre-wrap">{answer.answer_text}</div>
                 </div>
-                {feedback.main_topics && feedback.main_topics.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {feedback.main_topics.map((topic, i) => (
-                      <span key={i} className="inline-block bg-gray-200 text-gray-700 text-xs px-2 py-1 rounded">{topic}</span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {sortedAnswers.map((answer, idx) => (
-              <div key={idx}>
-                <AiInfoBlock answer={answer} typeNames={config.chunk_type_names} />
+                <div className={`self-start space-y-2 ${showRightInfo ? '' : 'hidden'}`}>
+                  <AiInfoBlock answer={answer} typeNames={config.chunk_type_names} />
+                </div>
               </div>
             ))}
           </div>
