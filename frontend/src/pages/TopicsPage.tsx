@@ -13,7 +13,7 @@ import { ChunkCard } from '../components/ChunkCard';
 import { ChunkSortControls } from '../components/ChunkSortControls';
 import Pagination from '../components/Pagination';
 
-const CLOUD_LIMIT = 100;
+const CLOUD_LIMIT = 10000;
 const CHUNKS_PER_PAGE = 20;
 
 type ViewTab = 'cloud' | 'table';
@@ -32,7 +32,7 @@ export default function TopicsPage() {
     () => (tagsParam ? tagsParam.split(',').filter(Boolean) : []),
     [tagsParam]
   );
-  const chunksPage = parseInt(searchParams.get('page') || '1');
+  const chunksPage = parseInt(searchParams.get('chunk_page') || '1');
   const sortBy = (searchParams.get('sort_by') as 'sentiment' | 'answered_at') || 'sentiment';
   const sortOrder = (searchParams.get('sort_order') as 'asc' | 'desc') || 'desc';
 
@@ -106,7 +106,7 @@ export default function TopicsPage() {
     const newParams = new URLSearchParams(searchParams);
     newParams.delete('type');
     newParams.set('tag', newTags.join(','));
-    newParams.set('page', '1');
+    newParams.set('chunk_page', '1');
     setSearchParams(newParams);
   };
 
@@ -118,7 +118,7 @@ export default function TopicsPage() {
     newParams.delete('type');
     newParams.append('type', type);
     newParams.set('tag', newTags.join(','));
-    newParams.set('page', '1');
+    newParams.set('chunk_page', '1');
     setSearchParams(newParams);
   };
 
@@ -129,14 +129,14 @@ export default function TopicsPage() {
     } else {
       newParams.delete('tag');
     }
-    newParams.set('page', '1');
+    newParams.set('chunk_page', '1');
     setSearchParams(newParams);
   };
 
   const handleClearAllTags = () => {
     const newParams = new URLSearchParams(searchParams);
     newParams.delete('tag');
-    newParams.set('page', '1');
+    newParams.set('chunk_page', '1');
     setSearchParams(newParams);
   };
 
@@ -144,7 +144,7 @@ export default function TopicsPage() {
     const newParams = new URLSearchParams(searchParams);
     newParams.set('sort_by', newSortBy);
     newParams.set('sort_order', newSortOrder);
-    newParams.set('page', '1');
+    newParams.set('chunk_page', '1');
     setSearchParams(newParams);
   };
 

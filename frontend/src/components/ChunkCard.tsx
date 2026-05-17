@@ -28,7 +28,6 @@ interface TooltipPosition {
 }
 
 export function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
-  const [expanded, setExpanded] = useState(false);
   const [tooltipVisible, setTooltipVisible] = useState(false);
   const [tooltipPos, setTooltipPos] = useState<TooltipPosition>({ x: 0, y: 0, side: 'right' });
   const cardRef = useRef<HTMLDivElement>(null);
@@ -37,8 +36,6 @@ export function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
   const label = chunkTypeNames[chunk.chunk_type] || chunk.chunk_type;
 
   const badgeStyle = computeSentimentBadgeStyle(chunk.sentiment, colors);
-  const textPreview =
-    chunk.text.length > 200 && !expanded ? chunk.text.slice(0, 200) + '…' : chunk.text;
 
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
@@ -115,16 +112,7 @@ export function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
         </div>
       </div>
 
-      <div className="text-sm text-gray-800 whitespace-pre-wrap mb-2">{textPreview}</div>
-
-      {chunk.text.length > 200 && (
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="text-sm text-blue-600 hover:underline mb-2"
-        >
-          {expanded ? 'Свернуть' : 'Развернуть'}
-        </button>
-      )}
+      <div className="text-sm text-gray-800 whitespace-pre-wrap mb-2">{chunk.text}</div>
 
       {chunk.topics.length > 0 && (
         <div className="flex flex-wrap gap-1 mb-2">

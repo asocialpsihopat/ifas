@@ -744,7 +744,7 @@ class AnalyticsRepository:
                 filters.append(Chunk.chunk_type.in_(types))
 
             count_stmt = (
-                select(func.count(Chunk.id))
+                select(func.count(Chunk.id.distinct()))
                 .select_from(base_join)
                 .where(and_(*filters))
             )
