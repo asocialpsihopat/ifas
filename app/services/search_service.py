@@ -1,5 +1,4 @@
-"""
-Сервис гибридного поиска с RRF.
+"""Сервис гибридного поиска с RRF.
 
 Объединяет векторный поиск (pgvector) и BM25 через Reciprocal Rank Fusion.
 Позволяет искать чанки по семантическому и полнотекстовому критерию.
@@ -8,6 +7,8 @@ Classes:
     SearchService: Основной класс для гибридного поиска.
     SearchResult: DTO с результатами поиска.
 """
+
+from __future__ import annotations
 
 import math
 import time
