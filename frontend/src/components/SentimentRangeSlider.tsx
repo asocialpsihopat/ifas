@@ -18,6 +18,12 @@ interface SentimentRangeSliderProps {
   };
 }
 
+function sentimentColor(value: number, colors: SentimentRangeSliderProps['colors']): string {
+  if (value >= 0.33) return colors.positive;
+  if (value <= -0.33) return colors.negative;
+  return colors.neutral;
+}
+
 export function SentimentRangeSlider({ min, max, onChange, colors }: SentimentRangeSliderProps) {
   const gradientStops = useMemo(() => {
     return `linear-gradient(to right, ${colors.negative} 0%, ${colors.neutral} 50%, ${colors.positive} 100%)`;
@@ -72,6 +78,7 @@ export function SentimentRangeSlider({ min, max, onChange, colors }: SentimentRa
             left: `${((min + 1) / 2) * 100}%`,
             transform: 'translateX(-50%)',
             bottom: '-1.25rem',
+            color: sentimentColor(min, colors),
           }}
         >
           {min >= 0 ? '+' : ''}{min.toFixed(1)}
@@ -83,6 +90,7 @@ export function SentimentRangeSlider({ min, max, onChange, colors }: SentimentRa
             left: `${((max + 1) / 2) * 100}%`,
             transform: 'translateX(-50%)',
             bottom: '-1.25rem',
+            color: sentimentColor(max, colors),
           }}
         >
           {max >= 0 ? '+' : ''}{max.toFixed(1)}

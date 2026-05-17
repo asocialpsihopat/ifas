@@ -8,8 +8,8 @@ export async function getChunksByTopic(
   return apiFetch<ChunksByTopicResponse>('/chunks/by-topic', {
     params: {
       ...rest,
-      topics: topics.join(','),
-      type: type?.join(','),
+      topics: topics,
+      type: type,
     },
   });
 }
