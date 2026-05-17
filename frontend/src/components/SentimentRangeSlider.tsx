@@ -18,12 +18,6 @@ interface SentimentRangeSliderProps {
   };
 }
 
-function interpolateColor(value: number, colors: SentimentRangeSliderProps['colors']): string {
-  if (value >= 0.33) return colors.positive;
-  if (value <= -0.33) return colors.negative;
-  return colors.neutral;
-}
-
 export function SentimentRangeSlider({ min, max, onChange, colors }: SentimentRangeSliderProps) {
   const gradientStops = useMemo(() => {
     return `linear-gradient(to right, ${colors.negative} 0%, ${colors.neutral} 50%, ${colors.positive} 100%)`;

@@ -32,6 +32,11 @@ export default function FeedbackList() {
   
   const selectedTypes = typeParams.length > 0 ? typeParams : undefined;
 
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['feedbacks', params],
+    queryFn: () => getFeedbacks(params),
+  });
+
   if (isLoading) {
     return (
       <div className="space-y-4">
