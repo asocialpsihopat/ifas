@@ -112,19 +112,38 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
             )}
           </div>
 
-          {/* Right area — per-answer AnswerRow */}
+          {/* Right area — per-answer AnswerRow (wide) + grouped (narrow) */}
           <div className="space-y-4">
-            {sortedAnswers.map((answer, idx) => (
-              <div key={idx} className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
-                <div>
+            {/* Wide: per-answer rows side-by-side */}
+            <div className="hidden lg:block space-y-4">
+              {sortedAnswers.map((answer, idx) => (
+                <div key={idx} className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
+                  <div>
+                    <div className="font-bold italic text-sm text-gray-700 mb-1">{answer.question_text}</div>
+                    <div className="text-sm text-gray-900 whitespace-pre-wrap">{answer.answer_text}</div>
+                  </div>
+                  <div className={`self-start space-y-2 ${showRightInfo ? '' : 'hidden'}`}>
+                    <AiInfoBlock answer={answer} typeNames={config.chunk_type_names} />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Narrow: all texts then all AI info */}
+            <div className="lg:hidden space-y-4">
+              {sortedAnswers.map((answer, idx) => (
+                <div key={`t-${idx}`}>
                   <div className="font-bold italic text-sm text-gray-700 mb-1">{answer.question_text}</div>
                   <div className="text-sm text-gray-900 whitespace-pre-wrap">{answer.answer_text}</div>
                 </div>
-                <div className={`self-start space-y-2 ${showRightInfo ? '' : 'hidden'}`}>
-                  <AiInfoBlock answer={answer} typeNames={config.chunk_type_names} />
-                </div>
+              ))}
+              {showRightInfo && <hr className="border-gray-200" />}
+              <div className={`space-y-4 ${showRightInfo ? '' : 'hidden'}`}>
+                {sortedAnswers.map((answer, idx) => (
+                  <AiInfoBlock key={`ai-${idx}`} answer={answer} typeNames={config.chunk_type_names} />
+                ))}
               </div>
-            ))}
+            </div>
           </div>
         </div>
       )}
