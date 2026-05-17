@@ -10,15 +10,22 @@ FFD (First-Fit Decreasing) группирует отзывы в батчи:
 2. Жадно размещаем каждый в первый подходящий батч
 3. «Кит» (отзыв > max_tokens) отправляется отдельным батчем
 
-### Потоковая обработка — Redis-буфер
+### Потоковая обработка — async Redis-буфер
+Использует `redis.asyncio.Redis` (не блокирует event loop).
+
 Для новых отзывов (не через CSV):
 1. Оцениваем токены нового отзыва
-2. Проверяем: total_tokens + new_tokens > limit?
-   - Да: flush текущего буфера, создаём новый
-   - Нет: добавляем в буфер
+2. `await accumulator.add_feedback(feedback_id, tokens)` — атомарная Lua-операция
+   - Если total + new > limit: flush текущего буфера
+   - Иначе: добавляем в буфер
 3. Celery Beat задача `flush_batch_buffers` каждые 15 сек
-   - Проверяет `first_added` vs таймаут
+   - `await accumulator.get_timed_out_buffers()` — async SCAN
    - Flush при превышении `batch_timeout_seconds`
+
+**BatchAccumulator** — все методы async:
+- `add_feedback()`, `flush_buffer()`, `get_buffer_info()`
+- `get_timed_out_buffers()`, `flush_timed_out_buffers()`
+- `get_all_buffer_keys()`, `clear_all_buffers()`
 
 ## Конфигурация
 

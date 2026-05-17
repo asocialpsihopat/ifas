@@ -12,11 +12,12 @@
 - `QuestionCreated` — событие создания вопроса
   - Поля: `question_id`, `text`, `timestamp`
 
-### EventEmitter
+### EventEmitter (async)
 - `subscribe(event_type, handler)` — подписка обработчика
-- `emit(event_obj)` — отправка события всем подписчикам
+- `await emit(event_obj)` — асинхронная отправка события всем подписчикам
 - Глобальный экземпляр: `get_event_emitter()`
-- Упрощённый интерфейс: `emit(event)`
+- Упрощённый интерфейс: `await emit(event)`
+- `emit()` — async, хендлеры await'ятся через `asyncio.gather`
 
 ### Обработчики (`app/events/handlers.py`)
 - `setup_event_handlers()` — регистрация обработчиков (вызывается при старте)
@@ -26,11 +27,13 @@
 ## Поток
 
 ```
-Репозиторий создаёт чанк
+Репозиторий создаёт чанк (flush)
     ↓
-Репозиторий вызывает emit(ChunkCreated(...))
+session.commit() — транзакция зафиксирована
     ↓
-EventEmitter рассылает событие подписчикам
+await emit(ChunkCreated(...)) — асинхронно
+    ↓
+EventEmitter рассылает событие подписчикам (await asyncio.gather)
     ↓
 handle_chunk_created получает событие
     ↓
@@ -41,19 +44,21 @@ worker_session() → EmbeddingService → обновление embedding в БД
 
 ## Важные детали
 
+- `emit()` — **async**, вызывается с `await`
+- Обработчики могут быть sync или async — EventEmitter сам определяет через `asyncio.iscoroutine()`
 - Обработчики запускают Celery-задачи асинхронно (`.delay()`)
 - Celery-задача сама проверяет `LLM_ENABLED` и пропускает генерацию если выключено
 - Ошибки в обработчиках логируются, но не блокируют основной поток
-- События испускаются **после** `session.flush()` (когда entity имеет ID)
+- События испускаются **после** `session.commit()` (не после flush), чтобы Celery worker видел данные в БД
 
 ## Интеграция с репозиториями
 
-В `ChunkRepository.create_batch()` после создания чанков:
+В `ChunkRepository.create_batch()` после создания чанков (вызывающий код делает commit перед emit):
 ```python
 from app.events import ChunkCreated, emit
 
 for chunk in chunks_created:
-    emit(ChunkCreated(
+    await emit(ChunkCreated(
         chunk_id=chunk.id,
         text=chunk.text,
         feedback_id=chunk.feedback_id,

@@ -151,8 +151,13 @@ reranker:
 
 ### Общие правила API
 - Используется **snake_case** (как в админке)
-- Обработка ошибок: 404 для несуществующих ID, 422 при невалидных параметрах
+- Обработка ошибок через глобальные exception handlers:
+  - `DatabaseNotFoundError` → HTTP 404
+  - `LLMError` → HTTP 502 (OpenRouter недоступен, баланс и т.д.)
+  - `RequestValidationError` → HTTP 422 с деталями
+- CORS настроен (все origin'ы — для dev; в production сузить)
 - Валидация параметров через `Query(..., pattern="...")`
+- Все запросы содержат `X-Correlation-ID` для сквозной трассировки
 - Unit-тесты: `tests/unit/test_feedback_api.py`
 
 ## Реранкер

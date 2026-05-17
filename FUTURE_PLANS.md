@@ -14,7 +14,7 @@
   - Использовать torch.onnx.export напрямую без optimum
   - Pre-export модели локально и положить в репозиторий
 - [ ] **Рефакторинг circular imports (worker ↔ API)**: На данный момент worker и API имеют циклическую зависимость через импорт функций (`app.workers.tasks` ↔ `app.api`). Это вызывает проблемы при запуске worker. Решение — извлечь общие функции (`get_current_year`, `process_csv_upload`, метрики) в отдельный модуль `app/utils/worker_helpers.py` чтобы разорвать цикл.
-- [ ] **Correlation ID для трассировки**: Добавить UUID (correlation_id) для всех входящих запросов и пробросить через все слои (API → Celery → LLM) через structlog.contextvars. Отложено до стабилизации RAG-пайплайна.
+- [x] **Correlation ID для трассировки**: Добавить UUID (correlation_id) для всех входящих запросов и пробросить через все слои (API → Celery → LLM) через structlog.contextvars. Реализовано в `app/core/correlation.py`. Middleware добавляет correlation_id на каждый HTTP-запрос, Celery signal handlers пробрасывают через заголовки задач.
 - [ ] **Pydantic-валидация для LLM**: Внедрить строгую валидацию ответов LLM сразу после получения (в слое LLMProvider) для предотвращения "галлюцинаций" в структуре JSON.
 - [ ] **Режим немедленного анализа одного отзыва**: Добавить возможность анализировать отдельный отзыв без Celery очереди для мгновенной обратной связи (например, через Telegram inline-режим).
 - [ ] **Embedding validation**: Добавить Pydantic-валидацию ответов embedding API (проверка размерности, нормализации, типа данных). Отложено — OpenAI SDK уже валидирует response, дополнительная защита не критична.

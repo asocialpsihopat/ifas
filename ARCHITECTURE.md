@@ -90,7 +90,7 @@ graph TB
     Batches -->|Очередь| Stage1[process_feedbacks_batch\nstage=stage1]
     Stage1 -->|LLM вызов| LLM1[deepseek/deepseek-v4-flash\nreasoning: true, temp: 0.3]
     LLM1 -->|Результат + reasoning_text| Chunks[Создание Chunk\n(sentiment, topics, embedding)]
-    Chunks -->|emit| Event1[ChunkCreated event]
+    Chunks -->|await emit| Event1[ChunkCreated event\nasync EventEmitter]
     Event1 -->|async| EmbedGen[generate_embeddings_batch\nCelery task]
     Stage1 -->|Обновление| Stage1Done[processing_stage = 'stage1']
     
@@ -130,12 +130,15 @@ graph TB
 
 ## Развёртывание
 
-- **Docker**: Debian 13 slim, Python 3.13 (dist-packages), multi-stage build
-- **Сервисы**: `app`, `db`, `redis`, `worker`, `bot`, `frontend`
+- **Docker**: Debian 13 slim, Python 3.13 (dist-packages), multi-stage build, dumb-init
+- **docker-compose**: разделён на `docker-compose.yml` (общее) + `docker-compose.dev.yml` (dev) + `docker-compose.prod.yml` (production)
+- **Сервисы**: `app`, `db`, `redis`, `worker`, `bot`
+  - Dev: дополнительно `db-test`, `frontend` (с nginx + прокси)
+  - Prod: Traefik (внешний), frontend только статика через `nginx.prod.conf`
 - **Frontend**: React (Vite) + Nginx (alpine)
-  - Порт: 3000
-  - Проксирование: `/api/*` → `app:8000`
-  - Статика раздаётся напрямую из nginx
+  - Dev порт: 3000; nginx (`nginx.dev.conf`) проксирует `/api/*` → `app:8000`
+  - Prod: Traefik; nginx (`nginx.prod.conf`) только раздаёт статику
 - **Миграции**: Alembic (`alembic upgrade head`)
-- **Healthcheck**: `GET /health`
+- **Healthcheck**: `GET /health` (БД + Redis)
+- **Readyness**: `GET /ready`
 - **Метрики**: `GET /metrics` (Prometheus)

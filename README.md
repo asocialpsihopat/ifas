@@ -42,28 +42,42 @@ cp .env.example .env
 # Отредактировать .env с вашими настройками
 ```
 
-3. Запустить с Docker Compose:
+3. Запустить dev-окружение:
 ```bash
-docker compose up -d
+make dev-up
+# или: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
 
 4. Применить миграции:
 ```bash
-docker compose exec app alembic upgrade head
+docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app alembic upgrade head
 ```
 
-### Фронтенд
+### Доступные сервисы
 
-После запуска `docker compose up -d` доступны:
+После запуска dev-окружения:
 - **Бэкенд (админка)**: `http://localhost:8000/admin`
 - **Фронтенд**: `http://localhost:3000`
+- **Swagger**: `http://localhost:8000/docs`
+- **PostgreSQL** (dev): `localhost:5433`
+- **Redis**: `localhost:6379`
+
+### Production (с Traefik)
+
+См. документацию `docs/deployment/traefik.md`:
+```bash
+cp docs/deployment/docker-compose.prod.example.yml docker-compose.prod.yml
+# Отредактировать docker-compose.prod.yml — указать свой домен
+make prod-up
+```
 
 #### Архитектура фронтенда
 - **React 19** (сборка через Vite)
 - **TanStack Query** — управление состоянием и кэширование API
 - **Tailwind CSS** — стилизация
-- **Nginx** (проксирование, раздача статики)
-- `/api/*` запросы перенаправляются на бэкенд (app:8000)
+- **Nginx** — раздача статики
+  - Dev: `nginx.dev.conf` — проксирует `/api/*` на бэкенд (app:8000)
+  - Prod: `nginx.prod.conf` — только статика, `/api/*` проксирует Traefik
 
 #### Страницы фронтенда
 - `/feedbacks` — список отзывов с фильтрами (год, типы чанков)

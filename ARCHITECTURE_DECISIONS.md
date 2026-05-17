@@ -1528,3 +1528,86 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Radix UI slider для accessibility
   - ⚠️ Новая зависимость `@radix-ui/react-slider`
   - ⚠️ Требуется тестирование с реальными данными
+
+---
+
+### AD-077: Correlation ID для сквозной трассировки
+
+- **Дата**: 2026-05-17
+- **Контекст**: AGENTS.md (§9.4) требует уникальный `correlation_id` для каждого входящего запроса, проброс через все слои (API → Celery → LLM) и логирование в каждой записи. Ранее не было сквозной трассировки — логи разных компонентов было невозможно связать.
+- **Решение**: Создан модуль `app/core/correlation.py` с `ContextVar`, FastAPI middleware, Celery signal handlers.
+  - FastAPI middleware: читает `X-Correlation-ID` из заголовка или генерирует UUID, устанавливает в contextvars, добавляет в response-header
+  - Celery `before_task_publish`: пробрасывает correlation_id в заголовки задачи
+  - Celery `task_prerun`: восстанавливает correlation_id из заголовков в contextvars worker
+  - structlog.processors.contextvars.merge_contextvars уже настроен — correlation_id автоматически попадает во все логи
+- **Изменения**:
+  - `app/core/correlation.py`: новый модуль
+  - `app/core/main.py`: middleware + импорт
+  - `app/workers/celery.py`: signal handlers
+- **Последствия**:
+  - ✅ Сквозная трассировка от HTTP-запроса до Celery-воркера
+  - ✅ Все логи содержат correlation_id
+  - ✅ Минимальный overhead (одна ContextVar)
+
+### AD-078: Асинхронный EventEmitter
+
+- **Дата**: 2026-05-17
+- **Контекст**: `EventEmitter.emit()` был синхронным — асинхронные хендлеры не await'ились, их корутины молча терялись. Это означало, что обработчики событий (например, BM25 index update) могли не выполниться.
+- **Решение**: `emit()` изменён на `async def emit()`, хендлеры проверяются через `asyncio.iscoroutine()` и await'ятся через `asyncio.gather()`.
+- **Изменения**:
+  - `app/events/__init__.py`: emit → async, сбор корутин через gather
+  - `app/workers/tasks.py`: `emit(...)` → `await emit(...)` (2 места)
+- **Последствия**:
+  - ✅ Асинхронные хендлеры выполняются
+  - ✅ Ошибки в хендлерах не теряются (return_exceptions=True)
+  - ⚠️ Все вызовы emit требуют await
+
+### AD-079: Разделение docker-compose на dev и prod
+
+- **Дата**: 2026-05-17
+- **Контекст**: Единый docker-compose.yml содержал хардкод паролей, dev-специфику (db-test, debug volume, порты наружу) и не был пригоден для open source публикации. Production-конфиг с Traefik и доменом лежал отдельно и не был документирован.
+- **Решение**: docker-compose.yml разделён на общий + dev override + prod example.
+  - `docker-compose.yml`: общие сервисы (db, redis, app, worker, bot), пароли через `${VAR:?}`, `restart: unless-stopped`
+  - `docker-compose.dev.yml`: dev-специфика (db-test, порты, debug, test_data, frontend)
+  - `docker-compose.prod.yml` (НЕ в git): production-специфика (Traefik labels, без портов)
+  - `docs/deployment/docker-compose.prod.example.yml`: пример для open source
+- **Изменения**:
+  - `docker-compose.yml`: убраны пароли, db-test, frontend
+  - `docker-compose.dev.yml`: новый файл
+  - `docs/deployment/docker-compose.prod.example.yml`: новый
+  - `docs/deployment/traefik.md`: новый
+  - `Makefile`: новые таргеты dev-up/dev-down/prod-up/prod-down
+  - `.gitignore`: добавлен docker-compose.prod.yml
+- **Последствия**:
+  - ✅ Пароли не утекают в git
+  - ✅ Open source пользователи могут скопировать prod example
+  - ✅ Dev и prod изолированы
+  - ⚠️ Нужно не забывать флаг `-f docker-compose.dev.yml` при dev-запуске
+
+### AD-080: Async Redis в BatchAccumulator
+
+- **Дата**: 2026-05-17
+- **Контекст**: `BatchAccumulator` использовал синхронный `redis.Redis`, что блокировало event loop в асинхронном контексте. Синхронные вызовы Redis в celery-задачах и API-эндпоинтах приводили к просадкам производительности.
+- **Решение**: Замена `import redis` на `redis.asyncio.Redis`, все методы BatchAccumulator переведены на async. Caller'ы обновлены: `flush_batch_buffers` использует `asyncio.run()`, `add_feedback_to_buffer` переименован в `add_feedback_to_buffer_async`.
+- **Изменения**:
+  - `app/services/batch_accumulator.py`: весь класс переписан на async
+  - `app/workers/tasks.py`: callers обновлены
+- **Последствия**:
+  - ✅ Event loop не блокируется
+  - ✅ Потокобезопасность через async Redis
+  - ⚠️ Нельзя использовать BatchAccumulator из синхронного кода без asyncio.run()
+
+### AD-081: Глобальные exception handlers для FastAPI
+
+- **Дата**: 2026-05-17
+- **Контекст**: Кастомные исключения БД (DatabaseNotFoundError, DatabaseOperationError) и LLM (LLMBalanceError, LLMConnectionError и т.д.) не маппились на HTTP-статусы — любая ошибка из репозитория возвращала 500 Internal Server Error. Не было единого формата ошибок.
+- **Решение**: Добавлены глобальные `@app.exception_handler()` в `app/core/main.py`:
+  - `DatabaseNotFoundError` → 404 с `error_code: "NOT_FOUND"`
+  - `LLMError` → 502 с `error_code: "LLM_ERROR"`
+  - `RequestValidationError` → 422 с деталями валидации
+- **Изменения**:
+  - `app/core/main.py`: функция `add_exception_handlers()`, вызывается в `create_app()`
+- **Последствия**:
+  - ✅ Единый формат ошибок для всех эндпоинтов
+  - ✅ Правильные HTTP-статусы (404, 502 вместо 500)
+  - ⚠️ Старые `try/except HTTPException` в эндпоинтах остаются (не конфликтуют)

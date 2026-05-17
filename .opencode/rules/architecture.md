@@ -6,7 +6,7 @@
 app/
 ├── api/              # FastAPI эндпоинты (admin.py, metrics.py)
 ├── bot/              # Telegram бот на aiogram (handlers.py, main.py, templates.py)
-├── core/             # Конфигурация и логирование (config.py, logging.py)
+├── core/             # Конфигурация, логирование, трассировка (config.py, logging.py, correlation.py)
 ├── db/               # Слой данных (models, repositories, DTO, database.py)
 ├── events/           # Domain Events (ChunkCreated, QuestionCreated, EventEmitter)
 ├── llm/              # LLM провайдеры (deepseek/, base.py, token_counter.py)
@@ -29,12 +29,32 @@ app/
 - `AnswerTexts` — тексты 5 ответов (vibe, praise, problem, solution, proposal)
 - `BatchStatsDTO`, `BatchSummaryDTO` — статистика обработки
 
-### Domain Events
+### Domain Events (async)
 Модуль `app/events/`:
 - События: `ChunkCreated`, `QuestionCreated`
-- `EventEmitter` — регистрация и отправка событий
+- `EventEmitter` — регистрация и асинхронная отправка событий
+- `await emit()` — async, хендлеры выполняются через `asyncio.gather()`
 - `handlers.py` — подписка на события, запуск Celery-задач для генерации эмбеддингов
-- `emit()` — вызывается после создания чанка/вопроса в репозитории
+
+### Correlation ID (сквозная трассировка)
+- Модуль `app/core/correlation.py`
+- FastAPI middleware: генерирует X-Correlation-ID на каждый запрос
+- Celery signal handlers: пробрасывают correlation_id через заголовки задач
+- structlog.contextvars.merge_contextvars — автоматически во все логи
+
+### Обработка ошибок API
+- `DatabaseNotFoundError` → HTTP 404
+- `LLMError` → HTTP 502
+- `RequestValidationError` → HTTP 422 с деталями
+- Глобальные `@app.exception_handler()` в `app/core/main.py`
+
+### CORS
+- Настроен через `CORSMiddleware` в `create_app()`
+- Разрешены все origin'ы — для dev. В production сузить
+
+### Async Redis
+- `BatchAccumulator` использует `redis.asyncio.Redis`, не блокирует event loop
+- Все методы BatchAccumulator — async
 
 ### Многоэтапная обработка
 - **Stage 1**: базовое чанкирование (chunks, sentiment, is_detailed, topics)
@@ -49,7 +69,7 @@ app/
 
 ## LLM провайдер
 - Единый провайдер через OpenRouter: `https://openrouter.ai/api/v1`
-- Обе стадии используют `deepseek/deepseek-v3.2` с reasoning (`reasoning_enabled: true`, `reasoning_effort: medium`)
+- Обе стадии используют `deepseek/deepseek-v4-flash` с reasoning
 - Эмбеддинги: `qwen/qwen3-embedding-8B`, размерность 1024
 - Подробности: см. `.opencode/rules/rag-specific.md`
 

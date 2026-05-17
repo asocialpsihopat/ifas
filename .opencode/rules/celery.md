@@ -49,7 +49,14 @@ from app.db.database import create_session_maker_for_worker  # НЕ СУЩЕСТ
 - Гарантирует `engine.dispose()` в `finally` блоке
 - Все задачи должны использовать `async with worker_session() as session:`
 
-## Domain Events
+## Correlation ID в Celery
+
+- `app/core/correlation.py` предоставляет ContextVar для сквозной трассировки
+- **before_task_publish**: пробрасывает `X-Correlation-ID` из контекста вызывающего кода в заголовки Celery задачи
+- **task_prerun**: восстанавливает correlation_id из заголовков в contextvars worker-а
+- Все логи в Celery задачах автоматически содержат `correlation_id` через `structlog.contextvars.merge_contextvars`
+
+## Domain Events (async)
 
 ### События
 - `ChunkCreated` — создан новый чанк
@@ -63,18 +70,24 @@ from app.db.database import create_session_maker_for_worker  # НЕ СУЩЕСТ
 Вызывается при старте приложения: `setup_event_handlers()`
 
 ### Поток
-1. Репозиторий создаёт чанк/вопрос
-2. Репозиторий вызывает `emit(ChunkCreated(...))` или `emit(QuestionCreated(...))`
+1. Репозиторий создаёт чанк/вопрос и делает `await session.commit()`
+2. Вызывающий код делает `await emit(ChunkCreated(...))` — **async**, хендлеры await'ятся
 3. Обработчик получает событие и ставит Celery-задачу в очередь
 4. Celery-задача генерирует эмбеддинг асинхронно
 
-## Потоковая обработка (Redis-буфер)
+## Потоковая обработка (async Redis-буфер)
 
 ### Добавление отзыва в буфер
 ```python
-from app.workers.tasks import add_feedback_to_buffer
-should_flush, flushed_ids = add_feedback_to_buffer(feedback_id, answers)
+from app.workers.tasks import add_feedback_to_buffer_async
+should_flush, flushed_ids = await add_feedback_to_buffer_async(feedback_id, answers)
 ```
 
 ### Flush по таймауту
-Celery Beat задача `flush_batch_buffers` проверяет буферы каждые 15 секунд и flush при превышении `batch_timeout_seconds`.
+Celery Beat задача `flush_batch_buffers` использует `asyncio.run(_flush_batch_buffers_async())`. Буферы используют `redis.asyncio.Redis`.
+
+### Redis-буфер — async
+`BatchAccumulator` полностью переписан на `redis.asyncio.Redis`. Все методы асинхронны:
+- `await accumulator.add_feedback(...)`
+- `await accumulator.get_timed_out_buffers()`
+- `await accumulator.flush_timed_out_buffers()`

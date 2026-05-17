@@ -58,12 +58,15 @@ llm:
 После успешного Stage 1 задача `process_feedbacks_batch` автоматически планирует Stage 2:
 ```python
 if stage == "stage1" and app_settings.stage2_enabled:
+    valid_ids = result.get("valid_ids", feedback_ids)
     process_feedbacks_batch.apply_async(
-        args=[feedback_ids],
+        args=[valid_ids],  # только успешно обработанные
         kwargs={"stage": "stage2"},
         link_error=_handle_stage_error.s(stage="stage2"),
     )
 ```
+
+Используются `valid_ids` (только успешно обработанные отзывы), а не исходный полный список `feedback_ids`.
 
 ## Эндпоинт повтора Stage 2
 

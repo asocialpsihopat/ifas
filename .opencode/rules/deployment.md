@@ -6,6 +6,7 @@
 - Debian 13 (trixie) slim
 - Python 3.13 (системный, Debian package)
 - Пакеты устанавливаются в `dist-packages` (не `site-packages`)
+- Все Dockerfile используют `dumb-init` как PID 1 для корректной обработки сигналов
 
 ### Multi-stage Dockerfile
 1. **Stage builder**: установка зависимостей, копирование кода
@@ -18,9 +19,16 @@
   - `/usr/lib/python3/dist-packages`
 - **НЕ использовать** editable install (`-e .`) — ломает multi-stage сборку
 
-## docker-compose.yml
+## docker-compose (multi-file)
 
-### Сервисы
+Проект использует раздельные compose-файлы для dev и prod окружений:
+
+- `docker-compose.yml` — общие сервисы (без dev/prod-специфики)
+- `docker-compose.dev.yml` — dev-специфика (порты, debug, frontend с прокси)
+- `docker-compose.prod.yml` — **НЕ в git**. Production-специфика (Traefik labels, без портов)
+- `docs/deployment/docker-compose.prod.example.yml` — пример для open source пользователей
+
+### Сервисы (общие)
 ```yaml
 services:
   app:        # FastAPI + Jinja2 админка
@@ -32,23 +40,34 @@ services:
 
 ### Сеть
 - Сервисы общаются через Docker network по именам (`db`, `redis`)
-- DATABASE_URL: `postgresql+asyncpg://user:pass@db:5432/ifas`
-- CELERY_BROKER_URL: `redis://redis:6379/0`
+- В dev: `POSTGRES_HOST=db-test` (изолированная тестовая БД)
+- В prod: `POSTGRES_HOST=db` (основная БД)
+- В prod: Traefik (внешняя сеть `frontend`) — app и frontend на ней
+
+### Nginx (frontend)
+- `frontend/nginx.conf` — дефолтный dev-конфиг (с прокси `/api/` → app)
+- `frontend/nginx.dev.conf` — то же, что nginx.conf (для явного переопределения)
+- `frontend/nginx.prod.conf` — production-конфиг (только статика, без прокси). В production Traefik проксирует `/api/` напрямую на app
+
+### Makefile таргеты
+```bash
+make dev-up          # docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+make dev-down        # остановка dev
+make dev-logs        # логи dev
+make dev-build       # пересборка dev
+make prod-up         # docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+make prod-down       # остановка prod
+make prod-logs       # логи prod
+make prod-build      # пересборка prod
+```
 
 ## Переменные окружения
 
 ### Обязательные
 | Переменная | Описание |
 |---|---|
-| `OPENROUTER_API_KEY` | API ключ для OpenRouter (LLM + эмбеддинги) |
-| `DATABASE_URL` | URL PostgreSQL (asyncpg) |
-| `REDIS_HOST` | Хост Redis |
-| `REDIS_PORT` | Порт Redis |
-| `POSTGRES_HOST` | Хост PostgreSQL |
-| `POSTGRES_USER` | Пользователь PostgreSQL |
+| `OPENAI_API_KEY` | API ключ для OpenRouter (LLM + эмбеддинги) |
 | `POSTGRES_PASSWORD` | Пароль PostgreSQL |
-| `POSTGRES_DB` | Имя базы данных |
-| `CELERY_BROKER_URL` | URL брокера Celery (Redis) |
 | `TELEGRAM_BOT_TOKEN` | Токен Telegram бота |
 | `ADMIN_USERNAME` | Имя администратора (HTTP Basic Auth) |
 | `ADMIN_PASSWORD` | Пароль администратора |
@@ -56,6 +75,9 @@ services:
 ### Опциональные
 | Переменная | По умолчанию | Описание |
 |---|---|---|
+| `POSTGRES_HOST` | `db` | Хост PostgreSQL |
+| `POSTGRES_USER` | `ifas` | Пользователь PostgreSQL |
+| `POSTGRES_DB` | `ifas` | Имя базы данных |
 | `LLM_ENABLED` | `false` | Включить LLM-обработку |
 | `LLM_DEBUG` | `false` | Сохранять debug-файлы (prompts, responses) |
 | `DEBUG` | `false` | Режим отладки |
@@ -65,8 +87,8 @@ services:
 
 ### Команды
 ```bash
-# Применить все миграции
-alembic upgrade head
+# Применить все миграции (через docker)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app alembic upgrade head
 
 # Создать новую миграцию
 alembic revision --autogenerate -m "описание"
@@ -78,18 +100,15 @@ alembic downgrade -1
 alembic current
 ```
 
-### В Docker
-```bash
-docker compose exec app alembic upgrade head
-```
-
-### Порядок при первом запуске
-1. `docker compose up -d db` — запустить PostgreSQL
-2. Дождаться готовности БД
-3. `docker compose exec app alembic upgrade head` — применить миграции
-4. `docker compose up -d` — запустить остальные сервисы
+### Порядок при первом запуске (dev)
+1. `make dev-up` — запустить все сервисы
+2. `docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app alembic upgrade head` — применить миграции
 
 ## Healthcheck
 - Эндпоинт: `GET /health`
-- Проверяет: подключение к БД (`check_db_connection()`)
-- Возвращает: `{"status": "ok"}` или `{"status": "error"}`
+- Проверяет: подключение к БД + Redis
+- Возвращает: `{"status": "healthy", "database": "connected", "redis": "connected"}` (200) или 503
+
+## CORS
+- Настроен через `app.add_middleware(CORSMiddleware, ...)` в `app/core/main.py`
+- Разрешены все origin'ы (`*`) — для разработки. В production сузить через переменные окружения

@@ -15,7 +15,9 @@ ifas/
 │   │   └── templates.py    # Шаблоны сообщений
 │   ├── core/               # Конфигурация и логирование
 │   │   ├── config.py       # Settings (env + YAML)
-│   │   └── logging.py      # structlog конфигурация
+│   │   ├── correlation.py  # Correlation ID (contextvars + middleware)
+│   │   ├── metrics.py      # Prometheus метрики
+│   │   └── logging.py      # structlog конфигурация (включая _filter_sensitive_data)
 │   ├── db/                 # Слой данных
 │   │   ├── database.py     # Engine, session, worker_session
 │   │   ├── models.py       # SQLAlchemy модели
@@ -161,16 +163,24 @@ ifas/
 
 ### Локальный запуск
 ```bash
-# Запуск через docker-compose
-docker compose up -d
+# Запуск через docker-compose (dev окружение)
+make dev-up
+# или вручную:
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 
 # Применение миграций
-docker compose exec app alembic upgrade head
+docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app alembic upgrade head
 
 # Просмотр логов
-docker compose logs -f app
-docker compose logs -f worker
-docker compose logs -f bot
+make dev-logs
+# или:
+docker compose -f docker-compose.yml -f docker-compose.dev.yml logs -f
+
+# Пересборка
+make dev-build
+
+# Остановка
+make dev-down
 ```
 
 ### Тестирование
