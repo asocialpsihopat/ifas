@@ -42,6 +42,7 @@ test_data/
 
 # Production override (contains domain names, secrets)
 docker-compose.prod.yml
+hf_cache/
 backups/
 debug/
 docs/source/_build/

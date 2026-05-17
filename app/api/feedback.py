@@ -449,7 +449,7 @@ async def get_topics_cloud(
         None, description="Темы для фильтрации по совместной встречаемости"
     ),
     min_count: int = Query(1, ge=1, description="Минимальное количество"),
-    limit: int = Query(100, ge=1, le=500, description="Максимум результатов"),
+    limit: int = Query(100, ge=1, le=10000, description="Максимум результатов"),
     session: AsyncSession = Depends(get_db),
 ) -> TopicsCloudResponse:
     """

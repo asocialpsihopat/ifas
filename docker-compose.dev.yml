@@ -38,6 +38,7 @@ services:
         condition: service_healthy
     volumes:
       - ./test_data:/app/test_data:ro
+      - ./hf_cache:/home/appuser/.cache/huggingface:rw
       - ./debug:/app/debug:rw
 
   worker:

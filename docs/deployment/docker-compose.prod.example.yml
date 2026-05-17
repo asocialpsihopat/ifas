@@ -45,8 +45,9 @@ services:
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=50"
       - "traefik.http.routers.app.middlewares=api-ratelimit@docker"
 
-    # debug — пока staging, в реальном production убрать
     volumes:
+      - ./hf_cache:/home/appuser/.cache/huggingface:ro
+      # debug — пока staging, в реальном production убрать
       - ./debug:/app/debug:rw
 
   # ---- Frontend: static files via Traefik ----
