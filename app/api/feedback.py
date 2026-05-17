@@ -162,10 +162,12 @@ async def list_feedbacks(
     first_time: bool | None = Query(None, description="Первый раз на фестивале?"),
     willing_to_help: bool | None = Query(None, description="Готов помочь?"),
     is_detailed: bool | None = Query(None, description="Развернутый ответ?"),
+    sentiment_min: float | None = Query(None, ge=-1, le=1, description="Мин. общий сентимент"),
+    sentiment_max: float | None = Query(None, ge=-1, le=1, description="Макс. общий сентимент"),
     page: int = Query(1, ge=1, description="Номер страницы"),
     per_page: int = Query(50, ge=1, le=100, description="Количество на страницу"),
-        sort_by: str = Query("answered_at", description="Поле для сортировки"),
-        sort_order: Literal["asc", "desc"] = Query("desc", description="Направление сортировки"),
+    sort_by: str = Query("answered_at", description="Поле для сортировки"),
+    sort_order: Literal["asc", "desc"] = Query("desc", description="Направление сортировки"),
     session: AsyncSession = Depends(get_db),
 ) -> FeedbacksListResponse:
     """
@@ -180,6 +182,8 @@ async def list_feedbacks(
         first_time: Фильтр по первому разу.
         willing_to_help: Фильтр по готовности помочь.
         is_detailed: Фильтр по развернутому ответу.
+        sentiment_min: Минимальный общий сентимент.
+        sentiment_max: Максимальный общий сентимент.
         page: Номер страницы.
         per_page: Количество на страницу.
         sort_by: Поле для сортировки.
@@ -209,6 +213,8 @@ async def list_feedbacks(
             first_time=first_time,
             willing_to_help=willing_to_help,
             is_detailed=is_detailed,
+            sentiment_min=sentiment_min,
+            sentiment_max=sentiment_max,
             page=page,
             per_page=per_page,
             sort_by=sort_by,

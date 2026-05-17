@@ -1,33 +1,36 @@
 import { useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAppConfig } from '../hooks/useAppConfig';
+import { SentimentRangeSlider } from './SentimentRangeSlider';
 
 const YEARS = [2025, 2024, 2023, 2022];
+
+function parseSentiment(value: string | null, fallback: number): number {
+  if (value === null) return fallback;
+  const n = parseFloat(value);
+  return isNaN(n) ? fallback : n;
+}
 
 export default function FeedbackFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { config } = useAppConfig();
-  // Initialize default type params on first visit if no type params exist
   const [initialized, setInitialized] = useState(false);
   
   useEffect(() => {
     if (initialized) return;
     
-    // Check if no type params and no other filters
     const hasType = searchParams.has('type');
     const hasYear = searchParams.has('year');
     
     if (!hasType && !hasYear) {
-      // First visit - set defaults: vibe unchecked, others checked
       const newParams = new URLSearchParams(searchParams);
-      newParams.set('year', '2025');  // Default year
-      newParams.delete('type');  // Clear any existing
+      newParams.set('year', '2025');
+      newParams.delete('type');
       ['praise', 'problem', 'solution', 'proposal'].forEach(t => {
         newParams.append('type', t);
       });
       setSearchParams(newParams);
     } else if (!hasYear) {
-      // Year is required, set default
       const newParams = new URLSearchParams(searchParams);
       newParams.set('year', '2025');
       setSearchParams(newParams);
@@ -39,7 +42,7 @@ export default function FeedbackFilters() {
   const handleYearChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newParams = new URLSearchParams(searchParams);
     newParams.set('year', e.target.value);
-    newParams.set('page', '1');  // Reset page
+    newParams.set('page', '1');
     setSearchParams(newParams);
   };
 
@@ -48,21 +51,51 @@ export default function FeedbackFilters() {
     const currentTypes = searchParams.getAll('type');
     
     if (checked) {
-      // Add type
       newParams.append('type', type);
     } else {
-      // Remove type
       newParams.delete('type');
       currentTypes.filter(t => t !== type).forEach(t => newParams.append('type', t));
     }
     
-    newParams.set('page', '1');  // Reset page
+    newParams.set('page', '1');
     setSearchParams(newParams);
   };
 
-  const getSelectedTypes = (): string[] => {
-    return searchParams.getAll('type');
+  const handleSentimentChange = (sMin: number, sMax: number) => {
+    const newParams = new URLSearchParams(searchParams);
+    if (sMin > -1) {
+      newParams.set('sentiment_min', String(sMin));
+    } else {
+      newParams.delete('sentiment_min');
+    }
+    if (sMax < 1) {
+      newParams.set('sentiment_max', String(sMax));
+    } else {
+      newParams.delete('sentiment_max');
+    }
+    newParams.set('page', '1');
+    setSearchParams(newParams);
   };
+
+  const handleSortByChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newParams = new URLSearchParams(searchParams);
+    newParams.set('sort_by', e.target.value);
+    newParams.set('page', '1');
+    setSearchParams(newParams);
+  };
+
+  const handleSortOrderChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newParams = new URLSearchParams(searchParams);
+    newParams.set('sort_order', e.target.value);
+    newParams.set('page', '1');
+    setSearchParams(newParams);
+  };
+
+  const getSelectedTypes = (): string[] => searchParams.getAll('type');
+  const sortBy = searchParams.get('sort_by') || 'answered_at';
+  const sortOrder = searchParams.get('sort_order') || 'desc';
+  const sentimentMin = parseSentiment(searchParams.get('sentiment_min'), -1);
+  const sentimentMax = parseSentiment(searchParams.get('sentiment_max'), 1);
 
   const handleReset = () => {
     const newParams = new URLSearchParams();
@@ -113,6 +146,44 @@ export default function FeedbackFilters() {
               </label>
             );
           })}
+        </div>
+      </div>
+
+      {/* Sentiment Filter */}
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          Общий сентимент
+        </label>
+        <SentimentRangeSlider
+          min={sentimentMin}
+          max={sentimentMax}
+          onChange={handleSentimentChange}
+          colors={config.sentiment}
+        />
+      </div>
+
+      {/* Sort Controls */}
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          Сортировка
+        </label>
+        <div className="flex gap-2">
+          <select
+            value={sortBy}
+            onChange={handleSortByChange}
+            className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm"
+          >
+            <option value="answered_at">По дате</option>
+            <option value="overall_sentiment">По сентименту</option>
+          </select>
+          <select
+            value={sortOrder}
+            onChange={handleSortOrderChange}
+            className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm"
+          >
+            <option value="desc">↓ {sortBy === 'answered_at' ? 'Сначала новые' : 'Сначала негативные'}</option>
+            <option value="asc">↑ {sortBy === 'answered_at' ? 'Сначала старые' : 'Сначала позитивные'}</option>
+          </select>
         </div>
       </div>
 

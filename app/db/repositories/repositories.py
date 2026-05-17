@@ -1227,6 +1227,8 @@ class FeedbackRepository:
         first_time: bool | None = None,
         willing_to_help: bool | None = None,
         is_detailed: bool | None = None,
+        sentiment_min: float | None = None,
+        sentiment_max: float | None = None,
         page: int = 1,
         per_page: int = 50,
         sort_by: str = "id",
@@ -1304,6 +1306,11 @@ class FeedbackRepository:
                 stmt = stmt.where(Feedback.willing_to_help == willing_to_help)
             if is_detailed is not None:
                 stmt = stmt.where(Feedback.is_detailed == is_detailed)
+
+            if sentiment_min is not None:
+                stmt = stmt.where(Feedback.overall_sentiment >= sentiment_min)
+            if sentiment_max is not None:
+                stmt = stmt.where(Feedback.overall_sentiment <= sentiment_max)
 
             # Подсчёт общего количества (до пагинации)
             count_stmt = select(func.count()).select_from(stmt.subquery())

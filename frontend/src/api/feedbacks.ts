@@ -15,6 +15,8 @@ export interface GetFeedbacksParams {
   first_time?: boolean;
   willing_to_help?: boolean;
   is_detailed?: boolean;
+  sentiment_min?: number;
+  sentiment_max?: number;
   page?: number;
   per_page?: number;
   sort_by?: string;
