@@ -1,20 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { getFeedbacks, type GetFeedbacksParams } from '../api/feedbacks';
+import { useFeedbackCollapse } from '../contexts/FeedbackCollapseContext';
 import FeedbackCard from './FeedbackCard';
 import Pagination from './Pagination';
 import type { FeedbackItem } from '../types/feedback';
 
 export default function FeedbackList() {
   const [searchParams] = useSearchParams();
+  const { showMeta, setShowMeta, showRightInfo, setShowRightInfo } = useFeedbackCollapse();
   
   // Build params from URL
   const params: GetFeedbacksParams = {
     year: Number(searchParams.get('year')) || 2025,
     page: Number(searchParams.get('page')) || 1,
     per_page: 50,
-    sort_by: 'answered_at',
-    sort_order: 'desc',
+    sort_by: searchParams.get('sort_by') || 'answered_at',
+    sort_order: searchParams.get('sort_order') || 'desc',
   };
   
   const typeParams = searchParams.getAll('type');
@@ -22,13 +24,13 @@ export default function FeedbackList() {
     params.type = typeParams;
   }
   
-  // Get selected types for filtering
-  const selectedTypes = typeParams.length > 0 ? typeParams : undefined;
+  // Sentiment filter params
+  const sentimentMin = searchParams.get('sentiment_min');
+  if (sentimentMin) params.sentiment_min = Number(sentimentMin);
+  const sentimentMax = searchParams.get('sentiment_max');
+  if (sentimentMax) params.sentiment_max = Number(sentimentMax);
   
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['feedbacks', params],
-    queryFn: () => getFeedbacks(params),
-  });
+  const selectedTypes = typeParams.length > 0 ? typeParams : undefined;
 
   if (isLoading) {
     return (
@@ -87,6 +89,18 @@ export default function FeedbackList() {
 
   return (
     <div className="space-y-4">
+      {/* Global collapse toggles */}
+      <div className="flex items-center gap-3 text-xs text-gray-500">
+        <label className="flex items-center gap-1 cursor-pointer hover:text-gray-700">
+          <input type="checkbox" checked={showMeta} onChange={(e) => setShowMeta(e.target.checked)} className="rounded" />
+          Метаданные
+        </label>
+        <label className="flex items-center gap-1 cursor-pointer hover:text-gray-700">
+          <input type="checkbox" checked={showRightInfo} onChange={(e) => setShowRightInfo(e.target.checked)} className="rounded" />
+          Информация от ИИ
+        </label>
+      </div>
+
       {data.feedbacks.map((feedback: FeedbackItem) => (
         <FeedbackCard key={feedback.id} feedback={feedback} selectedTypes={selectedTypes} />
       ))}
