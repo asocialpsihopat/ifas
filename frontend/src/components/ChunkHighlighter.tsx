@@ -72,7 +72,7 @@ export default function ChunkHighlighter({
                   ? getChunkHighlightColor(seg.chunk.chunk_type, seg.chunk.sentiment)
                   : 'transparent',
               }}
-              onMouseEnter={() => setHoveredChunkId(seg.chunk.id)}
+              onMouseEnter={() => seg.chunk && setHoveredChunkId(seg.chunk.id)}
               onMouseLeave={() => setHoveredChunkId(null)}
             >
               {seg.text}
