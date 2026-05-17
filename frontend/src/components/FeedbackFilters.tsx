@@ -171,15 +171,16 @@ export default function FeedbackFilters() {
           <select
             value={sortBy}
             onChange={handleSortByChange}
-            className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm"
+            className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm min-w-0"
           >
             <option value="answered_at">По дате</option>
             <option value="overall_sentiment">По сентименту</option>
+            <option value="response_length">По размеру</option>
           </select>
           <select
             value={sortOrder}
             onChange={handleSortOrderChange}
-            className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm"
+            className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm min-w-0"
           >
             <option value="desc">↓ {sortBy === 'answered_at' ? 'Сначала новые' : 'Сначала негативные'}</option>
             <option value="asc">↑ {sortBy === 'answered_at' ? 'Сначала старые' : 'Сначала позитивные'}</option>

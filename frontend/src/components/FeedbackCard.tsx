@@ -13,6 +13,21 @@ interface FeedbackCardProps {
 
 const TYPE_ORDER = ['vibe', 'praise', 'problem', 'solution', 'proposal'];
 
+function formatDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return '—';
+  return new Date(dateStr).toLocaleDateString('ru-RU');
+}
+
+function writingStyleEmoji(style: string | null | undefined): string {
+  if (!style) return '';
+  const map: Record<string, string> = {
+    'восторженный': '🤩', 'позитивный': '😊', 'сдержанный': '😐',
+    'негативный': '😞', 'критический': '🤔', 'конструктивный': '💡',
+    'нейтральный': '😶',
+  };
+  return map[style.toLowerCase()] || '✍️';
+}
+
 export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardProps) {
   const { showMeta, showRightInfo, collapsedFeedbacks, toggleFeedback } = useFeedbackCollapse();
   const { config } = useAppConfig();
@@ -38,38 +53,48 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
 
   return (
     <div className="border rounded-lg bg-white shadow-sm hover:shadow-md transition-shadow p-4">
-      {/* Per-feedback collapse toggle */}
-      <div className="flex items-center gap-3 mb-2">
+      {/* Top row — always visible */}
+      <div className="flex items-center gap-2 text-sm text-gray-500 flex-wrap">
         <button
           onClick={() => toggleFeedback(feedback.id)}
           className="text-xs text-gray-400 hover:text-gray-600 transition"
-          title={isCollapsed ? 'Развернуть отзыв' : 'Свернуть отзыв'}
         >
           {isCollapsed ? '▶' : '▼'}
         </button>
-        <div className="flex-1 h-px bg-gray-100" />
+
+        <Link to={`/feedback/${feedback.id}`} className="text-blue-600 hover:underline font-medium">
+          ID: {feedback.id}
+        </Link>
+        <span className="text-gray-300">|</span>
+
+        <span>{formatDate(feedback.answered_at)}</span>
+        <span className="text-gray-300">|</span>
+
+        <span>{feedback.response_length} симв.</span>
+        <span className="text-gray-300">|</span>
+
+        {feedback.writing_style && (
+          <span className="inline-flex items-center gap-1">
+            {writingStyleEmoji(feedback.writing_style)} {feedback.writing_style}
+          </span>
+        )}
+
+        {feedback.is_detailed !== null && feedback.is_detailed !== undefined && (
+          <>
+            <span className="text-gray-300">|</span>
+            <span className={`inline-block px-1.5 py-0.5 rounded text-xs ${
+              feedback.is_detailed ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+            }`}>
+              {feedback.is_detailed ? '📝 Развёрнутый' : '📋 Краткий'}
+            </span>
+          </>
+        )}
       </div>
 
-      {isCollapsed ? (
-        <div className="flex items-center gap-3 text-sm text-gray-500">
-          <Link to={`/feedback/${feedback.id}`} className="text-blue-600 hover:underline font-medium">ID: {feedback.id}</Link>
-          {feedback.answered_at && <span>{new Date(feedback.answered_at).toLocaleDateString('ru-RU')}</span>}
-          {overallBadgeStyle && feedback.overall_sentiment != null && (
-            <span style={overallBadgeStyle} className="text-xs px-2 py-0.5 rounded font-medium">
-              {feedback.overall_sentiment >= 0 ? '+' : ''}{feedback.overall_sentiment.toFixed(2)}
-            </span>
-          )}
-        </div>
-      ) : (
-        <div className={`grid grid-cols-1 gap-4 ${showMeta ? 'md:grid-cols-[200px_1fr]' : ''}`}>
+      {!isCollapsed && (
+        <div className="grid grid-cols-1 md:grid-cols-[200px_1fr_300px] gap-4 mt-4">
           {/* Left Column - Metadata */}
-          <div className={`space-y-2 ${showMeta ? '' : 'hidden md:hidden'}`}>
-            <Link to={`/feedback/${feedback.id}`} className="text-sm text-blue-600 hover:underline">ID: {feedback.id}</Link>
-            {feedback.answered_at && (
-              <div className="text-sm text-gray-500">
-                <span className="font-medium">Дата:</span> {new Date(feedback.answered_at).toLocaleDateString('ru-RU')}
-              </div>
-            )}
+          <div className={`space-y-2 ${showMeta ? '' : 'hidden'}`}>
             {feedback.age && (
               <div className="text-sm text-gray-600"><span className="font-medium">Возраст:</span> {feedback.age}</div>
             )}
@@ -94,52 +119,41 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
             )}
           </div>
 
-          {/* Always-visible ID + date when meta collapsed */}
-          {!showMeta && (
-            <div className="flex items-center gap-3 text-sm text-gray-500">
-              <Link to={`/feedback/${feedback.id}`} className="text-blue-600 hover:underline font-medium">ID: {feedback.id}</Link>
-              {feedback.answered_at && <span>{new Date(feedback.answered_at).toLocaleDateString('ru-RU')}</span>}
-            </div>
-          )}
-
-          {/* Right Column - Content */}
+          {/* Center Column - Original texts only (no AI info) */}
           <div className="space-y-4">
-            {/* Overall headline */}
-            {feedback.headline && (
-              <div className="flex items-center gap-2 flex-wrap">
-                {feedback.overall_sentiment != null && overallBadgeStyle && (
-                  <span style={overallBadgeStyle} className="text-xs px-2 py-1 rounded font-medium">
-                    {feedback.overall_sentiment >= 0 ? '+' : ''}{feedback.overall_sentiment.toFixed(2)}
-                  </span>
-                )}
-                <span className="font-medium text-gray-900">{feedback.headline}</span>
-              </div>
-            )}
-            {feedback.headline && feedback.main_topics && feedback.main_topics.length > 0 && (
-              <div className="flex flex-wrap gap-1 -mt-2">
-                {feedback.main_topics.map((topic, i) => (
-                  <span key={i} className="inline-block bg-gray-200 text-gray-700 text-xs px-2 py-1 rounded">{topic}</span>
-                ))}
-              </div>
-            )}
-
-            {/* All original answer texts first */}
             {sortedAnswers.map((answer, idx) => (
-              <div key={`text-${idx}`}>
+              <div key={idx}>
                 <div className="font-bold italic text-sm text-gray-700 mb-1">{answer.question_text}</div>
                 <div className="text-sm text-gray-900 whitespace-pre-wrap">{answer.answer_text}</div>
               </div>
             ))}
+          </div>
 
-            {/* Separator before AI info */}
-            {showRightInfo && <hr className="border-gray-200" />}
+          {/* Right Column - AI info (headline, sentiment, per-answer) */}
+          <div className={`space-y-4 ${showRightInfo ? '' : 'hidden'}`}>
+            {feedback.headline && (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {feedback.overall_sentiment != null && overallBadgeStyle && (
+                    <span style={overallBadgeStyle} className="text-xs px-2 py-1 rounded font-medium">
+                      {feedback.overall_sentiment >= 0 ? '+' : ''}{feedback.overall_sentiment.toFixed(2)}
+                    </span>
+                  )}
+                  <span className="font-medium text-gray-900">{feedback.headline}</span>
+                </div>
+                {feedback.main_topics && feedback.main_topics.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {feedback.main_topics.map((topic, i) => (
+                      <span key={i} className="inline-block bg-gray-200 text-gray-700 text-xs px-2 py-1 rounded">{topic}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
-            {/* All AI info grouped together */}
-            <div className={`space-y-4 ${showRightInfo ? '' : 'hidden'}`}>
-              {sortedAnswers.map((answer, idx) => (
-                <AiInfoBlock key={`ai-${idx}`} answer={answer} typeNames={config.chunk_type_names} />
-              ))}
-            </div>
+            {sortedAnswers.map((answer, idx) => (
+              <AiInfoBlock key={idx} answer={answer} typeNames={config.chunk_type_names} />
+            ))}
           </div>
         </div>
       )}
@@ -148,7 +162,7 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
 }
 
 function AiInfoBlock({ answer, typeNames }: {
-  answer: FeedbackCardProps['feedback']['answers'][0];
+  answer: { question_type: string; headline?: string | null; sentiment?: number | null; is_detailed?: boolean | null; detailed_topics?: string[] | null };
   typeNames: Record<string, string>;
 }) {
   const [badgeStyle, setBadgeStyle] = useState<SentimentBadgeStyle | null>(null);

@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getFeedbackDetail } from '../api/feedbacks';
 import type { AnswerItem } from '../types/feedback';
+import { useAppConfig } from '../hooks/useAppConfig';
 import FeedbackMeta from '../components/FeedbackMeta';
 import ChunkHighlighter from '../components/ChunkHighlighter';
 import ChunkAccordion from '../components/ChunkAccordion';
@@ -9,7 +10,7 @@ import { getChunkTypeInfo } from '../utils/chunk';
 import { useEffect, useState } from 'react';
 import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
 
-function AnswerSection({ answer, chunks }: { answer: AnswerItem; chunks: any[] }) {
+function AnswerSection({ answer, chunks, typeNames }: { answer: AnswerItem; chunks: any[]; typeNames: Record<string, string> }) {
   const [badgeStyle, setBadgeStyle] = useState<SentimentBadgeStyle | null>(null);
 
   useEffect(() => {
@@ -24,7 +25,7 @@ function AnswerSection({ answer, chunks }: { answer: AnswerItem; chunks: any[] }
     <div className="border rounded-lg p-4 space-y-3">
       <div className="flex items-center gap-2">
         <span className="text-lg">{typeInfo.emoji}</span>
-        <span className="text-sm font-medium text-gray-700">{typeInfo.label}</span>
+        <span className="text-sm font-medium text-gray-700">{typeNames[answer.question_type] || typeInfo.label}</span>
         <span className="text-sm font-bold italic text-gray-500">— {answer.question_text}</span>
       </div>
 
@@ -66,6 +67,7 @@ function AnswerSection({ answer, chunks }: { answer: AnswerItem; chunks: any[] }
 export default function FeedbackDetailPage() {
   const { id } = useParams<{ id: string }>();
   const feedbackId = parseInt(id || '0');
+  const { config } = useAppConfig();
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['feedback', feedbackId],
@@ -125,6 +127,7 @@ export default function FeedbackDetailPage() {
             key={idx}
             answer={answer}
             chunks={data.chunks.filter(c => c.text === answer.answer_text?.slice(c.start_char ?? 0, c.end_char ?? 0))}
+            typeNames={config.chunk_type_names}
           />
         ))}
       </div>

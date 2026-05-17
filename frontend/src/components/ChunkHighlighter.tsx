@@ -65,8 +65,12 @@ export default function ChunkHighlighter({
           seg.chunk ? (
             <span
               key={idx}
-              className="rounded px-0.5 cursor-pointer transition-colors hover:brightness-90"
-              style={{ backgroundColor: getChunkHighlightColor(seg.chunk.chunk_type, seg.chunk.sentiment) }}
+              className="rounded px-0.5 cursor-pointer transition-colors"
+              style={{
+                backgroundColor: hoveredChunk === seg.chunk
+                  ? getChunkHighlightColor(seg.chunk.chunk_type, seg.chunk.sentiment)
+                  : 'transparent',
+              }}
               onMouseEnter={() => setHoveredChunk(seg.chunk)}
               onMouseLeave={() => setHoveredChunk(null)}
             >

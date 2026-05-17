@@ -36,14 +36,15 @@
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 1024px) {
   .chunk-sort-controls {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
     gap: 0.5rem;
   }
 
   .sort-select {
-    flex: 1;
-    min-width: 140px;
+    width: 100%;
+    min-width: 0;
   }
 }
