@@ -1695,4 +1695,21 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ INT8 модель собирается автоматически при `EXPORT_ONNX=true` (только dev)
   - ✅ Graceful degradation: если квантование упало, модель остаётся FP32
   - ⚠️ INT8 не даёт детерминированных результатов (FP32 vs INT8 могут отличаться на ~0.01-0.05 score), но ранжирование сохраняется
-  - ℹ️ INT4 не рассматривался — неэффективен для BERT (178M params) на CPU
+   - ℹ️ INT4 не рассматривался — неэффективен для BERT (178M params) на CPU
+
+## AD-085: `chunk_type_emojis` in Config API + sentinel-emojis from backend + clickable topic badges
+
+- **Дата**: 2026-05-18
+- **Контекст**: Раньше emoji для типов чанков (`✨`, `👏` и т.д.) были захардкожены в `CHUNK_TYPE_EMOJIS` на фронтенде (SearchPage.tsx, ChunkCard.tsx). Топик-бейджи были простыми `<span>`, не кликабельными. Sentiment-слайдер на SearchPage использовал сырые `<input type="range">`, а не общий `SentimentRangeSlider`.
+- **Решение**:
+  1. Бэкенд `/api/config` теперь возвращает `chunk_type_emojis: Record<string, string>` из `settings.yaml`
+  2. Фронтенд: `ConfigResponse` + `useAppConfig` включают `chunk_type_emojis`
+  3. SearchPage заменяет сырые range inputs на `SentimentRangeSlider`
+  4. Все хардкоженные `CHUNK_TYPE_EMOJIS` заменены на `config.chunk_type_emojis` (SearchPage, ChunkCard, FeedbackFilters, TopicsFilters)
+  5. Все топик-бейджи стали кликабельными → `navigate(/topics?tag=...)` (SearchPage, ChunkCard, FeedbackMeta, FeedbackDetailPage, ChunkAccordion)
+- **Последствия**:
+  - ✅ Единый источник emoji для типов чанков — `settings.yaml`
+  - ✅ Sentiment-слайдер на SearchPage использует общий компонент
+  - ✅ Топик-бейджи ведут на страницу тем с предустановленным тегом
+  - ✅ Backward compatible: `chunk_type_emojis: {}` fallback в FALLBACK конфиге
+  - ⚠️ Старые тесты (SentimentRangeSlider, ChunkHighlighter) падают из-за jsdom-несовместимости Radix Slider — pre-existing issue

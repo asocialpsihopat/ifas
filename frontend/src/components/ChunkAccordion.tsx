@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { ChunkItem } from '../types/feedback';
 import { getChunkTypeInfo, getChunkColor } from '../utils/chunk';
 
 export default function ChunkAccordion({ chunks }: { chunks: ChunkItem[] }) {
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
 
   if (chunks.length === 0) return null;
 
@@ -36,7 +38,11 @@ export default function ChunkAccordion({ chunks }: { chunks: ChunkItem[] }) {
               {chunk.topics.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {chunk.topics.map((topic, i) => (
-                    <span key={i} className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">
+                    <span
+                      key={i}
+                      onClick={() => navigate(`/topics?tag=${encodeURIComponent(topic)}`)}
+                      className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-blue-200"
+                    >
                       {topic}
                     </span>
                   ))}

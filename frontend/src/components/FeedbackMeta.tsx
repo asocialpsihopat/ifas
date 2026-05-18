@@ -1,5 +1,6 @@
 import type { FeedbackDetailResponse } from '../types/feedback';
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
 
 function formatDate(dateStr: string | null | undefined): string {
@@ -15,6 +16,7 @@ function formatDate(dateStr: string | null | undefined): string {
 
 export default function FeedbackMeta({ feedback }: { feedback: FeedbackDetailResponse }) {
   const [badgeStyle, setBadgeStyle] = useState<SentimentBadgeStyle | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (feedback.overall_sentiment != null) {
@@ -87,7 +89,11 @@ export default function FeedbackMeta({ feedback }: { feedback: FeedbackDetailRes
           {feedback.main_topics && feedback.main_topics.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {feedback.main_topics.map((topic, i) => (
-                <span key={i} className="inline-block bg-gray-200 text-gray-700 text-xs px-2 py-1 rounded">
+                <span
+                  key={i}
+                  onClick={() => navigate(`/topics?tag=${encodeURIComponent(topic)}`)}
+                  className="inline-block bg-gray-200 text-gray-700 text-xs px-2 py-1 rounded cursor-pointer hover:bg-gray-300"
+                >
                   {topic}
                 </span>
               ))}

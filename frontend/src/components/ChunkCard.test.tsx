@@ -17,6 +17,14 @@ const defaultChunkTypeNames = {
   vibe: 'Атмосфера',
 };
 
+const defaultChunkTypeEmojis: Record<string, string> = {
+  vibe: '✨',
+  praise: '👏',
+  problem: '😡',
+  solution: '🛠️',
+  proposal: '💡',
+};
+
 const mockChunk = {
   id: 1,
   text: 'Отличная организация мероприятия, всё было на высшем уровне',
@@ -47,7 +55,7 @@ describe('ChunkCard', () => {
 
   it('отображает текст чанка', () => {
     renderWithRouter(
-      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
+      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
     );
 
     expect(screen.getByText(/Отличная организация/)).toBeInTheDocument();
@@ -55,7 +63,7 @@ describe('ChunkCard', () => {
 
   it('отображает emoji типа чанка', () => {
     renderWithRouter(
-      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
+      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
     );
 
     expect(screen.getByText('👏')).toBeInTheDocument();
@@ -63,7 +71,7 @@ describe('ChunkCard', () => {
 
   it('отображает название типа чанка', () => {
     renderWithRouter(
-      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
+      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
     );
 
     expect(screen.getByText('Похвала')).toBeInTheDocument();
@@ -71,7 +79,7 @@ describe('ChunkCard', () => {
 
   it('отображает значение сентимента', () => {
     renderWithRouter(
-      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
+      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
     );
 
     expect(screen.getByText('+0.80')).toBeInTheDocument();
@@ -79,7 +87,7 @@ describe('ChunkCard', () => {
 
   it('отображает теги чанка', () => {
     renderWithRouter(
-      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
+      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
     );
 
     expect(screen.getByText('Организация')).toBeInTheDocument();
@@ -88,7 +96,7 @@ describe('ChunkCard', () => {
 
   it('отображает ссылку на отзыв', () => {
     renderWithRouter(
-      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
+      <ChunkCard chunk={mockChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
     );
 
     const link = screen.getByRole('link', { name: /Отзыв #100/ });
@@ -102,7 +110,7 @@ describe('ChunkCard', () => {
     };
 
     renderWithRouter(
-      <ChunkCard chunk={longChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
+      <ChunkCard chunk={longChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
     );
 
     expect(screen.getByText('Развернуть')).toBeInTheDocument();
@@ -115,7 +123,7 @@ describe('ChunkCard', () => {
     };
 
     renderWithRouter(
-      <ChunkCard chunk={longChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
+      <ChunkCard chunk={longChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
     );
 
     expect(screen.queryByText('Свернуть')).not.toBeInTheDocument();
@@ -124,7 +132,7 @@ describe('ChunkCard', () => {
   it('отображает разные emoji для разных типов', () => {
     const problemChunk = { ...mockChunk, chunk_type: 'problem', sentiment: -0.5 };
     renderWithRouter(
-      <ChunkCard chunk={problemChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} />
+      <ChunkCard chunk={problemChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
     );
 
     expect(screen.getByText('😡')).toBeInTheDocument();

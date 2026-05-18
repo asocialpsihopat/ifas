@@ -78,4 +78,5 @@ export interface SentimentColors {
 export interface ConfigResponse {
   sentiment: SentimentColors & { labels: SentimentLabels };
   chunk_type_names: Record<string, string>;
+  chunk_type_emojis: Record<string, string>;
 }

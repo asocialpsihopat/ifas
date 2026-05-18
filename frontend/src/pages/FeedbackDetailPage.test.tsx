@@ -9,7 +9,10 @@ const mockGetFeedbackDetail = vi.fn();
 vi.mock('../api/feedbacks', () => ({
   getFeedbackDetail: (...args: unknown[]) => mockGetFeedbackDetail(...args),
   getConfigColors: vi.fn().mockResolvedValue({
-    sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+    positive: '#22c55e',
+    neutral: '#6b7280',
+    negative: '#ef4444',
+    labels: { positive: '😍', neutral: '😐', negative: '😡' },
   }),
 }));
 

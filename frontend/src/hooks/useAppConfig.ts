@@ -12,6 +12,7 @@ const FALLBACK: ConfigResponse = {
     labels: { positive: '😍', neutral: '😐', negative: '😡' },
   },
   chunk_type_names: {},
+  chunk_type_emojis: {},
 };
 
 function normalizeConfig(apiConfig: ConfigResponse): ConfigResponse {
@@ -22,6 +23,7 @@ function normalizeConfig(apiConfig: ConfigResponse): ConfigResponse {
       labels: sentimentLabels ?? FALLBACK.sentiment.labels,
     },
     chunk_type_names: apiConfig.chunk_type_names,
+    chunk_type_emojis: apiConfig.chunk_type_emojis,
   };
 }
 

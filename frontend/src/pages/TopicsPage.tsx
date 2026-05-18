@@ -326,6 +326,7 @@ export default function TopicsPage() {
                             chunk={chunk}
                             colors={config.sentiment}
                             chunkTypeNames={config.chunk_type_names}
+                            chunkTypeEmojis={config.chunk_type_emojis}
                           />
                         ))}
                       </div>

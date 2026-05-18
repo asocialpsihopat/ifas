@@ -400,6 +400,7 @@ class ConfigResponse(BaseModel):
     sentiment: dict[str, str]
     sentiment_labels: SentimentLabelsResponse
     chunk_type_names: dict[str, str]
+    chunk_type_emojis: dict[str, str]
 
 
 @router.get("/config", response_model=ConfigResponse)
@@ -412,6 +413,11 @@ async def get_config() -> ConfigResponse:
         sentiment_colors = app_settings.colors.get("sentiment", {})
         sentiment_labels_raw = app_settings.colors.get("sentiment_labels", {})
         chunk_type_names = app_settings.chunk_type_names
+        chunk_type_emojis_raw = app_settings.emojis
+        chunk_type_emojis = {
+            type_name: chunk_type_emojis_raw.get(type_name, "")
+            for type_name in ["vibe", "praise", "problem", "solution", "proposal"]
+        }
 
         return ConfigResponse(
             sentiment={
@@ -431,6 +437,7 @@ async def get_config() -> ConfigResponse:
                 "solution": chunk_type_names.get("solution", "Решение"),
                 "proposal": chunk_type_names.get("proposal", "Предложение"),
             },
+            chunk_type_emojis=chunk_type_emojis,
         )
     except Exception as e:
         logger.error("config_failed", error=str(e))

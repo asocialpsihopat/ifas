@@ -1,15 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { ChunkWithAnswer } from '../types/topics';
 import { computeSentimentBadgeStyle } from '../utils/sentiment';
-
-const CHUNK_TYPE_EMOJIS: Record<string, string> = {
-  vibe: '✨',
-  praise: '👏',
-  problem: '😡',
-  solution: '🛠️',
-  proposal: '💡',
-};
 
 interface ChunkCardProps {
   chunk: ChunkWithAnswer;
@@ -19,6 +11,7 @@ interface ChunkCardProps {
     negative: string;
   };
   chunkTypeNames: Record<string, string>;
+  chunkTypeEmojis: Record<string, string>;
 }
 
 interface TooltipPosition {
@@ -27,12 +20,13 @@ interface TooltipPosition {
   side: 'left' | 'right';
 }
 
-export function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
+export function ChunkCard({ chunk, colors, chunkTypeNames, chunkTypeEmojis }: ChunkCardProps) {
   const [tooltipVisible, setTooltipVisible] = useState(false);
   const [tooltipPos, setTooltipPos] = useState<TooltipPosition>({ x: 0, y: 0, side: 'right' });
   const cardRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
 
-  const emoji = CHUNK_TYPE_EMOJIS[chunk.chunk_type] || '📝';
+  const emoji = chunkTypeEmojis[chunk.chunk_type] || '📝';
   const label = chunkTypeNames[chunk.chunk_type] || chunk.chunk_type;
 
   const badgeStyle = computeSentimentBadgeStyle(chunk.sentiment, colors);
@@ -119,7 +113,8 @@ export function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
           {chunk.topics.map((topic, i) => (
             <span
               key={i}
-              className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded"
+              onClick={() => navigate(`/topics?tag=${encodeURIComponent(topic)}`)}
+              className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded cursor-pointer hover:bg-blue-200"
             >
               {topic}
             </span>
@@ -179,7 +174,8 @@ export function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
                   {chunk.answer.detailed_topics.map((topic, i) => (
                     <span
                       key={i}
-                      className="inline-block bg-purple-100 text-purple-800 text-xs px-2 py-0.5 rounded"
+                      onClick={() => navigate(`/topics?tag=${encodeURIComponent(topic)}`)}
+                      className="inline-block bg-purple-100 text-purple-800 text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-purple-200"
                     >
                       {topic}
                     </span>

@@ -13,7 +13,10 @@ vi.mock('../api/feedbacks', () => ({
   getTopicsCloud: (...args: unknown[]) => mockGetTopicsCloud(...args),
   getConfig: (...args: unknown[]) => mockGetConfig(...args),
   getConfigColors: vi.fn().mockResolvedValue({
-    sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+    positive: '#22c55e',
+    neutral: '#6b7280',
+    negative: '#ef4444',
+    labels: { positive: '😍', neutral: '😐', negative: '😡' },
   }),
 }));
 
@@ -62,6 +65,13 @@ const mockConfig = {
     solution: 'Решение',
     proposal: 'Предложение',
     vibe: 'Атмосфера',
+  },
+  chunk_type_emojis: {
+    vibe: '✨',
+    praise: '👏',
+    problem: '😡',
+    solution: '🛠️',
+    proposal: '💡',
   },
 };
 
@@ -268,7 +278,7 @@ describe('TopicsFilters', () => {
 
     const vibeCheckbox = screen
       .getAllByRole('checkbox')
-      .find((cb) => cb.nextElementSibling?.textContent === 'Атмосфера');
+      .find((cb) => cb.nextElementSibling?.textContent?.includes('Атмосфера'));
     expect(vibeCheckbox).toBeDefined();
     if (vibeCheckbox) await user.click(vibeCheckbox);
 

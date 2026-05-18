@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { searchChunks } from '../api/search';
 import { getFeedbackDetail } from '../api/feedbacks';
@@ -8,14 +8,7 @@ import type { ChunkSearchItem } from '../types/search';
 import type { FeedbackDetailResponse } from '../types/feedback';
 import { computeSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
 import Pagination from '../components/Pagination';
-
-const CHUNK_TYPE_EMOJIS: Record<string, string> = {
-  vibe: '✨',
-  praise: '👏',
-  problem: '😡',
-  solution: '🛠️',
-  proposal: '💡',
-};
+import { SentimentRangeSlider } from '../components/SentimentRangeSlider';
 
 const YEARS = [2025, 2024, 2023, 2022];
 
@@ -44,14 +37,16 @@ interface ChunkCardProps {
   chunk: ChunkSearchItem;
   colors: { positive: string; neutral: string; negative: string } | null;
   chunkTypeNames: Record<string, string>;
+  chunkTypeEmojis: Record<string, string>;
 }
 
-function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
+function ChunkCard({ chunk, colors, chunkTypeNames, chunkTypeEmojis }: ChunkCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [feedbackData, setFeedbackData] = useState<FeedbackDetailResponse | null>(null);
   const [loadingFeedback, setLoadingFeedback] = useState(false);
   const [badgeStyle, setBadgeStyle] = useState<SentimentBadgeStyle | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (colors) {
@@ -59,7 +54,7 @@ function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
     }
   }, [chunk.sentiment, colors]);
 
-  const emoji = CHUNK_TYPE_EMOJIS[chunk.chunk_type] || '📝';
+  const emoji = chunkTypeEmojis[chunk.chunk_type] || '📝';
   const label = chunkTypeNames[chunk.chunk_type] || chunk.chunk_type;
 
   const textPreview = chunk.text.length > 200 && !expanded ? chunk.text.slice(0, 200) + '…' : chunk.text;
@@ -141,7 +136,11 @@ function ChunkCard({ chunk, colors, chunkTypeNames }: ChunkCardProps) {
       {chunk.topics.length > 0 && (
         <div className="flex flex-wrap gap-1 mb-2">
           {chunk.topics.map((topic: string, i: number) => (
-            <span key={i} className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded cursor-pointer hover:bg-blue-200">
+            <span
+              key={i}
+              onClick={() => navigate(`/topics?tag=${encodeURIComponent(topic)}`)}
+              className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded cursor-pointer hover:bg-blue-200"
+            >
               {topic}
             </span>
           ))}
@@ -323,7 +322,7 @@ export default function SearchPage() {
                     className="rounded border-gray-300"
                   />
                   <span className="text-sm">
-                    {CHUNK_TYPE_EMOJIS[value] || '📝'} {label}
+                    {config.chunk_type_emojis[value] || ''} {label}
                   </span>
                 </label>
               ))}
@@ -335,38 +334,12 @@ export default function SearchPage() {
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Сентимент
             </label>
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-500 w-8">Мин:</span>
-                <input
-                  type="range"
-                  min="-1"
-                  max="1"
-                  step="0.1"
-                  value={filters.sentiment_min}
-                  onChange={(e) => handleSentimentChange(parseFloat(e.target.value), filters.sentiment_max)}
-                  className="flex-1"
-                />
-                <span className="text-xs text-gray-600 w-8 text-right">
-                  {filters.sentiment_min >= 0 ? '+' : ''}{filters.sentiment_min.toFixed(1)}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-500 w-8">Макс:</span>
-                <input
-                  type="range"
-                  min="-1"
-                  max="1"
-                  step="0.1"
-                  value={filters.sentiment_max}
-                  onChange={(e) => handleSentimentChange(filters.sentiment_min, parseFloat(e.target.value))}
-                  className="flex-1"
-                />
-                <span className="text-xs text-gray-600 w-8 text-right">
-                  {filters.sentiment_max >= 0 ? '+' : ''}{filters.sentiment_max.toFixed(1)}
-                </span>
-              </div>
-            </div>
+            <SentimentRangeSlider
+              min={filters.sentiment_min}
+              max={filters.sentiment_max}
+              onChange={handleSentimentChange}
+              colors={config.sentiment}
+            />
           </div>
 
           {/* Year Filter */}
@@ -442,6 +415,7 @@ export default function SearchPage() {
                       chunk={chunk}
                       colors={config.sentiment}
                       chunkTypeNames={config.chunk_type_names}
+                      chunkTypeEmojis={config.chunk_type_emojis}
                     />
                     {searchQuery.data?.cutoff_index !== null &&
                       searchQuery.data?.cutoff_index !== undefined &&

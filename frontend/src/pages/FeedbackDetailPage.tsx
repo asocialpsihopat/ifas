@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getFeedbackDetail } from '../api/feedbacks';
 import type { AnswerItem } from '../types/feedback';
@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
 
 function AnswerSection({ answer, chunks, typeNames }: { answer: AnswerItem; chunks: any[]; typeNames: Record<string, string> }) {
+  const navigate = useNavigate();
   const [badgeStyle, setBadgeStyle] = useState<SentimentBadgeStyle | null>(null);
 
   useEffect(() => {
@@ -54,7 +55,11 @@ function AnswerSection({ answer, chunks, typeNames }: { answer: AnswerItem; chun
       {answer.detailed_topics && answer.detailed_topics.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {answer.detailed_topics.map((topic, i) => (
-            <span key={i} className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">
+            <span
+              key={i}
+              onClick={() => navigate(`/topics?tag=${encodeURIComponent(topic)}`)}
+              className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-blue-200"
+            >
               {topic}
             </span>
           ))}

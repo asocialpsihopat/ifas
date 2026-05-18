@@ -141,7 +141,7 @@ export default function FeedbackFilters() {
                   className="rounded border-gray-300"
                 />
                 <span className={`text-sm ${checked ? 'text-gray-900 font-medium' : 'text-gray-500'}`}>
-                  {label}
+                  {config.chunk_type_emojis[value] || ''} {label}
                 </span>
               </label>
             );

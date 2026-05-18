@@ -28,9 +28,19 @@ vi.mock('../api/feedbacks', () => ({
       proposal: 'Предложение',
       vibe: 'Атмосфера',
     },
+    chunk_type_emojis: {
+      vibe: '✨',
+      praise: '👏',
+      problem: '😡',
+      solution: '🛠️',
+      proposal: '💡',
+    },
   }),
   getConfigColors: vi.fn().mockResolvedValue({
-    sentiment: { positive: '#22c55e', neutral: '#6b7280', negative: '#ef4444' },
+    positive: '#22c55e',
+    neutral: '#6b7280',
+    negative: '#ef4444',
+    labels: { positive: '😍', neutral: '😐', negative: '😡' },
   }),
 }));
 
