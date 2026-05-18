@@ -27,29 +27,21 @@ export default function TopicsFilters() {
     const hasSentimentMin = searchParams.has('sentiment_min');
     const hasSentimentMax = searchParams.has('sentiment_max');
 
-    const newParams = new URLSearchParams();
-
-    if (!hasSentimentMin) newParams.set('sentiment_min', String(DEFAULT_SENTIMENT_MIN));
-    if (!hasSentimentMax) newParams.set('sentiment_max', String(DEFAULT_SENTIMENT_MAX));
-
-    if (!hasYear) {
-      newParams.set('year', String(DEFAULT_YEAR));
+    if (hasType && hasYear && hasSentimentMin && hasSentimentMax) {
+      initialized.current = true;
+      return;
     }
 
+    const mergedParams = new URLSearchParams(searchParams);
+    if (!hasSentimentMin) mergedParams.set('sentiment_min', String(DEFAULT_SENTIMENT_MIN));
+    if (!hasSentimentMax) mergedParams.set('sentiment_max', String(DEFAULT_SENTIMENT_MAX));
+    if (!hasYear) mergedParams.set('year', String(DEFAULT_YEAR));
     if (!hasType) {
-      DEFAULT_TYPES.forEach((t) => newParams.append('type', t));
+      mergedParams.delete('type');
+      DEFAULT_TYPES.forEach((t) => mergedParams.append('type', t));
     }
 
-    if (newParams.toString()) {
-      const mergedParams = new URLSearchParams(searchParams);
-      newParams.forEach((value, key) => {
-        if (!mergedParams.has(key)) {
-          mergedParams.set(key, value);
-        }
-      });
-      setSearchParams(mergedParams);
-    }
-
+    setSearchParams(mergedParams);
     initialized.current = true;
   }, [searchParams, setSearchParams]);
 
