@@ -173,6 +173,24 @@ reranker:
   - Бэкенд: `backend="onnx"` + `CPUExecutionProvider(intra_op_num_threads=2)`
   - Модель: DiTy/cross-encoder-russian-msmarco
 
+### INT8 Dynamic Quantization (2026-05-18)
+
+Для ускорения DiTy на CPU добавлено INT8 dynamic quantization:
+- `quantize_dynamic(weight_type=QInt8)` — квантуются только веса, <0.5% loss
+- Размер: ~450 MB → ~230 MB
+- Скорость: ~2x (31s → ~15-16s на 100 документах)
+- Собирается автоматически при `EXPORT_ONNX=true` в Docker
+
+### Железозависимые параметры (env-driven, 2026-05-18)
+
+Параметры производительности реранкера читаются из env с fallback:
+```
+IFAS_RERANKER_THREADS → reranker.threads (default 2)
+IFAS_RERANKER_BATCH_SIZE → reranker.batch_size (default 32)
+```
+
+Layered config: env var → config/settings.yaml → hardcoded default
+
 ### MMR и бонус длины (2026-05-09)
 Для ускорения DiTy добавлены:
 

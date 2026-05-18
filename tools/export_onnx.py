@@ -3,11 +3,12 @@
 
 Запускается при сборке Docker-образа (build arg EXPORT_ONNX=true).
 Сохраняет ONNX-файлы и токенизатор в /app/models/dity-onnx/.
+После экспорта выполняет INT8 dynamic quantization для ускорения инференса на CPU.
 """
 
-import os
 from pathlib import Path
 
+from onnxruntime.quantization import QuantType, quantize_dynamic
 from optimum.exporters.onnx import main_export
 from transformers import AutoTokenizer
 
@@ -41,11 +42,28 @@ def main() -> None:
     tokenizer.save_pretrained(str(OUTPUT))
     print("Tokenizer saved.")
 
+    onnx_file = OUTPUT / "model.onnx"
+    fp32_size = onnx_file.stat().st_size
+
+    print("Quantizing to INT8 (dynamic, weights only)...")
+    temp_file = OUTPUT / "model_int8_tmp.onnx"
+    try:
+        quantize_dynamic(str(onnx_file), str(temp_file), weight_type=QuantType.QInt8)
+        q_size = temp_file.stat().st_size
+        temp_file.replace(onnx_file)  # atomic replace FP32 → INT8
+        print(
+            f"INT8 quantization: {fp32_size / 1024 / 1024:.1f} MB → {q_size / 1024 / 1024:.1f} MB"
+        )
+    except Exception as exc:
+        temp_file.unlink(missing_ok=True)
+        print(f"INT8 quantization failed: {exc}")
+        print("Keeping FP32 model")
+
     for f in list(OUTPUT.iterdir()):
         if f.suffix in (".bin", ".safetensors"):
             size = f.stat().st_size / 1024 / 1024
             print(f"Removing PyTorch weights: {f.name} ({size:.1f} MB)")
-            os.remove(f)
+            f.unlink()
 
     print(f"Export complete. Files in {OUTPUT}:")
     for f in sorted(OUTPUT.iterdir()):

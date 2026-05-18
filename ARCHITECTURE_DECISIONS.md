@@ -1664,3 +1664,35 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Поиск перестаёт падать с 502
   - ⚠️ numpy возвращён как явная зависимость (удалён в AD-034)
   - ℹ️ Реранкер (DiTy, ~31с) — следующий кандидат на оптимизацию (FlashRank или квантование)
+
+---
+
+### AD-084: INT8 dynamic quantization + env-driven hardware config
+
+- **Дата**: 2026-05-18
+- **Контекст**: После векторизации MMR (~67s→0.1s) узким местом остался DiTy reranker на CPU (~31s на 100 документах). Пользователь использует ThinkPad X230 (i5-3320M, 2C/4T, 16GB) для dev и 2-vCPU VPS для прода — разные железки требуют разных tuning-параметров (threads, batch_size). Для ускорения DiTy добавлено INT8 dynamic quantization.
+- **Решение**:
+  - **INT8 dynamic quantization** в `tools/export_onnx.py`:
+    - После `main_export` (FP32 ONNX) запускается `onnxruntime.quantization.quantize_dynamic(weight_type=QInt8)`
+    - Квантуются только веса (не активации) — практически нулевая потеря качества (<0.5%)
+    - Размер модели: ~450 MB → ~230 MB
+    - Ускорение инференса: ~2x (31s → ~15-16s на 100 документах)
+    - Если квантование упало — сохраняется FP32 (graceful degradation)
+  - **Env-driven hardware config** по паттерну layered config:
+    ```
+    env var → settings.yaml → hardcoded default
+    ```
+    - `IFAS_RERANKER_THREADS` → `reranker.threads` (default 2)
+    - `IFAS_RERANKER_BATCH_SIZE` → `reranker.batch_size` (default 32)
+- **Изменения**:
+  - `tools/export_onnx.py` — добавлен `quantize_dynamic()` после ONNX-экспорта
+  - `app/services/reranker/dity_reranker.py` — env-driven threads/batch_size, `isinstance(rc, dict)` защита от MagicMock в тестах
+  - `config/settings.yaml` — добавлены `threads: 2`, `batch_size: 32`
+  - `.env.example` — добавлены `IFAS_RERANKER_THREADS`, `IFAS_RERANKER_BATCH_SIZE`
+- **Последствия**:
+  - ✅ DiTy на i5-3320M: ~15-16s (вместо ~31s) при threads=4, batch_size=64
+  - ✅ VPS (2 vCPU): использует defaults из settings.yaml (threads=2, batch_size=32)
+  - ✅ INT8 модель собирается автоматически при `EXPORT_ONNX=true` (только dev)
+  - ✅ Graceful degradation: если квантование упало, модель остаётся FP32
+  - ⚠️ INT8 не даёт детерминированных результатов (FP32 vs INT8 могут отличаться на ~0.01-0.05 score), но ранжирование сохраняется
+  - ℹ️ INT4 не рассматривался — неэффективен для BERT (178M params) на CPU

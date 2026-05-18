@@ -179,6 +179,8 @@ reranker:
   model_name: "DiTy/cross-encoder-russian-msmarco"
   max_length: 512
   device: "cpu"
+  threads: 2  # ONNX Runtime intra_op_num_threads (override через IFAS_RERANKER_THREADS)
+  batch_size: 32  # Размер батча для predict (override через IFAS_RERANKER_BATCH_SIZE)
   instruction: "Given a question about a festival, assess whether the following attendee feedback passage is relevant to answering it"
   mmr:
     lambda: 0.6  # баланс между релевантностью и разнообразием (0-1)

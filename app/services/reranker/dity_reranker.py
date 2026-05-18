@@ -2,9 +2,12 @@
 Реализация реранкера на базе DiTy/cross-encoder-russian-msmarco.
 
 Использует sentence-transformers CrossEncoder с ONNX-бэкендом для ускорения инференса.
+Параметры производительности (threads, batch_size) настраиваются через .env
+с fallback на config/settings.yaml.
 """
 
 import asyncio
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -26,12 +29,15 @@ class DiTyReranker(BaseReranker):
 
     Использует ONNX-бэкенд sentence-transformers для ускорения инференса на CPU.
     Если в /app/models/dity-onnx/ есть предварительно экспортированная ONNX-модель
-    (собрана с EXPORT_ONNX=true), загружается она. Иначе — ленивый экспорт с HF Hub.
+    (собрана с EXPORT_ONNX=true), загружается она (INT8 dynamic quantized).
+    Иначе — ленивый экспорт с HF Hub.
 
     Attributes:
         model_name: Название модели на HuggingFace.
         max_length: Максимальная длина последовательности.
         device: Устройство для инференса (cpu, cuda).
+        threads: Количество потоков ONNX Runtime (intra_op_num_threads).
+        batch_size: Размер батча для predict.
     """
 
     def __init__(
@@ -42,6 +48,11 @@ class DiTyReranker(BaseReranker):
     ) -> None:
         """
         Инициализирует реранкер с ONNX-бэкендом.
+
+        Параметры threads и batch_size читаются из:
+          1. env IFAS_RERANKER_THREADS / IFAS_RERANKER_BATCH_SIZE
+          2. config/settings.yaml → reranker.threads / reranker.batch_size
+          3. Хардкоднутые значения (2 / 32)
 
         Args:
             model_name: Название модели на HuggingFace (запасной вариант,
@@ -56,9 +67,38 @@ class DiTyReranker(BaseReranker):
         self.device = device
         self.timeout = 120.0
 
+        # Env-driven config: env → settings.yaml → defaults
+        # get_app_settings() is mocked in conftest.py; isinstance check
+        # protects against MagicMock.get() returning mock values.
+        from app.core.config import get_app_settings
+
+        rc = get_app_settings().reranker
+        if isinstance(rc, dict):
+            self.threads = int(
+                os.environ.get(
+                    "IFAS_RERANKER_THREADS",
+                    str(rc.get("threads", 2)),
+                )
+            )
+            self.batch_size = int(
+                os.environ.get(
+                    "IFAS_RERANKER_BATCH_SIZE",
+                    str(rc.get("batch_size", 32)),
+                )
+            )
+        else:
+            self.threads = int(os.environ.get("IFAS_RERANKER_THREADS", "2"))
+            self.batch_size = int(os.environ.get("IFAS_RERANKER_BATCH_SIZE", "32"))
+
         model_path = str(ONNX_EXPORT_PATH) if ONNX_EXPORT_PATH.is_dir() else model_name
 
-        logger.info("loading_reranker_model", model=model_path, backend="onnx")
+        logger.info(
+            "loading_reranker_model",
+            model=model_path,
+            backend="onnx",
+            threads=self.threads,
+            batch_size=self.batch_size,
+        )
 
         self.model = CrossEncoder(
             model_name_or_path=model_path,
@@ -66,7 +106,7 @@ class DiTyReranker(BaseReranker):
             max_length=max_length,
             model_kwargs={
                 "provider": "CPUExecutionProvider",
-                "provider_options": {"intra_op_num_threads": 2},
+                "provider_options": {"intra_op_num_threads": self.threads},
             },
         )
 
@@ -90,12 +130,13 @@ class DiTyReranker(BaseReranker):
 
         pairs = [[query, doc] for doc in documents]
 
+        batch_size = getattr(self, "batch_size", 32)
         try:
             scores = await asyncio.wait_for(
                 asyncio.to_thread(
                     self.model.predict,
                     pairs,
-                    batch_size=32,
+                    batch_size=batch_size,
                     show_progress_bar=False,
                 ),
                 timeout=self.timeout,
