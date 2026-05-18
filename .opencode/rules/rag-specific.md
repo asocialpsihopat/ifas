@@ -190,7 +190,8 @@ mmr = lambda * score - (1 - lambda) * max_similarity_to_selected
 ```
 - lambda: 0.6 (баланс релевантность/разнообразие)
 - top_k: 30 (сокращение с 500 до 30 кандидатов)
-- Скорость: DiTy с MMR работает < 5 секунд
+- Скорость: MMR ~0.1-0.2с (numpy, векторизованная матрица сходства)
+- Скорость: DiTy ~2-5 сек на 30 кандидатах (при ONNX pre-export)
 
 ### Конфигурация (config/settings.yaml)
 ```yaml

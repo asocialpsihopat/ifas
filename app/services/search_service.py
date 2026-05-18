@@ -15,6 +15,8 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
@@ -60,10 +62,10 @@ class SearchService:
 
     def __init__(
         self,
-        chunk_repository: "ChunkRepository",
-        bm25_index: "BM25Index",
-        embedding_service: "EmbeddingService",
-        reranker: "BaseReranker | None" = None,
+        chunk_repository: ChunkRepository,
+        bm25_index: BM25Index,
+        embedding_service: EmbeddingService,
+        reranker: BaseReranker | None = None,
     ) -> None:
         """
         Инициализирует сервис поиска.
@@ -86,7 +88,7 @@ class SearchService:
     async def _apply_length_bonus(
         self,
         candidates: list[tuple[int, float]],
-        session: "AsyncSession",
+        session: AsyncSession,
         threshold: int = 50,
     ) -> list[tuple[int, float]]:
         """
@@ -123,19 +125,19 @@ class SearchService:
         self,
         candidates: list[tuple[int, float]],
         query_embedding: list[float],
-        session: "AsyncSession",
+        session: AsyncSession,
         lambda_param: float = 0.6,
         top_k: int = 30,
     ) -> list[tuple[int, float]]:
         """
         Применяет Maximal Marginal Relevance.
 
-        Алгоритм:
+        Векторизованная реализация через numpy:
         1. Загрузить эмбеддинги кандидатов одним SQL-запросом
-        2. Для каждого кандидата вычислить:
+        2. Нормализовать все эмбеддинги для косинусного сходства
+        3. На каждой итерации вычислить mmr для всех оставшихся кандидатов:
            mmr = lambda * score - (1-lambda) * max_similarity_to_selected
-        3. Выбрать кандидат с максимальным mmr
-        4. Повторить top_k раз
+        4. Выбрать кандидат с максимальным mmr
 
         Args:
             candidates: Список (chunk_id, score) после бонуса длины.
@@ -156,68 +158,64 @@ class SearchService:
         if not embeddings:
             return candidates[:top_k]
 
-        candidate_scores = {chunk_id: score for chunk_id, score in candidates}
+        candidate_scores = dict(candidates)
 
-        selected = []
-        selected_ids = set()
-        selected_embeddings = []
+        # Собираем эмбеддинги в numpy матрицу в порядке кандидатов
+        embs = []
+        valid_ids = []
+        for chunk_id in chunk_ids:
+            if chunk_id in embeddings:
+                embs.append(np.array(embeddings[chunk_id], dtype=np.float64))
+                valid_ids.append(chunk_id)
 
-        remaining_ids = [cid for cid, _ in candidates]
+        if not embs:
+            return candidates[:top_k]
 
-        for _ in range(min(top_k, len(candidates))):
-            best_id = None
-            best_mmr = float("-inf")
+        emb_matrix = np.stack(embs)  # (n, dim)
 
-            for chunk_id in remaining_ids:
-                if chunk_id in selected_ids:
-                    continue
+        # Нормализация для косинусного сходства
+        norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
+        norms[norms == 0] = 1
+        emb_matrix_norm = emb_matrix / norms
 
-                score = candidate_scores.get(chunk_id, 0)
+        n = len(valid_ids)
+        selected_mask = np.zeros(n, dtype=bool)
+        selected: list[tuple[int, float]] = []
 
-                max_sim = 0.0
-                if selected_embeddings and chunk_id in embeddings:
-                    cand_emb = embeddings[chunk_id]
-                    for sel_emb in selected_embeddings:
-                        sim = self._cosine_similarity(cand_emb, sel_emb)
-                        max_sim = max(max_sim, sim)
+        for _ in range(min(top_k, n)):
+            if not selected_mask.any():
+                # Первая итерация: выбираем по score (нет выбранных для diversity)
+                scores_arr = np.array([candidate_scores[cid] for cid in valid_ids])
+                best_idx = int(np.argmax(scores_arr))
+            else:
+                # Векторизованное вычисление MMR для всех оставшихся кандидатов
+                remaining_mask = ~selected_mask
+                remaining_embs = emb_matrix_norm[remaining_mask]
+                selected_embs = emb_matrix_norm[selected_mask]
 
-                mmr = lambda_param * score - (1 - lambda_param) * max_sim
+                # Матрица сходства: (remaining_n, n_selected)
+                sim_matrix = remaining_embs @ selected_embs.T
+                max_sim = sim_matrix.max(axis=1)  # (remaining_n,)
 
-                if mmr > best_mmr:
-                    best_mmr = mmr
-                    best_id = chunk_id
+                remaining_scores = np.array(
+                    [candidate_scores[cid] for cid in np.array(valid_ids)[remaining_mask]]
+                )
 
-            if best_id is None:
-                break
+                mmr_vals = lambda_param * remaining_scores - (1 - lambda_param) * max_sim
+                best_remaining_idx = int(np.argmax(mmr_vals))
 
-            selected.append((best_id, candidate_scores.get(best_id, 0)))
-            selected_ids.add(best_id)
+                # Обратное отображение в индекс original valid_ids
+                best_idx = int(np.where(remaining_mask)[0][best_remaining_idx])
 
-            if best_id in embeddings:
-                selected_embeddings.append(embeddings[best_id])
-
-            remaining_ids = [cid for cid in remaining_ids if cid not in selected_ids]
+            selected.append((valid_ids[best_idx], candidate_scores[valid_ids[best_idx]]))
+            selected_mask[best_idx] = True
 
         return selected
-
-    def _cosine_similarity(self, a: list[float], b: list[float]) -> float:
-        """Вычисляет косинусное сходство между двумя векторами."""
-        if not a or not b:
-            return 0.0
-
-        dot_product = sum(x * y for x, y in zip(a, b))
-        norm_a = math.sqrt(sum(x * x for x in a))
-        norm_b = math.sqrt(sum(x * x for x in b))
-
-        if norm_a == 0 or norm_b == 0:
-            return 0.0
-
-        return dot_product / (norm_a * norm_b)
 
     async def search(
         self,
         query: str,
-        session: "AsyncSession",
+        session: AsyncSession,
         mode: str = "analytics",
         top_k: int = 10,
         filters: dict | None = None,

@@ -42,7 +42,7 @@ class TestLengthBonus:
 
         result = await search_service._apply_length_bonus(candidates, MagicMock(), threshold=50)
 
-        result_dict = {chunk_id: score for chunk_id, score in result}
+        result_dict = dict(result)
 
         text_len_1 = 500
         expected_weight_1 = min(1.0, 0.7 + 0.3 * math.log(1 + text_len_1 / 50))
@@ -61,7 +61,7 @@ class TestLengthBonus:
 
         result = await search_service._apply_length_bonus(candidates, MagicMock(), threshold=50)
 
-        result_dict = {chunk_id: score for chunk_id, score in result}
+        result_dict = dict(result)
 
         text_len = 3
         expected_weight = min(1.0, 0.7 + 0.3 * math.log(1 + text_len / 50))
@@ -79,7 +79,7 @@ class TestLengthBonus:
 
         result = await search_service._apply_length_bonus(candidates, MagicMock(), threshold=50)
 
-        result_dict = {chunk_id: score for chunk_id, score in result}
+        result_dict = dict(result)
 
         assert result_dict[1] == 0.5 * 0.7
 
@@ -138,13 +138,14 @@ class TestMMR:
         """При lambda=0 выбираются только разнообразные кандидаты."""
         candidates = [(1, 1.0), (2, 1.0), (3, 1.0), (4, 1.0), (5, 1.0)]
 
+        # Векторы с разными направлениями для проверки diversity
         search_service.chunk_repository.get_embeddings_batch = AsyncMock(
             return_value={
-                1: [1.0] * 128,
-                2: [1.0] * 128,
-                3: [0.9] * 128,
-                4: [0.9] * 128,
-                5: [0.1] * 128,
+                1: [1.0] + [0.0] * 127,  # ось X
+                2: [1.0] + [0.0] * 127,  # совпадает с 1
+                3: [0.9, 0.1] + [0.0] * 126,  # близок к 1
+                4: [0.1, 0.9] + [0.0] * 126,  # другое направление
+                5: [0.0, 0.0, 1.0] + [0.0] * 125,  # ортогонален 1
             }
         )
 
@@ -157,7 +158,10 @@ class TestMMR:
         )
 
         result_ids = [chunk_id for chunk_id, _ in result]
-        assert 5 in result_ids
+        # Самый разнообразный (5) должен быть выбран раньше похожих (2, 3)
+        assert result_ids[0] == 1  # первый по порядку при равных score
+        assert result_ids[1] == 5  # ортогональный 1 → максимальная diversity
+        assert result_ids[2] == 4  # следующий по diversity
 
     @pytest.mark.asyncio
     async def test_lambda_one_uses_only_score(self, search_service):
@@ -215,51 +219,3 @@ class TestMMR:
         )
 
         assert len(result) == 2
-
-
-class TestCosineSimilarity:
-    """Тесты для вычисления косинусного сходства."""
-
-    @pytest.fixture
-    def search_service(self):
-        """Создаёт SearchService."""
-        from app.services.search_service import SearchService
-
-        return SearchService(
-            chunk_repository=MagicMock(),
-            bm25_index=MagicMock(),
-            embedding_service=MagicMock(),
-            reranker=None,
-        )
-
-    def test_identical_vectors(self, search_service):
-        """Одинаковые векторы должны давать similarity = 1.0."""
-        a = [1.0, 0.0, 0.0]
-        b = [1.0, 0.0, 0.0]
-
-        sim = search_service._cosine_similarity(a, b)
-        assert sim == pytest.approx(1.0, abs=0.01)
-
-    def test_orthogonal_vectors(self, search_service):
-        """Ортогональные векторы должны давать similarity = 0.0."""
-        a = [1.0, 0.0, 0.0]
-        b = [0.0, 1.0, 0.0]
-
-        sim = search_service._cosine_similarity(a, b)
-        assert sim == pytest.approx(0.0, abs=0.01)
-
-    def test_opposite_vectors(self, search_service):
-        """Противоположные векторы должны давать similarity = -1.0."""
-        a = [1.0, 0.0, 0.0]
-        b = [-1.0, 0.0, 0.0]
-
-        sim = search_service._cosine_similarity(a, b)
-        assert sim == pytest.approx(-1.0, abs=0.01)
-
-    def test_empty_vectors(self, search_service):
-        """Пустые векторы должны давать similarity = 0.0."""
-        a = []
-        b = [1.0, 2.0]
-
-        sim = search_service._cosine_similarity(a, b)
-        assert sim == 0.0
