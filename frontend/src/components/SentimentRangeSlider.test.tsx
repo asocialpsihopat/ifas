@@ -60,7 +60,7 @@ describe('SentimentRangeSlider', () => {
       <SentimentRangeSlider min={0} max={0.5} onChange={mockOnChange} colors={defaultColors} />
     );
 
-    expect(screen.getByText('0.0')).toBeInTheDocument();
+    expect(screen.getByText('+0.0')).toBeInTheDocument();
     expect(screen.getByText('+0.5')).toBeInTheDocument();
   });
 });

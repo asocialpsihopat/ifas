@@ -57,7 +57,7 @@ describe('TagInput', () => {
 
   it('скрывает уже выбранные теги из подсказок', async () => {
     const user = userEvent.setup();
-    render(
+    const { container } = render(
       <TagInput
         selectedTags={['Организация']}
         onTagsChange={mockOnTagsChange}
@@ -65,10 +65,11 @@ describe('TagInput', () => {
       />
     );
 
-    const input = screen.getByPlaceholderText('Добавить тег...');
+    const input = container.querySelector('.tag-input') as HTMLElement;
     await user.type(input, 'Орг');
 
-    expect(screen.queryByText('Организация')).not.toBeInTheDocument();
+    const suggestionsList = container.querySelector('.tag-suggestions');
+    expect(suggestionsList).toBeNull();
   });
 
   it('добавляет тег при клике на подсказку', async () => {
@@ -104,7 +105,7 @@ describe('TagInput', () => {
 
   it('не добавляет дубликаты', async () => {
     const user = userEvent.setup();
-    render(
+    const { container } = render(
       <TagInput
         selectedTags={['Организация']}
         onTagsChange={mockOnTagsChange}
@@ -112,12 +113,12 @@ describe('TagInput', () => {
       />
     );
 
-    const input = screen.getByPlaceholderText('Добавить тег...');
+    const input = container.querySelector('.tag-input') as HTMLElement;
     await user.type(input, 'Орг');
 
-    const suggestion = screen.getByText('Организация');
-    await user.click(suggestion);
-
-    expect(mockOnTagsChange).toHaveBeenCalledWith(['Организация']);
+    // Already-selected tags are hidden from suggestions, so no way to duplicate
+    const suggestionsList = container.querySelector('.tag-suggestions');
+    expect(suggestionsList).toBeNull();
+    expect(mockOnTagsChange).not.toHaveBeenCalled();
   });
 });

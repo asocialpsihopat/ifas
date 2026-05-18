@@ -10,7 +10,15 @@ import { computeSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/s
 import Pagination from '../components/Pagination';
 import { SentimentRangeSlider } from '../components/SentimentRangeSlider';
 
-const YEARS = [2025, 2024, 2023, 2022];
+function getDefaultYear(): number {
+  return new Date().getFullYear();
+}
+
+const currentYear = getDefaultYear();
+const YEAR_RANGE = new Set([
+  currentYear, currentYear - 1, currentYear - 2, currentYear - 3,
+]);
+const YEARS = Array.from(YEAR_RANGE).sort((a, b) => b - a);
 
 interface SearchFilters {
   type: string[];
@@ -23,13 +31,14 @@ function parseFiltersFromParams(searchParams: URLSearchParams): SearchFilters {
   const types = searchParams.getAll('type');
   const sentiment_min = parseFloat(searchParams.get('sentiment_min') || '-1');
   const sentiment_max = parseFloat(searchParams.get('sentiment_max') || '1');
-  const year = parseInt(searchParams.get('year') || '2025');
+  const defaultYear = getDefaultYear();
+  const year = parseInt(searchParams.get('year') || String(defaultYear));
 
   return {
-    type: types.length > 0 ? types : ['praise', 'problem', 'solution', 'proposal'],
+    type: types.length > 0 ? types : ['vibe', 'praise', 'problem', 'solution', 'proposal'],
     sentiment_min: isNaN(sentiment_min) ? -1.0 : sentiment_min,
     sentiment_max: isNaN(sentiment_max) ? 1.0 : sentiment_max,
-    year: isNaN(year) ? 2025 : year,
+    year: isNaN(year) ? defaultYear : year,
   };
 }
 
@@ -41,7 +50,6 @@ interface ChunkCardProps {
 }
 
 function ChunkCard({ chunk, colors, chunkTypeNames, chunkTypeEmojis }: ChunkCardProps) {
-  const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [feedbackData, setFeedbackData] = useState<FeedbackDetailResponse | null>(null);
   const [loadingFeedback, setLoadingFeedback] = useState(false);
@@ -56,8 +64,6 @@ function ChunkCard({ chunk, colors, chunkTypeNames, chunkTypeEmojis }: ChunkCard
 
   const emoji = chunkTypeEmojis[chunk.chunk_type] || '📝';
   const label = chunkTypeNames[chunk.chunk_type] || chunk.chunk_type;
-
-  const textPreview = chunk.text.length > 200 && !expanded ? chunk.text.slice(0, 200) + '…' : chunk.text;
 
   const handleMouseEnter = () => {
     setHovered(true);
@@ -120,17 +126,8 @@ function ChunkCard({ chunk, colors, chunkTypeNames, chunkTypeEmojis }: ChunkCard
 
       {/* Text */}
       <div className="text-sm text-gray-800 whitespace-pre-wrap mb-2">
-        {textPreview}
+        {chunk.text}
       </div>
-
-      {chunk.text.length > 200 && (
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="text-sm text-blue-600 hover:underline mb-2"
-        >
-          {expanded ? 'Свернуть' : 'Развернуть'}
-        </button>
-      )}
 
       {/* Topics as tags */}
       {chunk.topics.length > 0 && (

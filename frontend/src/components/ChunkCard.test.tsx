@@ -103,32 +103,6 @@ describe('ChunkCard', () => {
     expect(link).toHaveAttribute('href', '/feedback/100');
   });
 
-  it('обрезает длинный текст с кнопкой развернуть', () => {
-    const longChunk = {
-      ...mockChunk,
-      text: 'А'.repeat(250),
-    };
-
-    renderWithRouter(
-      <ChunkCard chunk={longChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
-    );
-
-    expect(screen.getByText('Развернуть')).toBeInTheDocument();
-  });
-
-  it('показывает кнопку свернуть для развёрнутого текста', async () => {
-    const longChunk = {
-      ...mockChunk,
-      text: 'А'.repeat(250),
-    };
-
-    renderWithRouter(
-      <ChunkCard chunk={longChunk} colors={defaultColors} chunkTypeNames={defaultChunkTypeNames} chunkTypeEmojis={defaultChunkTypeEmojis} />
-    );
-
-    expect(screen.queryByText('Свернуть')).not.toBeInTheDocument();
-  });
-
   it('отображает разные emoji для разных типов', () => {
     const problemChunk = { ...mockChunk, chunk_type: 'problem', sentiment: -0.5 };
     renderWithRouter(

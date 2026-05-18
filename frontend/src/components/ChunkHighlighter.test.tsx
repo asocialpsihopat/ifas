@@ -29,7 +29,7 @@ describe('ChunkHighlighter', () => {
     }];
 
     const { container } = renderComponent('Это очень круто работает', chunks);
-    const highlighted = container.querySelector('span[style*="rgba"]');
+    const highlighted = container.querySelector('span.cursor-pointer');
     expect(highlighted).toBeInTheDocument();
     expect(highlighted?.textContent).toBe('круто');
   });
@@ -100,7 +100,7 @@ describe('ChunkHighlighter', () => {
     ];
 
     const { container } = renderComponent('хорошо и не плохо', chunks);
-    const highlighted = container.querySelectorAll('span[style*="rgba"]');
+    const highlighted = container.querySelectorAll('span.cursor-pointer');
     expect(highlighted.length).toBe(2);
   });
 });

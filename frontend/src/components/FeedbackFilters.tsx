@@ -3,7 +3,11 @@ import { useEffect, useState } from 'react';
 import { useAppConfig } from '../hooks/useAppConfig';
 import { SentimentRangeSlider } from './SentimentRangeSlider';
 
-const YEARS = [2025, 2024, 2023, 2022];
+const currentYear = new Date().getFullYear();
+const YEAR_RANGE = new Set([
+  currentYear, currentYear - 1, currentYear - 2, currentYear - 3,
+]);
+const YEARS = Array.from(YEAR_RANGE).sort((a, b) => b - a);
 
 function parseSentiment(value: string | null, fallback: number): number {
   if (value === null) return fallback;
@@ -22,9 +26,11 @@ export default function FeedbackFilters() {
     const hasType = searchParams.has('type');
     const hasYear = searchParams.has('year');
     
+    const defaultYear = String(new Date().getFullYear());
+
     if (!hasType && !hasYear) {
       const newParams = new URLSearchParams(searchParams);
-      newParams.set('year', '2025');
+      newParams.set('year', defaultYear);
       newParams.delete('type');
       ['praise', 'problem', 'solution', 'proposal'].forEach(t => {
         newParams.append('type', t);
@@ -32,7 +38,7 @@ export default function FeedbackFilters() {
       setSearchParams(newParams);
     } else if (!hasYear) {
       const newParams = new URLSearchParams(searchParams);
-      newParams.set('year', '2025');
+      newParams.set('year', defaultYear);
       setSearchParams(newParams);
     }
     
@@ -99,7 +105,7 @@ export default function FeedbackFilters() {
 
   const handleReset = () => {
     const newParams = new URLSearchParams();
-    newParams.set('year', '2025');
+    newParams.set('year', String(new Date().getFullYear()));
     ['praise', 'problem', 'solution', 'proposal'].forEach(t => {
       newParams.append('type', t);
     });
@@ -114,7 +120,7 @@ export default function FeedbackFilters() {
           Год *
         </label>
         <select
-          value={searchParams.get('year') || '2025'}
+          value={searchParams.get('year') || String(new Date().getFullYear())}
           onChange={handleYearChange}
           className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
         >

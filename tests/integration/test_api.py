@@ -96,7 +96,8 @@ class TestChunkingService:
 class TestEventEmitter:
     """Тесты системы событий."""
 
-    def test_emit_calls_registered_handlers(self):
+    @pytest.mark.asyncio
+    async def test_emit_calls_registered_handlers(self):
         """Тест: emit вызывает обработчики для зарегистрированного типа события."""
         from datetime import datetime
 
@@ -117,12 +118,13 @@ class TestEventEmitter:
             chunk_type="praise",
             timestamp=datetime.now(),
         )
-        emitter.emit(event)
+        await emitter.emit(event)
 
         assert len(received_events) == 1
         assert received_events[0] is event
 
-    def test_emit_ignores_unregistered_events(self):
+    @pytest.mark.asyncio
+    async def test_emit_ignores_unregistered_events(self):
         """Тест: emit без обработчиков не вызывает ошибок."""
         from datetime import datetime
 
@@ -139,7 +141,7 @@ class TestEventEmitter:
         )
 
         # Должно выполниться без исключений
-        emitter.emit(event)
+        await emitter.emit(event)
 
 
 class TestRetryDecorator:

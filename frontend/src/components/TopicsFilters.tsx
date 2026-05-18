@@ -3,10 +3,14 @@ import { useRef, useEffect } from 'react';
 import { useAppConfig } from '../hooks/useAppConfig';
 import { SentimentRangeSlider } from './SentimentRangeSlider';
 
-const YEARS = [2025, 2024, 2023, 2022];
+const currentYear = new Date().getFullYear();
+const YEAR_RANGE = new Set([
+  currentYear, currentYear - 1, currentYear - 2, currentYear - 3,
+]);
+const YEARS = Array.from(YEAR_RANGE).sort((a, b) => b - a);
 
-const DEFAULT_YEAR = 2025;
-const DEFAULT_TYPES = ['praise', 'problem', 'solution', 'proposal'];
+const DEFAULT_YEAR = currentYear;
+const DEFAULT_TYPES = ['vibe', 'praise', 'problem', 'solution', 'proposal'];
 const DEFAULT_SENTIMENT_MIN = -1;
 const DEFAULT_SENTIMENT_MAX = 1;
 

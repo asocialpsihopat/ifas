@@ -115,6 +115,15 @@ const mockChunks = {
   ],
 };
 
+function resetUrl(): void {
+  const defaults = new URLSearchParams();
+  defaults.set('year', String(new Date().getFullYear()));
+  defaults.set('sentiment_min', '-1');
+  defaults.set('sentiment_max', '1');
+  ['vibe', 'praise', 'problem', 'solution', 'proposal'].forEach(t => defaults.append('type', t));
+  window.history.pushState({}, '', '/?' + defaults.toString());
+}
+
 const renderWithProviders = (component: React.ReactElement) => {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -131,6 +140,7 @@ const renderWithProviders = (component: React.ReactElement) => {
 
 describe('TopicsPage', () => {
   beforeEach(() => {
+    resetUrl();
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
     mockGetConfig.mockResolvedValue(mockConfig);
@@ -165,8 +175,10 @@ describe('TopicsPage', () => {
       expect(screen.getByRole('heading', { name: 'Облако тем' })).toBeInTheDocument();
     });
 
-    const cloudButtons = screen.getAllByRole('button', { name: /Организация:Питание|Музыка/ });
-    expect(cloudButtons.length).toBeGreaterThanOrEqual(3);
+    await waitFor(() => {
+      const cloudButtons = screen.getAllByRole('button', { name: /Организация|Питание|Музыка/ });
+      expect(cloudButtons.length).toBeGreaterThanOrEqual(3);
+    });
   });
 
   it('отображает таблицу с данными', async () => {
@@ -176,8 +188,10 @@ describe('TopicsPage', () => {
       expect(screen.getByRole('heading', { name: 'Все темы' })).toBeInTheDocument();
     });
 
-    const rows = screen.getAllByRole('row');
-    expect(rows.length).toBeGreaterThan(1);
+    await waitFor(() => {
+      const rows = screen.getAllByRole('row');
+      expect(rows.length).toBeGreaterThan(1);
+    });
   });
 
   it('облако имеет правильные размеры шрифта', async () => {
@@ -194,6 +208,7 @@ describe('TopicsPage', () => {
 
 describe('TopicsTable sorting', () => {
   beforeEach(() => {
+    resetUrl();
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
     mockGetConfig.mockResolvedValue(mockConfig);
@@ -207,9 +222,11 @@ describe('TopicsTable sorting', () => {
       expect(screen.getByRole('heading', { name: 'Все темы' })).toBeInTheDocument();
     });
 
-    const rows = screen.getAllByRole('row');
-    const dataRows = rows.slice(1);
-    expect(dataRows[0]).toHaveTextContent('Организация');
+    await waitFor(() => {
+      const rows = screen.getAllByRole('row');
+      const dataRows = rows.slice(1);
+      expect(dataRows[0]).toHaveTextContent('Организация');
+    });
   });
 
   it('изменение сортировки по клику на заголовок', async () => {
@@ -220,12 +237,19 @@ describe('TopicsTable sorting', () => {
       expect(screen.getByRole('heading', { name: 'Все темы' })).toBeInTheDocument();
     });
 
+    await waitFor(() => {
+      const totalCountHeader = screen.getByRole('columnheader', { name: /Всего/ });
+      expect(totalCountHeader).toBeInTheDocument();
+    });
+
     const totalCountHeader = screen.getByRole('columnheader', { name: /Всего/ });
     await user.click(totalCountHeader);
 
-    const rows = screen.getAllByRole('row');
-    const dataRows = rows.slice(1);
-    expect(dataRows[0]).toHaveTextContent('Музыка');
+    await waitFor(() => {
+      const rows = screen.getAllByRole('row');
+      const dataRows = rows.slice(1);
+      expect(dataRows[0]).toHaveTextContent('Музыка');
+    });
   });
 
   it('сортировка по теме', async () => {
@@ -236,9 +260,12 @@ describe('TopicsTable sorting', () => {
       expect(screen.getByRole('heading', { name: 'Все темы' })).toBeInTheDocument();
     });
 
-    const topicHeaders = screen.getAllByRole('columnheader').filter((h) => h.textContent?.includes('Тема'));
-    expect(topicHeaders.length).toBeGreaterThan(0);
+    await waitFor(() => {
+      const topicHeaders = screen.getAllByRole('columnheader').filter((h) => h.textContent?.includes('Тема'));
+      expect(topicHeaders.length).toBeGreaterThan(0);
+    });
 
+    const topicHeaders = screen.getAllByRole('columnheader').filter((h) => h.textContent?.includes('Тема'));
     const topicHeader = topicHeaders[0];
     await user.click(topicHeader);
 
@@ -248,11 +275,14 @@ describe('TopicsTable sorting', () => {
 
 describe('TopicsFilters', () => {
   beforeEach(() => {
+    resetUrl();
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
     mockGetConfig.mockResolvedValue(mockConfig);
     mockGetChunksByTopic.mockResolvedValue(mockChunks);
   });
+
+  const currentYear = new Date().getFullYear();
 
   it('изменение года обновляет URL параметры', async () => {
     const user = userEvent.setup();
@@ -262,7 +292,7 @@ describe('TopicsFilters', () => {
       expect(screen.getByText('Год')).toBeInTheDocument();
     });
 
-    const yearSelect = screen.getByDisplayValue('2025');
+    const yearSelect = screen.getByDisplayValue(String(currentYear));
     await user.selectOptions(yearSelect, '2024');
 
     expect(window.location.search).toContain('year=2024');
@@ -280,9 +310,10 @@ describe('TopicsFilters', () => {
       .getAllByRole('checkbox')
       .find((cb) => cb.nextElementSibling?.textContent?.includes('Атмосфера'));
     expect(vibeCheckbox).toBeDefined();
+    // vibe is checked by default, clicking removes it
     if (vibeCheckbox) await user.click(vibeCheckbox);
 
-    expect(window.location.search).toContain('type=vibe');
+    expect(window.location.search).not.toContain('type=vibe');
   });
 
   it('кнопка сброса фильтров', async () => {
@@ -296,12 +327,13 @@ describe('TopicsFilters', () => {
     const resetButton = screen.getByRole('button', { name: 'Сбросить фильтры' });
     await user.click(resetButton);
 
-    expect(window.location.search).toContain('year=2025');
+    expect(window.location.search).toContain(`year=${currentYear}`);
   });
 });
 
 describe('TopicsPage tag filter mode', () => {
   beforeEach(() => {
+    resetUrl();
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
     mockGetConfig.mockResolvedValue(mockConfig);
@@ -313,7 +345,7 @@ describe('TopicsPage tag filter mode', () => {
     renderWithProviders(<TopicsPage />);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Темы' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Облако тем' })).toBeInTheDocument();
     });
 
     const topicButtons = screen.getAllByRole('button', { name: /Организация/ });
@@ -327,15 +359,15 @@ describe('TopicsPage tag filter mode', () => {
   });
 
   it('отображает элементы управления сортировкой', async () => {
+    const user = userEvent.setup();
     renderWithProviders(<TopicsPage />);
 
     await waitFor(() => {
-      const topicButtons = screen.getAllByRole('button', { name: /Организация/ });
-      if (topicButtons.length > 0) {
-        const user = userEvent.setup();
-        user.click(topicButtons[0]);
-      }
+      expect(screen.getByRole('button', { name: /Организация/ })).toBeInTheDocument();
     });
+
+    const topicButtons = screen.getAllByRole('button', { name: /Организация/ });
+    await user.click(topicButtons[0]);
 
     await waitFor(() => {
       expect(screen.getByText('Сортировка:')).toBeInTheDocument();
@@ -347,6 +379,7 @@ describe('TopicsPage tag filter mode', () => {
 
 describe('TopicsPage empty state', () => {
   beforeEach(() => {
+    resetUrl();
     vi.clearAllMocks();
     mockGetTopicsCloud.mockResolvedValue({ topics: [] });
     mockGetConfig.mockResolvedValue(mockConfig);
