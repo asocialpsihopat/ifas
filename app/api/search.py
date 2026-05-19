@@ -6,6 +6,8 @@ API эндпоинты для гибридного поиска.
 
 """
 
+import traceback
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -122,5 +124,5 @@ async def search(
         )
 
     except Exception as e:
-        logger.error("search_failed", query=q[:50], error=str(e))
+        logger.error("search_failed", query=q[:50], error=str(e), traceback=traceback.format_exc())
         raise HTTPException(status_code=502, detail="Search service unavailable") from e
