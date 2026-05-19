@@ -316,6 +316,20 @@ describe('TopicsFilters', () => {
     expect(window.location.search).not.toContain('type=vibe');
   });
 
+  it('устанавливает все типы чанков по умолчанию при пустом URL', async () => {
+    window.history.pushState({}, '', '/');
+    mockGetTopicsCloud.mockResolvedValue({ topics: mockTopics });
+    renderWithProviders(<TopicsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Типы чанков')).toBeInTheDocument();
+    });
+
+    const url = new URLSearchParams(window.location.search);
+    const types = url.getAll('type');
+    expect(types).toEqual(['vibe', 'praise', 'problem', 'solution', 'proposal']);
+  });
+
   it('кнопка сброса фильтров', async () => {
     const user = userEvent.setup();
     renderWithProviders(<TopicsPage />);
