@@ -64,35 +64,37 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
         <span className="text-gray-300">|</span>
         <span>{feedback.response_length} симв.</span>
 
-        {overallBadgeStyle && feedback.overall_sentiment != null && (
-          <><span className="text-gray-300">|</span>
-          <span style={overallBadgeStyle} className="text-xs px-2 py-0.5 rounded font-medium">
-            {feedback.overall_sentiment >= 0 ? '+' : ''}{feedback.overall_sentiment.toFixed(2)}
-          </span></>
-        )}
-        {feedback.headline && (
-          <span className="text-gray-900 font-medium truncate max-w-[300px]">{feedback.headline}</span>
-        )}
-        {feedback.main_topics && feedback.main_topics.length > 0 && (
-          <span className="text-gray-400 text-xs truncate max-w-[200px]">
-            {feedback.main_topics.join(', ')}
-          </span>
-        )}
+        <span className={showRightInfo ? '' : 'hidden'}>
+          {overallBadgeStyle && feedback.overall_sentiment != null && (
+            <><span className="text-gray-300">|</span>
+            <span style={overallBadgeStyle} className="text-xs px-2 py-0.5 rounded font-medium">
+              {feedback.overall_sentiment >= 0 ? '+' : ''}{feedback.overall_sentiment.toFixed(2)}
+            </span></>
+          )}
+          {feedback.headline && (
+            <span className="text-gray-900 font-medium truncate max-w-[300px]">{feedback.headline}</span>
+          )}
+          {feedback.main_topics && feedback.main_topics.length > 0 && (
+            <span className="text-gray-400 text-xs truncate max-w-[200px]">
+              {feedback.main_topics.join(', ')}
+            </span>
+          )}
 
-        {feedback.writing_style && (
-          <><span className="text-gray-300">|</span>
-          <span className="inline-flex items-center gap-1">
-            {writingStyleEmoji(feedback.writing_style)} {feedback.writing_style}
-          </span></>
-        )}
-        {feedback.is_detailed !== null && feedback.is_detailed !== undefined && (
-          <><span className="text-gray-300">|</span>
-          <span className={`inline-block px-1.5 py-0.5 rounded text-xs ${
-            feedback.is_detailed ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
-          }`}>
-            {feedback.is_detailed ? '📝 Развёрнутый' : '📋 Краткий'}
-          </span></>
-        )}
+          {feedback.writing_style && (
+            <><span className="text-gray-300">|</span>
+            <span className="inline-flex items-center gap-1">
+              {writingStyleEmoji(feedback.writing_style)} {feedback.writing_style}
+            </span></>
+          )}
+          {feedback.is_detailed !== null && feedback.is_detailed !== undefined && (
+            <><span className="text-gray-300">|</span>
+            <span className={`inline-block px-1.5 py-0.5 rounded text-xs ${
+              feedback.is_detailed ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+            }`}>
+              {feedback.is_detailed ? '📝 Развёрнутый' : '📋 Краткий'}
+            </span></>
+          )}
+        </span>
       </div>
 
       {!isCollapsed && (

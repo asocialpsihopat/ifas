@@ -103,6 +103,7 @@ class FeedbackDetailResponse(BaseModel):
     is_detailed: bool | None = None
     writing_style: str | None = None
     response_length: int
+    chunks_count: int
     answers: list[AnswerItem]
     chunks: list[ChunkItem]
 
@@ -346,6 +347,7 @@ async def get_feedback_detail(
             is_detailed=feedback_data["is_detailed"],
             writing_style=feedback_data["writing_style"],
             response_length=feedback_data["response_length"],
+            chunks_count=len(chunks),
             answers=[
                 AnswerItem(
                     question_type=ans["question_type"],
