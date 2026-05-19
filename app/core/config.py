@@ -171,6 +171,9 @@ class Settings(BaseSettings):
     llm_debug: bool = Field(default=False, alias="LLM_DEBUG")
     llm_debug_dir: str = Field(default="./debug", alias="LLM_DEBUG_DIR")
 
+    # Reranker Control
+    reranker_enabled: bool = Field(default=True, alias="RERANKER_ENABLED")
+
     @property
     def database_url(self) -> str:
         """Возвращает асинхронный URL для подключения к PostgreSQL."""

@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
     # Инициализация реранкера
     reranker = None
     reranker_config = get_app_settings().reranker
-    if reranker_config.get("enabled", False):
+    if reranker_config.get("enabled", False) and get_settings().reranker_enabled:
         try:
             model_name = reranker_config.get("model_name", "ms-marco-MiniLM-L-12-v2")
             max_length = reranker_config.get("max_length", 512)

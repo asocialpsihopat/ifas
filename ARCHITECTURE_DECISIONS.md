@@ -1713,3 +1713,20 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Топик-бейджи ведут на страницу тем с предустановленным тегом
   - ✅ Backward compatible: `chunk_type_emojis: {}` fallback в FALLBACK конфиге
   - ⚠️ Старые тесты (SentimentRangeSlider, ChunkHighlighter) падают из-за jsdom-несовместимости Radix Slider — pre-existing issue
+
+## AD-086: config-driven default_year + layered reranker enable/disable
+
+- **Дата**: 2026-05-19
+- **Контекст**: Два связанных решения:
+  1. Год по умолчанию в фильтрах (Topics, Feedback, Search) брался из `new Date().getFullYear()`, что давало 2026, хотя все данные на проде — 2025 года. Оператор должен сам переключать год, когда данные нового года готовы.
+  2. Реренкер включался только через `settings.yaml → reranker.enabled`, что требовало редактирования YAML для отключения на слабом железе. Нужен deploy-time override.
+- **Решение**:
+  1. `config/settings.yaml → app.default_year: 2025`. Фронтенд читает `config.default_year` из `/api/config`. Все `new Date().getFullYear()` удалены.
+  2. Добавлен `RERANKER_ENABLED` env var (pydantic-settings, `Settings.reranker_enabled`, default `true`). Условие загрузки: `reranker_config.get("enabled", False) AND settings.reranker_enabled`. Env var может только отключить (если YAML выключен — env var не включит).
+- **Последствия**:
+  - ✅ default_year управляется оператором через YAML, не через календарь
+  - ✅ `RERANKER_ENABLED=false` отключает реранкер без правки YAML
+  - ✅ `RERANKER_ENABLED=true` (дефолт) — поведение как раньше (YAML решает)
+  - ✅ Следует тому же паттерну, что `LLM_ENABLED`
+  - ✅ `search_service.py` уже корректно обрабатывает `self.reranker is None`
+  - ⚠️ Тесты TopicsPage используют `MOCK_DEFAULT_YEAR=2026` для независимости от конфига
