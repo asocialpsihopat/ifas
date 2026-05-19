@@ -12,8 +12,9 @@ import asyncio
 import sys
 
 from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 
-from app.db.models import Chunk, Question
+from app.db.models import Chunk, ChunkTopic, Question
 from app.services.chunking import ChunkData, EmbeddingService
 from tools.common import create_tool_session_maker
 from tools.config import get_embedding_batch_size
@@ -45,9 +46,11 @@ async def process_chunks(session_maker, batch_size: int, dry_run: bool) -> tuple
                 )
                 return total_missing, 0
 
-            all_chunks_stmt = select(Chunk)
+            all_chunks_stmt = select(Chunk).options(
+                selectinload(Chunk.chunk_topics).selectinload(ChunkTopic.topic)
+            )
             result = await session.execute(all_chunks_stmt)
-            all_chunks = list(result.scalars().all())
+            all_chunks = list(result.unique().scalars().all())
             chunks_without_embedding = [c for c in all_chunks if c.embedding is None]
     except Exception as e:
         error_msg = str(e)
