@@ -77,26 +77,24 @@ async def process_chunks(session_maker, batch_size: int, dry_run: bool) -> tuple
             {
                 "text": chunk.text,
                 "chunk_type": chunk.chunk_type,
+                "chunk_id": chunk.id,
                 "topics": chunk.topics or [],
             }
             for chunk in batch
         ]
 
         try:
-            embeddings = await embedding_service.embed_texts(chunks_data)
-
-            if embeddings is None:
-                print(f"Чанки. Батч {batch_num}: embed_texts вернул None")
-                continue
-
             async with session_maker() as session:
+                embeddings = await embedding_service.embed_texts(chunks_data, session)
+
+                if embeddings is None:
+                    print(f"Чанки. Батч {batch_num}: embed_texts вернул None")
+                    continue
+
                 for chunk, embedding in zip(batch, embeddings, strict=True):
                     if embedding is not None:
-                        stmt = select(Chunk).where(Chunk.id == chunk.id)
-                        result = await session.execute(stmt)
-                        db_chunk = result.scalar_one_or_none()
-                        if db_chunk:
-                            db_chunk.embedding = embedding
+                        db_chunk = await session.merge(chunk)
+                        db_chunk.embedding = embedding
 
                 await session.commit()
 
@@ -161,23 +159,21 @@ async def process_questions(session_maker, batch_size: int, dry_run: bool) -> tu
         batch_num = i // batch_size + 1
         total_batches = (len(questions_without_embedding) + batch_size - 1) // batch_size
 
-        texts = [question.text for question in batch]
-
         try:
-            embeddings = await embedding_service.embed_texts(texts)
+            embeddings = []
+            for question in batch:
+                e = await embedding_service.embed_text(question.text)
+                embeddings.append(e)
 
-            if embeddings is None:
-                print(f"Вопросы. Батч {batch_num}: embed_texts вернул None")
+            if all(e is None for e in embeddings):
+                print(f"Вопросы. Батч {batch_num}: embed_text вернул None")
                 continue
 
             async with session_maker() as session:
                 for question, embedding in zip(batch, embeddings, strict=True):
                     if embedding is not None:
-                        stmt = select(Question).where(Question.id == question.id)
-                        result = await session.execute(stmt)
-                        db_question = result.scalar_one_or_none()
-                        if db_question:
-                            db_question.embedding = embedding
+                        db_question = await session.merge(question)
+                        db_question.embedding = embedding
 
                 await session.commit()
 
