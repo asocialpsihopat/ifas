@@ -33,8 +33,8 @@ export function ChunkSortControls({ sortBy, sortOrder, onChange }: ChunkSortCont
         onChange={handleSortOrderChange}
         className="sort-select"
       >
-        <option value="desc">↓ {isByDate ? 'Сначала новые' : 'Сначала негативные'}</option>
-        <option value="asc">↑ {isByDate ? 'Сначала старые' : 'Сначала позитивные'}</option>
+        <option value="desc">↓ {isByDate ? 'Сначала новые' : 'Сначала позитивные'}</option>
+        <option value="asc">↑ {isByDate ? 'Сначала старые' : 'Сначала негативные'}</option>
       </select>
     </div>
   );

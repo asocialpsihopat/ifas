@@ -188,8 +188,8 @@ export default function FeedbackFilters() {
             onChange={handleSortOrderChange}
             className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm min-w-0"
           >
-            <option value="desc">↓ {sortBy === 'answered_at' ? 'Сначала новые' : 'Сначала негативные'}</option>
-            <option value="asc">↑ {sortBy === 'answered_at' ? 'Сначала старые' : 'Сначала позитивные'}</option>
+            <option value="desc">↓ {sortBy === 'answered_at' ? 'Сначала новые' : sortBy === 'response_length' ? 'Сначала длинные' : 'Сначала позитивные'}</option>
+            <option value="asc">↑ {sortBy === 'answered_at' ? 'Сначала старые' : sortBy === 'response_length' ? 'Сначала короткие' : 'Сначала негативные'}</option>
           </select>
         </div>
       </div>
