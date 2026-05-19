@@ -1,13 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useAppConfig } from '../hooks/useAppConfig';
 import { SentimentRangeSlider } from './SentimentRangeSlider';
-
-const currentYear = new Date().getFullYear();
-const YEAR_RANGE = new Set([
-  currentYear, currentYear - 1, currentYear - 2, currentYear - 3,
-]);
-const YEARS = Array.from(YEAR_RANGE).sort((a, b) => b - a);
 
 function parseSentiment(value: string | null, fallback: number): number {
   if (value === null) return fallback;
@@ -19,6 +13,12 @@ export default function FeedbackFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { config } = useAppConfig();
   const [initialized, setInitialized] = useState(false);
+
+  const DEFAULT_YEAR = config.default_year;
+  const YEARS = useMemo(() => {
+    const cy = DEFAULT_YEAR;
+    return [cy, cy - 1, cy - 2, cy - 3].filter((y, i, a) => a.indexOf(y) === i).sort((a, b) => b - a);
+  }, [DEFAULT_YEAR]);
   
   useEffect(() => {
     if (initialized) return;
@@ -26,7 +26,7 @@ export default function FeedbackFilters() {
     const hasType = searchParams.has('type');
     const hasYear = searchParams.has('year');
     
-    const defaultYear = String(new Date().getFullYear());
+    const defaultYear = String(DEFAULT_YEAR);
 
     if (!hasType && !hasYear) {
       const newParams = new URLSearchParams(searchParams);
@@ -43,7 +43,7 @@ export default function FeedbackFilters() {
     }
     
     setInitialized(true);
-  }, [initialized, searchParams, setSearchParams]);
+  }, [initialized, searchParams, setSearchParams, DEFAULT_YEAR]);
 
   const handleYearChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newParams = new URLSearchParams(searchParams);
@@ -105,7 +105,7 @@ export default function FeedbackFilters() {
 
   const handleReset = () => {
     const newParams = new URLSearchParams();
-    newParams.set('year', String(new Date().getFullYear()));
+    newParams.set('year', String(DEFAULT_YEAR));
     ['praise', 'problem', 'solution', 'proposal'].forEach(t => {
       newParams.append('type', t);
     });
@@ -120,7 +120,7 @@ export default function FeedbackFilters() {
           Год *
         </label>
         <select
-          value={searchParams.get('year') || String(new Date().getFullYear())}
+          value={searchParams.get('year') || String(DEFAULT_YEAR)}
           onChange={handleYearChange}
           className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
         >

@@ -48,6 +48,8 @@ const mockTopics = [
   },
 ];
 
+const MOCK_DEFAULT_YEAR = 2026;
+
 const mockConfig = {
   sentiment: {
     positive: '#22c55e',
@@ -73,6 +75,7 @@ const mockConfig = {
     solution: '🛠️',
     proposal: '💡',
   },
+  default_year: MOCK_DEFAULT_YEAR,
 };
 
 const mockChunks = {
@@ -117,7 +120,7 @@ const mockChunks = {
 
 function resetUrl(): void {
   const defaults = new URLSearchParams();
-  defaults.set('year', String(new Date().getFullYear()));
+  defaults.set('year', String(MOCK_DEFAULT_YEAR));
   defaults.set('sentiment_min', '-1');
   defaults.set('sentiment_max', '1');
   ['vibe', 'praise', 'problem', 'solution', 'proposal'].forEach(t => defaults.append('type', t));
@@ -282,8 +285,6 @@ describe('TopicsFilters', () => {
     mockGetChunksByTopic.mockResolvedValue(mockChunks);
   });
 
-  const currentYear = new Date().getFullYear();
-
   it('изменение года обновляет URL параметры', async () => {
     const user = userEvent.setup();
     renderWithProviders(<TopicsPage />);
@@ -292,7 +293,7 @@ describe('TopicsFilters', () => {
       expect(screen.getByText('Год')).toBeInTheDocument();
     });
 
-    const yearSelect = screen.getByDisplayValue(String(currentYear));
+    const yearSelect = screen.getByDisplayValue(String(MOCK_DEFAULT_YEAR));
     await user.selectOptions(yearSelect, '2024');
 
     expect(window.location.search).toContain('year=2024');
@@ -341,7 +342,7 @@ describe('TopicsFilters', () => {
     const resetButton = screen.getByRole('button', { name: 'Сбросить фильтры' });
     await user.click(resetButton);
 
-    expect(window.location.search).toContain(`year=${currentYear}`);
+    expect(window.location.search).toContain(`year=${MOCK_DEFAULT_YEAR}`);
   });
 });
 

@@ -401,6 +401,7 @@ class ConfigResponse(BaseModel):
     sentiment_labels: SentimentLabelsResponse
     chunk_type_names: dict[str, str]
     chunk_type_emojis: dict[str, str]
+    default_year: int
 
 
 @router.get("/config", response_model=ConfigResponse)
@@ -438,6 +439,7 @@ async def get_config() -> ConfigResponse:
                 "proposal": chunk_type_names.get("proposal", "Предложение"),
             },
             chunk_type_emojis=chunk_type_emojis,
+            default_year=app_settings.default_year,
         )
     except Exception as e:
         logger.error("config_failed", error=str(e))

@@ -10,16 +10,6 @@ import { computeSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/s
 import Pagination from '../components/Pagination';
 import { SentimentRangeSlider } from '../components/SentimentRangeSlider';
 
-function getDefaultYear(): number {
-  return new Date().getFullYear();
-}
-
-const currentYear = getDefaultYear();
-const YEAR_RANGE = new Set([
-  currentYear, currentYear - 1, currentYear - 2, currentYear - 3,
-]);
-const YEARS = Array.from(YEAR_RANGE).sort((a, b) => b - a);
-
 interface SearchFilters {
   type: string[];
   sentiment_min: number;
@@ -27,11 +17,10 @@ interface SearchFilters {
   year: number;
 }
 
-function parseFiltersFromParams(searchParams: URLSearchParams): SearchFilters {
+function parseFiltersFromParams(searchParams: URLSearchParams, defaultYear: number): SearchFilters {
   const types = searchParams.getAll('type');
   const sentiment_min = parseFloat(searchParams.get('sentiment_min') || '-1');
   const sentiment_max = parseFloat(searchParams.get('sentiment_max') || '1');
-  const defaultYear = getDefaultYear();
   const year = parseInt(searchParams.get('year') || String(defaultYear));
 
   return {
@@ -201,7 +190,13 @@ export default function SearchPage() {
   const { config } = useAppConfig();
 
   // Parse filters from URL
-  const filters = useMemo(() => parseFiltersFromParams(searchParams), [searchParams]);
+  const filters = useMemo(() => parseFiltersFromParams(searchParams, config.default_year), [searchParams, config.default_year]);
+
+  // Compute year options from default_year
+  const yearRange = useMemo(() => {
+    const cy = config.default_year;
+    return [cy, cy - 1, cy - 2, cy - 3].filter((y, i, a) => a.indexOf(y) === i).sort((a, b) => b - a);
+  }, [config.default_year]);
 
   // Parse pagination from URL
   const page = parseInt(searchParams.get('page') || '1');
@@ -349,7 +344,7 @@ export default function SearchPage() {
               onChange={(e) => handleYearChange(parseInt(e.target.value))}
               className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
             >
-              {YEARS.map(year => (
+              {yearRange.map(year => (
                 <option key={year} value={year}>{year}</option>
               ))}
             </select>

@@ -218,6 +218,11 @@ class AppSettings:
         return self._data.get("app", {})  # type: ignore[no-any-return]  # TODO: типизировать AppSettings dataclass
 
     @property
+    def default_year(self) -> int:
+        """Возвращает год по умолчанию для фильтров."""
+        return int(self.app.get("default_year", 2025))  # type: ignore[return-value]
+
+    @property
     def database(self) -> dict[str, Any]:
         """Возвращает настройки базы данных."""
         return self._data.get("database", {})  # type: ignore[no-any-return]  # TODO: типизировать DatabaseSettings

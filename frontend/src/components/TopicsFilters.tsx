@@ -1,15 +1,8 @@
 import { useSearchParams } from 'react-router-dom';
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useMemo } from 'react';
 import { useAppConfig } from '../hooks/useAppConfig';
 import { SentimentRangeSlider } from './SentimentRangeSlider';
 
-const currentYear = new Date().getFullYear();
-const YEAR_RANGE = new Set([
-  currentYear, currentYear - 1, currentYear - 2, currentYear - 3,
-]);
-const YEARS = Array.from(YEAR_RANGE).sort((a, b) => b - a);
-
-const DEFAULT_YEAR = currentYear;
 const DEFAULT_TYPES = ['vibe', 'praise', 'problem', 'solution', 'proposal'];
 const DEFAULT_SENTIMENT_MIN = -1;
 const DEFAULT_SENTIMENT_MAX = 1;
@@ -18,6 +11,12 @@ export default function TopicsFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialized = useRef(false);
   const { config } = useAppConfig();
+
+  const DEFAULT_YEAR = config.default_year;
+  const YEARS = useMemo(() => {
+    const cy = DEFAULT_YEAR;
+    return [cy, cy - 1, cy - 2, cy - 3].filter((y, i, a) => a.indexOf(y) === i).sort((a, b) => b - a);
+  }, [DEFAULT_YEAR]);
 
   useEffect(() => {
     if (initialized.current) return;
@@ -43,7 +42,7 @@ export default function TopicsFilters() {
 
     setSearchParams(mergedParams);
     initialized.current = true;
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, DEFAULT_YEAR]);
 
   const selectedYear = parseInt(searchParams.get('year') || String(DEFAULT_YEAR)) || DEFAULT_YEAR;
   const selectedTypes = searchParams.getAll('type');

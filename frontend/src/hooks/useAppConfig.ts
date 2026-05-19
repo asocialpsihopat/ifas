@@ -13,6 +13,7 @@ const FALLBACK: ConfigResponse = {
   },
   chunk_type_names: {},
   chunk_type_emojis: {},
+  default_year: 2025,
 };
 
 function normalizeConfig(apiConfig: ConfigResponse): ConfigResponse {
@@ -24,6 +25,7 @@ function normalizeConfig(apiConfig: ConfigResponse): ConfigResponse {
     },
     chunk_type_names: apiConfig.chunk_type_names,
     chunk_type_emojis: apiConfig.chunk_type_emojis,
+    default_year: apiConfig.default_year ?? FALLBACK.default_year,
   };
 }
 
