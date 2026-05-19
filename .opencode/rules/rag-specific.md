@@ -90,11 +90,12 @@ Instruction prefix добавляется к тексту чанка перед 
 | `DiTy/cross-encoder-russian-msmarco` | ~2-5 сек/документ | Выше на русском | ONNX-оптимизирован (2026-05-09) |
 | ~~`Qwen/Qwen3-Reranker-0.6B`~~ | ~~27+ сек/документ~~ | ~~Высокое~~ | ~~Удалён (требует GPU)~~ |
 
-### ONNX-оптимизация DiTy (2026-05-09)
+### ONNX-оптимизация DiTy (2026-05-19)
 - Бэкенд: `backend="onnx"` в CrossEncoder
 - Provider: `CPUExecutionProvider` с `intra_op_num_threads=2`
 - Зависимость: `sentence-transformers[onnx]`
 - Кэш: `/home/appuser/.cache/huggingface/`
+- ONNX-пресет: `./onnx_cache/` (bind mount) или `/app/models/dity-onnx/` внутри образа
 
 ### Интеграция
 - Реранкинг выполняется в `SearchService.search()` после RRF и перед фильтрами

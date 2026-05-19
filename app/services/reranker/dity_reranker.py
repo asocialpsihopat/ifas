@@ -90,7 +90,11 @@ class DiTyReranker(BaseReranker):
             self.threads = int(os.environ.get("IFAS_RERANKER_THREADS", "2"))
             self.batch_size = int(os.environ.get("IFAS_RERANKER_BATCH_SIZE", "32"))
 
-        model_path = str(ONNX_EXPORT_PATH) if ONNX_EXPORT_PATH.is_dir() else model_name
+        model_path = (
+            str(ONNX_EXPORT_PATH)
+            if ONNX_EXPORT_PATH.is_dir() and (ONNX_EXPORT_PATH / "model.onnx").exists()
+            else model_name
+        )
 
         logger.info(
             "loading_reranker_model",

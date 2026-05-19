@@ -54,7 +54,7 @@ services:
 make dev-up          # docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 make dev-down        # остановка dev
 make dev-logs        # логи dev
-make dev-build       # пересборка dev (включает ONNX-экспорт, 2-5 мин при первом запуске)
+make dev-build       # пересборка dev (быстрая — ONNX из bind mount ./onnx_cache)
 make prod-up         # docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 make prod-down       # остановка prod
 make prod-logs       # логи prod
@@ -64,17 +64,22 @@ make prod-build      # пересборка prod (без ONNX-экспорта)
 ### ONNX-экспорт реранкера
 
 Модель `DiTy/cross-encoder-russian-msmarco` предварительно экспортируется в ONNX
-при сборке Docker-образа **только на dev**. Управляется build arg `EXPORT_ONNX`:
+через **bind mount** (не во время сборки):
 
-- **Dev**: `docker-compose.dev.yml` передаёт `EXPORT_ONNX=true` → `tools/export_onnx.py`
-  запускается в `Dockerfile.app`. Результат — `/app/models/dity-onnx/` внутри образа.
-- **Prod**: build arg не задан → default `false` → шаг пропускается.
-  ONNX-файлы предоставляются через bind mount `./hf_cache:/home/appuser/.cache/huggingface:ro`.
-  Подробнее в `docs/deployment/traefik.md`.
+#### Dev (быстрая пересборка)
+- `docker-compose.dev.yml` монтирует `./onnx_cache:/app/models/dity-onnx:rw`
+- При первом запуске без `onnx_cache/` — `DiTyReranker` выполняет ленивый экспорт
+- Для постоянного кеша: `make export-onnx` (однократно, ~5-10 мин)
 
-Сборка без ONNX (например, для отладки):
+#### Prod
+- `docker-compose.prod.yml` монтирует `./onnx_cache:/app/models/dity-onnx:ro`
+- ONNX-файлы готовятся на dev через `make export-onnx` и копируются на сервер
+- Подробнее в `docs/deployment/traefik.md`
+
+#### Legacy: сборка с EXPORT_ONNX=true
+Если bind mount недоступен, можно собрать образ с ONNX внутри:
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml build --build-arg EXPORT_ONNX=false app
+docker compose -f docker-compose.yml -f docker-compose.dev.yml build --build-arg EXPORT_ONNX=true app
 ```
 
 ## Переменные окружения

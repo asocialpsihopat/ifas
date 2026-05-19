@@ -47,6 +47,7 @@ services:
 
     volumes:
       - ./hf_cache:/home/appuser/.cache/huggingface:ro
+      - ./onnx_cache:/app/models/dity-onnx:ro
       # debug — пока staging, в реальном production убрать
       - ./debug:/app/debug:rw
 

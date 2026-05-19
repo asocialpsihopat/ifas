@@ -1,131 +1,180 @@
-# Production deployment with Traefik
+# Traefik deployment guide
 
-IFAS uses **Traefik** as a reverse proxy in production. This document explains
-the recommended setup for deploying behind Traefik with HTTPS.
-
-## Architecture
-
-```
-Internet
-    │
-    ▼
-  Traefik (port 443, HTTPS)
-    │
-    ├── /api/*, /admin/*, /health, /metrics  ───►  app:8000
-    │
-    └── everything else                       ───►  frontend:80 (static)
-```
-
-- **app** — FastAPI backend (API, admin panel, metrics, healthcheck)
-- **frontend** — Nginx serving React static files (no `/api/` proxy in prod)
-- **worker** — Celery worker (internal only, no public ports)
-- **bot** — Telegram bot (internal only, no public ports)
-- **db** — PostgreSQL (internal only)
-- **redis** — Redis (internal only)
+This guide covers production deployment with Traefik reverse proxy,
+Let's Encrypt TLS, and best practices for the IFAS stack.
 
 ## Prerequisites
 
-1. **Traefik** running with:
-   - Docker provider enabled
-   - Let's Encrypt (or another ACME) certificate resolver
-   - Entrypoints `web` (port 80) and `websecure` (port 443)
-   - Docker network named `frontend`:
-     ```bash
-     docker network create frontend
-     ```
+- Docker and docker-compose are installed on the production machine.
+- A domain name pointing to the production server (e.g. `ifas.example.com`).
+- Ports 80 and 443 are open and accessible.
+- Traefik is already running in Docker with:
+  - Docker provider enabled
+  - Network `frontend` created: `docker network create frontend`
+  - Let's Encrypt configured (HTTP challenge or DNS challenge)
+- The `frontend` network is shared between Traefik and IFAS stack.
+- Git with SSH access to the private repository.
 
-2. **DNS** record pointing your domain to the server
+## Directory structure
 
-3. **`.env`** file with required secrets (see `.env.example`)
+```bash
+/opt/ifas/
+├── docker-compose.yml                # base (from repo)
+├── docker-compose.prod.yml           # prod override (from docs/deployment/docker-compose.prod.example.yml)
+├── .env                              # secrets (not in repo)
+├── config/
+│   └── settings.yaml                 # app config (from repo)
+├── docker-compose.yml
+├── hf_cache/                         # HuggingFace model cache (bind mount, read-only)
+├── onnx_cache/                       # ONNX reranker presets (bind mount, read-only)
+├── debug/                            # LLM debug output (bind mount, write)
+└── docker-compose.prod.yml           # prod-specific config
+```
 
 ## Quick start
 
+1. Copy the prod compose example and adjust for your domain:
+
 ```bash
-# 1. Create production override
 cp docs/deployment/docker-compose.prod.example.yml docker-compose.prod.yml
+# Edit docker-compose.prod.yml: replace ifas.example.com with your domain
+```
 
-# 2. Edit docker-compose.prod.yml — set your domain
-#    Replace ifas.example.com with your actual domain
+2. Create `.env` file with required secrets:
 
-# 3. Set up .env
-cp .env.example .env
-# Edit .env with your secrets
+```bash
+cat > .env << 'EOF'
+OPENAI_API_KEY=sk-...             # OpenRouter API key
+POSTGRES_PASSWORD=<secure-password>
+TELEGRAM_BOT_TOKEN=<bot-token>     # optional, skip if bot not needed
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=<secure-password>
+APP_HOST=0.0.0.0
+APP_PORT=8000
+DOMAIN=ifas.example.com            # used in docker-compose.prod.yml
+# LLM_ENABLED=true                  # uncomment to enable LLM
+# RERANKER_ENABLED=true             # uncomment to enable reranker (requires onnx_cache/)
+EOF
+```
 
-# 4. Start
+3. (Optional) Pre-export ONNX reranker model:
+
+If you have a dev machine with enough RAM, export the model there first:
+
+```bash
+# On dev machine:
+make export-onnx
+
+# Copy to prod:
+tar czf onnx_cache.tar.gz -C onnx_cache/ .
+scp onnx_cache.tar.gz user@prod-server:/opt/ifas/
+ssh user@prod-server "cd /opt/ifas && tar xzf onnx_cache.tar.gz -C onnx_cache/"
+```
+
+4. Deploy:
+
+```bash
+git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
-## Production compose reference
-
-See `docker-compose.prod.example.yml` in this directory.
-
-### Key differences from dev
-
-| Aspect | Dev (`docker-compose.dev.yml`) | Production (`docker-compose.prod.yml`) |
-|--------|-------------------------------|----------------------------------------|
-| DB | `db-test` (isolated) | `db` (production data) |
-| Ports | Exposed to host | None (Traefik only) |
-| Reverse proxy | Nginx in frontend | Traefik |
-| nginx config | `nginx.dev.conf` (with /api/ proxy) | `nginx.prod.conf` (static only) |
-| User | Default | Specified (`UID/GID`) |
-
-## Rate limiting
-
-Add Traefik rate limiting middleware to your `docker-compose.prod.yml`:
-
-```yaml
-services:
-  app:
-    labels:
-      - "traefik.http.middlewares.api-ratelimit.ratelimit.average=30"
-      - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=50"
-      - "traefik.http.routers.app.middlewares=api-ratelimit@docker"
-```
-
-## Notes
-
-- The `debug/` directory is mounted in production while the system is in staging.
-  Before going fully live, remove `./debug:/app/debug:rw` from all services.
-- `test_data/` is only needed for data import and can be omitted normally.
-- Worker runs with a specific `UID:GID` for filesystem permissions.
-  Adjust in `docker-compose.prod.yml`.
-
 ## ONNX reranker in production
 
-The ONNX reranker model (`DiTy/cross-encoder-russian-msmarco`) is **not exported
-at build time** in production (build arg `EXPORT_ONNX=false` by default).
+The ONNX reranker model (`DiTy/cross-encoder-russian-msmarco`) is loaded
+from a **bind mount** at `/app/models/dity-onnx/` — **not** exported at build time.
 
-Instead, the model is exported on a dev machine and the ONNX files are placed
-into `hf_cache/`, which is bind-mounted into the `app` container:
+### How it works
+
+1. On a dev machine with enough RAM, run `make export-onnx`
+   - This exports the PyTorch model to ONNX with INT8 quantization
+   - Output goes to `./onnx_cache/` (relative to project root)
+   - Uses `hf_cache/` as HuggingFace cache to avoid re-downloading
+
+2. Copy `onnx_cache/` to the production server
+   - Can be tar/ssh or git-annex or any file transfer method
+
+3. On production, bind mount the directory:
 
 ```yaml
 services:
   app:
     volumes:
-      - ./hf_cache:/home/appuser/.cache/huggingface:ro
+      - ./onnx_cache:/app/models/dity-onnx:ro
 ```
 
 ### Transfer workflow
 
 ```bash
-# On dev: tar the ONNX export
-tar czf onnx_export.tar.gz -C hf_cache/ .
+# On dev: export ONNX model (one-time, ~5-10 min)
+make export-onnx
 
-# On prod: extract to the bind mount directory
-scp onnx_export.tar.gz user@prod-server:~/ifas/
-cd ~/ifas && tar xzf onnx_export.tar.gz -C hf_cache/
+# Tar the result
+tar czf onnx_cache.tar.gz -C onnx_cache/ .
+
+# Copy to prod
+scp onnx_cache.tar.gz user@prod-server:~/ifas/
+
+# On prod: extract
+cd ~/ifas && tar xzf onnx_cache.tar.gz -C onnx_cache/
 
 # Ensure correct ownership
-chown -R UID:GID hf_cache/
+chown -R UID:GID onnx_cache/
 
-# Deploy (EXPORT_ONNX not needed — model files are already present)
+# Deploy
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
 ### Important
 
-- The `hf_cache/` bind mount is `:ro` (read-only) on prod to prevent any writes.
+- The `onnx_cache/` bind mount is `:ro` (read-only) on prod to prevent any writes.
 - Version of `onnxruntime`, `optimum`, and `sentence-transformers` on prod must
   match dev — otherwise the ONNX binary may be incompatible.
-- If no `hf_cache/` is mounted, the reranker falls back to lazy export from
+- If no `onnx_cache/` is mounted, the reranker falls back to lazy export from
   HuggingFace Hub (not recommended — first request will be slow and memory-heavy).
+- To update the ONNX model (e.g. after upgrading dependencies), re-run
+  `make export-onnx` on dev, re-copy to prod, and restart the container.
+
+## Traefik configuration
+
+### Network setup
+
+The IFAS stack attaches to an external Traefik network called `frontend`.
+Create it once:
+
+```bash
+docker network create frontend
+```
+
+### Router rules
+
+The `docker-compose.prod.yml` defines two routers:
+
+| Service | Route | Entrypoint |
+|---------|-------|------------|
+| `app` | `Host(domain) && (PathPrefix(/api) \|\| PathPrefix(/admin) \|\| PathPrefix(/health) \|\| PathPrefix(/metrics))` | websecure |
+| `frontend` | `Host(domain)` | websecure |
+
+Both have HTTP→HTTPS redirect routers on `web` entrypoint.
+
+### Rate limiting
+
+The example config includes a Traefik rate limiter middleware:
+```yaml
+traefik.http.middlewares.api-ratelimit.ratelimit.average=30
+traefik.http.middlewares.api-ratelimit.ratelimit.burst=50
+```
+
+Adjust as needed or remove entirely.
+
+## Production checklist
+
+- [ ] `POSTGRES_PASSWORD` set to a strong random value
+- [ ] `ADMIN_PASSWORD` set to a strong random value
+- [ ] `OPENAI_API_KEY` is a valid OpenRouter key
+- [ ] `DOMAIN` matches the actual domain
+- [ ] Ports 80/443 are open in firewall
+- [ ] Traefik network `frontend` exists
+- [ ] No `.env` file is committed to git
+- [ ] `docker-compose.prod.yml` is in `.gitignore`
+- [ ] `debug/` volume removed or restricted in production
+- [ ] ONNX reranker pre-exported if `RERANKER_ENABLED=true`

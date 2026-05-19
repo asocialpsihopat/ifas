@@ -29,8 +29,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.app
-      args:
-        EXPORT_ONNX: "true"
     ports:
       - "${APP_PORT:-8000}:8000"
     environment:
@@ -41,6 +39,7 @@ services:
     volumes:
       - ./test_data:/app/test_data:ro
       - ./hf_cache:/home/appuser/.cache/huggingface:rw
+      - ./onnx_cache:/app/models/dity-onnx:rw
       - ./debug:/app/debug:rw
 
   worker:

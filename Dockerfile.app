@@ -35,7 +35,7 @@ COPY --chown=appuser:appuser . .
 
 ARG EXPORT_ONNX=false
 RUN if [ "$EXPORT_ONNX" = "true" ]; then \
-        python3 tools/export_onnx.py && \
+        python3 tools/export_onnx.py --check-existing && \
         chown -R appuser:appuser /app/models; \
     fi
 

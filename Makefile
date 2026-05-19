@@ -1,4 +1,4 @@
-.PHONY: install test lint clean docker-up docker-down
+.PHONY: install test lint clean docker-up docker-down export-onnx
 
 install:
 	pip install -e ".[dev]"
@@ -19,6 +19,9 @@ clean:
 	find . -type d -name __pycache__ -exec rm -rf {} +
 	find . -type f -name "*.pyc" -delete
 	rm -rf .pytest_cache .coverage htmlcov
+
+export-onnx:
+	HF_HOME=./hf_cache python3 tools/export_onnx.py --output-dir ./onnx_cache --check-existing
 
 dev-up:
 	docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d

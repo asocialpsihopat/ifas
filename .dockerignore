@@ -23,6 +23,7 @@ frontend/node_modules/
 frontend/dist/
 debug/
 hf_cache/
+onnx_cache/
 backups/
 test_data/
 *.md

@@ -1730,3 +1730,24 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Следует тому же паттерну, что `LLM_ENABLED`
   - ✅ `search_service.py` уже корректно обрабатывает `self.reranker is None`
   - ⚠️ Тесты TopicsPage используют `MOCK_DEFAULT_YEAR=2026` для независимости от конфига
+
+## AD-087: ONNX-reranker pre-export via bind mount (not Docker build)
+
+- **Дата**: 2026-05-19
+- **Контекст**: Ранее ONNX-экспорт модели DiTy выполнялся при `docker build` через build arg `EXPORT_ONNX=true`. Это приводило к переэкспорту при каждой пересборке (2-5 мин), потому что: (1) `hf_cache/` в `.dockerignore`, модель скачивается заново; (2) Docker layer cache инвалидируется при изменении любого файла (`COPY . .`). Документация утверждала, что prod использует bind mount `hf_cache` с ONNX-файлами, но на самом деле ONNX лежал только внутри образа в `/app/models/dity-onnx/`, а `hf_cache` содержал raw PyTorch-модель.
+- **Решение**:
+  1. `tools/export_onnx.py` теперь принимает `--output-dir` и `--check-existing` (пропустить, если `model.onnx` уже есть).
+  2. `docker-compose.dev.yml`: убран `EXPORT_ONNX=true`, добавлен bind mount `./onnx_cache:/app/models/dity-onnx:rw`.
+  3. `Dockerfile.app`: аргумент `EXPORT_ONNX` сохранён для legacy-сборок, но добавлен `--check-existing`.
+  4. `DiTyReranker`: проверяет наличие `model.onnx` в директории (не только `is_dir()`). Пустая директория (созданная Docker при bind mount) не приводит к fallback — загружается ленивый экспорт.
+  5. Dev-флоу: `make dev-up` без ONNX → ленивый экспорт. `make export-onnx` (однократно) → `onnx_cache/` заполняется.
+  6. Prod-флоу: `make export-onnx` на dev → `scp onnx_cache/` на сервер → bind mount `:ro`.
+- **Последствия**:
+  - ✅ Dev-билды быстрые (~сек, без ONNX-экспорта при каждой пересборке)
+  - ✅ ONNX-кеш персистентен между пересборками и перезапусками
+  - ✅ Dev использует `:rw` — можно переэкспортировать когда угодно
+  - ✅ Prod использует `:ro` — безопасно для production
+  - ✅ `--check-existing` ускоряет повторный запуск экспорта
+  - ✅ `DiTyReranker` корректно падает на ленивый экспорт при пустом `onnx_cache/`
+  - ⚠️ Первый dev-запуск без `make export-onnx` — ленивый экспорт (медленный первый запрос)
+  - ⚠️ При обновлении `onnxruntime`/`optimum` нужно переэкспортировать модель вручную
