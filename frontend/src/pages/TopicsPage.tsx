@@ -209,8 +209,8 @@ export default function TopicsPage() {
         </div>
 
         <div className="space-y-4">
-          {hasSelectedTags && (
-            <div className="bg-white p-4 rounded-lg shadow-sm space-y-3">
+          <div className="bg-white p-4 rounded-lg shadow-sm space-y-3">
+            {hasSelectedTags && (
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-gray-700">
                   Выбраны темы:
@@ -222,13 +222,13 @@ export default function TopicsPage() {
                   Очистить всё
                 </button>
               </div>
-              <TagInput
-                selectedTags={selectedTags}
-                onTagsChange={handleTagsChange}
-                suggestions={suggestions}
-              />
-            </div>
-          )}
+            )}
+            <TagInput
+              selectedTags={selectedTags}
+              onTagsChange={handleTagsChange}
+              suggestions={suggestions}
+            />
+          </div>
 
           {hasSelectedTags && (
             <div className="flex gap-2 border-b">
@@ -255,11 +255,22 @@ export default function TopicsPage() {
             </div>
           )}
 
-          {isEmpty && !hasSelectedTags ? (
+          {hasSelectedTags ? (
+            activeTab === 'cloud' ? (
+              <TopicCloud topics={topicsForCloud} onTagClick={handleTagClick} />
+            ) : (
+              <TopicsTable
+                topics={topicsForTable}
+                onTagClick={handleTagClick}
+                onTagTotalClick={handleTotalClick}
+                onTagClickWithType={handleTagClickWithType}
+              />
+            )
+          ) : isEmpty ? (
             <div className="text-center py-12 text-gray-500">
               Нет тем, соответствующих фильтрам
             </div>
-          ) : !hasSelectedTags ? (
+          ) : (
             <>
               <TopicCloud topics={topicsForCloud} onTagClick={handleTagClick} />
               <TopicsTable
@@ -269,15 +280,6 @@ export default function TopicsPage() {
                 onTagClickWithType={handleTagClickWithType}
               />
             </>
-          ) : activeTab === 'cloud' ? (
-            <TopicCloud topics={topicsForCloud} onTagClick={handleTagClick} />
-          ) : (
-            <TopicsTable
-              topics={topicsForTable}
-              onTagClick={handleTagClick}
-              onTagTotalClick={handleTotalClick}
-              onTagClickWithType={handleTagClickWithType}
-            />
           )}
 
           {hasSelectedTags && (
