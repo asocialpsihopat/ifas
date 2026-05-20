@@ -9,41 +9,35 @@ import asyncio
 from aiogram import Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 
+from app.bot.client import close_client, init_client
 from app.bot.handlers import get_bot, get_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 
 
 async def main() -> None:
-    """
-    Запускает Telegram бота в режиме polling.
-
-    Инициализирует логирование, создает бота и диспетчер,
-    регистрирует обработчики и начинает опрос обновлений.
-    """
-    # Настраиваем логирование
     configure_logging()
     logger = get_logger(__name__)
 
-    # Получаем настройки
     settings = get_settings()
 
-    # Проверяем наличие токена
     if not settings.telegram_bot_token:
         logger.error("telegram_bot_token_not_set")
         return
 
-    # Создаем бота и диспетчер
+    init_client()
+
     bot = get_bot()
     dp = Dispatcher(storage=MemoryStorage())
-
-    # Регистрируем обработчики
     dp.include_router(get_router())
 
     logger.info("starting_bot")
 
-    # Запускаем polling
-    await dp.start_polling(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await close_client()
+        logger.info("bot_shutdown_complete")
 
 
 if __name__ == "__main__":

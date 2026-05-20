@@ -174,6 +174,9 @@ class Settings(BaseSettings):
     # Reranker Control
     reranker_enabled: bool = Field(default=True, alias="RERANKER_ENABLED")
 
+    # Bot API
+    ifas_api_base_url: str = Field(default="http://localhost:8000/api/v1", alias="IFAS_API_BASE_URL")
+
     @property
     def database_url(self) -> str:
         """Возвращает асинхронный URL для подключения к PostgreSQL."""

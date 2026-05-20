@@ -15,53 +15,37 @@ from aiogram.enums import ParseMode
 from aiogram.filters import Command
 from aiogram.types import Message
 
+from app.bot.client import BotAPIError, get_client
 from app.bot.templates import get_bot_messages, render_bot_template
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
-from app.db.database import get_session_maker
-from app.db.repositories import AnalyticsRepository
 
 
 def escape_html(text: str) -> str:
-    """Экранирует спецсимволы для Telegram HTML parse mode.
-
-    Args:
-        text: Исходный текст.
-
-    Returns:
-        Текст с экранированными символами <, >, &.
-    """
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 logger = get_logger(__name__)
 
-# Создаем роутер
 router = Router()
 
-# Инициализируем настройки
 settings = get_settings()
 app_settings = get_app_settings()
 
-# Загружаем сообщения из конфига
 _bot_messages = get_bot_messages()
 FEEDBACK_NOT_FOUND = _bot_messages["errors"]["feedback_not_found"]
 
-# Обратный маппинг для определения ключа типа по русскому названию
-# Ключи в settings.chunk_type_names — это type_id, значения — русские названия
+
 def _map_chunk_type(user_input: str) -> str | None:
-    """Преобразует ввод пользователя в ключ типа чанка через настройки."""
     chunk_type_names = get_app_settings().chunk_type_names
-    # Прямое совпадение с ключом
     if user_input in chunk_type_names:
         return user_input
-    # Обратный поиск по русскому названию
     for type_id, name in chunk_type_names.items():
         if name.lower() == user_input.lower():
             return type_id
     return None
 
-# Формируем HELP_TEXT из шаблона
+
 HELP_TEXT = render_bot_template(
     "help.txt",
     commands=_bot_messages["commands"],
@@ -70,14 +54,6 @@ HELP_TEXT = render_bot_template(
 
 @router.message(Command("start"))
 async def cmd_start(message: Message) -> None:
-    """
-    Обработчик команды /start.
-
-    Отправляет приветственное сообщение со справкой.
-
-    Args:
-        message: Входящее сообщение от пользователя.
-    """
     await message.answer(
         "Привет! Я бот для анализа отзывов с фестиваля «Бессонница».\n\n" + HELP_TEXT
     )
@@ -85,79 +61,65 @@ async def cmd_start(message: Message) -> None:
 
 @router.message(Command("help"))
 async def cmd_help(message: Message) -> None:
-    """
-    Обработчик команды /help.
-
-    Отправляет текст справки.
-
-    Args:
-        message: Входящее сообщение от пользователя.
-    """
     await message.answer(HELP_TEXT)
 
 
 @router.message(F.text.regexp(r"^/feedback_(\d+)$"))
-async def cmd_feedback(message: Message) -> None:
-    """
-    Обработчик команды просмотра отзыва по ID.
-
-    Ожидает формат /feedback_<id> и отображает
-    полную информацию об отзыве.
-
-    Args:
-        message: Входящее сообщение от пользователя.
-    """
+async def cmd_feedback_underscore(message: Message) -> None:
     match = re.match(r"^/feedback_(\d+)$", message.text)
     if not match:
         return
+    await _handle_feedback(message, int(match.group(1)))
 
-    feedback_id = int(match.group(1))
 
-    async with get_session_maker()() as session:
-        from app.db.repositories import FeedbackAnswerRepository, FeedbackRepository
+@router.message(Command("feedback"))
+async def cmd_feedback_space(message: Message) -> None:
+    text = message.text or ""
+    parts = text.split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip().isdigit():
+        await message.answer("Формат: /feedback <ID>")
+        return
+    await _handle_feedback(message, int(parts[1].strip()))
 
-        feedback_repo = FeedbackRepository(session)
-        feedback_answer_repo = FeedbackAnswerRepository(session)
 
-        feedback = await feedback_repo.get_by_id(feedback_id)
+async def _handle_feedback(message: Message, feedback_id: int) -> None:
+    client = get_client()
 
-        if not feedback:
+    try:
+        data = await client.get_feedback(feedback_id)
+    except BotAPIError as e:
+        if e.status_code == 404:
             await message.answer(FEEDBACK_NOT_FOUND)
-            return
+        else:
+            await message.answer("Ошибка при получении отзыва. Попробуйте позже.")
+        return
 
-        feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback_id)
-        answers = {fa.question_type: fa.answer_text for fa in feedback_answers}
-
-    # Маппинг типов вопросов к тексту вопроса (из настроек)
     questions_map = get_app_settings().csv.get("questions", {})
-
     answer_order = ["vibe", "praise", "problem", "solution", "proposal"]
 
-    response = ""
-    response = f"Отзыв #{feedback.id} (год: {feedback.year})\n\n"
-    response += f"Возраст: {feedback.age or 'не указан'}\n"
-    response += f"Сфера: {feedback.occupation or 'не указана'}\n"
-    response += f"Позиция: {feedback.position or 'не указана'}\n"
-    response += f"Первый раз: {'Да' if feedback.first_time else 'Нет' if feedback.first_time is not None else 'не указано'}\n"
-    response += f"Готов помочь: {'Да' if feedback.willing_to_help else 'Нет' if feedback.willing_to_help is not None else 'не указано'}\n\n"
-    for answer_type in answer_order:
-        answer = answers.get(answer_type)
-        if answer:
-            response += f"<i><b>{questions_map[answer_type]}</b></i>\n"
-            response += f"{escape_html(answer)}\n\n"
+    response = f"Отзыв #{data['id']} (год: {data.get('year', 'не указан')})\n\n"
+    response += f"Возраст: {data.get('age') or 'не указан'}\n"
+    response += f"Сфера: {data.get('occupation') or 'не указана'}\n"
+    response += f"Позиция: {data.get('position') or 'не указана'}\n"
+    first_time = data.get("first_time")
+    response += f"Первый раз: {'Да' if first_time else 'Нет' if first_time is not None else 'не указано'}\n"
+    willing = data.get("willing_to_help")
+    response += f"Готов помочь: {'Да' if willing else 'Нет' if willing is not None else 'не указано'}\n\n"
+
+    answers = data.get("answers", [])
+    for ans in answers:
+        qtype = ans.get("question_type", "")
+        if qtype not in answer_order:
+            continue
+        answer_text = ans.get("answer_text", "")
+        if answer_text:
+            response += f"<i><b>{questions_map.get(qtype, qtype)}</b></i>\n"
+            response += f"{escape_html(answer_text)}\n\n"
 
     await send_long_message(message, response)
 
 
 def render_scale(sentiment: float) -> str:
-    """Рендерит шкалу сентимента из 7 символов.
-
-    Args:
-        sentiment: Значение сентимента от -1 до 1.
-
-    Returns:
-        Строка из 7 символов: emoji + 6 dashes, позиция emoji зависит от сентимента.
-    """
     settings = get_app_settings()
     scale_positions = settings.telegram.get("scale_positions", 6)
 
@@ -178,12 +140,6 @@ def render_scale(sentiment: float) -> str:
 
 
 async def send_long_message(message: Message, text: str) -> None:
-    """Отправляет длинное сообщение, разбивая на части если нужно.
-
-    Args:
-        message: Объект сообщения для ответа.
-        text: Текст для отправки (уже должен быть корректно экранирован).
-    """
     settings = get_app_settings()
     max_length = settings.telegram.get("max_message_length", 4000)
 
@@ -213,16 +169,6 @@ async def format_topics_message(
     include_sentiment: bool = False,
     limit: int | None = None,
 ) -> str:
-    """Форматирует список тем для вывода в боте.
-
-    Args:
-        topics: Список словарей с данными тем.
-        include_sentiment: Включать ли сентимент (иначе — шкала + разбивка).
-        limit: Максимальное количество тем для отображения (по умолчанию из конфига).
-
-    Returns:
-        Отформатированная строка со списком тем.
-    """
     settings = get_app_settings()
     if limit is None:
         limit = settings.telegram.get("max_topics_per_message", 50)
@@ -280,13 +226,12 @@ async def format_topics_message(
 
 @router.message(Command("topics"))
 async def cmd_topics(message: Message) -> None:
-    """Обработчик команды /topics.
-
-    Показывает список всех тем с разбивкой по типам.
-    """
-    async with get_session_maker()() as session:
-        analytics_repo = AnalyticsRepository(session)
-        topics, _ = await analytics_repo.get_topics_summary()
+    client = get_client()
+    try:
+        topics = await client.get_topics_summary()
+    except BotAPIError:
+        await message.answer("Ошибка при получении тем. Попробуйте позже.")
+        return
 
     result = await format_topics_message(topics)
     await message.answer(f"Все темы:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -294,13 +239,12 @@ async def cmd_topics(message: Message) -> None:
 
 @router.message(Command("topics_praise"))
 async def cmd_topic_praises(message: Message) -> None:
-    """Обработчик команды /topic_praises.
-
-    Показывает темы только из похвалы.
-    """
-    async with get_session_maker()() as session:
-        analytics_repo = AnalyticsRepository(session)
-        topics, _ = await analytics_repo.get_topics_by_chunk_type("praise")
+    client = get_client()
+    try:
+        topics = await client.get_topics_summary(type=["praise"])
+    except BotAPIError:
+        await message.answer("Ошибка при получении тем. Попробуйте позже.")
+        return
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в похвале:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -308,13 +252,12 @@ async def cmd_topic_praises(message: Message) -> None:
 
 @router.message(Command("topics_problem"))
 async def cmd_topic_problems(message: Message) -> None:
-    """Обработчик команды /topic_problems.
-
-    Показывает темы только из проблем.
-    """
-    async with get_session_maker()() as session:
-        analytics_repo = AnalyticsRepository(session)
-        topics, _ = await analytics_repo.get_topics_by_chunk_type("problem")
+    client = get_client()
+    try:
+        topics = await client.get_topics_summary(type=["problem"])
+    except BotAPIError:
+        await message.answer("Ошибка при получении тем. Попробуйте позже.")
+        return
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в проблемах:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -322,13 +265,12 @@ async def cmd_topic_problems(message: Message) -> None:
 
 @router.message(Command("topics_proposal"))
 async def cmd_topic_proposals(message: Message) -> None:
-    """Обработчик команды /topic_proposals.
-
-    Показывает темы только из предложений.
-    """
-    async with get_session_maker()() as session:
-        analytics_repo = AnalyticsRepository(session)
-        topics, _ = await analytics_repo.get_topics_by_chunk_type("proposal")
+    client = get_client()
+    try:
+        topics = await client.get_topics_summary(type=["proposal"])
+    except BotAPIError:
+        await message.answer("Ошибка при получении тем. Попробуйте позже.")
+        return
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в предложениях:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -336,13 +278,12 @@ async def cmd_topic_proposals(message: Message) -> None:
 
 @router.message(Command("topics_solution"))
 async def cmd_topic_solutions(message: Message) -> None:
-    """Обработчик команды /topic_solutions.
-
-    Показывает темы только из решений.
-    """
-    async with get_session_maker()() as session:
-        analytics_repo = AnalyticsRepository(session)
-        topics, _ = await analytics_repo.get_topics_by_chunk_type("solution")
+    client = get_client()
+    try:
+        topics = await client.get_topics_summary(type=["solution"])
+    except BotAPIError:
+        await message.answer("Ошибка при получении тем. Попробуйте позже.")
+        return
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -350,13 +291,12 @@ async def cmd_topic_solutions(message: Message) -> None:
 
 @router.message(Command("topics_vibe"))
 async def cmd_topic_vibes(message: Message) -> None:
-    """Обработчик команды /topic_vibes.
-
-    Показывает темы только из вайбов.
-    """
-    async with get_session_maker()() as session:
-        analytics_repo = AnalyticsRepository(session)
-        topics, _ = await analytics_repo.get_topics_by_chunk_type("vibe")
+    client = get_client()
+    try:
+        topics = await client.get_topics_summary(type=["vibe"])
+    except BotAPIError:
+        await message.answer("Ошибка при получении тем. Попробуйте позже.")
+        return
 
     result = await format_topics_message(topics, include_sentiment=True)
     await message.answer(f"Темы в вайбах:\n\n{result}", parse_mode=ParseMode.HTML)
@@ -369,18 +309,6 @@ async def format_topic_details_message(
     total_count: int = 0,
     unique_feedbacks: int = 0,
 ) -> str:
-    """Форматирует детали темы для вывода в боте.
-
-    Args:
-        topic_name: Название темы.
-        chunks: Список чанков с данными.
-        chunk_type: Тип чанка (если есть фильтр).
-        total_count: Общее количество чанков.
-        unique_feedbacks: Количество уникальных отзывов.
-
-    Returns:
-        Отформатированная строка для вывода.
-    """
     if not chunks:
         return f"Тема «{topic_name}» не найдена."
 
@@ -444,15 +372,6 @@ async def format_topic_details_message(
 
 @router.message(F.text.regexp(r"^/topic\s+(.+)$", flags=re.IGNORECASE))
 async def cmd_topic(message: Message) -> None:
-    """Обработчик команды /topic <название> [тип].
-
-    Показывает детали конкретной темы.
-    Формат: /topic <название> [тип]
-    Примеры:
-        /topic еда
-        /topic еда похвала
-        /topic организация проблема
-    """
     match = re.match(r"^/topic\s+(.+)$", message.text, flags=re.IGNORECASE)
     if not match:
         return
@@ -464,16 +383,18 @@ async def cmd_topic(message: Message) -> None:
     if chunk_type:
         chunk_type = _map_chunk_type(chunk_type)
 
-    async with get_session_maker()() as session:
-        analytics_repo = AnalyticsRepository(session)
-        topic_data = await analytics_repo.get_topic_details(
+    client = get_client()
+    try:
+        topic_data = await client.get_chunks_by_topic(
             topic_name=topic_name,
             chunk_type=chunk_type,
             limit=10000,
-            offset=0,
         )
+    except BotAPIError:
+        await message.answer("Ошибка при получении данных темы. Попробуйте позже.")
+        return
 
-    if not topic_data or not topic_data.get("chunks"):
+    if not topic_data.get("chunks"):
         await message.answer(f"Тема «{topic_name}» не найдена.")
         return
 
@@ -481,27 +402,54 @@ async def cmd_topic(message: Message) -> None:
         topic_name=topic_name,
         chunks=topic_data["chunks"],
         chunk_type=chunk_type,
-        total_count=topic_data["total_chunks"],
+        total_count=topic_data["total_count"],
         unique_feedbacks=topic_data["unique_feedbacks"],
     )
     await send_long_message(message, result)
 
 
-def get_bot() -> Bot:
-    """
-    Создает и возвращает экземпляр Telegram бота.
+@router.message(Command("search"))
+async def cmd_search(message: Message) -> None:
+    text = message.text or ""
+    parts = text.split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        await message.answer("Формат: /search <запрос>\nНапример: /search дороги")
+        return
 
-    Returns:
-        Bot: Настроенный экземпляр бота.
-    """
+    query = parts[1].strip()
+    client = get_client()
+
+    try:
+        data = await client.search(query, limit=10)
+    except BotAPIError:
+        await message.answer("Ошибка при поиске. Попробуйте позже.")
+        return
+
+    items = data.get("items", [])
+    total_count = data.get("total_count", 0)
+
+    if not items:
+        await message.answer(f"По запросу «{query}» ничего не найдено.")
+        return
+
+    lines = [f"Результаты поиска по «{escape_html(query)}»: <b>{total_count}</b>", ""]
+    for item in items[:10]:
+        sentiment = item.get("sentiment", 0)
+        scale = render_scale(sentiment)
+        chunk_type = item.get("chunk_type", "")
+        emoji = get_app_settings().emojis.get(chunk_type, "")
+        feedback_id = item.get("feedback_id", "")
+        text = item.get("text", "")
+        lines.append(f"{scale} {emoji} /feedback_{feedback_id}")
+        lines.append(f"{escape_html(text[:200])}{'...' if len(text) > 200 else ''}")
+        lines.append("")
+
+    await send_long_message(message, "\n".join(lines))
+
+
+def get_bot() -> Bot:
     return Bot(token=settings.telegram_bot_token)
 
 
 def get_router() -> Router:
-    """
-    Возвращает роутер с зарегистрированными обработчиками.
-
-    Returns:
-        Router: Настроенный роутер.
-    """
     return router
