@@ -354,6 +354,7 @@ export default function TopicsPage() {
                       total={chunksQuery.data.total_count}
                       page={chunksPage}
                       per_page={CHUNKS_PER_PAGE}
+                      paramName="chunk_page"
                     />
                   )}
                 </>

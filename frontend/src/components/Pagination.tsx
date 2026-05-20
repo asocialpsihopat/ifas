@@ -4,6 +4,7 @@ interface PaginationProps {
   total: number;
   page: number;
   per_page: number;
+  paramName?: string;
 }
 
 function getPageNumbers(currentPage: number, totalPages: number): (number | string)[] {
@@ -39,7 +40,7 @@ function getPageNumbers(currentPage: number, totalPages: number): (number | stri
   return pages;
 }
 
-export default function Pagination({ total, page, per_page }: PaginationProps) {
+export default function Pagination({ total, page, per_page, paramName = 'page' }: PaginationProps) {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const totalPages = Math.ceil(total / per_page);
@@ -48,7 +49,7 @@ export default function Pagination({ total, page, per_page }: PaginationProps) {
 
   const handlePageChange = (newPage: number) => {
     const newParams = new URLSearchParams(searchParams);
-    newParams.set('page', String(newPage));
+    newParams.set(paramName, String(newPage));
     setSearchParams(newParams);
   };
 

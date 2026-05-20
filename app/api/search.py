@@ -31,7 +31,7 @@ class SearchResponse(BaseModel):
 async def search(
     request: Request,
     q: str = Query(..., description="Поисковый запрос"),
-    type: str | None = Query(None, description="Тип чанка (фильтр)"),
+    type: list[str] | None = Query(None, description="Типы чанков (фильтр)"),
     sentiment_min: float | None = Query(None, ge=-1, le=1, description="Мин. сентимент"),
     sentiment_max: float | None = Query(None, ge=-1, le=1, description="Макс. сентимент"),
     year: int | None = Query(None, description="Год отзыва"),
@@ -91,7 +91,7 @@ async def search(
 
         filters = {}
         if type:
-            filters["chunk_type"] = type
+            filters["chunk_types"] = type
         if sentiment_min is not None:
             filters["sentiment_min"] = sentiment_min
         if sentiment_max is not None:

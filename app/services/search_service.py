@@ -301,15 +301,10 @@ class SearchService:
         # 3.5. Реранкинг (если включен)
         if self.reranker and final_results:
             try:
-                RERANK_CANDIDATES = 30
-
-                candidates_to_rerank = final_results[:RERANK_CANDIDATES]
-                remaining = final_results[RERANK_CANDIDATES:]
-
                 texts = []
                 chunk_id_map: dict[int, int] = {}
 
-                for _rank, (chunk_id, _) in enumerate(candidates_to_rerank):
+                for _rank, (chunk_id, _) in enumerate(final_results):
                     chunk = await self.chunk_repository.get_by_id(chunk_id)
                     if chunk:
                         texts.append(chunk.text)
@@ -324,7 +319,7 @@ class SearchService:
                             orig_chunk_id = chunk_id_map[idx]
                             new_results.append((orig_chunk_id, new_score))
 
-                    final_results = new_results + remaining
+                    final_results = new_results
                     logger.info(
                         "reranking_applied",
                         query=query[:50],
@@ -462,10 +457,11 @@ class SearchService:
             return results
 
         year = filters.get("year")
+        chunk_types = filters.get("chunk_types")
         sentiment_min = filters.get("sentiment_min")
         sentiment_max = filters.get("sentiment_max")
 
-        if year is None and sentiment_min is None and sentiment_max is None:
+        if year is None and chunk_types is None and sentiment_min is None and sentiment_max is None:
             return results
 
         # Загружаем чанки для фильтрации
@@ -483,6 +479,9 @@ class SearchService:
                 continue
 
             if year is not None and chunk.feedback and chunk.feedback.year != year:
+                continue
+
+            if chunk_types is not None and chunk.chunk_type not in chunk_types:
                 continue
 
             if sentiment_min is not None and chunk.sentiment < sentiment_min:
