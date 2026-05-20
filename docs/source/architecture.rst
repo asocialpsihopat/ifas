@@ -39,28 +39,28 @@ C4 модель - это иерархическая система для виз
 
     graph TB
         subgraph "Insomnia Feedback Analysis System"
-            Bot[Telegram бот<br/>aiogram] -->|async| Rag[RAG сервис]
+            Bot[Telegram бот<br/>aiogram] -->|REST API| API[FastAPI<br/>REST API /api/v1]
             Admin[Веб-админка<br/>FastAPI] -->|async| Workers[Celery workers]
-            Rag -->|async| DB[(PostgreSQL<br/>+pgvector)]
+            API -->|async| DB[(PostgreSQL<br/>+pgvector)]
             Workers -->|async| DB
-            Rag -->|async| LLM[LLM API]
+            API -->|async| LLM[LLM API]
             Workers -->|async| LLM
-            Redis[(Redis)] -->|sessions| Bot
-            Redis -->|broker| Workers
+            Redis[(Redis)] -->|broker| Workers
         end
         
         style Bot fill:#9f9,stroke:#333
         style Admin fill:#9f9,stroke:#333
         style Workers fill:#9f9,stroke:#333
+        style API fill:#6cf,stroke:#333
         style DB fill:#ff9,stroke:#333
         style Redis fill:#ff9,stroke:#333
 
 **Компоненты:**
 
 1. **Telegram бот (aiogram)**
-   - Обрабатывает команды /help, /sources, /feedback_<id>
-   - Использует RAG для ответов на вопросы
-   - Хранит контекст разговора в Redis
+   - Обрабатывает команды /help, /topics, /feedback_<id>, /search
+   - Thin-клиент: все данные получает через REST API (/api/v1)
+   - Не имеет прямого доступа к БД или LLM
 
 2. **Веб-админка (FastAPI)**
    - HTTP Basic Auth для администраторов

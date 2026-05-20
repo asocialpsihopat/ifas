@@ -7,7 +7,7 @@
 import asyncio
 
 from aiogram import Dispatcher
-from aiogram.fsm.storage.redis import RedisStorage
+from aiogram.fsm.storage.memory import MemoryStorage
 
 from app.bot.handlers import get_bot, get_router
 from app.core.config import get_settings
@@ -35,19 +35,10 @@ async def main() -> None:
 
     # Создаем бота и диспетчер
     bot = get_bot()
-    dp = Dispatcher(storage=RedisStorage.from_url(settings.redis_url))
+    dp = Dispatcher(storage=MemoryStorage())
 
     # Регистрируем обработчики
     dp.include_router(get_router())
-
-    # Shutdown handler для закрытия соединений
-    async def on_shutdown(**kwargs) -> None:
-        from app.bot.handlers import get_conversation_context
-
-        await get_conversation_context().close()
-        logger.info("bot_shutdown_complete")
-
-    dp.shutdown.register(on_shutdown)
 
     logger.info("starting_bot")
 

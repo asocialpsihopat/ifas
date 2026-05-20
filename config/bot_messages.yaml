@@ -8,32 +8,29 @@ help:
 commands:
   - command: "/help"
     description: "показать эту справку"
-  - command: "/sources"
-    description: "показать источники последнего ответа"
   - command: "/feedback_<id>"
     description: "получить полный отзыв по ID"
   - command: "/topics"
     description: "показать все темы"
-  - command: "/topics_praises"
+  - command: "/topics_praise"
     description: "темы в похвале"
-  - command: "/topics_problems"
+  - command: "/topics_problem"
     description: "темы в проблемах"
-  - command: "/topics_vibes"
+  - command: "/topics_vibe"
     description: "темы в вайбах"
-  - command: "/topics_solutions"
+  - command: "/topics_solution"
     description: "темы в решениях"
-  - command: "/topics_proposals"
+  - command: "/topics_proposal"
     description: "темы в предложениях"
   - command: "/topic <название> [тип]"
     description: "детали темы"
+  - command: "/search <запрос>"
+    description: "поиск по отзывам"
 
 errors:
   feedback_not_found: "Отзыв с таким ID не найден."
-  no_sources: "Я ещё не отвечал на ваши вопросы."
   topic_not_found: "Тема не найдена."
   no_topics: "Нет данных"
-  llm_error: "Произошла ошибка при обработке запроса. Попробуйте позже."
-  balance_error: "У вас недостаточно средств для использования бота."
 
 legend:
   negative: "негатив"
@@ -44,6 +41,3 @@ legend:
   proposals: "предложение"
   solutions: "решение"
   vibe: "вайб"
-
-sentiment:
-  insufficient_data: "Извините, у меня недостаточно данных для ответа на этот вопрос."

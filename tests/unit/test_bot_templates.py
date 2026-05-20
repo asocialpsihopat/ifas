@@ -30,44 +30,6 @@ class TestGetBotMessages:
         templates._bot_messages = None
 
 
-class TestGetBotMessagesValue:
-    """Тесты функции get_bot_messages_value."""
-
-    def test_nested_path(self):
-        """Тест: доступ по вложенному пути."""
-        from app.bot.templates import get_bot_messages_value
-
-        with patch(
-            "app.bot.templates.get_bot_messages", return_value={"help": {"intro": "Привет"}}
-        ):
-            value = get_bot_messages_value("help.intro")
-            assert value == "Привет"
-
-    def test_missing_path_returns_default(self):
-        """Тест: отсутствующий путь возвращает default."""
-        from app.bot.templates import get_bot_messages_value
-
-        with patch("app.bot.templates.get_bot_messages", return_value={"help": {}}):
-            value = get_bot_messages_value("help.missing", default="N/A")
-            assert value == "N/A"
-
-    def test_non_dict_value_return_default(self):
-        """Тест: не-dict значение в пути возвращает default."""
-        from app.bot.templates import get_bot_messages_value
-
-        with patch("app.bot.templates.get_bot_messages", return_value={"key": "string"}):
-            value = get_bot_messages_value("key.subkey", default="N/A")
-            assert value == "N/A"
-
-    def test_empty_path(self):
-        """Тест: пустой путь возвращает default."""
-        from app.bot.templates import get_bot_messages_value
-
-        with patch("app.bot.templates.get_bot_messages", return_value={"key": "value"}):
-            value = get_bot_messages_value("", default="N/A")
-            assert value == "N/A"
-
-
 class TestRenderBotTemplate:
     """Тесты функции render_bot_template."""
 

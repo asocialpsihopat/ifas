@@ -23,19 +23,6 @@ def get_bot_messages() -> dict[str, Any]:
     return _bot_messages
 
 
-def get_bot_messages_value(path: str, default: str = "") -> str:
-    """Получает значение из конфига по пути (например, 'help.intro')."""
-    messages = get_bot_messages()
-    keys = path.split(".")
-    value = messages
-    for key in keys:
-        if isinstance(value, dict):
-            value = value.get(key)
-        else:
-            return default
-    return value if value else default
-
-
 env = Environment(
     loader=FileSystemLoader(TEMPLATES_DIR),
     autoescape=select_autoescape(["html", "xml"]),

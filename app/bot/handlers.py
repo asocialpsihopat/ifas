@@ -1,13 +1,11 @@
 """
-Обработчики команд и сообщений Telegram бота.
+Обработчики команд Telegram бота.
 
-Содержит все обработчики для команд бота (/help, /sources, /feedback_<id>)
-и обработчик вопросов пользователей через RAG.
+Содержит все обработчики для команд бота (/help, /topics, /feedback_<id>, /search).
 
 Variables:
     HELP_TEXT: Текст справки для пользователей.
     FEEDBACK_NOT_FOUND: Сообщение об отсутствии отзыва.
-    NO_SOURCES: Сообщение об отсутствии источников.
 """
 
 import re
@@ -15,24 +13,13 @@ import re
 from aiogram import Bot, F, Router
 from aiogram.enums import ParseMode
 from aiogram.filters import Command
-from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
-from app.bot.context import ConversationContext
 from app.bot.templates import get_bot_messages, render_bot_template
-from app.core import metrics as app_metrics
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
 from app.db.database import get_session_maker
-from app.db.repositories import AnalyticsRepository, ChunkRepository
-from app.llm.exceptions import (
-    LLMAuthenticationError,
-    LLMBalanceError,
-    LLMConnectionError,
-    LLMRateLimitError,
-    LLMServerError,
-)
-from app.utils.error_messages import get_error_message
+from app.db.repositories import AnalyticsRepository
 
 
 def escape_html(text: str) -> str:
@@ -56,54 +43,23 @@ router = Router()
 settings = get_settings()
 app_settings = get_app_settings()
 
-# Инициализируем сервисы (ленивая инициализация для тестируемости)
-_rag_service_instance = None
-_conversation_context_instance = None
-
-
-def get_rag_service():
-    """Возвращает экземпляр RagService с ленивой инициализацией."""
-    global _rag_service_instance  # noqa: PLW0603
-    if _rag_service_instance is None:
-        from app.services.rag import RagService
-
-        _rag_service_instance = RagService()
-    return _rag_service_instance
-
-
-def get_conversation_context():
-    """Возвращает экземпляр ConversationContext с ленивой инициализацией."""
-    global _conversation_context_instance  # noqa: PLW0603
-    if _conversation_context_instance is None:
-        _conversation_context_instance = ConversationContext(settings.redis_url)
-    return _conversation_context_instance
-
-
-# Обратная совместимость: при использовании в коде ниже заменить на вызов функций
-# Пример: answer = await get_rag_service().answer_question(...)
-
 # Загружаем сообщения из конфига
 _bot_messages = get_bot_messages()
 FEEDBACK_NOT_FOUND = _bot_messages["errors"]["feedback_not_found"]
-NO_SOURCES = _bot_messages["errors"]["no_sources"]
 
-# Маппинг названий типов чанков (рус/eng) → ключ для репозитория
-_CHUNK_TYPE_MAP = {
-    "похвала": "praises",
-    "praises": "praises",
-    "проблема": "problems",
-    "проблемы": "problems",
-    "problems": "problems",
-    "предложение": "proposals",
-    "предложения": "proposals",
-    "proposals": "proposals",
-    "решение": "solutions",
-    "решения": "solutions",
-    "solutions": "solutions",
-    "вайб": "vibe",
-    "вайбы": "vibe",
-    "vibe": "vibe",
-}
+# Обратный маппинг для определения ключа типа по русскому названию
+# Ключи в settings.chunk_type_names — это type_id, значения — русские названия
+def _map_chunk_type(user_input: str) -> str | None:
+    """Преобразует ввод пользователя в ключ типа чанка через настройки."""
+    chunk_type_names = get_app_settings().chunk_type_names
+    # Прямое совпадение с ключом
+    if user_input in chunk_type_names:
+        return user_input
+    # Обратный поиск по русскому названию
+    for type_id, name in chunk_type_names.items():
+        if name.lower() == user_input.lower():
+            return type_id
+    return None
 
 # Формируем HELP_TEXT из шаблона
 HELP_TEXT = render_bot_template(
@@ -138,49 +94,6 @@ async def cmd_help(message: Message) -> None:
         message: Входящее сообщение от пользователя.
     """
     await message.answer(HELP_TEXT)
-
-
-@router.message(Command("sources"))
-async def cmd_sources(message: Message) -> None:
-    """
-    Обработчик команды /sources.
-
-    Показывает ID отзывов, которые были использованы
-    в последнем ответе бота.
-
-    Args:
-        message: Входящее сообщение от пользователя.
-    """
-    user_id = message.from_user.id
-
-    # Получаем ID чанков из последнего ответа
-    sources = await get_conversation_context().get_last_sources(user_id)
-
-    if not sources:
-        await message.answer(NO_SOURCES)
-        return
-
-    # Получаем ID уникальных отзывов
-    feedback_ids: set = set()
-
-    async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-
-        for chunk_id in sources:
-            chunk = await chunk_repo.get_by_id(chunk_id)
-            if chunk:
-                feedback_ids.add(chunk.feedback_id)
-
-    if not feedback_ids:
-        await message.answer("Не удалось найти связанные отзывы.")
-        return
-
-    # Формируем ответ
-    response = "Источники последнего ответа:\n\n"
-    for fb_id in sorted(feedback_ids):
-        response += f"• /feedback_{fb_id}\n"
-
-    await message.answer(response)
 
 
 @router.message(F.text.regexp(r"^/feedback_(\d+)$"))
@@ -298,17 +211,13 @@ async def send_long_message(message: Message, text: str) -> None:
 async def format_topics_message(
     topics: list[dict],
     include_sentiment: bool = False,
-    show_scale: bool = True,
-    show_breakdown: bool = True,
     limit: int | None = None,
 ) -> str:
     """Форматирует список тем для вывода в боте.
 
     Args:
         topics: Список словарей с данными тем.
-        include_sentiment: Включать ли сентимент.
-        show_scale: Показывать ли шкалу.
-        show_breakdown: Показывать ли breakdown по типам чанков.
+        include_sentiment: Включать ли сентимент (иначе — шкала + разбивка).
         limit: Максимальное количество тем для отображения (по умолчанию из конфига).
 
     Returns:
@@ -336,15 +245,15 @@ async def format_topics_message(
     for topic in display_topics:
         topic_name = topic["topic"]
         total = topic.get("total", topic.get("count", 0))
-        topic_link = f"/topic {escape_html(topic_name)}"
 
-        if show_scale and include_sentiment:
+        if include_sentiment:
             sentiment = topic.get("median_sentiment", 0)
             scale = render_scale(sentiment)
             lines.append(f"{scale} <b>{total}</b> {escape_html(topic_name)}")
-        elif show_scale:
+        else:
             total_sentiment = topic.get("total_median_sentiment", 0)
             scale = render_scale(total_sentiment)
+            topic_link = f"/topic {escape_html(topic_name)}"
             lines.append(
                 f"{scale} <b>{total}</b> "
                 f"({emojis.get('praise', '👏')} {topic['praise']}; "
@@ -355,21 +264,16 @@ async def format_topics_message(
             )
             lines.append(f"{escape_html(topic_name)} {topic_link}")
             lines.append("")
-        elif show_breakdown and "praise" in topic:
-            lines.append(f"<b>{total}</b> {escape_html(topic_name)}")
-        else:
-            lines.append(f"<b>{total}</b> {escape_html(topic_name)}")
 
     if remaining > 0:
         lines.append("")
         lines.append(f"<i>... и ещё {remaining} тем</i>")
 
-    if show_scale:
-        lines.append("")
-        lines.append("Легенда: 🔴 негатив  ⚪ нейтрально  🟢 позитив")
-        lines.append(
-            f"         {emojis.get('praise', '👏')} похвала  {emojis.get('problem', '😡')} проблема  {emojis.get('proposal', '💡')} предложение  {emojis.get('solution', '💭')} решение  {emojis.get('vibe', '✨')} вайб"
-        )
+    lines.append("")
+    lines.append("Легенда: 🔴 негатив  ⚪ нейтрально  🟢 позитив")
+    lines.append(
+        f"         {emojis.get('praise', '👏')} похвала  {emojis.get('problem', '😡')} проблема  {emojis.get('proposal', '💡')} предложение  {emojis.get('solution', '💭')} решение  {emojis.get('vibe', '✨')} вайб"
+    )
 
     return "\n".join(lines)
 
@@ -384,11 +288,11 @@ async def cmd_topics(message: Message) -> None:
         analytics_repo = AnalyticsRepository(session)
         topics, _ = await analytics_repo.get_topics_summary()
 
-    result = await format_topics_message(topics, show_scale=True, show_breakdown=True)
+    result = await format_topics_message(topics)
     await message.answer(f"Все темы:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
-@router.message(Command("topic_praises"))
+@router.message(Command("topics_praise"))
 async def cmd_topic_praises(message: Message) -> None:
     """Обработчик команды /topic_praises.
 
@@ -402,7 +306,7 @@ async def cmd_topic_praises(message: Message) -> None:
     await message.answer(f"Темы в похвале:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
-@router.message(Command("topic_problems"))
+@router.message(Command("topics_problem"))
 async def cmd_topic_problems(message: Message) -> None:
     """Обработчик команды /topic_problems.
 
@@ -416,7 +320,7 @@ async def cmd_topic_problems(message: Message) -> None:
     await message.answer(f"Темы в проблемах:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
-@router.message(Command("topic_proposals"))
+@router.message(Command("topics_proposal"))
 async def cmd_topic_proposals(message: Message) -> None:
     """Обработчик команды /topic_proposals.
 
@@ -430,7 +334,7 @@ async def cmd_topic_proposals(message: Message) -> None:
     await message.answer(f"Темы в предложениях:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
-@router.message(Command("topic_solutions"))
+@router.message(Command("topics_solution"))
 async def cmd_topic_solutions(message: Message) -> None:
     """Обработчик команды /topic_solutions.
 
@@ -444,7 +348,7 @@ async def cmd_topic_solutions(message: Message) -> None:
     await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
-@router.message(Command("topic_vibes"))
+@router.message(Command("topics_vibe"))
 async def cmd_topic_vibes(message: Message) -> None:
     """Обработчик команды /topic_vibes.
 
@@ -557,8 +461,8 @@ async def cmd_topic(message: Message) -> None:
     topic_name = args[0]
     chunk_type = args[1] if len(args) > 1 else None
 
-    if chunk_type and chunk_type in _CHUNK_TYPE_MAP:
-        chunk_type = _CHUNK_TYPE_MAP[chunk_type]
+    if chunk_type:
+        chunk_type = _map_chunk_type(chunk_type)
 
     async with get_session_maker()() as session:
         analytics_repo = AnalyticsRepository(session)
@@ -581,105 +485,6 @@ async def cmd_topic(message: Message) -> None:
         unique_feedbacks=topic_data["unique_feedbacks"],
     )
     await send_long_message(message, result)
-
-
-@router.message(F.text.regexp(r"^/topic_(\S+)(?:\s+(\w+))?$", flags=re.IGNORECASE))
-async def cmd_topic_legacy(message: Message) -> None:
-    """Обработчик устаревшей команды /topic_<название> (с подчёркиванием).
-
-    Перенаправляет на /topic <название> — просто удаляет символ подчёркивания
-    и заменяет его пробелом.
-
-    Deprecated: будет удалён после миграции всех пользователей.
-    """
-    match = re.match(r"^/topic_(\S+)(?:\s+(\w+))?$", message.text, flags=re.IGNORECASE)
-    if not match:
-        return
-    topic_name = match.group(1).replace("_", " ")
-    chunk_type = match.group(2)
-    new_text = f"/topic {topic_name}"
-    if chunk_type:
-        new_text += f" {chunk_type}"
-    message.text = new_text
-    await cmd_topic(message)
-
-
-@router.message()
-async def handle_question(message: Message, state: FSMContext) -> None:
-    """
-    Обработчик текстовых сообщений (вопросов пользователя).
-
-    Использует RAG для поиска релевантных чанков
-    и генерации ответа через LLM.
-
-    Args:
-        message: Входящее сообщение от пользователя.
-        state: Состояние FSM.
-    """
-    # Игнорируем команды
-    if message.text and message.text.startswith("/"):
-        return
-
-    user_id = message.from_user.id
-    question = message.text
-
-    logger.info("user_question", user_id=user_id, question=question)
-
-    # Получаем историю разговора
-    history = await get_conversation_context().get_history(user_id)
-
-    try:
-        # Получаем ответ через RAG
-        answer, chunk_ids = await get_rag_service().answer_question(
-            question=question,
-            conversation_history=history,
-        )
-
-        # Сохраняем в историю
-        await get_conversation_context().add_message(user_id, question, answer)
-        # Сохраняем источники
-        await get_conversation_context().set_last_sources(user_id, chunk_ids)
-
-        # Отправляем ответ
-        await message.answer(answer)
-
-        logger.info("answer_sent", user_id=user_id, chunk_count=len(chunk_ids))
-
-    except LLMBalanceError:
-        error_message = get_error_message("llm", "balance_error")
-        await message.answer(error_message)
-        logger.warning("llm_balance_error", user_id=user_id)
-        app_metrics.increment_llm_error("balance")
-
-    except LLMRateLimitError:
-        error_message = get_error_message("llm", "rate_limit_error")
-        await message.answer(error_message)
-        logger.warning("llm_rate_limit_error", user_id=user_id)
-        app_metrics.increment_llm_error("rate_limit")
-
-    except LLMAuthenticationError:
-        error_message = get_error_message("llm", "auth_error")
-        await message.answer(error_message)
-        logger.error("llm_auth_error", user_id=user_id)
-        app_metrics.increment_llm_error("auth")
-
-    except LLMServerError:
-        error_message = get_error_message("llm", "server_error")
-        await message.answer(error_message)
-        logger.error("llm_server_error", user_id=user_id)
-        app_metrics.increment_llm_error("server")
-
-    except LLMConnectionError:
-        error_message = get_error_message("llm", "connection_error")
-        await message.answer(error_message)
-        logger.error("llm_connection_error", user_id=user_id)
-        app_metrics.increment_llm_error("connection")
-
-    except Exception as e:
-        error_message = get_error_message("llm", "generic_error")
-        await message.answer(error_message)
-        logger.error("answer_error", user_id=user_id, error=str(e))
-        app_metrics.increment_llm_error("other")
 
 
 def get_bot() -> Bot:

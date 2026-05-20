@@ -1,14 +1,8 @@
 # Minimal dependencies for bot (Telegram)
 aiogram==3.27.0
-redis==5.2.1
 pydantic==2.10.6
 pydantic-settings==2.7.1
 structlog==25.1.0
 pyyaml>=6.0.0
 jinja2==3.1.5
-openai>=1.69.0,<2.0.0
 prometheus_client>=0.21.0
-# Database access (shared models with app/worker)
-sqlalchemy[asyncio]==2.0.36
-asyncpg==0.30.0
-pgvector>=0.3.1
