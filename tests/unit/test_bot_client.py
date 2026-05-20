@@ -355,7 +355,7 @@ class TestBotAPIClientGetChunksByTopic:
             await client.get_chunks_by_topic(topic_name="еда", chunk_type="praise")
 
         mock_request.assert_called_once_with(
-            "GET", "/chunks/by-topic", params={"topics": "еда", "per_page": 10000, "type": ["praise"]}
+            "GET", "/chunks/by-topic", params={"topics": "еда", "per_page": 100, "type": ["praise"]}
         )
 
     @pytest.mark.asyncio

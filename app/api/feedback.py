@@ -167,7 +167,7 @@ async def list_feedbacks(
     sentiment_min: float | None = Query(None, ge=-1, le=1, description="Мин. общий сентимент"),
     sentiment_max: float | None = Query(None, ge=-1, le=1, description="Макс. общий сентимент"),
     page: int = Query(1, ge=1, description="Номер страницы"),
-    per_page: int = Query(50, ge=1, le=100, description="Количество на страницу"),
+    per_page: int = Query(50, ge=1, description="Количество на страницу"),
     sort_by: str = Query("answered_at", description="Поле для сортировки"),
     sort_order: Literal["asc", "desc"] = Query("desc", description="Направление сортировки"),
     session: AsyncSession = Depends(get_db),
@@ -196,6 +196,7 @@ async def list_feedbacks(
         FeedbacksListResponse: Список отзывов с пагинацией.
     """
     try:
+        per_page = min(per_page, 100)
         # Валидация
         type = _validate_type(type)
         sort_by = _validate_sort_by(sort_by)
@@ -404,6 +405,7 @@ class ConfigResponse(BaseModel):
     chunk_type_names: dict[str, str]
     chunk_type_emojis: dict[str, str]
     default_year: int
+    cloud_display_limit: int
 
 
 @router.get("/config", response_model=ConfigResponse)
@@ -442,6 +444,7 @@ async def get_config() -> ConfigResponse:
             },
             chunk_type_emojis=chunk_type_emojis,
             default_year=app_settings.default_year,
+            cloud_display_limit=app_settings.cloud_display_limit,
         )
     except Exception as e:
         logger.error("config_failed", error=str(e))
@@ -505,6 +508,7 @@ async def get_topics_cloud(
                 year=year,
                 sentiment_min=sentiment_min,
                 sentiment_max=sentiment_max,
+                types=validated_types,
             )
 
         filtered_topics = []

@@ -65,7 +65,7 @@ async def get_chunks_by_topic(
     sort_by: str = Query("sentiment", description="Поле сортировки: sentiment, answered_at"),
     sort_order: str = Query("asc", description="Направление сортировки: asc, desc"),
     page: int = Query(1, ge=1, description="Номер страницы"),
-    per_page: int = Query(20, ge=1, le=100, description="Количество на странице"),
+    per_page: int = Query(20, ge=1, description="Количество на странице"),
     session: AsyncSession = Depends(get_db),
 ) -> ChunksByTopicResponse:
     """
@@ -87,6 +87,7 @@ async def get_chunks_by_topic(
         ChunksByTopicResponse: Чанки с данными об ответах.
     """
     try:
+        per_page = min(per_page, 100)
         validated_types = _validate_type(type)
         offset = (page - 1) * per_page
 

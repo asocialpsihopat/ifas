@@ -301,11 +301,15 @@ class SearchService:
         # 3.5. Реранкинг (если включен)
         if self.reranker and final_results:
             try:
-                texts = []
-                chunk_id_map: dict[int, int] = {}  # idx_in_texts -> chunk_id
+                RERANK_CANDIDATES = 30
 
-                # Собираем тексты для реранкинга
-                for _rank, (chunk_id, _) in enumerate(final_results):
+                candidates_to_rerank = final_results[:RERANK_CANDIDATES]
+                remaining = final_results[RERANK_CANDIDATES:]
+
+                texts = []
+                chunk_id_map: dict[int, int] = {}
+
+                for _rank, (chunk_id, _) in enumerate(candidates_to_rerank):
                     chunk = await self.chunk_repository.get_by_id(chunk_id)
                     if chunk:
                         texts.append(chunk.text)
@@ -314,14 +318,13 @@ class SearchService:
                 if texts:
                     ranked = await self.reranker.rerank(query, texts)
 
-                    # Переупорядочиваем final_results согласно реранкеру
                     new_results = []
                     for idx, new_score in ranked:
                         if idx < len(texts):
                             orig_chunk_id = chunk_id_map[idx]
                             new_results.append((orig_chunk_id, new_score))
 
-                    final_results = new_results
+                    final_results = new_results + remaining
                     logger.info(
                         "reranking_applied",
                         query=query[:50],
@@ -329,7 +332,6 @@ class SearchService:
                     )
             except Exception as e:
                 logger.error("reranking_failed", error=str(e))
-                # Graceful degradation - продолжаем без реранкинга
 
         # 3.6. Knee detection (определение порога релевантности)
         cutoff_index = None

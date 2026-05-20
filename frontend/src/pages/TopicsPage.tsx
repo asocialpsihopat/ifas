@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { getTopicsCloud } from '../api/feedbacks';
 import { getChunksByTopic } from '../api/topics';
@@ -13,7 +13,6 @@ import { ChunkCard } from '../components/ChunkCard';
 import { ChunkSortControls } from '../components/ChunkSortControls';
 import Pagination from '../components/Pagination';
 
-const CLOUD_DISPLAY_LIMIT = 50;
 const FETCH_LIMIT = 10000;
 const CHUNKS_PER_PAGE = 20;
 
@@ -77,10 +76,12 @@ export default function TopicsPage() {
     enabled: hasSelectedTags,
   });
 
+  const cloudDisplayLimit = config.cloud_display_limit;
+
   const topicsForCloud = useMemo(() => {
     if (!cloudQuery.data?.topics) return [];
-    return cloudQuery.data.topics.slice(0, CLOUD_DISPLAY_LIMIT);
-  }, [cloudQuery.data]);
+    return cloudQuery.data.topics.slice(0, cloudDisplayLimit);
+  }, [cloudQuery.data, cloudDisplayLimit]);
 
   const topicsForTable = useMemo(() => {
     return cloudQuery.data?.topics ?? [];
@@ -320,7 +321,19 @@ export default function TopicsPage() {
                 <>
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     {Array.from(groupedChunks.entries()).map(([fbId, chunks]) => (
-                      <div key={fbId} className="space-y-2">
+                      <div
+                        key={fbId}
+                        className="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-2"
+                      >
+                        <div className="text-xs text-gray-400 font-medium mb-1">
+                          Отзыв{' '}
+                          <Link
+                            to={`/feedback/${fbId}`}
+                            className="text-blue-500 hover:underline"
+                          >
+                            #{fbId}
+                          </Link>
+                        </div>
                         {chunks.map((chunk) => (
                           <ChunkCard
                             key={chunk.id}

@@ -65,7 +65,7 @@ class DiTyReranker(BaseReranker):
         self.model_name = model_name
         self.max_length = max_length
         self.device = device
-        self.timeout = 120.0
+        self.timeout = 30.0
 
         # Env-driven config: env → settings.yaml → defaults
         # get_app_settings() is mocked in conftest.py; isinstance check

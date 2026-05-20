@@ -6,6 +6,7 @@ app:
   port: 8000
   display_timezone: "Europe/Moscow"
   default_year: 2025
+  cloud_display_limit: 100
 
 database:
   pool_size: 10

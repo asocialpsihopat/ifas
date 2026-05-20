@@ -14,6 +14,7 @@ const FALLBACK: ConfigResponse = {
   chunk_type_names: {},
   chunk_type_emojis: {},
   default_year: 2025,
+  cloud_display_limit: 100,
 };
 
 function normalizeConfig(apiConfig: ConfigResponse): ConfigResponse {
@@ -26,6 +27,7 @@ function normalizeConfig(apiConfig: ConfigResponse): ConfigResponse {
     chunk_type_names: apiConfig.chunk_type_names,
     chunk_type_emojis: apiConfig.chunk_type_emojis,
     default_year: apiConfig.default_year ?? FALLBACK.default_year,
+    cloud_display_limit: apiConfig.cloud_display_limit ?? FALLBACK.cloud_display_limit,
   };
 }
 

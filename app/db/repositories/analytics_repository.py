@@ -71,6 +71,7 @@ class AnalyticsRepository:
         year: int | None = None,
         sentiment_min: float | None = None,
         sentiment_max: float | None = None,
+        types: list[str] | None = None,
     ) -> tuple[list[dict], int]:
         """
         Получает сводку по всем темам.
@@ -83,6 +84,7 @@ class AnalyticsRepository:
             year: Фильтр по году (опционально).
             sentiment_min: Минимальный сентимент (опционально).
             sentiment_max: Максимальный сентимент (опционально).
+            types: Фильтр по типам чанков (опционально).
 
         Returns:
             tuple[list[dict], int]: Список тем с агрегированными данными и общее количество уникальных тем.
@@ -107,6 +109,8 @@ class AnalyticsRepository:
                 filters.append(Chunk.sentiment >= sentiment_min)
             if sentiment_max is not None:
                 filters.append(Chunk.sentiment <= sentiment_max)
+            if types is not None:
+                filters.append(Chunk.chunk_type.in_(types))
 
             topic_chunk_join = (
                 select(

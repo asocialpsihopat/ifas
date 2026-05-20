@@ -197,7 +197,7 @@ class BotAPIClient:
             dict с ключами total_count, chunks, unique_feedbacks.
             chunks — список чанков в формате, ожидаемом format_topic_details_message.
         """
-        params: dict[str, Any] = {"topics": topic_name, "per_page": limit}
+        params: dict[str, Any] = {"topics": topic_name, "per_page": min(limit, 100)}
         if chunk_type:
             params["type"] = [chunk_type]
 

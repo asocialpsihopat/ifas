@@ -229,6 +229,11 @@ class AppSettings:
         return int(self.app.get("default_year", 2025))  # type: ignore[return-value]
 
     @property
+    def cloud_display_limit(self) -> int:
+        """Возвращает лимит тем для облака тегов."""
+        return int(self.app.get("cloud_display_limit", 100))  # type: ignore[return-value]
+
+    @property
     def database(self) -> dict[str, Any]:
         """Возвращает настройки базы данных."""
         return self._data.get("database", {})  # type: ignore[no-any-return]  # TODO: типизировать DatabaseSettings
