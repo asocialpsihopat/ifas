@@ -107,15 +107,17 @@ async def search(
             filters=filters,
         )
 
-        # Auto cutoff логика
+        # Auto cutoff до пагинации (иначе на странице 2+ будет пусто)
         cutoff_index = result.cutoff_index
-        items = result.items[offset : offset + limit]
+        all_items = result.items
         total_count = result.total_count
 
         if auto_cutoff and cutoff_index is not None:
             cutoff_limit = cutoff_index + 1
-            items = items[:cutoff_limit]
+            all_items = all_items[:cutoff_limit]
             total_count = cutoff_limit
+
+        items = all_items[offset : offset + limit]
 
         return SearchResponse(
             total_count=total_count,

@@ -33,6 +33,11 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
+# In-memory кэш результатов поиска: {cache_key: (results, cutoff_index, timestamp)}
+_search_cache: dict[str, tuple[list[tuple[int, float]], int | None, float]] = {}
+_SEARCH_CACHE_TTL = 300  # 5 минут
+
+
 def _get_rrf_k() -> int:
     """Получает параметр k для RRF из конфига."""
     return get_app_settings().embedding.get("rrf_k", 60)
@@ -212,7 +217,11 @@ class SearchService:
 
         return selected
 
-    async def search(
+    def _make_cache_key(self, query: str, filters: dict) -> str:
+        """Создаёт ключ кэша на основе запроса и фильтров."""
+        return f"{query}::{sorted(filters.items())}"
+
+    async def search(  # noqa: PLR0912, PLR0915
         self,
         query: str,
         session: AsyncSession,
@@ -237,20 +246,35 @@ class SearchService:
         logger.info("hybrid_search_started", query=query[:50], mode=mode)
 
         filters = filters or {}
+        cache_key = self._make_cache_key(query, filters)
+        now = time.monotonic()
 
-        # 1. Векторный поиск
+        # Проверяем кэш
+        cached = _search_cache.get(cache_key)
+        if cached is not None and (now - cached[2]) < _SEARCH_CACHE_TTL:
+            cached_results, cached_cutoff, _ = cached
+            logger.info("search_cache_hit", query=query[:50], results=len(cached_results))
+            return await self._build_response(cached_results, cached_cutoff, query, session, top_k, start_time)
+
+        # 1. Векторный поиск с фильтрами в SQL
         embedding = await self.embedding_service.embed_text(query)
         vector_results: list[tuple[int, float]] = []
 
         if embedding:
             candidates = await self.chunk_repository.search_by_embedding_with_scores(
-                embedding, top_k=500
+                embedding,
+                top_k=500,
+                chunk_types=filters.get("chunk_types"),
+                year=filters.get("year"),
+                sentiment_min=filters.get("sentiment_min"),
+                sentiment_max=filters.get("sentiment_max"),
             )
             vector_results = [(c.id, score) for c, score in candidates]
 
-        # 2. BM25 поиск
+        # 2. BM25 поиск + ранняя фильтрация
         query_lemma = await self._lemmatize(query)
         bm25_results = self.bm25_index.search(query_lemma, top_k=500)
+        bm25_results = await self._filter_bm25_results(bm25_results, filters, session)
 
         # 3. RRF объединение
         mmr_config = self._get_mmr_config()
@@ -267,8 +291,6 @@ class SearchService:
         length_bonus_time_ms = 0
 
         if mmr_enabled:
-            # Двухпроходная схема: сначала preselection, затем MMR
-            # Шаг 1: бонус длины для preselection_top кандидатов
             length_start = time.time()
             final_results = await self._apply_length_bonus(
                 final_results,
@@ -277,7 +299,6 @@ class SearchService:
             )
             length_bonus_time_ms = round((time.time() - length_start) * 1000)
 
-            # Шаг 2: MMR с top_k из preselection
             mmr_start = time.time()
             final_results = await self._apply_mmr(
                 final_results,
@@ -298,17 +319,19 @@ class SearchService:
                 mmr_ms=mmr_time_ms,
             )
 
-        # 3.5. Реранкинг (если включен)
+        # 3.5. Реранкинг (если включен) — исправлен N+1 через batch get_texts_batch
         if self.reranker and final_results:
             try:
-                texts = []
+                chunk_ids_rerank = [cid for cid, _ in final_results]
+                texts_map = await self.chunk_repository.get_texts_batch(chunk_ids_rerank)
+                texts: list[str] = []
                 chunk_id_map: dict[int, int] = {}
 
-                for _rank, (chunk_id, _) in enumerate(final_results):
-                    chunk = await self.chunk_repository.get_by_id(chunk_id)
-                    if chunk:
-                        texts.append(chunk.text)
-                        chunk_id_map[len(texts) - 1] = chunk_id
+                for _idx, cid in enumerate(chunk_ids_rerank):
+                    text = texts_map.get(cid)
+                    if text:
+                        texts.append(text)
+                        chunk_id_map[len(texts) - 1] = cid
 
                 if texts:
                     ranked = await self.reranker.rerank(query, texts)
@@ -336,15 +359,15 @@ class SearchService:
             except Exception as e:
                 logger.error("reranking_failed", error=str(e))
 
-        # 3.6. Knee detection (определение порога релевантности)
+        # 3.6. Knee detection на всём списке (до фильтрации)
         cutoff_index = None
         if final_results:
-            scores = [score for _, score in final_results[:top_k]]
+            scores = [score for _, score in final_results]
             knee_config = get_app_settings().reranker.get("knee", {})
             sensitivity = knee_config.get("sensitivity", 0.5)
             early_bias = knee_config.get("early_bias", 0.3)
             cutoff_index = find_knee_point(scores, sensitivity=sensitivity, early_bias=early_bias)
-            if cutoff_index:
+            if cutoff_index is not None:
                 logger.info(
                     "knee_detected",
                     query=query[:50],
@@ -353,26 +376,46 @@ class SearchService:
                     early_bias=early_bias,
                 )
 
-        # 4. Применяем фильтры
-        final_results = await self._apply_filters(final_results, filters, session)
+        # Сохраняем в кэш
+        _search_cache[cache_key] = (list(final_results), cutoff_index, now)
 
-        # 5. Формируем ответ
+        return await self._build_response(final_results, cutoff_index, query, session, top_k, start_time)
+
+    async def _build_response(
+        self,
+        final_results: list[tuple[int, float]],
+        cutoff_index: int | None,
+        query: str,
+        session: AsyncSession,
+        top_k: int,
+        start_time: float,
+    ) -> SearchResult:
+        """Формирует ответ поиска с batch-загрузкой данных."""
         total = len(final_results)
-        items = []
+        items: list[dict] = []
+
+        if not final_results:
+            elapsed = round(time.time() - start_time, 2)
+            logger.info("hybrid_search_completed", query=query[:50], total=0, returned=0, duration_seconds=elapsed)
+            return SearchResult(total_count=0, items=[], cutoff_index=cutoff_index)
+
+        chunk_ids = [cid for cid, _ in final_results[:top_k]]
+        chunks = await self.chunk_repository.get_by_ids(chunk_ids)
+        chunk_map = {c.id: c for c in chunks}
 
         topic_repo = ChunkTopicRepository(session)
+        topics_map = await topic_repo.get_by_chunk_ids(chunk_ids)
 
         for chunk_id, score in final_results[:top_k]:
-            chunk = await self.chunk_repository.get_by_id(chunk_id)
+            chunk = chunk_map.get(chunk_id)
             if chunk:
-                topics = await topic_repo.get_by_chunk_id(chunk_id)
                 items.append(
                     {
                         "id": chunk.id,
                         "text": chunk.text,
                         "chunk_type": chunk.chunk_type,
                         "sentiment": chunk.sentiment,
-                        "topics": topics,
+                        "topics": topics_map.get(chunk_id, []),
                         "feedback_id": chunk.feedback_id,
                         "score": score,
                     }
@@ -388,6 +431,44 @@ class SearchService:
         )
 
         return SearchResult(total_count=total, items=items, cutoff_index=cutoff_index)
+
+    async def _filter_bm25_results(
+        self,
+        bm25_results: list[tuple[int, float]],
+        filters: dict,
+        session: AsyncSession,
+    ) -> list[tuple[int, float]]:
+        """Применяет фильтры к BM25 результатам до RRF."""
+        if not filters or not bm25_results:
+            return bm25_results
+
+        year = filters.get("year")
+        chunk_types = filters.get("chunk_types")
+        sentiment_min = filters.get("sentiment_min")
+        sentiment_max = filters.get("sentiment_max")
+
+        if year is None and chunk_types is None and sentiment_min is None and sentiment_max is None:
+            return bm25_results
+
+        chunk_ids = [cid for cid, _ in bm25_results]
+        chunks = await self.chunk_repository.get_by_ids(chunk_ids)
+        chunk_map = {c.id: c for c in chunks}
+
+        filtered = []
+        for chunk_id, score in bm25_results:
+            chunk = chunk_map.get(chunk_id)
+            if not chunk:
+                continue
+            if year is not None and chunk.feedback and chunk.feedback.year != year:
+                continue
+            if chunk_types is not None and chunk.chunk_type not in chunk_types:
+                continue
+            if sentiment_min is not None and chunk.sentiment < sentiment_min:
+                continue
+            if sentiment_max is not None and chunk.sentiment > sentiment_max:
+                continue
+            filtered.append((chunk_id, score))
+        return filtered
 
     async def _lemmatize(self, text: str) -> str:
         """

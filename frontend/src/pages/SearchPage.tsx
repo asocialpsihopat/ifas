@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { searchChunks } from '../api/search';
 import { getFeedbackDetail } from '../api/feedbacks';
 import { useAppConfig } from '../hooks/useAppConfig';
@@ -219,6 +219,7 @@ export default function SearchPage() {
       mode: 'analytics',
     }),
     enabled: !!q,
+    placeholderData: keepPreviousData,
   });
 
   // Handle search submit

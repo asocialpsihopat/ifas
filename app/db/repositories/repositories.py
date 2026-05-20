@@ -647,6 +647,10 @@ class ChunkRepository:
         self,
         embedding: list[float],
         top_k: int = 10,
+        chunk_types: list[str] | None = None,
+        year: int | None = None,
+        sentiment_min: float | None = None,
+        sentiment_max: float | None = None,
     ) -> list[tuple[Chunk, float]]:
         """
         Выполняет векторный поиск чанков и возвращает их вместе со score.
@@ -657,6 +661,10 @@ class ChunkRepository:
         Args:
             embedding: Вектор для поиска.
             top_k: Количество результатов.
+            chunk_types: Фильтр по типам чанков (опционально).
+            year: Фильтр по году отзыва (опционально).
+            sentiment_min: Минимальный сентимент (опционально).
+            sentiment_max: Максимальный сентимент (опционально).
 
         Returns:
             list[tuple[Chunk, float]]: Найденные чанки с similarity score.
@@ -668,9 +676,19 @@ class ChunkRepository:
             query = (
                 select(Chunk, similarity.label("similarity"))
                 .where(Chunk.embedding.isnot(None))
-                .order_by(similarity.desc())
-                .limit(top_k)
             )
+
+            if chunk_types:
+                query = query.where(Chunk.chunk_type.in_(chunk_types))
+            if sentiment_min is not None:
+                query = query.where(Chunk.sentiment >= sentiment_min)
+            if sentiment_max is not None:
+                query = query.where(Chunk.sentiment <= sentiment_max)
+            if year is not None:
+                from app.db.models import Feedback
+                query = query.join(Feedback, Chunk.feedback_id == Feedback.id).where(Feedback.year == year)
+
+            query = query.order_by(similarity.desc()).limit(top_k)
 
             result = await self.session.execute(query)
             rows = result.all()

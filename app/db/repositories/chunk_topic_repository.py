@@ -44,6 +44,29 @@ class ChunkTopicRepository:
         result = await self.session.execute(stmt)
         return [row[0] for row in result.fetchall()]
 
+    async def get_by_chunk_ids(self, chunk_ids: list[int]) -> dict[int, list[str]]:
+        """Возвращает темы для списка чанков одним запросом.
+
+        Args:
+            chunk_ids: Список ID чанков.
+
+        Returns:
+            dict[int, list[str]]: {chunk_id: [topic_name, ...]}.
+        """
+        if not chunk_ids:
+            return {}
+        stmt = (
+            select(ChunkTopic.chunk_id, Topic.display_name)
+            .select_from(join(ChunkTopic, Topic, ChunkTopic.topic_id == Topic.id))
+            .where(ChunkTopic.chunk_id.in_(chunk_ids))
+        )
+        result = await self.session.execute(stmt)
+        rows = result.fetchall()
+        topics_map: dict[int, list[str]] = {}
+        for chunk_id, name in rows:
+            topics_map.setdefault(chunk_id, []).append(name)
+        return topics_map
+
     async def create_batch(self, topics_data: list[dict]) -> list[ChunkTopic]:
         """
         Создаёт несколько записей связей чанк-тема.
