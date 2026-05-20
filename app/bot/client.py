@@ -19,9 +19,18 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
+from prometheus_client import Counter, Histogram
 from structlog import get_logger
 
 logger = get_logger(__name__)
+
+bot_api_errors = Counter("bot_api_errors_total", "API errors from bot", ["endpoint", "error_type"])
+bot_api_duration = Histogram(
+    "bot_api_duration_seconds",
+    "API call duration",
+    ["endpoint"],
+    buckets=(0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0),
+)
 
 _client: BotAPIClient | None = None
 
@@ -64,24 +73,15 @@ class BotAPIClient:
         await self._client.aclose()
 
     async def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any] | list[Any]:
-        """Выполнить HTTP-запрос с retry на таймаут/connect error.
-
-        Args:
-            method: HTTP-метод (GET, POST и т.д.).
-            path: Путь относительно base_url (например, /feedbacks/1).
-            **kwargs: Дополнительные параметры для httpx.AsyncClient.request.
-
-        Returns:
-            Распарсенный JSON-ответ.
-
-        Raises:
-            BotAPIError: 404 — not_found, 422 — validation_error,
-                         502/503 — unavailable, 504 — timeout,
-                         иные — api_error.
-        """
+        """Выполнить HTTP-запрос с retry на таймаут/connect error."""
         url = f"{self._base_url}{path}"
         max_attempts = 3
         last_error: Exception | None = None
+        endpoint = path.split("?", maxsplit=1)[0].split("/")[1] if path.strip("/") else "unknown"
+
+        import time
+
+        start = time.monotonic()
 
         for attempt in range(max_attempts):
             try:
@@ -91,23 +91,33 @@ class BotAPIClient:
                 logger.warning("api_retry", url=url, attempt=attempt + 1, error=str(e))
                 if attempt < max_attempts - 1:
                     continue
+                bot_api_errors.labels(endpoint=endpoint, error_type="connection_error").inc()
+                bot_api_duration.labels(endpoint=endpoint).observe(time.monotonic() - start)
                 raise BotAPIError("connection_error", status_code=504) from e
 
             if response.status_code == 404:
+                bot_api_errors.labels(endpoint=endpoint, error_type="not_found").inc()
+                bot_api_duration.labels(endpoint=endpoint).observe(time.monotonic() - start)
                 raise BotAPIError("not_found", status_code=404)
             if response.status_code == 422:
+                bot_api_errors.labels(endpoint=endpoint, error_type="validation_error").inc()
+                bot_api_duration.labels(endpoint=endpoint).observe(time.monotonic() - start)
                 raise BotAPIError("validation_error", status_code=422, body=response.text)
             if response.status_code in (502, 503):
                 last_error = BotAPIError("unavailable", status_code=response.status_code, body=response.text)
                 logger.warning("api_retry", url=url, attempt=attempt + 1, status=response.status_code)
                 if attempt < max_attempts - 1:
                     continue
+                bot_api_errors.labels(endpoint=endpoint, error_type="unavailable").inc()
+                bot_api_duration.labels(endpoint=endpoint).observe(time.monotonic() - start)
                 raise last_error
 
             response.raise_for_status()
+            bot_api_duration.labels(endpoint=endpoint).observe(time.monotonic() - start)
             return response.json()
 
-        # Should not reach here
+        bot_api_errors.labels(endpoint=endpoint, error_type="unexpected").inc()
+        bot_api_duration.labels(endpoint=endpoint).observe(time.monotonic() - start)
         raise BotAPIError("unexpected")  # type: ignore[unreachable]
 
     async def get_feedback(self, feedback_id: int) -> dict[str, Any]:

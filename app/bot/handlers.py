@@ -14,11 +14,14 @@ from aiogram import Bot, F, Router
 from aiogram.enums import ParseMode
 from aiogram.filters import Command
 from aiogram.types import Message
+from prometheus_client import Counter
 
 from app.bot.client import BotAPIError, get_client
 from app.bot.templates import get_bot_messages, render_bot_template
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
+
+bot_commands = Counter("bot_commands_total", "Total bot commands", ["command"])
 
 
 def escape_html(text: str) -> str:
@@ -54,6 +57,7 @@ HELP_TEXT = render_bot_template(
 
 @router.message(Command("start"))
 async def cmd_start(message: Message) -> None:
+    bot_commands.labels(command="start").inc()
     await message.answer(
         "Привет! Я бот для анализа отзывов с фестиваля «Бессонница».\n\n" + HELP_TEXT
     )
@@ -61,6 +65,7 @@ async def cmd_start(message: Message) -> None:
 
 @router.message(Command("help"))
 async def cmd_help(message: Message) -> None:
+    bot_commands.labels(command="help").inc()
     await message.answer(HELP_TEXT)
 
 
@@ -69,6 +74,7 @@ async def cmd_feedback_underscore(message: Message) -> None:
     match = re.match(r"^/feedback_(\d+)$", message.text)
     if not match:
         return
+    bot_commands.labels(command="feedback").inc()
     await _handle_feedback(message, int(match.group(1)))
 
 
@@ -79,6 +85,7 @@ async def cmd_feedback_space(message: Message) -> None:
     if len(parts) < 2 or not parts[1].strip().isdigit():
         await message.answer("Формат: /feedback <ID>")
         return
+    bot_commands.labels(command="feedback").inc()
     await _handle_feedback(message, int(parts[1].strip()))
 
 
@@ -226,6 +233,7 @@ async def format_topics_message(
 
 @router.message(Command("topics"))
 async def cmd_topics(message: Message) -> None:
+    bot_commands.labels(command="topics").inc()
     client = get_client()
     try:
         topics = await client.get_topics_summary()
@@ -239,6 +247,7 @@ async def cmd_topics(message: Message) -> None:
 
 @router.message(Command("topics_praise"))
 async def cmd_topic_praises(message: Message) -> None:
+    bot_commands.labels(command="topics_praise").inc()
     client = get_client()
     try:
         topics = await client.get_topics_summary(type=["praise"])
@@ -252,6 +261,7 @@ async def cmd_topic_praises(message: Message) -> None:
 
 @router.message(Command("topics_problem"))
 async def cmd_topic_problems(message: Message) -> None:
+    bot_commands.labels(command="topics_problem").inc()
     client = get_client()
     try:
         topics = await client.get_topics_summary(type=["problem"])
@@ -265,6 +275,7 @@ async def cmd_topic_problems(message: Message) -> None:
 
 @router.message(Command("topics_proposal"))
 async def cmd_topic_proposals(message: Message) -> None:
+    bot_commands.labels(command="topics_proposal").inc()
     client = get_client()
     try:
         topics = await client.get_topics_summary(type=["proposal"])
@@ -278,6 +289,7 @@ async def cmd_topic_proposals(message: Message) -> None:
 
 @router.message(Command("topics_solution"))
 async def cmd_topic_solutions(message: Message) -> None:
+    bot_commands.labels(command="topics_solution").inc()
     client = get_client()
     try:
         topics = await client.get_topics_summary(type=["solution"])
@@ -291,6 +303,7 @@ async def cmd_topic_solutions(message: Message) -> None:
 
 @router.message(Command("topics_vibe"))
 async def cmd_topic_vibes(message: Message) -> None:
+    bot_commands.labels(command="topics_vibe").inc()
     client = get_client()
     try:
         topics = await client.get_topics_summary(type=["vibe"])
@@ -372,6 +385,7 @@ async def format_topic_details_message(
 
 @router.message(F.text.regexp(r"^/topic\s+(.+)$", flags=re.IGNORECASE))
 async def cmd_topic(message: Message) -> None:
+    bot_commands.labels(command="topic").inc()
     match = re.match(r"^/topic\s+(.+)$", message.text, flags=re.IGNORECASE)
     if not match:
         return
@@ -410,6 +424,7 @@ async def cmd_topic(message: Message) -> None:
 
 @router.message(Command("search"))
 async def cmd_search(message: Message) -> None:
+    bot_commands.labels(command="search").inc()
     text = message.text or ""
     parts = text.split(maxsplit=1)
     if len(parts) < 2 or not parts[1].strip():
