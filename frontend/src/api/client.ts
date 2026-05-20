@@ -22,8 +22,8 @@ export async function apiFetch<T>(endpoint: string, options: FetchOptions = {}):
 
   const { params, timeout, ...fetchOptions } = options;
   
-  // Default timeout 55 seconds (before nginx 60s timeout)
-  const timeoutMs = timeout ?? 55000;
+  // Default timeout 150 seconds (для реранкера, ~120s)
+  const timeoutMs = timeout ?? 150000;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   

@@ -9,8 +9,8 @@ const queryClient = new QueryClient({
     queries: {
       retry: false,  // Отключаем повторные попытки при ошибке таймаута
       refetchOnWindowFocus: false,
-      // Таймаут для запросов (55 секунд, чтобы успеть до nginx 60s)
-      meta: { timeout: 55000 },
+      // Таймаут для запросов (150 секунд, для реранкера ~120s)
+      meta: { timeout: 150000 },
     },
   },
 })
