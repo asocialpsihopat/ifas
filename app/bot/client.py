@@ -185,6 +185,7 @@ class BotAPIClient:
         topic_name: str,
         chunk_type: str | None = None,
         limit: int = 10000,
+        sort_order: str = "desc",
     ) -> dict[str, Any]:
         """Получить чанки по названию темы.
 
@@ -192,12 +193,17 @@ class BotAPIClient:
             topic_name: Название темы (display_name).
             chunk_type: Фильтр по типу чанка (опционально).
             limit: Максимум результатов.
+            sort_order: Направление сортировки (asc=негативные, desc=позитивные).
 
         Returns:
             dict с ключами total_count, chunks, unique_feedbacks.
-            chunks — список чанков в формате, ожидаемом format_topic_details_message.
+            chunks — плоский список чанков в формате, ожидаемом format_topic_details_message.
         """
-        params: dict[str, Any] = {"topics": topic_name, "per_page": min(limit, 100)}
+        params: dict[str, Any] = {
+            "topics": topic_name,
+            "per_page": min(limit, 100),
+            "sort_order": sort_order,
+        }
         if chunk_type:
             params["type"] = [chunk_type]
 
@@ -205,19 +211,19 @@ class BotAPIClient:
         if not isinstance(data, dict):
             return {"total_count": 0, "chunks": [], "unique_feedbacks": 0}
 
-        items = data.get("items", [])
-        total_count = data.get("total_count", 0)
+        # API возвращает группы (FeedbackGroup). Разворачиваем в плоский список.
+        total_groups = data.get("total_count", 0)
+        groups = data.get("items", [])
 
-        feedback_ids: set[int] = set()
-        for item in items:
-            fid = item.get("feedback_id")
-            if fid is not None:
-                feedback_ids.add(fid)
+        all_chunks: list[dict[str, Any]] = []
+        for group in groups:
+            for chunk in group.get("chunks", []):
+                all_chunks.append(chunk)
 
         return {
-            "total_count": total_count,
-            "chunks": items,
-            "unique_feedbacks": len(feedback_ids),
+            "total_count": len(all_chunks),
+            "chunks": all_chunks,
+            "unique_feedbacks": total_groups,
         }
 
     async def search(self, query: str, limit: int = 10) -> dict[str, Any]:

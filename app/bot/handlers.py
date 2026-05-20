@@ -403,6 +403,7 @@ async def cmd_topic(message: Message) -> None:
             topic_name=topic_name,
             chunk_type=chunk_type,
             limit=10000,
+            sort_order="desc",
         )
     except BotAPIError:
         await message.answer("Ошибка при получении данных темы. Попробуйте позже.")

@@ -313,18 +313,26 @@ class SearchService:
                 if texts:
                     ranked = await self.reranker.rerank(query, texts)
 
-                    new_results = []
-                    for idx, new_score in ranked:
-                        if idx < len(texts):
-                            orig_chunk_id = chunk_id_map[idx]
-                            new_results.append((orig_chunk_id, new_score))
-
-                    final_results = new_results
-                    logger.info(
-                        "reranking_applied",
-                        query=query[:50],
-                        candidates=len(texts),
-                    )
+                    if ranked:
+                        new_results = []
+                        for idx, new_score in ranked:
+                            if idx < len(texts):
+                                orig_chunk_id = chunk_id_map[idx]
+                                new_results.append((orig_chunk_id, new_score))
+                        if new_results:
+                            final_results = new_results
+                        logger.info(
+                            "reranking_applied",
+                            query=query[:50],
+                            candidates=len(texts),
+                            reranked=len(new_results),
+                        )
+                    else:
+                        logger.warning(
+                            "reranker_returned_empty",
+                            query=query[:50],
+                            candidates=len(texts),
+                        )
             except Exception as e:
                 logger.error("reranking_failed", error=str(e))
 

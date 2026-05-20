@@ -294,35 +294,49 @@ class TestBotAPIClientGetChunksByTopic:
 
     @pytest.mark.asyncio
     async def test_with_chunks(self):
-        """get_chunks_by_topic returns mapped data."""
+        """get_chunks_by_topic flattens groups into chunks list."""
         client = BotAPIClient("http://test:8000/api/v1")
 
         api_response = {
-            "total_count": 2,
+            "total_count": 2,  # feedback groups
             "items": [
                 {
-                    "id": 1,
-                    "text": "test1",
-                    "chunk_type": "praise",
-                    "sentiment": 0.5,
-                    "topics": ["еда"],
-                    "feedback_id": 100,
-                    "start_char": 0,
-                    "end_char": 5,
-                    "answered_at": "2025-01-01",
-                    "answer": None,
+                    "feedback_id": 200,
+                    "min_sentiment": -0.3,
+                    "max_sentiment": 0.5,
+                    "chunks": [
+                        {
+                            "id": 1,
+                            "text": "test1",
+                            "chunk_type": "praise",
+                            "sentiment": 0.5,
+                            "topics": ["еда"],
+                            "feedback_id": 200,
+                            "start_char": 0,
+                            "end_char": 5,
+                            "answered_at": "2025-01-01",
+                            "answer": None,
+                        },
+                    ],
                 },
                 {
-                    "id": 2,
-                    "text": "test2",
-                    "chunk_type": "problem",
-                    "sentiment": -0.3,
-                    "topics": ["еда"],
-                    "feedback_id": 101,
-                    "start_char": 0,
-                    "end_char": 5,
-                    "answered_at": "2025-01-02",
-                    "answer": None,
+                    "feedback_id": 201,
+                    "min_sentiment": -0.3,
+                    "max_sentiment": 0.5,
+                    "chunks": [
+                        {
+                            "id": 2,
+                            "text": "test2",
+                            "chunk_type": "problem",
+                            "sentiment": -0.3,
+                            "topics": ["еда"],
+                            "feedback_id": 201,
+                            "start_char": 0,
+                            "end_char": 5,
+                            "answered_at": "2025-01-02",
+                            "answer": None,
+                        },
+                    ],
                 },
             ],
         }
@@ -330,8 +344,8 @@ class TestBotAPIClientGetChunksByTopic:
         with patch.object(client, "_request", AsyncMock(return_value=api_response)):
             result = await client.get_chunks_by_topic(topic_name="еда")
 
-        assert result["total_count"] == 2
-        assert result["unique_feedbacks"] == 2
+        assert result["total_count"] == 2  # chunk count
+        assert result["unique_feedbacks"] == 2  # feedback group count
         assert len(result["chunks"]) == 2
 
     @pytest.mark.asyncio
@@ -348,34 +362,49 @@ class TestBotAPIClientGetChunksByTopic:
 
     @pytest.mark.asyncio
     async def test_with_chunk_type(self):
-        """get_chunks_by_topic passes type param."""
+        """get_chunks_by_topic passes type and sort_order params."""
         client = BotAPIClient("http://test:8000/api/v1")
 
         with patch.object(client, "_request", AsyncMock(return_value={})) as mock_request:
-            await client.get_chunks_by_topic(topic_name="еда", chunk_type="praise")
+            await client.get_chunks_by_topic(topic_name="еда", chunk_type="praise", sort_order="asc")
 
         mock_request.assert_called_once_with(
-            "GET", "/chunks/by-topic", params={"topics": "еда", "per_page": 100, "type": ["praise"]}
+            "GET", "/chunks/by-topic",
+            params={"topics": "еда", "per_page": 100, "sort_order": "asc", "type": ["praise"]},
         )
 
     @pytest.mark.asyncio
     async def test_unique_feedbacks_dedup(self):
-        """get_chunks_by_topic deduplicates feedback_ids."""
+        """get_chunks_by_topic deduplicates feedback_ids from groups."""
         client = BotAPIClient("http://test:8000/api/v1")
 
         api_response = {
-            "total_count": 3,
+            "total_count": 2,
             "items": [
-                {"feedback_id": 100, "id": 1, "text": "a", "chunk_type": "praise", "sentiment": 0, "topics": [], "start_char": 0, "end_char": 1, "answered_at": None, "answer": None},
-                {"feedback_id": 100, "id": 2, "text": "b", "chunk_type": "problem", "sentiment": 0, "topics": [], "start_char": 0, "end_char": 1, "answered_at": None, "answer": None},
-                {"feedback_id": 101, "id": 3, "text": "c", "chunk_type": "vibe", "sentiment": 0, "topics": [], "start_char": 0, "end_char": 1, "answered_at": None, "answer": None},
+                {
+                    "feedback_id": 100,
+                    "min_sentiment": -0.3,
+                    "max_sentiment": 0.5,
+                    "chunks": [
+                        {"feedback_id": 100, "id": 1, "text": "a", "chunk_type": "praise", "sentiment": 0, "topics": [], "start_char": 0, "end_char": 1, "answered_at": None, "answer": None},
+                        {"feedback_id": 100, "id": 2, "text": "b", "chunk_type": "problem", "sentiment": 0, "topics": [], "start_char": 0, "end_char": 1, "answered_at": None, "answer": None},
+                    ],
+                },
+                {
+                    "feedback_id": 101,
+                    "min_sentiment": -0.3,
+                    "max_sentiment": 0.5,
+                    "chunks": [
+                        {"feedback_id": 101, "id": 3, "text": "c", "chunk_type": "vibe", "sentiment": 0, "topics": [], "start_char": 0, "end_char": 1, "answered_at": None, "answer": None},
+                    ],
+                },
             ],
         }
 
         with patch.object(client, "_request", AsyncMock(return_value=api_response)):
             result = await client.get_chunks_by_topic(topic_name="test")
 
-        assert result["unique_feedbacks"] == 2  # 100 and 101
+        assert result["unique_feedbacks"] == 2
         assert result["total_count"] == 3
 
 

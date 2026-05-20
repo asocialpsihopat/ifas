@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import { getTopicsCloud } from '../api/feedbacks';
 import { getChunksByTopic } from '../api/topics';
 import { useAppConfig } from '../hooks/useAppConfig';
-import type { ChunkWithAnswer } from '../types/topics';
 import TopicsFilters from '../components/TopicsFilters';
 import TopicCloud from '../components/TopicCloud';
 import TopicsTable from '../components/TopicsTable';
@@ -158,16 +157,7 @@ export default function TopicsPage() {
     return Array.from(allTopics);
   }, [cloudQuery.data]);
 
-  const groupedChunks = useMemo(() => {
-    if (!chunksQuery.data?.items) return new Map<number, ChunkWithAnswer[]>();
-    const groups = new Map<number, ChunkWithAnswer[]>();
-    for (const chunk of chunksQuery.data.items) {
-      const existing = groups.get(chunk.feedback_id) ?? [];
-      existing.push(chunk);
-      groups.set(chunk.feedback_id, existing);
-    }
-    return groups;
-  }, [chunksQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps -- grouping by feedback_id only
+
 
   if (isLoading) {
     return (
@@ -322,21 +312,21 @@ export default function TopicsPage() {
               ) : (
                 <>
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {Array.from(groupedChunks.entries()).map(([fbId, chunks]) => (
+                    {chunksQuery.data?.items.map((group) => (
                       <div
-                        key={fbId}
+                        key={group.feedback_id}
                         className="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-2"
                       >
                         <div className="text-xs text-gray-400 font-medium mb-1">
                           Отзыв{' '}
                           <Link
-                            to={`/feedback/${fbId}`}
+                            to={`/feedback/${group.feedback_id}`}
                             className="text-blue-500 hover:underline"
                           >
-                            #{fbId}
+                            #{group.feedback_id}
                           </Link>
                         </div>
-                        {chunks.map((chunk) => (
+                        {group.chunks.map((chunk) => (
                           <ChunkCard
                             key={chunk.id}
                             chunk={chunk}

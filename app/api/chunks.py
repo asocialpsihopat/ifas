@@ -39,11 +39,20 @@ class ChunkWithAnswerItem(BaseModel):
     answer: AnswerResponse | None
 
 
+class FeedbackGroup(BaseModel):
+    """Группа чанков одного отзыва."""
+
+    feedback_id: int
+    min_sentiment: float
+    max_sentiment: float
+    chunks: list[ChunkWithAnswerItem]
+
+
 class ChunksByTopicResponse(BaseModel):
-    """Ответ с чанками по темам."""
+    """Ответ с чанками по темам, сгруппированными по отзывам."""
 
     total_count: int
-    items: list[ChunkWithAnswerItem]
+    items: list[FeedbackGroup]
 
 
 def _validate_type(types: list[str] | None) -> list[str] | None:
@@ -63,13 +72,18 @@ async def get_chunks_by_topic(
     sentiment_min: float | None = Query(None, ge=-1, le=1, description="Мин. сентимент"),
     sentiment_max: float | None = Query(None, ge=-1, le=1, description="Макс. сентимент"),
     sort_by: str = Query("sentiment", description="Поле сортировки: sentiment, answered_at"),
-    sort_order: str = Query("asc", description="Направление сортировки: asc, desc"),
+    sort_order: str = Query("desc", description="Направление сортировки: asc, desc"),
     page: int = Query(1, ge=1, description="Номер страницы"),
     per_page: int = Query(20, ge=1, description="Количество на странице"),
     session: AsyncSession = Depends(get_db),
 ) -> ChunksByTopicResponse:
     """
-    Получить чанки, отфильтрованные по тегам.
+    Получить чанки, отфильтрованные по тегам, сгруппированными по отзывам.
+
+    Возвращает пагинированные группы фидбеков. Внутри каждой группы чанки
+    отсортированы по position. Группы сортируются по сентименту:
+      - sort_order=asc → по MIN(chunk.sentiment) (самые негативные первыми)
+      - sort_order=desc → по MAX(chunk.sentiment) (самые позитивные первыми)
 
     Args:
         topics: Список нормализованных имён тем (display_name).
@@ -80,11 +94,11 @@ async def get_chunks_by_topic(
         sort_by: Поле сортировки (sentiment, answered_at).
         sort_order: Направление сортировки (asc, desc).
         page: Номер страницы.
-        per_page: Количество результатов на странице.
+        per_page: Количество групп на странице.
         session: Сессия БД.
 
     Returns:
-        ChunksByTopicResponse: Чанки с данными об ответах.
+        ChunksByTopicResponse: Группы чанков.
     """
     try:
         per_page = min(per_page, 100)
@@ -92,7 +106,7 @@ async def get_chunks_by_topic(
         offset = (page - 1) * per_page
 
         analytics_repo = AnalyticsRepository(session)
-        items_data, total = await analytics_repo.get_chunks_by_topics(
+        groups_data, total = await analytics_repo.get_chunks_by_topics(
             topics=topics,
             limit=per_page,
             offset=offset,
@@ -104,21 +118,29 @@ async def get_chunks_by_topic(
             sort_order=sort_order,
         )
 
-        items = [
-            ChunkWithAnswerItem(
-                id=item["id"],
-                text=item["text"],
-                chunk_type=item["chunk_type"],
-                sentiment=item["sentiment"],
-                topics=item["topics"],
-                feedback_id=item["feedback_id"],
-                start_char=item["start_char"],
-                end_char=item["end_char"],
-                answered_at=item["answered_at"],
-                answer=AnswerResponse(**item["answer"]) if item["answer"] else None,
-            )
-            for item in items_data
-        ]
+        items = []
+        for group in groups_data:
+            chunks = [
+                ChunkWithAnswerItem(
+                    id=item["id"],
+                    text=item["text"],
+                    chunk_type=item["chunk_type"],
+                    sentiment=item["sentiment"],
+                    topics=item["topics"],
+                    feedback_id=item["feedback_id"],
+                    start_char=item["start_char"],
+                    end_char=item["end_char"],
+                    answered_at=item["answered_at"],
+                    answer=AnswerResponse(**item["answer"]) if item["answer"] else None,
+                )
+                for item in group["chunks"]
+            ]
+            items.append(FeedbackGroup(
+                feedback_id=group["feedback_id"],
+                min_sentiment=group["min_sentiment"],
+                max_sentiment=group["max_sentiment"],
+                chunks=chunks,
+            ))
 
         return ChunksByTopicResponse(
             total_count=total,

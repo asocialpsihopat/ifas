@@ -34,9 +34,16 @@ export interface ChunkWithAnswer {
   } | null;
 }
 
+export interface FeedbackGroup {
+  feedback_id: number;
+  min_sentiment: number;
+  max_sentiment: number;
+  chunks: ChunkWithAnswer[];
+}
+
 export interface ChunksByTopicResponse {
   total_count: number;
-  items: ChunkWithAnswer[];
+  items: FeedbackGroup[];
 }
 
 export interface GetChunksByTopicParams {
