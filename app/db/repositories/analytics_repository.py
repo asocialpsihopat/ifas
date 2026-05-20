@@ -803,7 +803,7 @@ class AnalyticsRepository:
                 phase1 = phase1.having(and_(*having_clauses))
 
             if sort_by == "answered_at":
-                order_col = func.coalesce(Feedback.answered_at, func.max(Chunk.created_at))
+                order_col = func.coalesce(func.max(Feedback.answered_at), func.max(Chunk.created_at))
                 direction = asc if sort_order == "asc" else desc
                 phase1 = phase1.add_columns(order_col.label("sort_date")).order_by(direction(order_col))
             else:

@@ -182,6 +182,11 @@ reranker:
   max_length: 512
   device: "cpu"
   threads: 2  # ONNX Runtime intra_op_num_threads (override через IFAS_RERANKER_THREADS)
+  # ONNX Runtime inter_op_num_threads (parallel ops).
+  # Для BERT (sequential) = 1, для параллельных архитектур можно >1.
+  inter_op_threads: 1  # override через IFAS_RERANKER_INTER_OP_THREADS
+  # Уровень оптимизации графа ONNX Runtime: disable, basic, extended, all
+  graph_optimization_level: "all"  # override через IFAS_RERANKER_GRAPH_OPT_LEVEL
   batch_size: 32  # Размер батча для predict (override через IFAS_RERANKER_BATCH_SIZE)
   instruction: "Given a question about a festival, assess whether the following attendee feedback passage is relevant to answering it"
   mmr:

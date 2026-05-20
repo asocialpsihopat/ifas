@@ -161,6 +161,22 @@ async def test_get_chunks_by_topic_with_date_sorting(async_client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_get_chunks_by_topic_with_types_and_date_sorting(async_client: AsyncClient):
+    """Проверка сортировки по дате с фильтром по типам чанков.
+
+    Регрессионный тест: COALESCE(Feedback.answered_at, MAX(chunks.created_at))
+    не работал на PostgreSQL при наличии WHERE chunks.chunk_type IN (...),
+    потому что feedback.answered_at не был обёрнут в агрегатную функцию.
+    """
+    response = await async_client.get(
+        "/api/chunks/by-topic?topics=организация&type=praise&type=problem&sort_by=answered_at&sort_order=desc"
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert "items" in data
+
+
+@pytest.mark.asyncio
 async def test_get_chunks_by_topic_includes_answered_at(async_client: AsyncClient):
     """Проверка что ответ содержит answered_at."""
     response = await async_client.get("/api/chunks/by-topic?topics=организация")

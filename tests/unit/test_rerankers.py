@@ -215,9 +215,9 @@ class TestDiTyReranker:
         assert result == []
 
     def test_onnx_backend_configuration(self):
-        """Тест: DiTyReranker инициализируется с ONNX-бэкендом и CPUExecutionProvider."""
+        """Тест: DiTyReranker инициализируется с ONNX-бэкендом и SessionOptions."""
         import sys
-        from unittest.mock import MagicMock
+        from unittest.mock import MagicMock, PropertyMock
 
         mock_cross_encoder_class = MagicMock()
         mock_cross_encoder_instance = MagicMock()
@@ -226,7 +226,24 @@ class TestDiTyReranker:
         mock_st = MagicMock()
         mock_st.CrossEncoder = mock_cross_encoder_class
 
+        mock_ort = MagicMock()
+        mock_session_options = MagicMock()
+        mock_ort.SessionOptions.return_value = mock_session_options
+
+        mock_graph_opt_levels = MagicMock()
+        mock_graph_opt_levels.ORT_DISABLE_ALL = 0
+        mock_graph_opt_levels.ORT_ENABLE_BASIC = 1
+        mock_graph_opt_levels.ORT_ENABLE_EXTENDED = 2
+        mock_graph_opt_levels.ORT_ENABLE_ALL = 99
+        mock_ort.GraphOptimizationLevel = mock_graph_opt_levels
+
+        mock_exec_mode = MagicMock()
+        mock_exec_mode.ORT_SEQUENTIAL = 0
+        mock_exec_mode.ORT_PARALLEL = 1
+        mock_ort.ExecutionMode = mock_exec_mode
+
         with pytest.MonkeyPatch.context() as monkey:
+            monkey.setitem(sys.modules, "onnxruntime", mock_ort)
             monkey.setitem(sys.modules, "sentence_transformers", mock_st)
 
             from app.services.reranker.dity_reranker import DiTyReranker
@@ -239,3 +256,9 @@ class TestDiTyReranker:
             assert call_kwargs.get("backend") == "onnx"
             assert call_kwargs.get("model_kwargs", {}).get("provider") == "CPUExecutionProvider"
             assert call_kwargs["model_kwargs"]["provider_options"]["intra_op_num_threads"] == 2
+
+            passed_session_opts = call_kwargs["model_kwargs"]["session_options"]
+            assert passed_session_opts is mock_session_options
+            assert mock_session_options.graph_optimization_level == 99
+            assert mock_session_options.intra_op_num_threads == 2
+            assert mock_session_options.inter_op_num_threads == 1

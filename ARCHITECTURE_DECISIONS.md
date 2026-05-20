@@ -1773,4 +1773,27 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Пагинация работает на целых группах — нет разорванных фидбеков
   - ✅ Нет буфера `limit * 3` — никакого случайного отсечения данных
   - ⚠️ `total_count` теперь означает число фидбеков, а не чанков (меняет семантику для фронтенда)
-  - ⚠️ Sentiment-фильтр `sentiment_min/max` теперь работает через `HAVING` — квалифицирует фидбек, а не режет чанки
+   - ⚠️ Sentiment-фильтр `sentiment_min/max` теперь работает через `HAVING` — квалифицирует фидбек, а не режет чанки
+
+---
+
+## AD-089: Aggregate `Feedback.answered_at` in GROUP BY query for PostgreSQL strictness
+
+- **Дата**: 2026-05-20
+- **Контекст**: В двухфазном запросе `get_chunks_by_topics()` (AD-088) при сортировке по `answered_at` использовалось `func.coalesce(Feedback.answered_at, func.max(Chunk.created_at))`. Когда к запросу добавлялся фильтр `WHERE chunks.chunk_type IN (...)`, PostgreSQL изменял план выполнения и строго требовал, чтобы все неагрегированные колонки в ORDER BY были в GROUP BY. Так как `Feedback.answered_at` не был агрегирован, запрос падал с ошибкой `"column must appear in the GROUP BY clause or be used in an aggregate function"`.
+- **Решение**: Обернуть `Feedback.answered_at` в `func.max()`: `func.coalesce(func.max(Feedback.answered_at), func.max(Chunk.created_at))`. Это гарантирует, что колонка агрегирована, независимо от плана выполнения PostgreSQL.
+- **Последствия**:
+  - ✅ Сортировка по `answered_at` работает с любыми комбинациями фильтров (в т.ч. `types`)
+  - ✅ Логически корректно: для группы фидбеков берётся максимальная дата ответа (аналог `MAX`)
+  - ⚠️ Тесты теперь используют реальные модели БД, чтобы ловить подобные ошибки на уровне интеграции
+
+---
+
+## AD-090: Graceful degradation при таймауте реранкера
+
+- **Дата**: 2026-05-20
+- **Контекст**: При таймауте DiTyReranker возвращал `[]` (dity_reranker.py:198), и search_service проверял `if ranked:` (search_service.py:316). Возникал вопрос: перезаписываются ли MMR-результаты при `ranked=[]`.
+- **Решение**: Верифицировано, что при `ranked=[]` условие `if ranked:` ложно, блок `else` логирует предупреждение, а `final_results` остаётся нетронутым — MMR-результаты сохраняются. Баг не существует.
+- **Последствия**:
+  - ✅ MMR-результаты не теряются при таймауте реранкера
+  - ✅ Graceful degradation работает без дополнительных изменений
