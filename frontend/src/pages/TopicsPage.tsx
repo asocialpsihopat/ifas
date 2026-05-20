@@ -13,7 +13,8 @@ import { ChunkCard } from '../components/ChunkCard';
 import { ChunkSortControls } from '../components/ChunkSortControls';
 import Pagination from '../components/Pagination';
 
-const CLOUD_LIMIT = 10000;
+const CLOUD_DISPLAY_LIMIT = 50;
+const FETCH_LIMIT = 10000;
 const CHUNKS_PER_PAGE = 20;
 
 type ViewTab = 'cloud' | 'table';
@@ -54,7 +55,7 @@ export default function TopicsPage() {
         sentiment_min: sentimentMin !== -1 ? sentimentMin : undefined,
         sentiment_max: sentimentMax !== 1 ? sentimentMax : undefined,
         filter_topics: hasSelectedTags ? selectedTags : undefined,
-        limit: CLOUD_LIMIT,
+        limit: FETCH_LIMIT,
         min_count: 1,
       }),
   });
@@ -78,7 +79,7 @@ export default function TopicsPage() {
 
   const topicsForCloud = useMemo(() => {
     if (!cloudQuery.data?.topics) return [];
-    return cloudQuery.data.topics.slice(0, CLOUD_LIMIT);
+    return cloudQuery.data.topics.slice(0, CLOUD_DISPLAY_LIMIT);
   }, [cloudQuery.data]);
 
   const topicsForTable = useMemo(() => {
