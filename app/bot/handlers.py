@@ -366,6 +366,7 @@ async def format_topic_details_message(
         settings = get_app_settings()
         emojis = settings.emojis
 
+    prev_feedback_id = None
     for chunk in chunks:
         sentiment = chunk.get("sentiment", 0)
         scale = render_scale(sentiment)
@@ -376,9 +377,18 @@ async def format_topic_details_message(
         feedback_id = chunk.get("feedback_id", "")
         text = chunk.get("text", "")
 
-        lines.append(f"{scale} {chunk_type_emoji} /feedback_{feedback_id}")
+        new_group = feedback_id != prev_feedback_id
+
+        if prev_feedback_id is not None and new_group:
+            lines.append("")
+
+        if new_group:
+            lines.append(f"{scale} {chunk_type_emoji} /feedback_{feedback_id}")
+        else:
+            lines.append(f"{scale} {chunk_type_emoji}")
+
         lines.append(f"{escape_html(text)}")
-        lines.append("")
+        prev_feedback_id = feedback_id
 
     return "\n".join(lines)
 

@@ -340,6 +340,44 @@ class TestFormatTopicDetailsMessage:
             )
         assert "Тема «Empty» не найдена." in result
 
+    async def test_groups_chunks_by_feedback(self, mock_settings):
+        """Чанки одного отзыва группируются без blank line и без повторной ссылки."""
+        chunks = [
+            {
+                "chunk_type": "praise",
+                "sentiment": 0.8,
+                "feedback_id": "123",
+                "text": "First chunk",
+            },
+            {
+                "chunk_type": "problem",
+                "sentiment": -0.3,
+                "feedback_id": "123",
+                "text": "Second chunk",
+            },
+            {
+                "chunk_type": "praise",
+                "sentiment": 0.5,
+                "feedback_id": "456",
+                "text": "Other feedback",
+            },
+        ]
+        with patch("app.bot.handlers.get_app_settings", return_value=mock_settings):
+            result = await format_topic_details_message(
+                topic_name="Test", chunks=chunks, total_count=3, unique_feedbacks=2
+            )
+
+        # Первый чанк группы: ссылка есть
+        assert "/feedback_123" in result
+        assert "First chunk" in result
+        # Второй чанк той же группы: ссылки НЕТ
+        assert result.count("/feedback_123") == 1
+        assert "Second chunk" in result
+        # Между чанками одной группы нет blank line
+        assert "First chunk\n\n" not in result
+        # Между группами есть blank line (перед scale третьего чанка)
+        assert "Second chunk\n\n" in result
+
 
 @pytest.mark.asyncio
 class TestSendLongMessage:
