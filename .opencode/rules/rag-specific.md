@@ -3,7 +3,7 @@
 ## Многоэтапная обработка
 
 ### Stage 1 — Базовое чанкирование
-- **Модель**: `deepseek/deepseek-v3.2`
+- **Модель**: `deepseek/deepseek-v4-flash`
 - **Reasoning**: включён (`reasoning_enabled: true`, `reasoning_effort: medium`)
 - **Температура**: 0.3
 - **Результат**:
@@ -14,7 +14,7 @@
 - **Function Calling**: `TOOL_STAGE1_CHUNKING` в `app/llm/base.py`
 
 ### Stage 2 — Детальный анализ
-- **Модель**: `deepseek/deepseek-v3.2` (та же, что и Stage 1)
+- **Модель**: `deepseek/deepseek-v4-flash` (та же, что и Stage 1)
 - **Reasoning**: включён (`reasoning_enabled: true`, `reasoning_effort: medium`)
 - **Температура**: 0.5
 - **Результат**:

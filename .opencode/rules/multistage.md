@@ -5,7 +5,7 @@
 Система обрабатывает отзывы в два этапа для повышения качества анализа.
 
 ### Stage 1 — Базовое чанкирование
-- **Модель**: `deepseek/deepseek-v3.2`
+- **Модель**: `deepseek/deepseek-v4-flash`
 - **Reasoning**: включён (`reasoning_enabled: true`, `reasoning_effort: medium`)
 - **Температура**: 0.3
 - **Что генерирует**:
@@ -15,7 +15,7 @@
   - Обновление `processing_stage = "stage1"`
 
 ### Stage 2 — Детальный анализ
-- **Модель**: `deepseek/deepseek-v3.2` (та же)
+- **Модель**: `deepseek/deepseek-v4-flash` (та же)
 - **Reasoning**: включён (`reasoning_enabled: true`, `reasoning_effort: medium`)
 - **Температура**: 0.5
 - **Что генерирует**:
@@ -30,7 +30,7 @@
 llm:
   stage1:
     enabled: true
-    model: "deepseek/deepseek-v3.2"
+    model: "deepseek/deepseek-v4-flash"
     reasoning_enabled: true
     reasoning_effort: "medium"
     temperature: 0.3
@@ -38,7 +38,7 @@ llm:
 
   stage2:
     enabled: true
-    model: "deepseek/deepseek-v3.2"
+    model: "deepseek/deepseek-v4-flash"
     reasoning_enabled: true
     reasoning_effort: "medium"
     temperature: 0.5

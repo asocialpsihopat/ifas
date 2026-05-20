@@ -39,7 +39,8 @@ C4 модель - это иерархическая система для виз
 
     graph TB
         subgraph "Insomnia Feedback Analysis System"
-            Bot[Telegram бот<br/>aiogram] -->|REST API| API[FastAPI<br/>REST API /api/v1]
+            Frontend[React SPA<br/>Frontend] -->|REST API| API[FastAPI<br/>REST API /api/v1]
+            Bot[Telegram бот<br/>aiogram] -->|REST API| API
             Admin[Веб-админка<br/>FastAPI] -->|async| Workers[Celery workers]
             API -->|async| DB[(PostgreSQL<br/>+pgvector)]
             Workers -->|async| DB
@@ -48,6 +49,7 @@ C4 модель - это иерархическая система для виз
             Redis[(Redis)] -->|broker| Workers
         end
         
+        style Frontend fill:#99f,stroke:#333
         style Bot fill:#9f9,stroke:#333
         style Admin fill:#9f9,stroke:#333
         style Workers fill:#9f9,stroke:#333
@@ -57,12 +59,18 @@ C4 модель - это иерархическая система для виз
 
 **Компоненты:**
 
-1. **Telegram бот (aiogram)**
+1. **React SPA (Frontend)**
+   - Одностраничное приложение на React
+   - Визуализация тем, чанков, облака тегов
+   - Поиск и фильтрация по типу, сентименту, году
+   - Все данные получает через REST API (/api/v1)
+
+2. **Telegram бот (aiogram)**
    - Обрабатывает команды /help, /topics, /feedback_<id>, /search
    - Thin-клиент: все данные получает через REST API (/api/v1)
    - Не имеет прямого доступа к БД или LLM
 
-2. **Веб-админка (FastAPI)**
+3. **Веб-админка (FastAPI)**
    - HTTP Basic Auth для администраторов
    - Загрузка CSV файлов
    - Просмотр и удаление отзывов
@@ -190,8 +198,8 @@ C4 модель - это иерархическая система для виз
 .. mermaid::
 
     graph LR
-        A[Отзыв] -->|Stage 1: Extract| B[Чанки и сентимент<br/>deepseek-v3.2]
-        B -->|Stage 2: Analyze| C[Сводка и заголовки<br/>deepseek-v3.2]
+        A[Отзыв] -->|Stage 1: Extract| B[Чанки и сентимент<br/>deepseek-v4-flash]
+        B -->|Stage 2: Analyze| C[Сводка и заголовки<br/>deepseek-v4-flash]
         C --> D[База знаний RAG]
 
         style B fill:#9ff,stroke:#333
@@ -202,7 +210,7 @@ C4 модель - это иерархическая система для виз
 
 **Этап 1 (Stage 1 - Извлечение):**
 *   **Задачи:** Разбиение текста на смысловые чанки, определение их типа, первичный сентимент.
-*   **Модель:** ``deepseek/deepseek-v3.2`` (reasoning effort: medium).
+*   **Модель:** ``deepseek/deepseek-v4-flash`` (reasoning effort: medium).
 
 **Этап 2 (Stage 2 - Анализ):**
 *   **Задачи:** Генерация эмоциональных заголовков, выделение детальных тем, суммаризация всего отзыва.
@@ -238,7 +246,7 @@ C4 модель - это иерархическая система для виз
 - **PostgreSQL + pgvector** - база данных и векторный поиск
 - **Celery** - асинхронные задачи
 - **Redis** - кэш и брокер сообщений
-- **DeepSeek V3.2** - LLM для анализа и генерации
+- **DeepSeek V4 Flash** - LLM для анализа и генерации
 - **Qwen3-Embedding** - модель для эмбеддингов (dim=1024)
 - **ONNX Runtime** - оптимизированный инференс модели реранкера
 - **sentence-transformers CrossEncoder** - реализация реранкера ``DiTy/cross-encoder-russian-msmarco`` с ONNX-бэкендом

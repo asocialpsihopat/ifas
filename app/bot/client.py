@@ -118,7 +118,7 @@ class BotAPIClient:
 
         bot_api_errors.labels(endpoint=endpoint, error_type="unexpected").inc()
         bot_api_duration.labels(endpoint=endpoint).observe(time.monotonic() - start)
-        raise BotAPIError("unexpected")  # type: ignore[unreachable]
+        raise RuntimeError("unreachable")
 
     async def get_feedback(self, feedback_id: int) -> dict[str, Any]:
         """Получить детальную информацию об отзыве.
@@ -131,7 +131,9 @@ class BotAPIClient:
                 id, year, age, occupation, position, first_time,
                 willing_to_help, answers, chunks и др.
         """
-        return await self._request("GET", f"/feedbacks/{feedback_id}")  # type: ignore[return-value]
+        data = await self._request("GET", f"/feedbacks/{feedback_id}")
+        assert isinstance(data, dict)
+        return data
 
     async def get_topics_summary(
         self,
@@ -176,7 +178,7 @@ class BotAPIClient:
                     "median_sentiment": t.get("median_sentiment"),
                 }
             )
-        return result  # type: ignore[return-value]
+        return result
 
     async def get_chunks_by_topic(
         self,
@@ -229,7 +231,9 @@ class BotAPIClient:
             SearchResponse как dict с ключами total_count, items, cutoff_index.
         """
         params: dict[str, Any] = {"q": query, "limit": limit}
-        return await self._request("GET", "/search", params=params)  # type: ignore[return-value]
+        data = await self._request("GET", "/search", params=params)
+        assert isinstance(data, dict)
+        return data
 
 
 def init_client() -> BotAPIClient:

@@ -22,7 +22,7 @@
 * **aiogram 3.x** — Telegram-бот
 * **Celery** — фоновые задачи с динамическим батчингом
 * **PostgreSQL + pgvector** — хранение данных и векторный поиск
-* **Redis** — аккумуляция батчей и кэш контекста бота
+* **Redis** — аккумуляция батчей и брокер сообщений Celery
 * **DeepSeek / Qwen** — LLM-провайдеры через OpenRouter
 
 .. toctree::
@@ -30,6 +30,7 @@
    :caption: Содержание:
 
    architecture
+   bot
    rag_logic
    deployment
    configuration
