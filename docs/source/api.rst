@@ -4,35 +4,66 @@
 
 В этом разделе описаны все API эндпоинты Insomnia Feedback Analysis System.
 
-Веб-админка
-===========
+JSON Admin API
+==============
 
-Базовый URL: ``http://localhost:8000/admin``
+Базовый URL: ``/api/admin``
 
 Аутентификация
--------------
+--------------
 
-Используется HTTP Basic Auth. Учетные данные настраиваются через
-переменные окружения ``ADMIN_USERNAME`` и ``ADMIN_PASSWORD``.
+Используется JWT Bearer Token. Токен получается через ``POST /api/admin/login``
+с паролем из переменной окружения ``ADMIN_PASSWORD``. Токен живёт 24 часа.
 
-Эндпоинты
-----------
+**Получение токена:**
 
-``GET /``
-~~~~~~~~~
+.. code-block:: bash
 
-Главная страница админ-панели.
+    curl -X POST http://localhost:8000/api/admin/login \
+      -H "Content-Type: application/json" \
+      -d '{"password": "your-password"}'
 
 **Ответ:**
 
-.. code-block:: html
+.. code-block:: json
 
-    <html>...</html>
+    {
+      "access_token": "eyJhbGciOiJIUzI1NiIs...",
+      "token_type": "bearer",
+      "role": "admin",
+      "expires_in": 86400
+    }
 
-``GET /feedbacks``
-~~~~~~~~~~~~~~~~~~
+**Использование токена:**
 
-Список отзывов с пагинацией и статистикой.
+.. code-block:: bash
+
+    curl http://localhost:8000/api/admin/ping \
+      -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIs..."
+
+Эндпоинты
+---------
+
+``GET /api/admin/ping``
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Проверка валидности JWT-токена.
+
+**Ответ:**
+
+.. code-block:: json
+
+    {"status": "ok", "role": "admin"}
+
+``POST /api/admin/login``
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Аутентификация и получение JWT-токена. См. секцию "Аутентификация" выше.
+
+``GET /api/admin/feedbacks``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Список отзывов с пагинацией и сортировкой.
 
 **Параметры запроса:**
 
@@ -58,174 +89,140 @@
 
 **Ответ:**
 
-.. code-block:: html
+.. code-block:: json
 
-    <html>...</html>
+    {
+      "items": [
+        {
+          "id": 1,
+          "year": 2025,
+          "age": "25-34",
+          "occupation": "IT",
+          "overall_sentiment": 0.75,
+          "processing_stage": "completed",
+          "chunks_count": 3,
+          "batch_id": 1
+        }
+      ],
+      "pagination": {
+        "total": 250,
+        "page": 1,
+        "per_page": 100,
+        "total_pages": 3
+      }
+    }
 
-**Включает сводную статистику:**
+``GET /api/admin/feedbacks/{feedback_id}``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- Всего отзывов
-- Чанков создано
-- Среднее количество чанков на отзыв
-- Минимальное/максимальное время обработки
-
-``GET /feedbacks/{feedback_id}``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Просмотр деталей отзыва, включая стадию обработки.
-
-**Параметры:**
-
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
-
-   * - Параметр
-     - Тип
-     - Описание
-   * - feedback_id
-     - int
-     - ID отзыва
+Детальный просмотр отзыва с ответами, чанками и темами.
 
 **Ответ:**
 
-- Данные отзыва (год, возраст, профессия, позиция, первичный/повторный)
-- Ответы на вопросы по типам (personal, praise, problem, solution, proposal)
-- Список чанков с типами, сентиментом, темами
-- Стадия обработки (stage1, stage2, completed)
+.. code-block:: json
 
-``POST /feedbacks/{feedback_id}/delete``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    {
+      "feedback": { "id": 1, ... },
+      "answers": [ { "id": 1, "question_type": "personal", ... } ],
+      "answers_by_type": { "personal": {...}, "praise": {...} },
+      "chunks": [ { "id": 1, "chunk_type": "problem", "topics": ["еда"], ... } ],
+      "questions_map": { "personal": "Что такое Бессонница для вас?" },
+      "emojis": { "praise": "👍" },
+      "chunk_type_names": { "praise": "Похвала" }
+    }
 
-Удаление отзыва и связанных чанков.
+``POST /api/admin/feedbacks/{feedback_id}/delete``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-**Параметры:**
+Удаление отзыва и связанных чанков (cascade).
 
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
+**Ответ:** ``{"success": true, "message": "Отзыв удалён"}``
 
-   * - Параметр
-     - Тип
-     - Описание
-   * - feedback_id
-     - int
-     - ID отзыва
-
-**Ответ:** Redirect на страницу списка с сообщением
-
-``POST /feedbacks/{feedback_id}/rechunk``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+``POST /api/admin/feedbacks/{feedback_id}/rechunk``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Полное переразбиение отзыва. Удаляет существующие чанки и запускает
-многоэтапную обработку заново.
+многоэтапную обработку заново через Celery.
 
-**Параметры:**
+**Требования:** LLM должен быть включён в конфигурации.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
+**Ответ:** ``{"success": true, "message": "Переразбиение запущено"}``
 
-   * - Параметр
-     - Тип
-     - Описание
-   * - feedback_id
-     - int
-     - ID отзыва
+``POST /api/admin/feedbacks/{feedback_id}/retry-stage2``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-**Ответ:** Redirect на страницу деталей отзыва
+Повторный запуск второго этапа обработки для отзыва.
+Требуется, чтобы текущая стадия была ``stage1``.
 
-**Требования:**
-- LLM должен быть включён в конфигурации
+**Требования:** LLM включён, Stage 2 включён, текущая стадия = stage1.
 
-``POST /feedbacks/{feedback_id}/retry-stage2``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+**Ответ:** ``{"success": true, "message": "Stage 2 запущен"}``
 
-Повторный запуск второго этапа обработки (детальный анализ) для отзыва.
-Используется, когда этап 1 выполнен, но этап 2 не завершён.
+``POST /api/admin/chunks/{chunk_id}/regenerate-embedding``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-**Параметры:**
+Сброс эмбеддинга чанка и запуск перегенерации через Celery.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
+**Требования:** LLM включён.
 
-   * - Параметр
-     - Тип
-     - Описание
-   * - feedback_id
-     - int
-     - ID отзыва
+**Ответ:** ``{"success": true, "message": "Перегенерация эмбеддинга запущена"}``
 
-**Ответ:** Redirect на страницу деталей отзыва
+``GET /api/admin/batches``
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
-**Требования:**
-- LLM должен быть включён
-- Stage 2 должен быть включён в конфигурации
-- Текущая стадия должна быть stage1 или completed (принудительный ре-run)
+Список батчей LLM-обработки с суммарной статистикой.
 
-``POST /chunks/{chunk_id}/regenerate-embedding``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Перегенерация эмбеддинга для конкретного чанка.
-
-**Параметры:**
-
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
-
-   * - Параметр
-     - Тип
-     - Описание
-   * - chunk_id
-     - int
-     - ID чанка
-
-**Ответ:** Redirect на страницу отзыва с сообщением
-
-``GET /upload``
-~~~~~~~~~~~~~~~
-
-Страница загрузки CSV.
+**Параметры:** year (int, опционально) — фильтр по году.
 
 **Ответ:**
 
-.. code-block:: html
+.. code-block:: json
 
-    <html>...</html>
+    {
+      "items": [
+        {
+          "id": 1,
+          "stage": "stage1",
+          "status": "completed",
+          "batch_count": 5,
+          "total_chunks": 15,
+          "model": "deepseek/deepseek-v4-flash",
+          "prompt_tokens": 1000,
+          "completion_tokens": 500,
+          "cost": 0.05,
+          "duration_ms": 12000
+        }
+      ],
+      "total": 1,
+      "summary": { "batches_count": 1, "total_feedbacks": 50, ... }
+    }
 
-``POST /upload``
-~~~~~~~~~~~~~~~~
+``GET /api/admin/batches/{batch_id}``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Загрузка CSV файла с отзывами.
+Детали батча с отзывами и чанками.
 
-**Параметры формы:**
+**Ответ:** BatchDetailItem с вложенными feedbacks и feedback_chunks.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
+``GET /api/admin/stats``
+~~~~~~~~~~~~~~~~~~~~~~~
 
-   * - Параметр
-     - Тип
-     - Описание
-   * - file
-     - file
-     - CSV файл
-   * - year
-     - int
-     - Год фестиваля
+Агрегированная статистика по батчам (all, stage1, stage2).
 
-**Формат CSV:**
-- Ожидаются колонки: возрастная группа, сфера деятельности, должность, ответы на вопросы
-- Автоматически определяет, первый ли это визит респондента
+**Ответ:**
 
-**Ответ:** Redirect на страницу списка отзывов
+.. code-block:: json
 
-``GET /topics``
-~~~~~~~~~~~~~~~
+    {
+      "all": { "batches_count": 10, "total_feedbacks": 100, "total_chunks": 300, "tokens_stats": {...}, "cost_stats": {...} },
+      "stage1": { ... },
+      "stage2": { ... }
+    }
 
-Список всех тем (topics) с агрегированной статистикой.
+``GET /api/admin/topics``
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Список тем с агрегированной статистикой. Поддерживает фильтрацию по типу чанка.
 
 **Параметры:**
 
@@ -244,208 +241,131 @@
      - Номер страницы
    * - sort
      - str
-     - Сортировка (total, topic_name, type)
+     - Сортировка (count, topic, median_sentiment)
    * - order
      - str
      - Направление (asc, desc)
 
 **Ответ:**
 
-- Таблица тем с количеством чанков и средним сентиментом
-- Возможность фильтрации по типу
+.. code-block:: json
 
-``GET /topics/{topic_name}``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Детальная информация о конкретной теме.
-
-**Параметры:**
-
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
-
-   * - Параметр
-     - Тип
-     - Описание
-   * - topic_name
-     - str
-     - Название темы (URL-encoded)
-   * - type
-     - str (опционально)
-     - Фильтр по типу чанка
-   * - page
-     - int
-     - Номер страницы
-
-**Ответ:**
-
-- Список связанных чанков с этой темой
-- Фильтрация по типу чанка
-- Пагинация
-
-``GET /questions``
-~~~~~~~~~~~~~~~~~
-
-Список вопросов от пользователей Telegram бота.
-
-**Ответ:**
-
-- Таблица вопросов с датами и статистикой использования
-- Количество найденных релевантных чанков
-
-``POST /questions``
-~~~~~~~~~~~~~~~~~~
-
-Создание нового вопроса в базе.
-
-**Параметры формы:**
-
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
-
-   * - Параметр
-     - Тип
-     - Описание
-   * - text
-     - str
-     - Текст вопроса
-
-**Ответ:** Redirect на страницу вопросов
-
-**Поведение:**
-- При наличии дубликата — показывает существующий вопрос
-- Автоматически генерирует эмбеддинг для векторного поиска
-
-``GET /questions/{question_id}``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Детали вопроса и связанные чанки.
-
-**Параметры:**
-
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
-
-   * - Параметр
-     - Тип
-     - Описание
-   * - question_id
-     - int
-     - ID вопроса
-   * - type
-     - str (опционально)
-     - Фильтр по типу чанка
-
-**Ответ:**
-
-- Текст вопроса
-- Список найденных релевантных чанков
-- Увеличивает счётчик cache_hits
-
-API отзывов
-==========
-
-**Внимание:** JSON API для отзывов (``/api/feedbacks``) в настоящее время не реализовано.
-Роутер существует, но эндпоинты не определены. Для получения данных используйте
-веб-админку ``/admin/feedbacks``.
-      ],
-      "total": 100,
-      "limit": 50,
-      "offset": 0
+    {
+      "topics": [{"topic": "еда", "count": 15, "median_sentiment": -0.2, "praise": 3, "problem": 8, ...}],
+      "filtered_topics": [...] или null,
+      "pagination": { "total": 50, "page": 1, "per_page": 30, "total_pages": 2 },
+      "totals": { "total": 100, "praise": 30, "problem": 25, ... },
+      "current_type": null
     }
 
-``GET /api/feedbacks/{feedback_id}``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+``GET /api/admin/topics/{topic_name}``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Получение отзыва по ID.
+Чанки, связанные с указанной темой.
 
-**Параметры:**
+**Параметры:** type, page (50 per page).
 
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
+**Ответ:** Список чанков с типом, сентиментом, текстом.
 
-   * - Параметр
-     - Тип
-     - Описание
-   * - feedback_id
-     - int
-     - ID отзыва
+``GET /api/admin/questions``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Список кэшированных вопросов пользователей.
 
 **Ответ:**
 
 .. code-block:: json
 
     {
-      "id": 1,
-      "year": 2025,
-      "age": "18-24",
-      "occupation": "IT",
-      "position": "Руководитель",
-      "first_time": true,
-      "processing_stage": "completed",
-      "answers": {
-        "personal": "Ответ на вопрос про личное",
-        "praise": "Ответ на вопрос про похвалу"
-      },
-      "chunks": [
-        {
-          "id": 1,
-          "chunk_type": "praise",
-          "text": "Текст чанка",
-          "sentiment": 0.8,
-          "topics": ["организация", "свет"]
-        }
-      ],
-      "created_at": "2025-01-01T00:00:00Z"
+      "questions": [
+        { "id": 1, "text": "Какие проблемы с едой?", "cache_hits": 5, "created_at": "2025-01-01T00:00:00Z" }
+      ]
     }
 
-Метрики
-=======
+``POST /api/admin/questions``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Базовый URL: ``http://localhost:8000``
+Создание нового вопроса. При дубликате возвращает существующий.
+
+**Тело запроса:** ``{"text": "Текст вопроса"}``
+
+**Ответ:**
+
+.. code-block:: json
+
+    { "success": true, "duplicate": false, "question_id": 10, "message": "Вопрос создан" }
+
+``GET /api/admin/questions/{question_id}``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Детали вопроса с похожими чанками (векторный поиск, top-50).
+
+**Ответ:** Вопрос + список чанков со скорами similarity.
+
+``POST /api/admin/upload``
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Загрузка CSV-файла с отзывами.
+
+**Параметры формы:** file (CSV, макс. 50 МБ), year (int).
+
+**Формат CSV:** возрастная группа, сфера деятельности, должность, ответы на вопросы.
+
+**Ответ:** ``{"success": true, "message": "CSV-файл принят к обработке", "year": 2025}``
+
+``GET /api/admin/metrics``
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Live-метрики Prometheus в JSON-формате для дашборда.
+
+**Ответ:**
+
+.. code-block:: json
+
+    {
+      "feedbacks_processed": 100,
+      "chunks_created": 500,
+      "topics_total": 50,
+      "avg_chunks_per_feedback": 3.2,
+      "llm_requests": 150,
+      "llm_cost_total": 2.5,
+      "errors_total": 5,
+      "celery_queue_length": 0,
+      "batch_buffer_size": 3
+    }
+
+Legacy Admin (Jinja2)
+=====================
+
+**Внимание:** Старая админ-панель на Jinja2-шаблонах (`/admin/*`) зарегистрирована,
+но не используется. Все функции доступны через JSON Admin API + React SPA.
+
+Базовый URL: ``http://localhost:8000/admin`` (устаревший)
+
+Аутентификация: HTTP Basic Auth (переменные ``ADMIN_USERNAME``, ``ADMIN_PASSWORD``).
+
+Метрики Prometheus
+==================
 
 ``GET /metrics``
 ~~~~~~~~~~~~~~~~
 
-Экспорт метрик Prometheus.
-
-**Ответ:**
-
-::
-
-    # HELP ifas_feedbacks_processed_total Total number of processed feedbacks
-    # TYPE ifas_feedbacks_processed_total counter
-    ifas_feedbacks_processed_total 100
-    
-    # HELP ifas_chunks_created_total Total number of created chunks
-    # TYPE ifas_chunks_created_total counter
-    ifas_chunks_created_total 500
-    
-    # HELP ifas_rag_requests_total Total number of RAG requests
-    # TYPE ifas_rag_requests_total counter
-    ifas_rag_requests_total 50
-    
-    # HELP ifas_llm_requests_total Total number of LLM requests
-    # TYPE ifas_llm_requests_total counter
-    ifas_llm_requests_total 150
-    
-    # HELP ifas_errors_total Total number of errors
-    # TYPE ifas_errors_total counter
-    ifas_errors_total 5
+Экспорт метрик Prometheus в текстовом формате.
 
 **Основные метрики:**
 
 - ``ifas_feedbacks_processed_total`` — всего обработано отзывов
 - ``ifas_chunks_created_total`` — всего создано чанков
+- ``ifas_topics_total`` — количество уникальных тем
 - ``ifas_rag_requests_total`` — всего RAG запросов
-- ``ifas_llm_requests_total`` — всего запросов к LLM
-- ``ifas_errors_total`` — всего ошибок
+- ``ifas_llm_requests_total`` — всего запросов к LLM (с лейблами stage1/stage2)
 - ``ifas_llm_cost_usd_total`` — общая стоимость LLM в USD
 - ``ifas_llm_tokens_total`` — всего использовано токенов
+- ``ifas_errors_total`` — всего ошибок
+- ``ifas_database_errors_total`` — ошибок БД
+- ``ifas_llm_request_duration_seconds`` — гистограмма длительности LLM запросов
+- ``ifas_rag_request_duration_seconds`` — гистограмма длительности RAG запросов
+- ``ifas_batch_buffer_size`` — размер Redis-буфера батчей
 
 Здоровье
 ========
@@ -453,52 +373,47 @@ API отзывов
 ``GET /health``
 ~~~~~~~~~~~~~~~
 
-Проверка здоровья приложения.
+Проверка здоровья приложения (БД + Redis).
 
 **Ответ:**
 
 .. code-block:: json
 
     {
-      "status": "healthy"
+      "status": "healthy",
+      "database": "connected",
+      "redis": "connected"
     }
 
 Примеры использования API
 =========================
 
-Загрузка CSV через curl
------------------------
+Загрузка CSV через curl (новый API):
 
 .. code-block:: bash
 
-    curl -X POST http://localhost:8000/admin/upload \
-      -u admin:password \
+    TOKEN=$(curl -s -X POST http://localhost:8000/api/admin/login \
+      -H "Content-Type: application/json" \
+      -d '{"password": "your-password"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+    curl -X POST http://localhost:8000/api/admin/upload \
+      -H "Authorization: Bearer $TOKEN" \
       -F "file=@feedbacks.csv" \
       -F "year=2025"
 
-Получение списка отзывов
-------------------------
+Получение списка отзывов:
 
 .. code-block:: bash
 
-    curl http://localhost:8000/api/feedbacks?year=2025&limit=10
+    curl http://localhost:8000/api/admin/feedbacks?page=1 \
+      -H "Authorization: Bearer $TOKEN"
 
-Получение деталей отзыва
-------------------------
-
-.. code-block:: bash
-
-    curl http://localhost:8000/api/feedbacks/1
-
-Проверка метрик
----------------
+Проверка метрик:
 
 .. code-block:: bash
 
     curl http://localhost:8000/metrics
 
-Проверка здоровья
-----------------
+Проверка здоровья:
 
 .. code-block:: bash
 

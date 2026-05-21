@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { getQuestions, createQuestion } from '../../api/adminClient';
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { getQuestions, createQuestion } from "../../api/adminClient";
 
 export default function AdminQuestionsPage() {
   const [questions, setQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -17,7 +17,9 @@ export default function AdminQuestionsPage() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+  }, []);
 
   const handleCreate = async () => {
     if (!text.trim()) return;
@@ -25,8 +27,8 @@ export default function AdminQuestionsPage() {
     setMessage(null);
     try {
       const result = await createQuestion(text.trim());
-      setMessage(result.duplicate ? 'Вопрос уже существует' : 'Вопрос создан');
-      setText('');
+      setMessage(result.duplicate ? "Вопрос уже существует" : "Вопрос создан");
+      setText("");
       if (!result.duplicate) load();
     } catch (e: any) {
       setMessage(`Ошибка: ${e.message}`);
@@ -49,14 +51,14 @@ export default function AdminQuestionsPage() {
             onChange={(e) => setText(e.target.value)}
             className="flex-1 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="Текст вопроса..."
-            onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+            onKeyDown={(e) => e.key === "Enter" && handleCreate()}
           />
           <button
             onClick={handleCreate}
             disabled={creating || !text.trim()}
             className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm hover:bg-blue-700 disabled:opacity-50"
           >
-            {creating ? 'Создание...' : 'Создать'}
+            {creating ? "Создание..." : "Создать"}
           </button>
         </div>
         {message && <p className="text-sm text-blue-600 mt-2">{message}</p>}
@@ -83,10 +85,19 @@ export default function AdminQuestionsPage() {
                 <tr key={q.id} className="border-b hover:bg-gray-50">
                   <td className="py-2 px-3 font-mono">{q.id}</td>
                   <td className="py-2 px-3 max-w-md truncate">{q.text}</td>
-                  <td className="text-right py-2 px-3 font-mono">{q.cache_hits}</td>
-                  <td className="py-2 px-3 text-xs">{q.created_at ? new Date(q.created_at).toLocaleString() : '—'}</td>
+                  <td className="text-right py-2 px-3 font-mono">
+                    {q.cache_hits}
+                  </td>
+                  <td className="py-2 px-3 text-xs">
+                    {q.created_at
+                      ? new Date(q.created_at).toLocaleString()
+                      : "—"}
+                  </td>
                   <td className="py-2 px-3">
-                    <Link to={`/admin/questions/${q.id}`} className="text-blue-600 hover:underline text-xs">
+                    <Link
+                      to={`/admin/questions/${q.id}`}
+                      className="text-blue-600 hover:underline text-xs"
+                    >
                       Подробнее
                     </Link>
                   </td>

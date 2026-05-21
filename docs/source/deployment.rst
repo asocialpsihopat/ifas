@@ -76,7 +76,10 @@ Docker Compose развёртывание
 - **db-test** - PostgreSQL для тестов: localhost:5433
 - **redis** - Redis: localhost:6379
 
-Примечание: админка доступна по адресу ``http://localhost:8000/admin`` (входит в состав app).
+Примечание: админ-панель (React SPA) доступна через ``http://localhost:3000/admin``
+(в dev-режиме через Nginx, который проксирует ``/api/admin/*`` на app).
+JSON API админки доступен по ``http://localhost:8000/api/admin/*``.
+Старая Jinja2-админка по ``/admin/*`` не используется.
 
 Остановка системы
 -----------------
@@ -296,9 +299,17 @@ Celery:
 
 - ``ifas_feedbacks_processed_total`` - всего обработано отзывов
 - ``ifas_chunks_created_total`` - всего создано чанков
+- ``ifas_topics_total`` - количество уникальных тем
+- ``ifas_avg_chunks_per_feedback`` - среднее число чанков на отзыв
 - ``ifas_rag_requests_total`` - всего RAG запросов
-- ``ifas_llm_requests_total`` - всего запросов к LLM
+- ``ifas_llm_requests_total`` - всего запросов к LLM (с лейблами stage1/stage2)
+- ``ifas_llm_cost_usd_total`` - общая стоимость LLM
 - ``ifas_errors_total`` - всего ошибок
+- ``ifas_database_errors_total`` - ошибок БД
+- ``ifas_llm_request_duration_seconds`` - гистограмма длительности LLM запросов
+- ``ifas_rag_request_duration_seconds`` - гистограмма длительности RAG запросов
+- ``ifas_batch_buffer_size`` - размер Redis-буфера батчей
+- ``ifas_celery_queue_length`` - длина очереди Celery
 
 Масштабирование
 ===============

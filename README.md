@@ -60,8 +60,9 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app alembic 
 ### Доступные сервисы
 
 После запуска dev-окружения:
-- **Бэкенд (админка)**: `http://localhost:8000/admin`
-- **Фронтенд**: `http://localhost:3000`
+- **Фронтенд (React SPA)**: `http://localhost:3000`
+- **Админка (React SPA)**: `http://localhost:3000/admin`
+- **Backend JSON API**: `http://localhost:8000/api/admin`
 - **Swagger**: `http://localhost:8000/docs`
 - **PostgreSQL** (dev): `localhost:5433`
 - **Redis**: `localhost:6379`
@@ -160,17 +161,20 @@ python -m app.bot.main
 
 Просто задайте вопрос о отзывах — бот ответит используя RAG.
 
-### Web-админка
+### Web-админка (React SPA)
 
-- **URL**: `http://localhost:8000/admin`
-- **Вход**: учётные данные из `.env`
+- **URL**: `http://localhost:3000/admin`
+- **Вход**: JWT-токен из переменной `ADMIN_PASSWORD` в `.env`
 - **Возможности**:
+  - Дашборд с карточками навигации
   - Загрузка CSV файлов с отзывами
-  - Просмотр и удаление отзывов
-  - Переразбиение чанков (`/feedbacks/{id}/rechunk`)
-  - Повтор второго этапа (`/feedbacks/{id}/retry-stage2`)
-  - Статистика по темам (`/admin/topics`)
-  - Управление вопросами пользователей (`/admin/questions`)
+  - Просмотр и удаление отзывов с чанками
+  - Переразбиение чанков (`/api/admin/feedbacks/{id}/rechunk`)
+  - Повтор второго этапа (`/api/admin/feedbacks/{id}/retry-stage2`)
+  - Статистика по батчам и LLM-запросам
+  - Просмотр тем с фильтрацией по типу
+  - Управление вопросами пользователей
+  - Live Prometheus метрики (авто-обновление каждые 10 с)
 
 ### REST API (для фронтенда)
 
@@ -199,7 +203,7 @@ python -m app.bot.main
 Система использует два этапа обработки отзывов:
 
 ### Этап 1: Базовое чанкирование
-- **Модель**: `qwen/qwen3.6-plus:free` (или другая через OpenRouter)
+- **Модель**: `deepseek/deepseek-v4-flash`
 - **Задачи**:
   - Разбиение ответов на смысловые чанки
   - Определение тональности каждого чанка
@@ -207,7 +211,7 @@ python -m app.bot.main
   - Определение `is_detailed` для каждого ответа
 
 ### Этап 2: Детальный анализ
-- **Модель**: `qwen/qwen3.6-plus:free` (или другая через OpenRouter)
+- **Модель**: `deepseek/deepseek-v4-flash`
 - **Задачи** (только для ответов с `is_detailed=true`):
   - Создание заголовков для развёрнутых ответов
   - Извлечение подробно раскрытых тем
@@ -222,8 +226,8 @@ python -m app.bot.main
 processing:
   stage1_enabled: true
   stage2_enabled: true
-  stage1_model: "qwen/qwen3.6-plus:free"
-  stage2_model: "qwen/qwen3.6-plus:free"
+  stage1_model: "deepseek/deepseek-v4-flash"
+  stage2_model: "deepseek/deepseek-v4-flash"
   stage1_temperature: 0.3
   stage2_temperature: 0.5
 ```
@@ -241,9 +245,8 @@ processing:
 
 Если второй этап не выполнился, можно запустить его повторно:
 ```bash
-curl -X POST http://localhost:8000/admin/feedbacks/123/retry-stage2
+curl -X POST http://localhost:8000/api/admin/feedbacks/123/retry-stage2
 ```
-Это запустит Stage 2 напрямую (без сброса на Stage 1).
 Это запустит Stage 2 напрямую (без сброса на Stage 1).
 
 ## Debug режим
@@ -267,7 +270,7 @@ debug/
 ```
 ifas/
 ├── app/
-│   ├── api/          # FastAPI эндпоинты (admin, metrics, feedback)
+│   ├── api/          # FastAPI эндпоинты (admin_api, admin [legacy], metrics, feedback)
 │   ├── bot/          # Telegram бот (aiogram 3.x)
 │   ├── core/         # Конфигурация, логирование, main
 │   ├── db/           # Модели, репозитории, миграции
@@ -286,7 +289,7 @@ ifas/
 │   │   └── pages/       # Home, Detail
 │   ├── nginx.conf      # Проксирование /api на бэкенд
 │   └── Dockerfile      # Многостадийная сборка
-├── templates/        # Jinja2 шаблоны
+├── templates/        # Jinja2 шаблоны (legacy — не используются)
 ├── tests/            # Тесты (430+ unit тестов)
 ├── alembic_migrations/  # Миграции БД
 ├── docker-compose.yml
@@ -353,9 +356,18 @@ pre-commit run --all-files
 - `ifas_celery_task_total` — счётчик задач Celery (с лейблами `task_name`, `status`)
 - `ifas_database_query_duration_seconds` — гистограмма запросов к БД
 - `ifas_app_info` — информация о приложении (версия)
+- `ifas_feedbacks_processed_total` — всего обработано отзывов
+- `ifas_chunks_created_total` — всего создано чанков
+- `ifas_topics_total` — количество уникальных тем
+- `ifas_rag_requests_total` — всего RAG запросов
+- `ifas_rag_request_duration_seconds` — гистограмма длительности RAG запросов
+- `ifas_database_errors_total` — ошибки БД
+- `ifas_errors_total` — общее количество ошибок
 - `ifas_celery_queue_length` — длина очереди Celery (gauge)
 - `ifas_db_pool_active_connections` — активные соединения БД (gauge)
 - `ifas_batch_buffer_size` — размер буфера батчей (gauge)
+
+Live JSON-метрики для дашборда: `GET /api/admin/metrics` (JWT-авторизация).
 
 ### Health check
 

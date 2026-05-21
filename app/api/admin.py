@@ -1,3 +1,11 @@
+"""Legacy Jinja2-админка.
+
+**Внимание:** Этот модуль больше не используется.
+Вся функциональность перенесена в `admin_api.py` (JSON API) + React SPA (`frontend/`).
+Оставлен для обратной совместимости на время тестирования.
+После валидации нового интерфейса будет удалён.
+"""
+
 import secrets
 from datetime import UTC, tzinfo
 from zoneinfo import ZoneInfo

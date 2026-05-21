@@ -8,7 +8,6 @@ JSON API для админ-панели.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -25,7 +24,6 @@ from app.db.repositories import (
     FeedbackBatchRepository,
     FeedbackRepository,
     QuestionRepository,
-    TopicRepository,
 )
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 from app.services.chunking import EmbeddingService
@@ -93,8 +91,8 @@ class ChunkItem(BaseModel):
     chunk_type: str | None
     chunk_text: str | None
     sentiment: float | None
-    embedding_status: str | None
-    reasoning_text: str | None
+    embedding_status: str | None = None
+    reasoning_text: str | None = None
     topics: list[str] = []
 
 
@@ -434,9 +432,7 @@ async def retry_stage2(
         )
 
     if not app_settings.stage2_enabled:
-        raise HTTPException(
-            status_code=400, detail="Второй этап отключён в конфигурации."
-        )
+        raise HTTPException(status_code=400, detail="Второй этап отключён в конфигурации.")
 
     async with get_session_maker()() as session:
         feedback_repo = FeedbackRepository(session)
@@ -679,7 +675,9 @@ async def list_topics(
 
     return {
         "topics": [_topic_to_item(t) for t in all_topics],
-        "filtered_topics": [_topic_to_item(t) for t in filtered_topics] if filtered_topics else None,
+        "filtered_topics": [_topic_to_item(t) for t in filtered_topics]
+        if filtered_topics
+        else None,
         "pagination": PaginationInfo(
             total=all_total,
             page=page,
@@ -831,7 +829,14 @@ async def question_detail(
 
     app_settings = get_app_settings()
 
-    chunk_counts: dict[str, int] = {"total": 0, "praise": 0, "problem": 0, "solution": 0, "proposal": 0, "personal": 0}
+    chunk_counts: dict[str, int] = {
+        "total": 0,
+        "praise": 0,
+        "problem": 0,
+        "solution": 0,
+        "proposal": 0,
+        "personal": 0,
+    }
     for chunk, _ in chunks_with_scores:
         chunk_counts["total"] += 1
         if chunk.chunk_type in chunk_counts:
@@ -847,13 +852,13 @@ async def question_detail(
         "has_embedding": question.embedding is not None,
         "chunks": [
             {
-                    "chunk": ChunkItem(
-                            id=c.id,
-                            feedback_id=c.feedback_id,
-                            chunk_type=c.chunk_type,
-                            chunk_text=c.chunk_text,
-                            sentiment=c.sentiment,
-                        ),
+                "chunk": ChunkItem(
+                    id=c.id,
+                    feedback_id=c.feedback_id,
+                    chunk_type=c.chunk_type,
+                    chunk_text=c.chunk_text,
+                    sentiment=c.sentiment,
+                ),
                 "similarity": round(float(score), 4) if score is not None else None,
             }
             for c, score in chunks_with_scores
@@ -878,12 +883,12 @@ async def upload_csv(
     if not filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="Файл должен быть в формате CSV")
 
-    MAX_CSV_SIZE = 50 * 1024 * 1024
+    max_csv_size = 50 * 1024 * 1024
     content = await file.read()
-    if len(content) > MAX_CSV_SIZE:
+    if len(content) > max_csv_size:
         raise HTTPException(
             status_code=413,
-            detail=f"Файл слишком большой. Максимальный размер: {MAX_CSV_SIZE // (1024 * 1024)} МБ",
+            detail=f"Файл слишком большой. Максимальный размер: {max_csv_size // (1024 * 1024)} МБ",
         )
 
     content_str = content.decode("utf-8")
@@ -912,11 +917,19 @@ async def admin_metrics(
             avg_chunks_per_feedback=_prom_gauge(app_metrics._get_metric("AVG_CHUNKS_PER_FEEDBACK")),
             llm_requests=_prom_counter(app_metrics._get_metric("LLM_REQUESTS"), sum_labels=True),
             llm_cost_total=_prom_counter(app_metrics._get_metric("LLM_COST"), sum_labels=True),
-            llm_tokens_prompt=_prom_counter(app_metrics._get_metric("LLM_TOKENS_PROMPT"), sum_labels=True),
-            llm_tokens_completion=_prom_counter(app_metrics._get_metric("LLM_TOKENS_COMPLETION"), sum_labels=True),
-            llm_tokens_reasoning=_prom_counter(app_metrics._get_metric("LLM_TOKENS_REASONING"), sum_labels=True),
+            llm_tokens_prompt=_prom_counter(
+                app_metrics._get_metric("LLM_TOKENS_PROMPT"), sum_labels=True
+            ),
+            llm_tokens_completion=_prom_counter(
+                app_metrics._get_metric("LLM_TOKENS_COMPLETION"), sum_labels=True
+            ),
+            llm_tokens_reasoning=_prom_counter(
+                app_metrics._get_metric("LLM_TOKENS_REASONING"), sum_labels=True
+            ),
             errors_total=_prom_counter(app_metrics._get_metric("ERRORS"), sum_labels=True),
-            database_errors=_prom_counter(app_metrics._get_metric("DATABASE_ERRORS"), sum_labels=True),
+            database_errors=_prom_counter(
+                app_metrics._get_metric("DATABASE_ERRORS"), sum_labels=True
+            ),
             celery_queue_length=_prom_gauge(app_metrics._get_metric("CELERY_QUEUE_LENGTH")),
             batch_buffer_size=_prom_gauge(app_metrics._get_metric("BATCH_BUFFER_SIZE")),
         )
@@ -933,7 +946,9 @@ def _prom_counter(metric, sum_labels: bool = False) -> int:
         if sum_labels and hasattr(metric, "_metrics"):
             total = 0
             for labels_val in metric._metrics.values():
-                for child_val in labels_val.values() if isinstance(labels_val, dict) else [labels_val]:
+                for child_val in (
+                    labels_val.values() if isinstance(labels_val, dict) else [labels_val]
+                ):
                     total += child_val._value.get() if hasattr(child_val, "_value") else 0
             return int(total)
         if hasattr(metric, "_value"):

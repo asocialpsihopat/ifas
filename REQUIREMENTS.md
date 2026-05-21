@@ -16,7 +16,7 @@ The system will:
 
 ## Users
 - ~100 festival organizers (equal rights, no authentication needed in Telegram bot).
-- Admin panel requires simple HTTP basic authentication.
+- Admin panel requires JWT token authentication (password from env → token).
 
 ## Interfaces
 ### Telegram Bot (main interface)
@@ -29,14 +29,22 @@ The system will:
 - Maintains conversation context (last 5 messages) to allow follow-up questions.
 - If insufficient data, responds with "I don't have enough data to answer that."
 
-### Web Admin Panel (MVP)
-- Built with FastAPI + Jinja2 + Bootstrap.
-- Simple HTTP basic auth (username/password from env).
+### Web Admin Panel
+- Built with React SPA (`frontend/`) + FastAPI JSON API (`/api/admin/*`).
+- JWT authentication (password from env → HS256 token, 24h expiry).
 - Features:
-  - List raw feedbacks (paginated, filter by year).
-  - View details of a feedback: raw data + list of chunks with sentiment, topics, text.
+  - Dashboard with 7 navigation cards.
+  - List feedbacks (paginated, sortable by ID).
+  - View feedback details: raw data + chunks with sentiment, topics, reasoning.
   - Delete a feedback (cascade delete its chunks).
+  - Retry Stage 1/Stage 2 processing.
+  - Regenerate chunk embeddings.
   - Upload CSV (with year selection). Upload triggers background processing.
+  - Batch history with LLM token/cost statistics.
+  - Aggregated statistics (tokens, cost, duration by stage).
+  - Topic management (list, filter by type, detail view).
+  - Question management (list, create, view similar chunks).
+  - Live Prometheus metrics dashboard (auto-refresh every 10s).
 
 ## Functional Requirements
 ### Data Ingestion

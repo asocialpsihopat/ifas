@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react';
-import { uploadCsv } from '../../api/adminClient';
+import { useState, useRef } from "react";
+import { uploadCsv } from "../../api/adminClient";
 
 export default function AdminUploadPage() {
   const [file, setFile] = useState<File | null>(null);
@@ -16,11 +16,13 @@ export default function AdminUploadPage() {
     setError(null);
     try {
       await uploadCsv(file, year);
-      setMessage(`CSV-файл "${file.name}" отправлен на обработку за ${year} год`);
+      setMessage(
+        `CSV-файл "${file.name}" отправлен на обработку за ${year} год`,
+      );
       setFile(null);
-      if (fileRef.current) fileRef.current.value = '';
+      if (fileRef.current) fileRef.current.value = "";
     } catch (e: any) {
-      setError(e.message || 'Ошибка загрузки');
+      setError(e.message || "Ошибка загрузки");
     } finally {
       setUploading(false);
     }
@@ -32,7 +34,9 @@ export default function AdminUploadPage() {
 
       <div className="bg-white rounded-lg border p-6 max-w-lg">
         <div className="mb-4">
-          <label className="block text-sm font-medium text-gray-700 mb-1">CSV файл</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            CSV файл
+          </label>
           <input
             ref={fileRef}
             type="file"
@@ -40,11 +44,15 @@ export default function AdminUploadPage() {
             onChange={(e) => setFile(e.target.files?.[0] || null)}
             className="w-full text-sm"
           />
-          <p className="text-xs text-gray-500 mt-1">Формат: CSV, макс. 50 МБ, кодировка UTF-8</p>
+          <p className="text-xs text-gray-500 mt-1">
+            Формат: CSV, макс. 50 МБ, кодировка UTF-8
+          </p>
         </div>
 
         <div className="mb-4">
-          <label className="block text-sm font-medium text-gray-700 mb-1">Год фестиваля</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Год фестиваля
+          </label>
           <input
             type="number"
             value={year}
@@ -72,7 +80,7 @@ export default function AdminUploadPage() {
           disabled={!file || uploading}
           className="w-full py-2 px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm"
         >
-          {uploading ? 'Загрузка...' : 'Загрузить и обработать'}
+          {uploading ? "Загрузка..." : "Загрузить и обработать"}
         </button>
       </div>
     </div>

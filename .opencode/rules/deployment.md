@@ -31,12 +31,15 @@
 ### Сервисы (общие)
 ```yaml
 services:
-  app:        # FastAPI + Jinja2 админка
+  app:        # FastAPI (JSON API + публичные эндпоинты)
   db:         # PostgreSQL 17 + pgvector
   redis:      # Redis (брокер Celery, кэш, буферы)
   worker:     # Celery worker
   bot:        # Telegram бот (aiogram)
 ```
+
+### Dev-специфичные сервисы (docker-compose.dev.yml)
+- `frontend` — React SPA (nginx, порт 3000). Строится из `frontend/Dockerfile`.
 
 ### Сеть
 - Сервисы общаются через Docker network по именам (`db`, `redis`)
@@ -90,7 +93,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml build --build-arg
 | `OPENAI_API_KEY` | API ключ для OpenRouter (LLM + эмбеддинги) |
 | `POSTGRES_PASSWORD` | Пароль PostgreSQL |
 | `TELEGRAM_BOT_TOKEN` | Токен Telegram бота |
-| `ADMIN_USERNAME` | Имя администратора (HTTP Basic Auth) |
+| `ADMIN_USERNAME` | Имя администратора (legacy HTTP Basic Auth — не используется, только для обратной совместимости) |
 | `ADMIN_PASSWORD` | Пароль администратора |
 
 ### Опциональные

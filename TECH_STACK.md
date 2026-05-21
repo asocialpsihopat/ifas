@@ -14,10 +14,13 @@
 - **Abstract LLM provider** to support switching between DeepSeek, Yandex GPT, GigaChat, etc. (via OpenRouter)
 - Embedding dimension: configurable (Qwen3-Embedding-8B: 1024)
 
-## Frontend (Admin Panel)
-- **Templating**: Jinja2 (included with FastAPI)
-- **Styling**: Bootstrap 5 (CDN)
-- **No JavaScript framework** for MVP
+## Frontend
+- **Public pages**: React 19 + TypeScript, Tailwind CSS, TanStack Query
+- **Admin panel**: React SPA (`frontend/src/pages/admin/`) — 13 страниц
+  - JSON API backend (`/api/admin/*`) с JWT-аутентификацией
+  - Login, Dashboard, Feedbacks, Batches, Stats, Metrics, Topics, Questions, Upload CSV
+- **AdminLayout**: React Router v7 + Route Guards (AdminAuthGuard)
+- **Styling**: Tailwind CSS v4 (zero runtime, utility-first) — как публичная часть, так и админка
 
 ## Monitoring & Observability
 - **Metrics**: prometheus-client (latest from PyPI; only Rust version in Debian)

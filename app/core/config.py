@@ -104,28 +104,29 @@ class Settings(BaseSettings):
     Настройки приложения из переменных окружения.
 
     Атрибуты:
-        openai_api_key: API ключ для OpenAI/DeepSeek.
-        openai_base_url: Базовый URL для API.
-        openai_model: Название модели для чата.
-        openai_embedding_model: Название модели для эмбеддингов.
-        openai_embedding_dim: Размерность эмбеддингов.
+        openai_api_key: API ключ для OpenRouter.
         postgres_host: Хост PostgreSQL.
         postgres_port: Порт PostgreSQL.
         postgres_user: Имя пользователя PostgreSQL.
         postgres_password: Пароль PostgreSQL.
-        postgres_db: Имя базы данных.
+        postgres_db: Имя базы данных PostgreSQL.
         redis_host: Хост Redis.
         redis_port: Порт Redis.
         redis_db: Номер базы данных Redis.
         celery_broker_url: URL брокера Celery.
         celery_result_backend: URL бэкенда результатов Celery.
         telegram_bot_token: Токен Telegram бота.
-        admin_username: Имя администратора для HTTP Basic Auth.
-        admin_password: Пароль администратора.
+        admin_username: Имя администратора (legacy HTTP Basic Auth — не используется).
+        admin_password: Пароль администратора (используется для JWT-аутентификации).
         app_host: Хост для запуска приложения.
         app_port: Порт для запуска приложения.
         debug: Режим отладки.
         log_level: Уровень логирования.
+        llm_enabled: Включить LLM-обработку.
+        llm_debug: Режим отладки LLM (сохранение промптов/ответов).
+        llm_debug_dir: Директория для debug-файлов LLM.
+        reranker_enabled: Включить реранкер.
+        ifas_api_base_url: Базовый URL API для бота.
     """
 
     model_config = SettingsConfigDict(

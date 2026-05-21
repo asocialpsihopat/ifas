@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { getBatch } from '../../api/adminClient';
+import { useState, useEffect } from "react";
+import { useParams, Link } from "react-router-dom";
+import { getBatch } from "../../api/adminClient";
 
 export default function AdminBatchDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,33 +23,76 @@ export default function AdminBatchDetailPage() {
     <div>
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold">Батч #{batch.id}</h1>
-        <Link to="/admin/batches" className="text-sm text-blue-600 hover:underline">← К списку</Link>
+        <Link
+          to="/admin/batches"
+          className="text-sm text-blue-600 hover:underline"
+        >
+          ← К списку
+        </Link>
       </div>
 
       <div className="bg-white rounded-lg border p-4 mb-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-        <div><span className="text-gray-500">Стадия:</span> {batch.stage || '—'}</div>
-        <div><span className="text-gray-500">Статус:</span> {batch.status || '—'}</div>
-        <div><span className="text-gray-500">Модель:</span> {batch.model || '—'}</div>
-        <div><span className="text-gray-500">Отзывов:</span> {batch.batch_count ?? '—'}</div>
-        <div><span className="text-gray-500">Чанков:</span> {batch.total_chunks}</div>
-        <div><span className="text-gray-500">Prompt токены:</span> {batch.prompt_tokens?.toLocaleString() || '—'}</div>
-        <div><span className="text-gray-500">Completion токены:</span> {batch.completion_tokens?.toLocaleString() || '—'}</div>
-        <div><span className="text-gray-500">Reasoning токены:</span> {batch.reasoning_tokens?.toLocaleString() || '—'}</div>
-        <div><span className="text-gray-500">Всего токенов:</span> {batch.total_tokens?.toLocaleString() || '—'}</div>
-        <div><span className="text-gray-500">Стоимость:</span> {batch.cost != null ? `$${batch.cost.toFixed(6)}` : '—'}</div>
-        <div><span className="text-gray-500">Длительность:</span> {batch.duration_ms ? `${(batch.duration_ms / 1000).toFixed(2)}с` : '—'}</div>
-        <div><span className="text-gray-500">Создан:</span> {batch.created_at ? new Date(batch.created_at).toLocaleString() : '—'}</div>
+        <div>
+          <span className="text-gray-500">Стадия:</span> {batch.stage || "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Статус:</span> {batch.status || "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Модель:</span> {batch.model || "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Отзывов:</span>{" "}
+          {batch.batch_count ?? "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Чанков:</span> {batch.total_chunks}
+        </div>
+        <div>
+          <span className="text-gray-500">Prompt токены:</span>{" "}
+          {batch.prompt_tokens?.toLocaleString() || "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Completion токены:</span>{" "}
+          {batch.completion_tokens?.toLocaleString() || "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Reasoning токены:</span>{" "}
+          {batch.reasoning_tokens?.toLocaleString() || "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Всего токенов:</span>{" "}
+          {batch.total_tokens?.toLocaleString() || "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Стоимость:</span>{" "}
+          {batch.cost != null ? `$${batch.cost.toFixed(6)}` : "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Длительность:</span>{" "}
+          {batch.duration_ms
+            ? `${(batch.duration_ms / 1000).toFixed(2)}с`
+            : "—"}
+        </div>
+        <div>
+          <span className="text-gray-500">Создан:</span>{" "}
+          {batch.created_at ? new Date(batch.created_at).toLocaleString() : "—"}
+        </div>
       </div>
 
       {batch.reasoning_text && (
         <div className="bg-white rounded-lg border p-4 mb-4">
           <h3 className="font-semibold mb-2">Reasoning текст</h3>
-          <pre className="text-xs text-gray-600 whitespace-pre-wrap max-h-40 overflow-y-auto">{batch.reasoning_text}</pre>
+          <pre className="text-xs text-gray-600 whitespace-pre-wrap max-h-40 overflow-y-auto">
+            {batch.reasoning_text}
+          </pre>
         </div>
       )}
 
-      <h2 className="text-lg font-semibold mb-2">Отзывы в батче ({batch.feedbacks?.length || 0})</h2>
-      {(!batch.feedbacks || batch.feedbacks.length === 0) ? (
+      <h2 className="text-lg font-semibold mb-2">
+        Отзывы в батче ({batch.feedbacks?.length || 0})
+      </h2>
+      {!batch.feedbacks || batch.feedbacks.length === 0 ? (
         <p className="text-gray-400 text-sm">Нет отзывов</p>
       ) : (
         <div className="space-y-3">
@@ -58,7 +101,10 @@ export default function AdminBatchDetailPage() {
             return (
               <div key={fb.id} className="bg-white rounded-lg border p-3">
                 <div className="flex items-center justify-between mb-2">
-                  <Link to={`/admin/feedbacks/${fb.id}`} className="font-mono text-blue-600 hover:underline text-sm">
+                  <Link
+                    to={`/admin/feedbacks/${fb.id}`}
+                    className="font-mono text-blue-600 hover:underline text-sm"
+                  >
                     Отзыв #{fb.id}
                   </Link>
                   <span className="text-xs text-gray-500">
@@ -68,13 +114,21 @@ export default function AdminBatchDetailPage() {
                 {chunks.length > 0 && (
                   <div className="space-y-1">
                     {chunks.map((c: any) => (
-                      <details key={c.id} className="text-xs border rounded p-2">
+                      <details
+                        key={c.id}
+                        className="text-xs border rounded p-2"
+                      >
                         <summary className="cursor-pointer text-gray-600">
-                          Чанк #{c.id} — {c.chunk_type || '—'} — sentiment: {c.sentiment?.toFixed(3) ?? '—'}
+                          Чанк #{c.id} — {c.chunk_type || "—"} — sentiment:{" "}
+                          {c.sentiment?.toFixed(3) ?? "—"}
                         </summary>
-                        <p className="mt-1 text-gray-700 whitespace-pre-wrap">{c.chunk_text || '—'}</p>
+                        <p className="mt-1 text-gray-700 whitespace-pre-wrap">
+                          {c.chunk_text || "—"}
+                        </p>
                         {c.reasoning_text && (
-                          <pre className="mt-1 text-gray-500 text-xs whitespace-pre-wrap">{c.reasoning_text}</pre>
+                          <pre className="mt-1 text-gray-500 text-xs whitespace-pre-wrap">
+                            {c.reasoning_text}
+                          </pre>
                         )}
                       </details>
                     ))}

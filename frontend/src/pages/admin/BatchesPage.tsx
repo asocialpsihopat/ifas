@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { getBatches } from '../../api/adminClient';
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { getBatches } from "../../api/adminClient";
 
 export default function AdminBatchesPage() {
   const [data, setData] = useState<any>(null);
@@ -26,11 +26,26 @@ export default function AdminBatchesPage() {
 
       {summary && (
         <div className="bg-white rounded-lg border p-4 mb-4 grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
-          <div><span className="text-gray-500">Батчей:</span> {summary.batches_count}</div>
-          <div><span className="text-gray-500">Отзывов:</span> {summary.total_feedbacks}</div>
-          <div><span className="text-gray-500">Чанков:</span> {summary.total_chunks}</div>
-          <div><span className="text-gray-500">Токенов:</span> {summary.tokens_stats?.sum?.toFixed(0) || '—'}</div>
-          <div><span className="text-gray-500">Стоимость:</span> ${summary.cost_stats?.sum?.toFixed(4) || '—'}</div>
+          <div>
+            <span className="text-gray-500">Батчей:</span>{" "}
+            {summary.batches_count}
+          </div>
+          <div>
+            <span className="text-gray-500">Отзывов:</span>{" "}
+            {summary.total_feedbacks}
+          </div>
+          <div>
+            <span className="text-gray-500">Чанков:</span>{" "}
+            {summary.total_chunks}
+          </div>
+          <div>
+            <span className="text-gray-500">Токенов:</span>{" "}
+            {summary.tokens_stats?.sum?.toFixed(0) || "—"}
+          </div>
+          <div>
+            <span className="text-gray-500">Стоимость:</span> $
+            {summary.cost_stats?.sum?.toFixed(4) || "—"}
+          </div>
         </div>
       )}
 
@@ -54,23 +69,43 @@ export default function AdminBatchesPage() {
             {batches.map((b: any) => (
               <tr key={b.id} className="border-b hover:bg-gray-50">
                 <td className="py-2 px-3 font-mono">{b.id}</td>
-                <td className="py-2 px-3">{b.stage || '—'}</td>
+                <td className="py-2 px-3">{b.stage || "—"}</td>
                 <td className="py-2 px-3">
-                  <span className={`px-2 py-0.5 rounded text-xs ${
-                    b.status === 'COMPLETED' ? 'bg-green-100 text-green-800' :
-                    b.status === 'PROCESSING' ? 'bg-yellow-100 text-yellow-800' :
-                    b.status === 'FAILED' ? 'bg-red-100 text-red-800' :
-                    'bg-gray-100'
-                  }`}>{b.status || '—'}</span>
+                  <span
+                    className={`px-2 py-0.5 rounded text-xs ${
+                      b.status === "COMPLETED"
+                        ? "bg-green-100 text-green-800"
+                        : b.status === "PROCESSING"
+                          ? "bg-yellow-100 text-yellow-800"
+                          : b.status === "FAILED"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-gray-100"
+                    }`}
+                  >
+                    {b.status || "—"}
+                  </span>
                 </td>
-                <td className="py-2 px-3">{b.batch_count ?? '—'}</td>
+                <td className="py-2 px-3">{b.batch_count ?? "—"}</td>
                 <td className="py-2 px-3">{b.total_chunks}</td>
-                <td className="py-2 px-3 font-mono text-xs">{b.total_tokens?.toLocaleString() ?? '—'}</td>
-                <td className="py-2 px-3">{b.cost != null ? `$${b.cost.toFixed(4)}` : '—'}</td>
-                <td className="py-2 px-3">{b.duration_ms ? `${(b.duration_ms / 1000).toFixed(1)}с` : '—'}</td>
-                <td className="py-2 px-3 text-xs">{b.created_at ? new Date(b.created_at).toLocaleString() : '—'}</td>
+                <td className="py-2 px-3 font-mono text-xs">
+                  {b.total_tokens?.toLocaleString() ?? "—"}
+                </td>
                 <td className="py-2 px-3">
-                  <Link to={`/admin/batches/${b.id}`} className="text-blue-600 hover:underline text-xs">
+                  {b.cost != null ? `$${b.cost.toFixed(4)}` : "—"}
+                </td>
+                <td className="py-2 px-3">
+                  {b.duration_ms
+                    ? `${(b.duration_ms / 1000).toFixed(1)}с`
+                    : "—"}
+                </td>
+                <td className="py-2 px-3 text-xs">
+                  {b.created_at ? new Date(b.created_at).toLocaleString() : "—"}
+                </td>
+                <td className="py-2 px-3">
+                  <Link
+                    to={`/admin/batches/${b.id}`}
+                    className="text-blue-600 hover:underline text-xs"
+                  >
                     Подробнее
                   </Link>
                 </td>

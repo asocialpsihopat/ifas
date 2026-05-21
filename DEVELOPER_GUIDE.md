@@ -6,7 +6,8 @@
 ifas/
 ├── app/                    # Основной код приложения
 │   ├── api/                # FastAPI эндпоинты
-│   │   ├── admin.py        # Админ-панель (Jinja2 шаблоны)
+│   │   ├── admin.py        # Админ-панель (Jinja2, legacy — не используется)
+│   │   ├── admin_api.py    # Админ-панель (JSON API, 18 эндпоинтов)
 │   │   └── metrics.py      # Prometheus метрики
 │   ├── bot/                # Telegram бот (aiogram)
 │   │   ├── handlers.py     # Обработчики команд
@@ -60,7 +61,8 @@ ifas/
 │       └── tasks.py        # Все задачи
 ├── config/
 │   └── settings.yaml       # YAML конфигурация
-├── templates/              # Jinja2 шаблоны админки
+├── frontend/               # React SPA (админка, публичные страницы)
+├── templates/              # Jinja2 шаблоны админки (legacy — не используются)
 ├── tools/                  # Утилиты разработки
 ├── tests/                  # Тесты (pytest)
 ├── alembic_migrations/     # Миграции БД
@@ -70,16 +72,28 @@ ifas/
 ## Ключевые модули
 
 ### `api/` — FastAPI эндпоинты
-- `admin.py` — веб-админка (Jinja2 шаблоны)
-  - `/admin/feedbacks` — список отзывов (пагинация 100, сортировка)
-  - `/admin/feedbacks/{id}` — детальный просмотр отзыва
-  - `/admin/feedbacks/{id}/retry-stage2` — повтор Stage 2
-  - `/admin/topics` — список тем (SQL-агрегация через unnest)
-  - `/admin/topics/{name}` — детальная страница темы
-  - `/admin/questions` — кэшированные вопросы
-  - `/admin/batches` — статистика батчей
-  - `/admin/stats` — общая статистика
-  - `/admin/upload-csv` — загрузка CSV
+- **`admin_api.py`** — REST API для админ-панели (JSON, JWT-аутентификация)
+  - `POST /api/admin/login` — получение JWT-токена
+  - `GET /api/admin/feedbacks` — список отзывов (пагинация, сортировка)
+  - `GET /api/admin/feedbacks/{id}` — детальный просмотр отзыва + чанки
+  - `POST /api/admin/feedbacks/{id}/delete` — удаление отзыва
+  - `POST /api/admin/feedbacks/{id}/rechunk` — переразбиение чанков
+  - `POST /api/admin/feedbacks/{id}/retry-stage2` — повтор Stage 2
+  - `POST /api/admin/chunks/{id}/regenerate-embedding` — перегенерация эмбеддинга
+  - `GET /api/admin/batches` — список батчей
+  - `GET /api/admin/batches/{id}` — детали батча + отзывы + чанки
+  - `GET /api/admin/stats` — агрегированная статистика
+  - `GET /api/admin/topics` — список тем (с фильтром по типу)
+  - `GET /api/admin/topics/{name}` — чанки по теме
+  - `GET /api/admin/questions` — список вопросов
+  - `POST /api/admin/questions` — создание вопроса
+  - `GET /api/admin/questions/{id}` — детали вопроса + похожие чанки
+  - `POST /api/admin/upload` — загрузка CSV
+  - `GET /api/admin/metrics` — live-метрики Prometheus
+  - `GET /api/admin/ping` — проверка аутентификации
+  - **Аутентификация**: JWT (HS256, 24ч, `app/core/auth.py`)
+  - **Фронтенд**: React SPA (`frontend/src/pages/admin/`)
+- `admin.py` — **legacy** (Jinja2 шаблоны, HTTP Basic Auth — не используется)
 - `metrics.py` — Prometheus метрики (задачи Celery, время выполнения)
 
 ### `bot/` — Telegram бот (aiogram)

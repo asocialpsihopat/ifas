@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { getQuestion } from '../../api/adminClient';
+import { useState, useEffect } from "react";
+import { useParams, Link } from "react-router-dom";
+import { getQuestion } from "../../api/adminClient";
 
 export default function AdminQuestionDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -26,14 +26,19 @@ export default function AdminQuestionDetailPage() {
     <div>
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold">Вопрос #{question.id}</h1>
-        <Link to="/admin/questions" className="text-sm text-blue-600 hover:underline">← К вопросам</Link>
+        <Link
+          to="/admin/questions"
+          className="text-sm text-blue-600 hover:underline"
+        >
+          ← К вопросам
+        </Link>
       </div>
 
       <div className="bg-white rounded-lg border p-4 mb-4">
         <p className="text-gray-700 mb-2">{question.text}</p>
         <div className="text-xs text-gray-500 flex gap-4">
           <span>Cache hits: {question.cache_hits}</span>
-          <span>Эмбеддинг: {has_embedding ? '✅' : '❌'}</span>
+          <span>Эмбеддинг: {has_embedding ? "✅" : "❌"}</span>
         </div>
       </div>
 
@@ -43,11 +48,11 @@ export default function AdminQuestionDetailPage() {
           {Object.entries(chunk_counts).map(([key, count]) => (
             <button
               key={key}
-              onClick={() => setTypeFilter(key === 'total' ? undefined : key)}
+              onClick={() => setTypeFilter(key === "total" ? undefined : key)}
               className={`px-3 py-1 text-xs rounded border ${
-                (key === 'total' && !typeFilter) || typeFilter === key
-                  ? 'bg-blue-100 border-blue-300 text-blue-800'
-                  : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                (key === "total" && !typeFilter) || typeFilter === key
+                  ? "bg-blue-100 border-blue-300 text-blue-800"
+                  : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
               }`}
             >
               {key}: {count as number}
@@ -56,8 +61,10 @@ export default function AdminQuestionDetailPage() {
         </div>
       )}
 
-      <h2 className="text-lg font-semibold mb-2">Похожие чанки ({chunks?.length || 0})</h2>
-      {(!chunks || chunks.length === 0) ? (
+      <h2 className="text-lg font-semibold mb-2">
+        Похожие чанки ({chunks?.length || 0})
+      </h2>
+      {!chunks || chunks.length === 0 ? (
         <p className="text-gray-400 text-sm">Нет похожих чанков</p>
       ) : (
         <div className="space-y-2">
@@ -66,17 +73,30 @@ export default function AdminQuestionDetailPage() {
             return (
               <div key={c.id} className="bg-white rounded-lg border p-3">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-mono text-gray-400">#{c.id}</span>
-                  <Link to={`/admin/feedbacks/${c.feedback_id}`} className="text-xs text-blue-600 hover:underline">
+                  <span className="text-xs font-mono text-gray-400">
+                    #{c.id}
+                  </span>
+                  <Link
+                    to={`/admin/feedbacks/${c.feedback_id}`}
+                    className="text-xs text-blue-600 hover:underline"
+                  >
                     Отзыв #{c.feedback_id}
                   </Link>
-                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                    c.chunk_type === 'praise' ? 'bg-green-100 text-green-800' :
-                    c.chunk_type === 'problem' ? 'bg-red-100 text-red-800' :
-                    'bg-gray-100'
-                  }`}>{c.chunk_type || '—'}</span>
+                  <span
+                    className={`px-2 py-0.5 rounded text-xs font-medium ${
+                      c.chunk_type === "praise"
+                        ? "bg-green-100 text-green-800"
+                        : c.chunk_type === "problem"
+                          ? "bg-red-100 text-red-800"
+                          : "bg-gray-100"
+                    }`}
+                  >
+                    {c.chunk_type || "—"}
+                  </span>
                   {c.sentiment != null && (
-                    <span className="text-xs text-gray-500">{c.sentiment.toFixed(3)}</span>
+                    <span className="text-xs text-gray-500">
+                      {c.sentiment.toFixed(3)}
+                    </span>
                   )}
                   {item.similarity != null && (
                     <span className="text-xs text-purple-600 font-mono">
@@ -84,7 +104,9 @@ export default function AdminQuestionDetailPage() {
                     </span>
                   )}
                 </div>
-                <p className="text-sm text-gray-700 whitespace-pre-wrap line-clamp-2">{c.chunk_text || '—'}</p>
+                <p className="text-sm text-gray-700 whitespace-pre-wrap line-clamp-2">
+                  {c.chunk_text || "—"}
+                </p>
               </div>
             );
           })}

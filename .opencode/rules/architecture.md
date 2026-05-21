@@ -4,7 +4,7 @@
 
 ```
 app/
-├── api/              # FastAPI эндпоинты (admin.py, metrics.py)
+├── api/              # FastAPI эндпоинты (admin_api.py, admin.py [legacy], metrics.py)
 ├── bot/              # Telegram бот на aiogram (handlers.py, main.py, templates.py)
 ├── core/             # Конфигурация, логирование, трассировка (config.py, logging.py, correlation.py)
 ├── db/               # Слой данных (models, repositories, DTO, database.py)
@@ -47,6 +47,19 @@ app/
 - `LLMError` → HTTP 502
 - `RequestValidationError` → HTTP 422 с деталями
 - Глобальные `@app.exception_handler()` в `app/core/main.py`
+
+### JWT Аутентификация админки
+- Модуль `app/core/auth.py` — создание и верификация JWT-токенов
+- Алгоритм: HS256, HMAC-ключ из `admin_password` + соль `"ifas-jwt-salt"`
+- Токен живёт 24 часа, payload: `{sub: "admin", role: "admin", iat, exp}`
+- FastAPI-зависимость `verify_admin_token()` — `HTTPBearer`, возвращает 401 при ошибке
+- Логин: `POST /api/admin/login` — сравнение пароля через `secrets.compare_digest()`
+
+### JSON Admin API (`app/api/admin_api.py`)
+- 18 эндпоинтов под префиксом `/api/admin`, все защищены JWT
+- Pydantic-схемы: `LoginRequest/Response`, `PaginationInfo`, `FeedbackListItem`, `BatchListItem`, `StatsSummaryItem`, `TopicListItem`, `QuestionListItem`, `MetricsSnapshot`
+- Операции: CRUD отзывов, батчей, тем, вопросов; загрузка CSV; live-метрики
+- Legacy `app/api/admin.py` (Jinja2) зарегистрирован, но не используется (React SPA вместо Jinja2)
 
 ### CORS
 - Настроен через `CORSMiddleware` в `create_app()`

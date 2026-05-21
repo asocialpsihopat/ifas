@@ -28,7 +28,8 @@ graph TB
 
     subgraph IFAS Система
         Bot[Telegram Bot\n(aiogram)]
-        Admin[Web Admin\n(FastAPI + Jinja2)]
+        AdminAPI[JSON Admin API\n(FastAPI)]
+        LegacyAdmin[Legacy Admin HTML\n(FastAPI + Jinja2)\n— не используется]
         Worker[Background Worker\n(Celery)]
         Frontend[Frontend\n(React + Nginx\nпорт 3000)]
     end
@@ -38,26 +39,26 @@ graph TB
         Redis[(Redis\nброкер/кэш/буферы)]
     end
 
-    Organizer -->|HTTP| Admin
     Organizer -->|HTTP| Frontend
     Organizer -->|Telegram| Bot
     Guest -->|Форма| CSV[(CSV файл)]
-    CSV -.->|Загрузка| Admin
+    CSV -.->|Загрузка| Frontend
 
-    Frontend -->|/api/*| Admin
-    Admin -->|HTTP API| Worker
-    Admin -->|SQL| DB
-    Admin -->|Кэш| Redis
+    Frontend -->|/api/*| AdminAPI
+    Frontend -->|/api/admin/*| AdminAPI
+    AdminAPI -->|HTTP API| Worker
+    AdminAPI -->|SQL| DB
+    AdminAPI -->|Кэш| Redis
 
-    Bot -->|AI messages| Admin
+    Bot -->|AI messages| AdminAPI
     Bot -->|SQL| DB
 
     Worker -->|SQL| DB
     Worker -->|Брокер| Redis
     Worker -->|LLM API| OpenRouter[OpenRouter]
 
-    Admin -.->|Healthcheck| Health[/health]
-    Admin -.->|Метрики| Metrics[/metrics]
+    Frontend -.->|Healthcheck| Health[/health]
+    Frontend -.->|Метрики| Metrics[/metrics]
 ```
 
 ## Компонентная диаграмма RAG потока
@@ -81,7 +82,7 @@ graph LR
 
 ```mermaid
 graph TB
-    Admin[Организатор] -->|Загрузка CSV| Upload[POST /admin/upload-csv]
+    Organizer[Организатор] -->|Загрузка CSV| Upload[POST /api/admin/upload]
     Upload -->|Файл| ParseCSV[process_csv_upload\nCelery task]
     ParseCSV -->|Парсинг| SourceFB[Создание SourceFeedback\n(архив)]
     ParseCSV -->|Нормализация| FB[Создание Feedback\n+ FeedbackAnswer]
@@ -136,8 +137,12 @@ graph TB
   - Dev: дополнительно `db-test`, `frontend` (с nginx + прокси)
   - Prod: Traefik (внешний), frontend только статика через `nginx.prod.conf`
 - **Frontend**: React (Vite) + Nginx (alpine)
-  - Dev порт: 3000; nginx (`nginx.dev.conf`) проксирует `/api/*` → `app:8000`
+  - Dev порт: 3000; nginx (`nginx.dev.conf`) проксирует `/api/*` и `/api/admin/*` → `app:8000`
   - Prod: Traefik; nginx (`nginx.prod.conf`) только раздаёт статику
+- **Админка**: React SPA на фронтенде, JSON API `/api/admin/*` на бекенде
+  - Аутентификация: JWT (пароль → токен, 24ч)
+  - API эндпоинты: `app/api/admin_api.py` (18 эндпоинтов)
+  - Legacy Jinja2 админка (`app/api/admin.py`) не используется
 - **Миграции**: Alembic (`alembic upgrade head`)
 - **Healthcheck**: `GET /health` (БД + Redis)
 - **Readyness**: `GET /ready`

@@ -26,4 +26,5 @@ tiktoken>=0.8.0
 json-repair>=0.59.0
 alembic>=1.13.0
 pyyaml>=6.0.0
+pyjwt>=2.10.0
 numpy>=1.24.0

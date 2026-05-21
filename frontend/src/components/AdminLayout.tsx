@@ -1,15 +1,15 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { clearToken } from '../api/adminClient';
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { clearToken } from "../api/adminClient";
 
 const navItems = [
-  { to: '/admin', label: 'Главная', end: true },
-  { to: '/admin/feedbacks', label: 'Отзывы' },
-  { to: '/admin/batches', label: 'Батчи' },
-  { to: '/admin/stats', label: 'Статистика' },
-  { to: '/admin/metrics', label: 'Метрики' },
-  { to: '/admin/topics', label: 'Темы' },
-  { to: '/admin/questions', label: 'Вопросы' },
-  { to: '/admin/upload', label: 'Загрузить CSV' },
+  { to: "/admin", label: "Главная", end: true },
+  { to: "/admin/feedbacks", label: "Отзывы" },
+  { to: "/admin/batches", label: "Батчи" },
+  { to: "/admin/stats", label: "Статистика" },
+  { to: "/admin/metrics", label: "Метрики" },
+  { to: "/admin/topics", label: "Темы" },
+  { to: "/admin/questions", label: "Вопросы" },
+  { to: "/admin/upload", label: "Загрузить CSV" },
 ];
 
 export default function AdminLayout() {
@@ -17,7 +17,7 @@ export default function AdminLayout() {
 
   const handleLogout = () => {
     clearToken();
-    navigate('/admin/login');
+    navigate("/admin/login");
   };
 
   return (
@@ -36,8 +36,8 @@ export default function AdminLayout() {
               className={({ isActive }) =>
                 `block px-3 py-2 rounded text-sm transition-colors ${
                   isActive
-                    ? 'bg-blue-600 text-white'
-                    : 'text-gray-300 hover:bg-gray-700 hover:text-white'
+                    ? "bg-blue-600 text-white"
+                    : "text-gray-300 hover:bg-gray-700 hover:text-white"
                 }`
               }
             >
