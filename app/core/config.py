@@ -176,7 +176,9 @@ class Settings(BaseSettings):
     reranker_enabled: bool = Field(default=True, alias="RERANKER_ENABLED")
 
     # Bot API
-    ifas_api_base_url: str = Field(default="http://localhost:8000/api/v1", alias="IFAS_API_BASE_URL")
+    ifas_api_base_url: str = Field(
+        default="http://localhost:8000/api/v1", alias="IFAS_API_BASE_URL"
+    )
 
     @property
     def database_url(self) -> str:
@@ -213,11 +215,17 @@ class AppSettings:
         self._config_path = config_path
         self._data: dict = {}
 
-        # Загружаем данные из YAML файла
+        # Загружаем config/settings.yaml
         config_file = Path(config_path)
         if config_file.exists():
             with open(config_file) as f:
                 self._data = yaml.safe_load(f) or {}
+
+        # Загружаем config/prompts.yaml в _data["prompts"]
+        prompts_path = Path("config/prompts.yaml")
+        if prompts_path.exists():
+            with open(prompts_path) as f:
+                self._data["prompts"] = yaml.safe_load(f) or {}
 
     @property
     def app(self) -> dict[str, Any]:

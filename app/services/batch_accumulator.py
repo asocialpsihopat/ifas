@@ -31,7 +31,7 @@ class BatchAccumulator:
         buffer_prefix: Префикс ключа буфера в Redis.
     """
 
-    BUFFER_PREFIX = "batch_buffer:stage1"
+    BUFFER_PREFIX = "batch_buffer"
 
     def __init__(self, redis_client: Redis | None = None) -> None:
         if redis_client is not None:
@@ -48,7 +48,7 @@ class BatchAccumulator:
 
     def _get_buffer_key(self) -> str:
         """Возвращает ключ текущего буфера."""
-        return self.buffer_prefix
+        return f"{self.buffer_prefix}:stage1"
 
     def _get_scan_pattern(self) -> str:
         """Возвращает паттерн для сканирования всех буферов."""
@@ -99,6 +99,7 @@ class BatchAccumulator:
 
         local effective_limit = max_tokens - reserve
         if total_tokens + new_tokens > effective_limit and #feedback_ids > 0 then
+            table.insert(feedback_ids, tonumber(feedback_id))
             redis.call('DEL', key)
             return {1, cjson.encode(feedback_ids)}
         end

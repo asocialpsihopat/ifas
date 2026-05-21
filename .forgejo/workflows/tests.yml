@@ -28,24 +28,14 @@ jobs:
         run: |
           pip install pre-commit
           pre-commit run --all-files --show-diff-on-failure
-        continue-on-error: true
-          
-      - name: Run linter
-        run: |
-          ruff check app/ tests/
-          
-      - name: Run type checker
-        run: |
-          mypy app/
           
       - name: Run vulnerability scan
         run: |
           pip-audit --strict --desc on
-        continue-on-error: true
           
       - name: Run tests
         run: |
-          pytest tests/ -v --ignore=tests/unit/test_llm_services.py --cov=app --cov-report=xml
+          pytest tests/ -v --cov=app --cov-report=xml
           
       - name: Upload coverage
         uses: codecov/codecov-action@v4

@@ -150,7 +150,12 @@ async def _call_multistage(feedback, answers_dict, chunking_service):
 
 
 async def _handle_single_stage1_results(
-    feedback, multistage_result, chunking_service, chunk_repo, feedback_answer_repo, session,
+    feedback,
+    multistage_result,
+    chunking_service,
+    chunk_repo,
+    feedback_answer_repo,
+    session,
 ):
     """Обрабатывает результаты Stage 1: создаёт чанки и обновляет базовые метаданные ответов."""
     from app.events import ChunkCreated, emit
@@ -164,7 +169,9 @@ async def _handle_single_stage1_results(
     if feedback.id in answers_basics:
         for question_type, detail in answers_basics[feedback.id].items():
             sentiment = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-            is_detailed = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
+            is_detailed = (
+                detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
+            )
             await feedback_answer_repo.update_by_feedback_and_type(
                 feedback_id=feedback.id,
                 question_type=question_type,
@@ -215,7 +222,10 @@ async def _handle_single_stage1_results(
 
 
 async def _handle_single_stage2_results(
-    feedback, multistage_result, chunking_service, feedback_answer_repo,
+    feedback,
+    multistage_result,
+    chunking_service,
+    feedback_answer_repo,
 ):
     """Обрабатывает результаты Stage 2: headline, detailed_topics, summary."""
     if not multistage_result.stage2_results:
@@ -230,9 +240,17 @@ async def _handle_single_stage2_results(
         if feedback.id in answers_details:
             for question_type, detail in answers_details[feedback.id].items():
                 headline = detail.get("headline") if isinstance(detail, dict) else detail.headline
-                sentiment = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-                is_detailed = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
-                detailed_topics = detail.get("detailed_topics") if isinstance(detail, dict) else detail.detailed_topics
+                sentiment = (
+                    detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
+                )
+                is_detailed = (
+                    detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
+                )
+                detailed_topics = (
+                    detail.get("detailed_topics")
+                    if isinstance(detail, dict)
+                    else detail.detailed_topics
+                )
                 await feedback_answer_repo.update_by_feedback_and_type(
                     feedback_id=feedback.id,
                     question_type=question_type,
@@ -274,9 +292,12 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
     from app.services.chunking import ChunkingService
 
     async with worker_session() as session:
-        feedback, feedback_answer_repo, answers_dict, app_settings = await _prepare_single_feedback_data(
-            feedback_id, session
-        )
+        (
+            feedback,
+            feedback_answer_repo,
+            answers_dict,
+            app_settings,
+        ) = await _prepare_single_feedback_data(feedback_id, session)
         if feedback is None:
             return {"chunks_created": 0}
 
@@ -286,23 +307,31 @@ async def process_feedback_chunking_async(feedback_id: int) -> dict:
         multistage_result = await _call_multistage(feedback, answers_dict, chunking_service)
 
         # Retry stage1 failed
-        for failed_id in (multistage_result.stage1_failed_ids or []):
+        for failed_id in multistage_result.stage1_failed_ids or []:
             logger.warning("stage1_validation_failed_retrying_singly", feedback_id=failed_id)
             process_feedback_chunking.delay(failed_id)
 
         # Process stage1 results
         await _handle_single_stage1_results(
-            feedback, multistage_result, chunking_service, chunk_repo, feedback_answer_repo, session,
+            feedback,
+            multistage_result,
+            chunking_service,
+            chunk_repo,
+            feedback_answer_repo,
+            session,
         )
 
         # Log stage2 failed
-        for failed_id in (multistage_result.stage2_failed_ids or []):
+        for failed_id in multistage_result.stage2_failed_ids or []:
             logger.warning("stage2_validation_failed", feedback_id=failed_id)
 
         # Process stage2 results
         if app_settings.stage2_enabled:
             await _handle_single_stage2_results(
-                feedback, multistage_result, chunking_service, feedback_answer_repo,
+                feedback,
+                multistage_result,
+                chunking_service,
+                feedback_answer_repo,
             )
         elif app_settings.stage1_enabled:
             feedback.processing_stage = "completed"
@@ -688,7 +717,9 @@ async def _update_batch_summaries(results, summaries, feedbacks_data):
 
 
 async def _prepare_chunk_records(
-    all_chunks, feedback_answers_map, position_counter,
+    all_chunks,
+    feedback_answers_map,
+    position_counter,
 ) -> tuple[list[dict], list[dict]]:
     """Создаёт records для chunks_to_create и chunks_for_embedding."""
     chunks_to_create = []
@@ -714,18 +745,20 @@ async def _prepare_chunk_records(
                         start_char, end_char = start, end
                         break
 
-        chunks_to_create.append({
-            "feedback_id": feedback_id,
-            "text": chunk_text,
-            "embedding": None,
-            "sentiment": chunk.sentiment,
-            "chunk_type": chunk.chunk_type,
-            "position": current_position,
-            "start_char": start_char,
-            "end_char": end_char,
-            "normalized_text": normalized,
-            "lemma_text": lemma,
-        })
+        chunks_to_create.append(
+            {
+                "feedback_id": feedback_id,
+                "text": chunk_text,
+                "embedding": None,
+                "sentiment": chunk.sentiment,
+                "chunk_type": chunk.chunk_type,
+                "position": current_position,
+                "start_char": start_char,
+                "end_char": end_char,
+                "normalized_text": normalized,
+                "lemma_text": lemma,
+            }
+        )
 
     return chunks_to_create, chunks_for_embedding
 
@@ -764,7 +797,9 @@ async def _emit_chunk_events(chunks_created) -> None:
         )
 
 
-async def _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session):
+async def _finalize_batch(
+    batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session
+):
     """Помечает батч как завершённый и фиксирует метрики."""
     reasoning_tokens = None
     if usage and hasattr(usage, "completion_tokens_details") and usage.completion_tokens_details:
@@ -782,20 +817,35 @@ async def _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_
                 total_tokens=usage.total_tokens if usage else None,
                 cost=usage.cost if usage else None,
                 duration_ms=measured_duration_ms,
-                provider=str(usage.provider) if usage and hasattr(usage, "provider") and usage.provider else None,
+                provider=str(usage.provider)
+                if usage and hasattr(usage, "provider") and usage.provider
+                else None,
                 reasoning_text=reasoning_text,
             ),
         )
         await session.commit()
         logger.info("feedback_batch_status_committed", batch_id=batch_id, status="COMPLETED")
     except Exception as e:
-        logger.error("batch_commit_failed", batch_id=batch_id, error=str(e), traceback=traceback.format_exc())
+        logger.error(
+            "batch_commit_failed", batch_id=batch_id, error=str(e), traceback=traceback.format_exc()
+        )
 
 
 async def _process_batch_stage1(
-    results, valid_feedback_ids, feedbacks_data, feedback_answer_repo, chunking_service,
-    chunk_repo, session, feedback_answers_map, position_counter,
-    usage, reasoning_text, measured_duration_ms, batch_repo, batch_id,
+    results,
+    valid_feedback_ids,
+    feedbacks_data,
+    feedback_answer_repo,
+    chunking_service,
+    chunk_repo,
+    session,
+    feedback_answers_map,
+    position_counter,
+    usage,
+    reasoning_text,
+    measured_duration_ms,
+    batch_repo,
+    batch_id,
 ) -> dict:
     """Обрабатывает результаты Stage 1: создаёт чанки, темы, эмитит события."""
     answers_basics = chunking_service.extract_answers_basics_from_results(results)
@@ -807,21 +857,38 @@ async def _process_batch_stage1(
             for qtype, detail in answers_basics[result.feedback_id].items():
                 s = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
                 d = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
-                await feedback_answer_repo.update_by_feedback_and_type(result.feedback_id, qtype, headline=None, sentiment=s, is_detailed=d, detailed_topics=None)
+                await feedback_answer_repo.update_by_feedback_and_type(
+                    result.feedback_id,
+                    qtype,
+                    headline=None,
+                    sentiment=s,
+                    is_detailed=d,
+                    detailed_topics=None,
+                )
         fb = feedbacks_data.get(result.feedback_id)
         if fb:
             fb.processing_stage = "stage1"
 
     all_chunks: list[tuple[int, ChunkResult]] = []
     for result in results:
-        for chunk in chunking_service.extract_chunks_from_results([result]).get(result.feedback_id, []):
+        for chunk in chunking_service.extract_chunks_from_results([result]).get(
+            result.feedback_id, []
+        ):
             all_chunks.append((result.feedback_id, chunk))
 
     if not all_chunks:
-        await _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session)
-        return {"feedbacks_processed": len(valid_feedback_ids), "valid_ids": valid_feedback_ids, "chunks_created": 0}
+        await _finalize_batch(
+            batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session
+        )
+        return {
+            "feedbacks_processed": len(valid_feedback_ids),
+            "valid_ids": valid_feedback_ids,
+            "chunks_created": 0,
+        }
 
-    chunks_to_create, _ = await _prepare_chunk_records(all_chunks, feedback_answers_map, position_counter)
+    chunks_to_create, _ = await _prepare_chunk_records(
+        all_chunks, feedback_answers_map, position_counter
+    )
     chunks_created = await chunk_repo.create_batch(chunks_to_create) if chunks_to_create else []
 
     chunk_topic_repo = ChunkTopicRepository(session)
@@ -830,13 +897,28 @@ async def _process_batch_stage1(
 
     await session.commit()
     await _emit_chunk_events(chunks_created)
-    await _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session)
-    return {"feedbacks_processed": len(valid_feedback_ids), "valid_ids": valid_feedback_ids, "chunks_created": len(chunks_created)}
+    await _finalize_batch(
+        batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session
+    )
+    return {
+        "feedbacks_processed": len(valid_feedback_ids),
+        "valid_ids": valid_feedback_ids,
+        "chunks_created": len(chunks_created),
+    }
 
 
 async def _process_batch_stage2(
-    results, valid_feedback_ids, feedbacks_data, feedback_answer_repo, chunking_service,
-    usage, reasoning_text, measured_duration_ms, batch_repo, batch_id, session,
+    results,
+    valid_feedback_ids,
+    feedbacks_data,
+    feedback_answer_repo,
+    chunking_service,
+    usage,
+    reasoning_text,
+    measured_duration_ms,
+    batch_repo,
+    batch_id,
+    session,
 ) -> dict:
     """Обрабатывает результаты Stage 2: обновляет answers и summaries."""
     answers_details = chunking_service.extract_answers_details_from_results(results)
@@ -849,16 +931,33 @@ async def _process_batch_stage2(
                 h = detail.get("headline") if isinstance(detail, dict) else detail.headline
                 s = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
                 d = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
-                dt = detail.get("detailed_topics") if isinstance(detail, dict) else detail.detailed_topics
-                await feedback_answer_repo.update_by_feedback_and_type(result.feedback_id, qtype, headline=h or None, sentiment=s, is_detailed=d, detailed_topics=dt or None)
+                dt = (
+                    detail.get("detailed_topics")
+                    if isinstance(detail, dict)
+                    else detail.detailed_topics
+                )
+                await feedback_answer_repo.update_by_feedback_and_type(
+                    result.feedback_id,
+                    qtype,
+                    headline=h or None,
+                    sentiment=s,
+                    is_detailed=d,
+                    detailed_topics=dt or None,
+                )
         fb = feedbacks_data.get(result.feedback_id)
         if fb:
             fb.processing_stage = "completed"
             fb.is_processed = True
 
     await session.commit()
-    await _finalize_batch(batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session)
-    return {"feedbacks_processed": len(valid_feedback_ids), "valid_ids": valid_feedback_ids, "chunks_created": 0}
+    await _finalize_batch(
+        batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session
+    )
+    return {
+        "feedbacks_processed": len(valid_feedback_ids),
+        "valid_ids": valid_feedback_ids,
+        "chunks_created": 0,
+    }
 
 
 async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "stage1") -> dict:
@@ -876,27 +975,38 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
         chunking_service = ChunkingService()
         chunk_repo = ChunkRepository(session)
 
-        feedbacks_for_llm, valid_feedback_ids, feedbacks_data, feedback_answer_repo = (
-            await _load_batch_feedbacks(feedback_ids, session)
-        )
+        (
+            feedbacks_for_llm,
+            valid_feedback_ids,
+            feedbacks_data,
+            feedback_answer_repo,
+        ) = await _load_batch_feedbacks(feedback_ids, session)
         if not feedbacks_for_llm:
             return {"feedbacks_processed": 0, "chunks_created": 0}
 
         feedback_answers_map: dict[int, dict[str, str]] = {}
         for fb_id in valid_feedback_ids:
             answers = await feedback_answer_repo.get_by_feedback_id(fb_id)
-            feedback_answers_map[fb_id] = {fa.question_type: fa.answer_text for fa in answers if fa.answer_text}
+            feedback_answers_map[fb_id] = {
+                fa.question_type: fa.answer_text for fa in answers if fa.answer_text
+            }
 
         batch_repo = FeedbackBatchRepository(session)
-        batch = await batch_repo.create(feedback_ids=valid_feedback_ids, stage=stage, status="PROCESSING")
+        batch = await batch_repo.create(
+            feedback_ids=valid_feedback_ids, stage=stage, status="PROCESSING"
+        )
         batch_id = batch.id
         position_counter: dict[int, int] = {}
 
         if stage == "stage2":
-            feedbacks_for_llm = await _prepare_stage2_feedbacks(feedbacks_for_llm, feedback_answer_repo)
+            feedbacks_for_llm = await _prepare_stage2_feedbacks(
+                feedbacks_for_llm, feedback_answer_repo
+            )
 
         start_time = time.time()
-        batch_result = await chunking_service.analyze_feedbacks_batch(feedbacks_for_llm, stage=stage)
+        batch_result = await chunking_service.analyze_feedbacks_batch(
+            feedbacks_for_llm, stage=stage
+        )
 
         if isinstance(batch_result, tuple) and len(batch_result) == 4:
             results, _failed_ids, usage, reasoning_text = batch_result
@@ -907,14 +1017,34 @@ async def process_feedbacks_batch_async(feedback_ids: list[int], stage: str = "s
 
         if stage == "stage1":
             return await _process_batch_stage1(
-                results, valid_feedback_ids, feedbacks_data, feedback_answer_repo, chunking_service,
-                chunk_repo, session, feedback_answers_map, position_counter,
-                usage, reasoning_text, measured_duration_ms, batch_repo, batch_id,
+                results,
+                valid_feedback_ids,
+                feedbacks_data,
+                feedback_answer_repo,
+                chunking_service,
+                chunk_repo,
+                session,
+                feedback_answers_map,
+                position_counter,
+                usage,
+                reasoning_text,
+                measured_duration_ms,
+                batch_repo,
+                batch_id,
             )
 
         return await _process_batch_stage2(
-            results, valid_feedback_ids, feedbacks_data, feedback_answer_repo, chunking_service,
-            usage, reasoning_text, measured_duration_ms, batch_repo, batch_id, session,
+            results,
+            valid_feedback_ids,
+            feedbacks_data,
+            feedback_answer_repo,
+            chunking_service,
+            usage,
+            reasoning_text,
+            measured_duration_ms,
+            batch_repo,
+            batch_id,
+            session,
         )
 
 
@@ -976,14 +1106,14 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
 
 
 @celery_app.task(bind=True)
-def _handle_stage_error(self, request, exc, traceback, stage: str = "unknown"):
+def _handle_stage_error(self, task_id, exc, traceback, stage: str = "unknown"):
     """
     Обрабатывает ошибки при выполнении этапов обработки.
 
     Логирует ошибку для дальнейшего анализа.
 
     Args:
-        request: Celery request object.
+        task_id: Celery task ID (строка).
         exc: Исключение.
         traceback: Traceback ошибки.
         stage: Название этапа (stage1 или stage2).
@@ -991,7 +1121,7 @@ def _handle_stage_error(self, request, exc, traceback, stage: str = "unknown"):
     logger.error(
         "stage_processing_failed",
         stage=stage,
-        task_id=request.id,
+        task_id=task_id,
         error=str(exc),
         traceback=str(traceback),
     )

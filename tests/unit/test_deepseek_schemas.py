@@ -213,7 +213,6 @@ class TestValidateBatchResponse:
         assert validated is None
 
 
-@pytest.mark.skip(reason="Обновлено: теперь использует Stage1FeedbackResponse")
 class TestBuildFeedbackResultFromValidated:
     """Тесты для build_feedback_result_from_validated."""
 
@@ -248,12 +247,14 @@ class TestBuildFeedbackResultFromValidated:
         assert len(result.chunks) == 1
         assert result.chunks[0].text == "Отличная атмосфера"
         assert result.chunks[0].sentiment == 0.8
-        assert "praise" in result.answers_details
-        assert result.answers_details["praise"].headline == "Хороший сервис"
-        assert result.feedback_summary.overall_sentiment == 0.75
+        assert "praise" in result.answers_basics
+        assert result.answers_basics["praise"]["sentiment"] == 0.8
+        assert result.answers_basics["praise"]["is_detailed"] is True
+        assert result.answers_details == {}
+        assert result.feedback_summary.overall_sentiment == 0.0
+        assert result.feedback_summary.headline is None
 
 
-@pytest.mark.skip(reason="Обновлено: теперь использует Stage1FeedbackResponse")
 class TestParseFeedbacksResults:
     """Тесты для parse_feedbacks_results."""
 

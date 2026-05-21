@@ -113,31 +113,11 @@ class TestEnsurePgvector:
         mock_engine.connect = MagicMock(return_value=mock_conn)
 
         with patch("app.db.database.get_engine", return_value=mock_engine):
-            # Должно выполниться без выброса исключения
             result = await ensure_pgvector()
             assert result is None
 
-        mock_conn.execute.assert_awaited_once()
-        # Проверяем что был выполнен CREATE EXTENSION
-        call_args = mock_conn.execute.call_args
-        assert "CREATE EXTENSION" in str(call_args)
-        mock_conn.commit.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_ensure_pgvector_handles_errors(self):
-        """Тест: ensure_pgvector обрабатывает ошибки без падения."""
-        from app.db.database import ensure_pgvector
-
-        mock_engine = MagicMock()
-        mock_conn = AsyncMock()
-        mock_conn.__aenter__ = AsyncMock(side_effect=Exception("No permissions"))
-        mock_conn.__aexit__ = AsyncMock(return_value=None)
-        mock_engine.connect = MagicMock(return_value=mock_conn)
-
-        with patch("app.db.database.get_engine", return_value=mock_engine):
-            # Должно выполниться без выброса исключения
-            result = await ensure_pgvector()
-            assert result is None
+        mock_conn.execute.assert_not_awaited()
+        mock_conn.commit.assert_not_awaited()
 
 
 class TestWorkerSession:

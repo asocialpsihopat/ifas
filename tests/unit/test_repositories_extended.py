@@ -16,27 +16,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 
-@pytest.mark.skip(reason="FeedbackChunkingStats удалена - используется FeedbackBatch")
-class TestFeedbackChunkingStatsModel:
-    """Тесты для модели FeedbackChunkingStats."""
-
-    def test_create_feedback_chunking_stats_full(self):
-        """Тест создания статистики с полными данными."""
-        pass  # Удалено
-
-
-@pytest.mark.skip(
-    reason="FeedbackChunkingStatsRepository удалён - используется FeedbackBatchRepository"
-)
-class TestFeedbackChunkingStatsRepository:
-    """Тесты для FeedbackChunkingStatsRepository."""
-
-    @pytest.mark.asyncio
-    async def test_create_stats(self):
-        """Тест создания записи статистики."""
-        pass  # Удалено
-
-
 class TestQuestionRepositoryMethods:
     """Тесты для QuestionRepository."""
 
@@ -316,114 +295,6 @@ class TestFeedbackAnswerRepository:
         assert count == 3
 
 
-@pytest.mark.skip(
-    reason="ChunkRelationRepository отключён - таблица chunk_relations не используется"
-)
-class TestChunkRelationRepository:
-    """Тесты для ChunkRelationRepository."""
-
-    @pytest.mark.asyncio
-    async def test_create_relation(self):
-        """Тест создания связи между чанками."""
-        mock_session = AsyncMock()
-        mock_session.flush = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        from app.db.repositories import ChunkRelationRepository
-
-        repo = ChunkRelationRepository(mock_session)
-
-        result = await repo.create(
-            source_chunk_id=1,
-            target_chunk_id=2,
-            confidence=0.85,
-        )
-
-        mock_session.add.assert_called_once()
-        assert result.source_chunk_id == 1
-        assert result.target_chunk_id == 2
-        assert result.confidence == 0.85
-
-    @pytest.mark.asyncio
-    async def test_create_batch_relations(self):
-        """Тест создания нескольких связей."""
-        mock_session = AsyncMock()
-        mock_session.flush = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        from app.db.repositories import ChunkRelationRepository
-
-        repo = ChunkRelationRepository(mock_session)
-
-        relations_data = [
-            {"source_chunk_id": 1, "target_chunk_id": 2, "confidence": 0.9},
-            {"source_chunk_id": 3, "target_chunk_id": 4, "confidence": 0.7},
-        ]
-
-        results = await repo.create_batch(relations_data)
-
-        mock_session.add_all.assert_called_once()
-        assert len(results) == 2
-
-    @pytest.mark.asyncio
-    async def test_get_by_id(self):
-        """Тест получения связи по ID."""
-        mock_session = AsyncMock()
-
-        mock_relation = MagicMock()
-        mock_relation.id = 1
-
-        mock_result = MagicMock()
-        mock_result.scalar_one_or_none.return_value = mock_relation
-        mock_session.execute = AsyncMock(return_value=mock_result)
-
-        from app.db.repositories import ChunkRelationRepository
-
-        repo = ChunkRelationRepository(mock_session)
-        result = await repo.get_by_id(1)
-
-        assert result is not None
-        assert result.id == 1
-
-    @pytest.mark.asyncio
-    async def test_get_by_source_chunk_id(self):
-        """Тест получения связей по ID исходного чанка."""
-        mock_session = AsyncMock()
-
-        mock_relation = MagicMock()
-        mock_relation.id = 1
-
-        mock_result = MagicMock()
-        mock_result.scalars.return_value.all.return_value = [mock_relation]
-        mock_session.execute = AsyncMock(return_value=mock_result)
-
-        from app.db.repositories import ChunkRelationRepository
-
-        repo = ChunkRelationRepository(mock_session)
-        results = await repo.get_by_source_chunk_id(1)
-
-        assert len(results) == 1
-
-    @pytest.mark.asyncio
-    async def test_get_by_target_chunk_id(self):
-        """Тест получения связей по ID целевого чанка."""
-        mock_session = AsyncMock()
-
-        mock_relation = MagicMock()
-        mock_relation.id = 1
-
-        mock_result = MagicMock()
-        mock_result.scalars.return_value.all.return_value = [mock_relation]
-        mock_session.execute = AsyncMock(return_value=mock_result)
-
-        from app.db.repositories import ChunkRelationRepository
-
-        repo = ChunkRelationRepository(mock_session)
-        results = await repo.get_by_target_chunk_id(2)
-
-        assert len(results) == 1
-
-
 class TestFeedbackRepositoryMethods:
     """Тесты для дополнительных методов FeedbackRepository."""
 
@@ -699,8 +570,3 @@ class TestSkipLlmCall:
             from app.utils.llm import is_llm_enabled
 
             assert is_llm_enabled() is False
-
-
-@pytest.mark.skip(reason="BatchStatsRepository удалён - используется FeedbackBatchRepository")
-class TestBatchStatsRepository:
-    """Тесты для BatchStatsRepository."""

@@ -185,7 +185,7 @@ class TestProcessFeedbacksBatchAsync:
     """Тесты функции process_feedbacks_batch_async."""
 
     @pytest.mark.asyncio
-    @pytest.mark.skip(reason="Требует полного рефакторинга моков для FeedbackBatchRepository")
+    @pytest.mark.skip(reason="Требует рефакторинга моков: сложная цепочка зависимостей (worker_session, FeedbackBatchRepository, LLMProvider). Отложено до Week 4 DI-refactoring")
     async def test_process_feedbacks_batch_async_stage1_vs_stage2(self):
         """Тест: process_feedbacks_batch_async корректно обрабатывает stage1 и stage2."""
         from app.workers.tasks import process_feedbacks_batch_async

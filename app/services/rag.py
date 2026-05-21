@@ -10,10 +10,6 @@ Classes:
     RagService: Сервис для обработки вопросов пользователей.
 """
 
-from pathlib import Path
-
-import yaml
-
 from app.core.config import get_app_settings
 from app.db.database import get_session_maker
 from app.db.models import Chunk
@@ -98,17 +94,10 @@ class RagService:
         return self._session_maker
 
     def _load_prompts(self) -> dict:
-        """
-        Загружает промпты из YAML файла.
+        """Возвращает промпты из AppSettings (загружены из config/prompts.yaml)."""
+        from app.core.config import get_app_settings
 
-        Returns:
-            dict: Словарь с промптами.
-        """
-        prompts_path = Path("config/prompts.yaml")
-        if prompts_path.exists():
-            with open(prompts_path) as f:
-                return yaml.safe_load(f) or {}
-        return {}
+        return get_app_settings()._data.get("prompts", {})
 
     @async_retry(max_attempts=3, delay=1.0, backoff=2.0)
     async def _search_chunks_with_retry(

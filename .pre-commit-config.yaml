@@ -16,7 +16,8 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies:
-          - types-all
           - pydantic
           - pydantic-settings
+          - types-redis
+          - types-PyYAML
         args: [--ignore-missing-imports, app]
