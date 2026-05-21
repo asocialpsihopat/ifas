@@ -63,22 +63,22 @@ function renderStatsTable(summary: any, title: string) {
                     </td>
                     <td className="text-right py-1.5 px-2 font-mono">
                       {row.stats?.min != null
-                        ? formatNum(row.stats.min, row.div)
+                        ? (row.prefix || "") + formatNum(row.stats.min, row.div)
                         : "—"}
                     </td>
                     <td className="text-right py-1.5 px-2 font-mono">
                       {row.stats?.max != null
-                        ? formatNum(row.stats.max, row.div)
+                        ? (row.prefix || "") + formatNum(row.stats.max, row.div)
                         : "—"}
                     </td>
                     <td className="text-right py-1.5 px-2 font-mono">
                       {row.stats?.avg != null
-                        ? formatNum(row.stats.avg, row.div)
+                        ? (row.prefix || "") + formatNum(row.stats.avg, row.div)
                         : "—"}
                     </td>
                     <td className="text-right py-1.5 px-2 font-mono">
                       {row.stats?.median != null
-                        ? formatNum(row.stats.median, row.div)
+                        ? (row.prefix || "") + formatNum(row.stats.median, row.div)
                         : "—"}
                     </td>
                   </>

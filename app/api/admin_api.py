@@ -264,21 +264,21 @@ async def list_feedbacks(
 
     items = [
         FeedbackListItem(
-            id=f.id,
-            year=f.year,
-            age=f.age,
-            occupation=f.occupation,
-            position=f.position,
-            first_time=f.first_time,
-            willing_to_help=f.willing_to_help,
-            overall_sentiment=f.overall_sentiment,
-            processing_stage=f.processing_stage,
-            headlines=f.headlines,
-            topics=f.topics,
-            chunks_count=f.chunks_count,
-            chars_count=f.chars_count,
-            batch_id=f.batch_id,
-            created_at=_dt_str(f.created_at),
+            id=f["id"],
+            year=f["year"],
+            age=f.get("age"),
+            occupation=f.get("occupation"),
+            position=f.get("position"),
+            first_time=f.get("first_time"),
+            willing_to_help=f.get("willing_to_help"),
+            overall_sentiment=f["overall_sentiment"],
+            processing_stage=f.get("processing_stage"),
+            headlines=f.get("headlines") or f.get("headline"),
+            topics=", ".join(f.get("topics") or f.get("main_topics") or []) or None,
+            chunks_count=f["chunks_count"],
+            chars_count=f.get("chars_count") or f.get("response_length"),
+            batch_id=f.get("batch_id"),
+            created_at=_dt_str(f.get("created_at")),
         )
         for f in feedbacks
     ]
@@ -331,11 +331,11 @@ async def get_feedback(
             willing_to_help=feedback.willing_to_help,
             overall_sentiment=feedback.overall_sentiment,
             processing_stage=feedback.processing_stage,
-            headlines=feedback.headlines,
-            topics=feedback.topics,
-            chunks_count=feedback.chunks_count,
-            chars_count=feedback.chars_count,
-            batch_id=feedback.batch_id,
+            headlines=feedback.headline,
+            topics=", ".join(feedback.main_topics) if feedback.main_topics else None,
+            chunks_count=len(chunks),
+            chars_count=feedback.response_length,
+            batch_id=None,
             created_at=_dt_str(feedback.created_at),
         ),
         "answers": [
@@ -344,7 +344,7 @@ async def get_feedback(
                 question_type=a.question_type,
                 answer_text=a.answer_text,
                 sentiment=a.sentiment,
-                details_flag=a.details_flag,
+                details_flag=a.is_detailed,
             )
             for a in feedback_answers
         ],
@@ -354,7 +354,7 @@ async def get_feedback(
                 question_type=a.question_type,
                 answer_text=a.answer_text,
                 sentiment=a.sentiment,
-                details_flag=a.details_flag,
+                details_flag=a.is_detailed,
             )
             for a in feedback_answers
         },
@@ -362,7 +362,7 @@ async def get_feedback(
             ChunkItem(
                 id=c.id,
                 chunk_type=c.chunk_type,
-                chunk_text=c.chunk_text,
+                chunk_text=c.text,
                 sentiment=c.sentiment,
                 embedding_status="✅" if c.embedding is not None else "❌",
                 reasoning_text=c.reasoning_text,
@@ -545,7 +545,7 @@ async def batch_detail(
                 ChunkItem(
                     id=c.id,
                     chunk_type=c.chunk_type,
-                    chunk_text=c.chunk_text,
+                    chunk_text=c.text,
                     sentiment=c.sentiment,
                     reasoning_text=c.reasoning_text,
                 )
@@ -579,11 +579,11 @@ async def batch_detail(
                 willing_to_help=fb.willing_to_help,
                 overall_sentiment=fb.overall_sentiment,
                 processing_stage=fb.processing_stage,
-                headlines=fb.headlines,
-                topics=fb.topics,
-                chunks_count=fb.chunks_count,
-                chars_count=fb.chars_count,
-                batch_id=fb.batch_id,
+                headlines=fb.headline,
+                topics=", ".join(fb.main_topics) if fb.main_topics else None,
+                chunks_count=len(feedback_chunks.get(str(fb.id), [])),
+                chars_count=fb.response_length,
+                batch_id=batch.id,
                 created_at=_dt_str(fb.created_at),
             )
             for fb in feedbacks
@@ -661,16 +661,16 @@ async def list_topics(
                 type, limit=limit, offset=offset, sort_by=filtered_sort, sort_order=order
             )
 
-    def _topic_to_item(t) -> TopicListItem:
+    def _topic_to_item(t: dict) -> TopicListItem:
         return TopicListItem(
-            topic=t.topic,
-            count=t.count,
-            median_sentiment=t.median_sentiment,
-            praise=t.praise,
-            problem=t.problem,
-            proposal=t.proposal,
-            solution=t.solution,
-            personal=t.personal,
+            topic=t["topic"],
+            count=t.get("total") or t.get("count", 0),
+            median_sentiment=t.get("total_median_sentiment") if "total_median_sentiment" in t else t.get("median_sentiment"),
+            praise=t.get("praise", 0),
+            problem=t.get("problem", 0),
+            proposal=t.get("proposal", 0),
+            solution=t.get("solution", 0),
+            personal=t.get("personal", 0),
         )
 
     return {
@@ -732,7 +732,7 @@ async def topic_detail(
                 id=c.id,
                 feedback_id=c.feedback_id,
                 chunk_type=c.chunk_type,
-                chunk_text=c.chunk_text,
+                chunk_text=c.text,
                 sentiment=c.sentiment,
             )
             for c in topic_data
@@ -856,7 +856,7 @@ async def question_detail(
                     id=c.id,
                     feedback_id=c.feedback_id,
                     chunk_type=c.chunk_type,
-                    chunk_text=c.chunk_text,
+                    chunk_text=c.text,
                     sentiment=c.sentiment,
                 ),
                 "similarity": round(float(score), 4) if score is not None else None,

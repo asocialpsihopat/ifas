@@ -106,22 +106,23 @@ async def test_login_wrong_password(client):
 
 @pytest.mark.asyncio
 async def test_list_feedbacks_pagination(client, mock_session):
-    mock_feedback = MagicMock()
-    mock_feedback.id = 1
-    mock_feedback.year = 2025
-    mock_feedback.age = "25-34"
-    mock_feedback.occupation = "IT"
-    mock_feedback.position = "Developer"
-    mock_feedback.first_time = True
-    mock_feedback.willing_to_help = None
-    mock_feedback.overall_sentiment = 0.75
-    mock_feedback.processing_stage = "completed"
-    mock_feedback.headlines = "Great"
-    mock_feedback.topics = "music"
-    mock_feedback.chunks_count = 3
-    mock_feedback.chars_count = 500
-    mock_feedback.batch_id = 1
-    mock_feedback.created_at = None
+    mock_feedback = {
+        "id": 1,
+        "year": 2025,
+        "age": "25-34",
+        "occupation": "IT",
+        "position": "Developer",
+        "first_time": True,
+        "willing_to_help": None,
+        "overall_sentiment": 0.75,
+        "processing_stage": "completed",
+        "headlines": "Great",
+        "topics": "music",
+        "chunks_count": 3,
+        "chars_count": 500,
+        "batch_id": 1,
+        "created_at": None,
+    }
 
     from app.db.repositories import FeedbackRepository
 
@@ -160,11 +161,9 @@ async def test_get_feedback_success(client, mock_session):
     mock_feedback.willing_to_help = False
     mock_feedback.overall_sentiment = 0.8
     mock_feedback.processing_stage = "completed"
-    mock_feedback.headlines = "Great"
-    mock_feedback.topics = "music"
-    mock_feedback.chunks_count = 2
-    mock_feedback.chars_count = 300
-    mock_feedback.batch_id = 1
+    mock_feedback.headline = "Great"
+    mock_feedback.main_topics = "music"
+    mock_feedback.response_length = 300
     mock_feedback.created_at = None
 
     from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, FeedbackRepository
@@ -395,15 +394,16 @@ async def test_view_stats(client, mock_session):
 
 @pytest.mark.asyncio
 async def test_list_topics(client, mock_session):
-    mock_topic = MagicMock()
-    mock_topic.topic = "музыка"
-    mock_topic.count = 15
-    mock_topic.median_sentiment = 0.5
-    mock_topic.praise = 5
-    mock_topic.problem = 3
-    mock_topic.proposal = 2
-    mock_topic.solution = 2
-    mock_topic.personal = 3
+    mock_topic = {
+        "topic": "музыка",
+        "total": 15,
+        "total_median_sentiment": 0.5,
+        "praise": 5,
+        "problem": 3,
+        "proposal": 2,
+        "solution": 2,
+        "personal": 3,
+    }
 
     from app.db.repositories import AnalyticsRepository
 
@@ -435,15 +435,16 @@ async def test_list_topics(client, mock_session):
 
 @pytest.mark.asyncio
 async def test_list_topics_filtered(client, mock_session):
-    mock_topic = MagicMock()
-    mock_topic.topic = "еда"
-    mock_topic.count = 10
-    mock_topic.median_sentiment = -0.2
-    mock_topic.praise = 0
-    mock_topic.problem = 8
-    mock_topic.proposal = 1
-    mock_topic.solution = 1
-    mock_topic.personal = 0
+    mock_topic = {
+        "topic": "еда",
+        "total": 10,
+        "total_median_sentiment": -0.2,
+        "praise": 0,
+        "problem": 8,
+        "proposal": 1,
+        "solution": 1,
+        "personal": 0,
+    }
 
     from app.db.repositories import AnalyticsRepository
 
@@ -484,7 +485,7 @@ async def test_topic_detail(client, mock_session):
     mock_chunk.id = 1
     mock_chunk.feedback_id = 42
     mock_chunk.chunk_type = "problem"
-    mock_chunk.chunk_text = "Плохая еда"
+    mock_chunk.text = "Плохая еда"
     mock_chunk.sentiment = -0.5
     mock_chunk.embedding = None
     mock_chunk.reasoning_text = None
