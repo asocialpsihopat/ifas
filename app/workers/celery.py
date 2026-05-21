@@ -43,7 +43,11 @@ celery_app.conf.update(
     beat_schedule={
         "flush-stage1-buffers": {
             "task": "app.workers.tasks.flush_batch_buffers",
-            "schedule": 15.0,  # Каждые 15 секунд
+            "schedule": 15.0,
+        },
+        "retry-missing-embeddings": {
+            "task": "app.workers.tasks.retry_missing_embeddings",
+            "schedule": 3600.0,
         },
     },
 )

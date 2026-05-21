@@ -845,6 +845,37 @@ class ChunkRepository:
                 original_error=e,
             ) from e
 
+    async def get_chunk_ids_without_embeddings(self, limit: int = 100) -> list[int]:
+        """
+        Возвращает ID чанков без эмбеддингов для повторной генерации.
+
+        Args:
+            limit: Максимальное количество ID.
+
+        Returns:
+            list[int]: Список ID чанков.
+        """
+        try:
+            stmt = (
+                select(Chunk.id)
+                .where(Chunk.embedding.is_(None))
+                .order_by(Chunk.created_at)
+                .limit(limit)
+            )
+            result = await self.session.execute(stmt)
+            return list(result.scalars().all())
+        except Exception as e:
+            logger.error(
+                "chunk_ids_without_embeddings_failed",
+                operation="get_chunk_ids_without_embeddings",
+                error=str(e),
+            )
+            raise DatabaseOperationError(
+                "Не удалось получить ID чанков без эмбеддингов",
+                operation="get_chunk_ids_without_embeddings",
+                original_error=e,
+            ) from e
+
 
 class FeedbackRepository:
     """

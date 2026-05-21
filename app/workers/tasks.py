@@ -163,6 +163,15 @@ async def _handle_single_stage1_results(
     if not multistage_result.stage1_results:
         return
 
+    existing_chunks = await chunk_repo.get_by_feedback_id(feedback.id)
+    if existing_chunks:
+        logger.info(
+            "chunks_already_exist_skipping_stage1",
+            feedback_id=feedback.id,
+            count=len(existing_chunks),
+        )
+        return
+
     stage1_results = multistage_result.stage1_results
     answers_basics = chunking_service.extract_answers_basics_from_results(stage1_results)
 
@@ -229,6 +238,13 @@ async def _handle_single_stage2_results(
 ):
     """Обрабатывает результаты Stage 2: headline, detailed_topics, summary."""
     if not multistage_result.stage2_results:
+        return
+
+    if feedback.processing_stage == "completed":
+        logger.info(
+            "feedback_already_completed_skipping_stage2",
+            feedback_id=feedback.id,
+        )
         return
 
     try:
@@ -876,6 +892,20 @@ async def _process_batch_stage1(
         ):
             all_chunks.append((result.feedback_id, chunk))
 
+    existing_feedback_ids: set[int] = set()
+    for fb_id in valid_feedback_ids:
+        existing = await chunk_repo.get_by_feedback_id(fb_id)
+        if existing:
+            existing_feedback_ids.add(fb_id)
+    if existing_feedback_ids:
+        logger.info(
+            "batch_skip_existing_feedbacks",
+            count=len(existing_feedback_ids),
+            feedback_ids=list(existing_feedback_ids),
+        )
+        all_chunks = [(fid, c) for fid, c in all_chunks if fid not in existing_feedback_ids]
+        valid_feedback_ids = [fid for fid in valid_feedback_ids if fid not in existing_feedback_ids]
+
     if not all_chunks:
         await _finalize_batch(
             batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session
@@ -1342,3 +1372,43 @@ async def _flush_batch_buffers_async() -> dict:
         app_metrics.observe_celery_task_duration(task_name, "fail", duration)
         logger.error("flush_batch_buffers_failed", error=str(exc))
         raise
+
+
+@celery_app.task(bind=True, max_retries=3)
+def retry_missing_embeddings(self):
+    """
+    Периодическая задача для повторной генерации эмбеддингов у чанков без них.
+
+    Запускается через Celery Beat каждые 60 минут.
+    Находит чанки с embedding IS NULL и запускает для них генерацию.
+    """
+    start_time = time.time()
+    task_name = "retry_missing_embeddings"
+
+    async def _run() -> dict:
+        async with worker_session() as session:
+            chunk_repo = ChunkRepository(session)
+            chunk_ids = await chunk_repo.get_chunk_ids_without_embeddings(limit=100)
+            if chunk_ids:
+                logger.info(
+                    "retrying_missing_embeddings",
+                    count=len(chunk_ids),
+                    first_id=chunk_ids[0],
+                )
+                generate_embeddings_batch.delay(chunk_ids)  # type: ignore[attr-defined]
+            return {"processed": len(chunk_ids)}
+
+    try:
+        result = asyncio.run(_run())
+        duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
+        app_metrics.increment_celery_task(task_name, "success")
+        app_metrics.observe_celery_task_duration(task_name, "success", duration)
+        return result
+    except Exception as exc:
+        duration = time.time() - start_time
+        app_metrics = _get_app_metrics()
+        app_metrics.increment_celery_task(task_name, "fail")
+        app_metrics.observe_celery_task_duration(task_name, "fail", duration)
+        logger.error("retry_missing_embeddings_failed", error=str(exc))
+        self.retry(exc=exc, countdown=120 * (2**self.request.retries))

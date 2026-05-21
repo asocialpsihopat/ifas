@@ -181,6 +181,204 @@ class TestFlushBatchBuffers:
         assert result["total_feedbacks"] == 0
 
 
+class TestStage1Idempotency:
+    """Тесты идемпотентности stage1: _handle_single_stage1_results."""
+
+    @pytest.mark.asyncio
+    async def test_stage1_skips_when_chunks_exist(self):
+        """
+        Тест: _handle_single_stage1_results пропускает создание чанков,
+        если для отзыва уже есть чанки.
+        """
+        from app.workers.tasks import _handle_single_stage1_results
+
+        mock_feedback = MagicMock()
+        mock_feedback.id = 1
+
+        mock_multistage = MagicMock()
+        mock_multistage.stage1_results = [MagicMock()]
+        mock_multistage.stage1_failed_ids = []
+
+        mock_chunk_repo = AsyncMock()
+        mock_chunk_repo.get_by_feedback_id = AsyncMock(
+            return_value=[MagicMock(id=1, feedback_id=1)]
+        )
+        mock_chunk_repo.create_batch = AsyncMock()
+
+        mock_session = AsyncMock()
+        mock_chunking_service = MagicMock()
+        mock_answer_repo = MagicMock()
+
+        await _handle_single_stage1_results(
+            mock_feedback,
+            mock_multistage,
+            mock_chunking_service,
+            mock_chunk_repo,
+            mock_answer_repo,
+            mock_session,
+        )
+
+        mock_chunk_repo.get_by_feedback_id.assert_called_once_with(1)
+        mock_chunk_repo.create_batch.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_stage1_creates_chunks_when_none_exist(self):
+        """
+        Тест: _handle_single_stage1_results создаёт чанки,
+        если для отзыва ещё нет чанков.
+        """
+        from app.workers.tasks import _handle_single_stage1_results
+
+        mock_feedback = MagicMock()
+        mock_feedback.id = 1
+
+        mock_chunk = MagicMock()
+        mock_chunk.text = "Test chunk"
+        mock_chunk.sentiment = 0.5
+        mock_chunk.chunk_type = "общее"
+
+        mock_multistage = MagicMock()
+        mock_multistage.stage1_results = [MagicMock()]
+        mock_multistage.stage1_failed_ids = []
+
+        mock_chunk_repo = AsyncMock()
+        mock_chunk_repo.get_by_feedback_id = AsyncMock(return_value=[])
+
+        mock_chunking_service = MagicMock()
+        mock_chunking_service.extract_answers_basics_from_results.return_value = {}
+        mock_chunking_service.extract_chunks_from_results.return_value = {1: [mock_chunk]}
+
+        mock_session = AsyncMock()
+        mock_session.commit = AsyncMock()
+
+        mock_answer_repo = AsyncMock()
+
+        await _handle_single_stage1_results(
+            mock_feedback,
+            mock_multistage,
+            mock_chunking_service,
+            mock_chunk_repo,
+            mock_answer_repo,
+            mock_session,
+        )
+
+        mock_chunk_repo.create_batch.assert_called_once()
+
+
+class TestStage2Idempotency:
+    """Тесты идемпотентности stage2: _handle_single_stage2_results."""
+
+    @pytest.mark.asyncio
+    async def test_stage2_skips_when_completed(self):
+        """
+        Тест: _handle_single_stage2_results пропускает обработку,
+        если feedback.processing_stage == "completed".
+        """
+        from app.workers.tasks import _handle_single_stage2_results
+
+        mock_feedback = MagicMock()
+        mock_feedback.id = 1
+        mock_feedback.processing_stage = "completed"
+        mock_feedback.is_processed = False
+
+        mock_multistage = MagicMock()
+        mock_multistage.stage2_results = [MagicMock()]
+
+        mock_answer_repo = AsyncMock()
+        mock_chunking_service = MagicMock()
+
+        await _handle_single_stage2_results(
+            mock_feedback,
+            mock_multistage,
+            mock_chunking_service,
+            mock_answer_repo,
+        )
+
+        assert mock_feedback.is_processed is False
+        mock_answer_repo.update_by_feedback_and_type.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_stage2_processes_when_not_completed(self):
+        """
+        Тест: _handle_single_stage2_results обрабатывает результаты,
+        если feedback ещё не completed.
+        """
+        from app.workers.tasks import _handle_single_stage2_results
+
+        mock_feedback = MagicMock()
+        mock_feedback.id = 1
+        mock_feedback.processing_stage = "stage1"
+        mock_feedback.is_processed = False
+
+        mock_multistage = MagicMock()
+        mock_multistage.stage2_results = [MagicMock()]
+        mock_multistage.stage2_failed_ids = []
+
+        mock_chunking_service = MagicMock()
+        mock_chunking_service.extract_answers_details_from_results.return_value = {}
+        mock_chunking_service.extract_summaries_from_results.return_value = {}
+
+        mock_answer_repo = AsyncMock()
+
+        await _handle_single_stage2_results(
+            mock_feedback,
+            mock_multistage,
+            mock_chunking_service,
+            mock_answer_repo,
+        )
+
+        assert mock_feedback.processing_stage == "completed"
+        assert mock_feedback.is_processed is True
+
+
+class TestRetryMissingEmbeddings:
+    """Тесты задачи retry_missing_embeddings."""
+
+    def test_retry_finds_and_queues_missing(self):
+        """Тест: retry_missing_embeddings находит чанки без эмбеддингов и запускает генерацию."""
+        from app.workers.tasks import retry_missing_embeddings
+
+        mock_chunk_repo = MagicMock()
+        mock_chunk_repo.get_chunk_ids_without_embeddings = AsyncMock(return_value=[1, 2, 3])
+
+        mock_session = AsyncMock()
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_cm.__aexit__ = AsyncMock(return_value=None)
+
+        with (
+            patch("app.workers.tasks.worker_session", return_value=mock_cm),
+            patch("app.workers.tasks.ChunkRepository", side_effect=lambda s: mock_chunk_repo),
+            patch("app.workers.tasks.generate_embeddings_batch.delay") as mock_delay,
+        ):
+            result = retry_missing_embeddings()
+
+        assert result["processed"] == 3
+        mock_delay.assert_called_once_with([1, 2, 3])
+
+    def test_retry_skips_when_none_missing(self):
+        """Тест: retry_missing_embeddings не запускает генерацию если нет чанков без эмбеддингов."""
+        from app.workers.tasks import retry_missing_embeddings
+
+        mock_chunk_repo = MagicMock()
+        mock_chunk_repo.get_chunk_ids_without_embeddings = AsyncMock(return_value=[])
+
+        mock_session = AsyncMock()
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_cm.__aexit__ = AsyncMock(return_value=None)
+
+        with (
+            patch("app.workers.tasks.worker_session", return_value=mock_cm),
+            patch("app.workers.tasks.ChunkRepository", side_effect=lambda s: mock_chunk_repo),
+            patch("app.workers.tasks.generate_embeddings_batch.delay") as mock_delay,
+        ):
+            result = retry_missing_embeddings()
+
+        assert result["processed"] == 0
+        mock_delay.assert_not_called()
+
+
 class TestProcessFeedbacksBatchAsync:
     """Тесты функции process_feedbacks_batch_async."""
 

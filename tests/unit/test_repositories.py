@@ -225,19 +225,20 @@ class TestChunkRepository:
         assert results == []
 
     @pytest.mark.asyncio
-    async def test_delete_by_feedback_id(self):
+    async def test_get_chunk_ids_without_embeddings(self):
+        """Тест получения ID чанков без эмбеддингов."""
         mock_session = AsyncMock()
         mock_result = MagicMock()
-        type(mock_result).rowcount = property(lambda self: 3)
+        mock_result.scalars.return_value.all.return_value = [1, 2, 3]
         mock_session.execute = AsyncMock(return_value=mock_result)
 
         from app.db.repositories import ChunkRepository
 
         repo = ChunkRepository(mock_session)
+        result = await repo.get_chunk_ids_without_embeddings(limit=10)
 
-        result = await repo.delete_by_feedback_id(1)
-
-        assert result == 3
+        assert result == [1, 2, 3]
+        mock_session.execute.assert_called_once()
 
 
 class TestTopicRepository:
