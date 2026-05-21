@@ -167,6 +167,10 @@ def create_app() -> FastAPI:
     app.include_router(chunks.router, prefix="/api", tags=["chunks"])
     app.include_router(chunks.router, prefix="/api/v1", tags=["chunks"])
 
+    from app.api import admin_api
+
+    app.include_router(admin_api.router)
+
     if app_settings.metrics.get("enabled", True):
         from app.api import metrics
 

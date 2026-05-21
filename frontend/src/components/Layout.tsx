@@ -34,6 +34,14 @@ export default function Layout() {
             >
               Темы
             </NavLink>
+            <NavLink 
+              to="/admin" 
+              className={({ isActive }) => 
+                `text-gray-600 hover:text-gray-900 ${isActive ? 'text-blue-600 font-semibold' : ''}`
+              }
+            >
+              Админка
+            </NavLink>
           </div>
         </div>
       </nav>
