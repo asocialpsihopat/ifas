@@ -1,4 +1,4 @@
-const BASE_URL = '/api';  // proxy handles the rest
+const BASE_URL = '/api/v1';
 
 interface FetchOptions extends RequestInit {
   params?: Record<string, any>;

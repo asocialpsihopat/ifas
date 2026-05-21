@@ -161,6 +161,9 @@ class Settings(BaseSettings):
     admin_username: str = Field(default="admin", alias="ADMIN_USERNAME")
     admin_password: str = Field(default="", min_length=1, alias="ADMIN_PASSWORD")
 
+    # JWT
+    jwt_secret: str = Field(default="", alias="JWT_SECRET")
+
     # Application
     app_host: str = Field(default="0.0.0.0", alias="APP_HOST")
     app_port: int = Field(default=8000, alias="APP_PORT")
@@ -394,6 +397,16 @@ class AppSettings:
     def celery_worker_prefetch_multiplier(self) -> int:
         """Возвращает коэффициент предварительной загрузки задач Celery."""
         return int(self.celery.get("worker_prefetch_multiplier", 4))
+
+    @property
+    def cors(self) -> dict[str, Any]:
+        """Возвращает настройки CORS."""
+        return self._data.get("cors", {})  # type: ignore[no-any-return]
+
+    @property
+    def cors_allowed_origins(self) -> list[str]:
+        """Возвращает список разрешённых CORS origins."""
+        return list(self.cors.get("allowed_origins", ["*"]))  # type: ignore[return-value]
 
     @property
     def reranker(self) -> dict[str, Any]:

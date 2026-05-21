@@ -82,6 +82,7 @@ async def lifespan(app: FastAPI):
 
 def add_correlation_middleware(app: FastAPI) -> None:
     """Добавляет middleware для correlation_id."""
+
     @app.middleware("http")
     async def correlation_middleware(request, call_next):
         correlation_id = request.headers.get("X-Correlation-ID", generate_correlation_id())
@@ -95,10 +96,16 @@ def add_cors_middleware(app: FastAPI) -> None:
     """Добавляет CORS middleware для доступа с других доменов."""
     from fastapi.middleware.cors import CORSMiddleware
 
+    settings = get_app_settings()
+    allow_origins = settings.cors_allowed_origins
+
+    # По спецификации CORS, allow_origins=["*"] + allow_credentials=True запрещён.
+    let_credentials = allow_origins != ["*"]
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
+        allow_origins=allow_origins,
+        allow_credentials=let_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -154,18 +161,23 @@ def create_app() -> FastAPI:
 
     from app.api import search
 
-    app.include_router(search.router, prefix="/api", tags=["search"])
     app.include_router(search.router, prefix="/api/v1", tags=["search"])
 
     from app.api import feedback
 
-    app.include_router(feedback.router, prefix="/api", tags=["feedback"])
     app.include_router(feedback.router, prefix="/api/v1", tags=["feedback"])
 
     from app.api import chunks
 
-    app.include_router(chunks.router, prefix="/api", tags=["chunks"])
     app.include_router(chunks.router, prefix="/api/v1", tags=["chunks"])
+
+    from slowapi import _rate_limit_exceeded_handler
+    from slowapi.errors import RateLimitExceeded
+
+    from app.api.admin_api import limiter
+
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
     from app.api import admin_api
 

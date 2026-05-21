@@ -25,8 +25,15 @@ security_scheme = HTTPBearer(auto_error=False)
 
 
 def _get_jwt_secret() -> str:
-    """Генерирует JWT-секрет на основе admin_password."""
+    """Возвращает JWT-секрет.
+
+    Приоритет:
+    1. JWT_SECRET из переменной окружения (рекомендуется)
+    2. SHA-256 хеш от admin_password + соль (deprecated)
+    """
     settings = get_settings()
+    if settings.jwt_secret:
+        return settings.jwt_secret
     seed = settings.admin_password + "ifas-jwt-salt"
     return hashlib.sha256(seed.encode()).hexdigest()
 

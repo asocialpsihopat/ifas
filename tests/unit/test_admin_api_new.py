@@ -7,9 +7,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 
 from app.api.admin_api import router
 from app.core.auth import verify_admin_token
+from app.db.database import get_db
 
 PREFIX = "/api/admin"
 
@@ -19,6 +22,10 @@ def admin_app():
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[verify_admin_token] = lambda: "admin"
+    # Тестовый limiter (без реального лимитирования)
+    test_limiter = Limiter(key_func=lambda: "test")
+    test_limiter.enabled = False
+    app.state.limiter = test_limiter
     return app
 
 
@@ -37,24 +44,16 @@ def mock_session():
 
 
 @pytest.fixture
-def mock_session_cm(mock_session):
-    cm = AsyncMock()
-    cm.__aenter__ = AsyncMock(return_value=mock_session)
-    cm.__aexit__ = AsyncMock(return_value=None)
-    return cm
+def mock_get_db(mock_session, admin_app):
+    async def _get_db_override():
+        yield mock_session
+    admin_app.dependency_overrides[get_db] = _get_db_override
+    yield
+    admin_app.dependency_overrides.pop(get_db, None)
 
 
 @pytest.fixture
-def mock_get_session_maker(mock_session_cm):
-    with patch("app.api.admin_api.get_session_maker") as mock_gsm:
-        maker = MagicMock()
-        maker.return_value = mock_session_cm
-        mock_gsm.return_value = maker
-        yield mock_gsm
-
-
-@pytest.fixture
-def client(admin_app, mock_get_session_maker):
+def client(admin_app, mock_get_db):
     return AsyncClient(transport=ASGITransport(app=admin_app), base_url="http://test")
 
 

@@ -117,6 +117,12 @@ logging:
   format: "json"
   level: "INFO"
 
+cors:
+  # Разрешённые origins для CORS. ["*"] — любые, но тогда allow_credentials=false.
+  # Для allow_credentials=true укажи конкретные: ["https://admin.example.com"]
+  allowed_origins:
+    - "*"
+
 colors:
   chunks:
     # Фиксированные цвета для типов чанков

@@ -10,13 +10,16 @@ from __future__ import annotations
 import secrets
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import create_admin_token, verify_admin_token
 from app.core.config import get_app_settings, get_settings
 from app.core.logging import get_logger
-from app.db.database import get_session_maker
+from app.db.database import get_db
 from app.db.dto import BatchSummaryDTO
 from app.db.repositories import (
     AnalyticsRepository,
@@ -34,6 +37,8 @@ from app.workers.tasks import (
     process_feedback_chunking,
     process_feedbacks_batch,
 )
+
+limiter = Limiter(key_func=get_remote_address)
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/admin", tags=["admin-api"])
@@ -80,7 +85,6 @@ class FeedbackListItem(BaseModel):
     is_detailed: bool | None = None
     writing_style: str | None = None
     is_processed: bool = False
-
 
 
 class AnswerItem(BaseModel):
@@ -239,7 +243,8 @@ async def admin_ping(role: str = Depends(verify_admin_token)):
 
 
 @router.post("/login", response_model=LoginResponse)
-async def admin_login(body: LoginRequest):
+@limiter.limit("10/minute")
+async def admin_login(request: Request, body: LoginRequest):
     settings = get_settings()
 
     if not secrets.compare_digest(body.password.encode(), settings.admin_password.encode()):
@@ -259,15 +264,15 @@ async def list_feedbacks(
     sort: str = "id",
     order: str = "asc",
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
     limit = 100
     offset = (page - 1) * limit
 
-    async with get_session_maker()() as session:
-        feedback_repo = FeedbackRepository(session)
-        feedbacks, total = await feedback_repo.list_(
-            year=year, limit=limit, offset=offset, sort_by=sort, sort_order=order
-        )
+    feedback_repo = FeedbackRepository(session)
+    feedbacks, total = await feedback_repo.list_(
+        year=year, limit=limit, offset=offset, sort_by=sort, sort_order=order
+    )
 
     items = [
         FeedbackListItem(
@@ -309,24 +314,24 @@ async def list_feedbacks(
 async def get_feedback(
     feedback_id: int,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
-    async with get_session_maker()() as session:
-        feedback_repo = FeedbackRepository(session)
-        chunk_repo = ChunkRepository(session)
-        feedback_answer_repo = FeedbackAnswerRepository(session)
-        chunk_topic_repo = ChunkTopicRepository(session)
+    feedback_repo = FeedbackRepository(session)
+    chunk_repo = ChunkRepository(session)
+    feedback_answer_repo = FeedbackAnswerRepository(session)
+    chunk_topic_repo = ChunkTopicRepository(session)
 
-        feedback = await feedback_repo.get_by_id(feedback_id)
-        if not feedback:
-            raise HTTPException(status_code=404, detail="Отзыв не найден")
+    feedback = await feedback_repo.get_by_id(feedback_id)
+    if not feedback:
+        raise HTTPException(status_code=404, detail="Отзыв не найден")
 
-        chunks = await chunk_repo.get_by_feedback_id(feedback_id)
-        feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback_id)
+    chunks = await chunk_repo.get_by_feedback_id(feedback_id)
+    feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback_id)
 
-        chunk_topics_map: dict[int, list[str]] = {}
-        for chunk in chunks:
-            topic_names = await chunk_topic_repo.get_by_chunk_id(chunk.id)
-            chunk_topics_map[chunk.id] = topic_names
+    chunk_topics_map: dict[int, list[str]] = {}
+    for chunk in chunks:
+        topic_names = await chunk_topic_repo.get_by_chunk_id(chunk.id)
+        chunk_topics_map[chunk.id] = topic_names
 
     app_settings = get_app_settings()
     questions_map = app_settings.csv.get("questions", {})
@@ -396,18 +401,18 @@ async def get_feedback(
 async def delete_feedback(
     feedback_id: int,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
-    async with get_session_maker()() as session:
-        feedback_repo = FeedbackRepository(session)
-        chunk_repo = ChunkRepository(session)
+    feedback_repo = FeedbackRepository(session)
+    chunk_repo = ChunkRepository(session)
 
-        await chunk_repo.delete_by_feedback_id(feedback_id)
-        success = await feedback_repo.delete(feedback_id)
+    await chunk_repo.delete_by_feedback_id(feedback_id)
+    success = await feedback_repo.delete(feedback_id)
 
-        if not success:
-            raise HTTPException(status_code=404, detail="Отзыв не найден")
+    if not success:
+        raise HTTPException(status_code=404, detail="Отзыв не найден")
 
-        await session.commit()
+    await session.commit()
 
     return {"success": True, "message": "Отзыв удалён"}
 
@@ -416,6 +421,7 @@ async def delete_feedback(
 async def rechunk_feedback(
     feedback_id: int,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
     settings = get_settings()
     if not settings.llm_enabled:
@@ -423,10 +429,9 @@ async def rechunk_feedback(
             status_code=400, detail="LLM отключён. Включите LLM для переразбиения чанков."
         )
 
-    async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        await chunk_repo.delete_by_feedback_id(feedback_id)
-        await session.commit()
+    chunk_repo = ChunkRepository(session)
+    await chunk_repo.delete_by_feedback_id(feedback_id)
+    await session.commit()
 
     process_feedback_chunking.delay(feedback_id)
     logger.info("feedback_rechunked", feedback_id=feedback_id)
@@ -438,6 +443,7 @@ async def rechunk_feedback(
 async def retry_stage2(
     feedback_id: int,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
     settings = get_settings()
     app_settings = get_app_settings()
@@ -450,20 +456,19 @@ async def retry_stage2(
     if not app_settings.stage2_enabled:
         raise HTTPException(status_code=400, detail="Второй этап отключён в конфигурации.")
 
-    async with get_session_maker()() as session:
-        feedback_repo = FeedbackRepository(session)
-        feedback = await feedback_repo.get_by_id(feedback_id)
+    feedback_repo = FeedbackRepository(session)
+    feedback = await feedback_repo.get_by_id(feedback_id)
 
-        if not feedback:
-            raise HTTPException(status_code=404, detail="Отзыв не найден")
+    if not feedback:
+        raise HTTPException(status_code=404, detail="Отзыв не найден")
 
-        if feedback.processing_stage != "stage1":
-            raise HTTPException(
-                status_code=400,
-                detail=f"Невозможно выполнить Stage 2: текущий этап = {feedback.processing_stage}. Требуется stage1.",
-            )
+    if feedback.processing_stage != "stage1":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Невозможно выполнить Stage 2: текущий этап = {feedback.processing_stage}. Требуется stage1.",
+        )
 
-        process_feedbacks_batch.delay([feedback_id], stage="stage2")
+    process_feedbacks_batch.delay([feedback_id], stage="stage2")
 
     logger.info("feedback_stage2_retry", feedback_id=feedback_id)
     return {"success": True, "message": "Stage 2 запущен"}
@@ -476,6 +481,7 @@ async def retry_stage2(
 async def regenerate_chunk_embedding(
     chunk_id: int,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
     settings = get_settings()
     if not settings.llm_enabled:
@@ -483,14 +489,13 @@ async def regenerate_chunk_embedding(
             status_code=400, detail="LLM отключён. Включите LLM для генерации эмбеддинга."
         )
 
-    async with get_session_maker()() as session:
-        chunk_repo = ChunkRepository(session)
-        chunk = await chunk_repo.get_by_id(chunk_id)
-        if not chunk:
-            raise HTTPException(status_code=404, detail="Чанк не найден")
+    chunk_repo = ChunkRepository(session)
+    chunk = await chunk_repo.get_by_id(chunk_id)
+    if not chunk:
+        raise HTTPException(status_code=404, detail="Чанк не найден")
 
-        chunk.embedding = None
-        await session.commit()
+    chunk.embedding = None
+    await session.commit()
 
     generate_embeddings_batch.delay([chunk_id])
     logger.info("chunk_embedding_regenerated", chunk_id=chunk_id)
@@ -505,11 +510,11 @@ async def regenerate_chunk_embedding(
 async def list_batches(
     year: int | None = None,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
-    async with get_session_maker()() as session:
-        batches_repo = FeedbackBatchRepository(session)
-        batches, total = await batches_repo.get_batches(year=year)
-        summary = await batches_repo.get_batches_summary(year=year)
+    batches_repo = FeedbackBatchRepository(session)
+    batches, total = await batches_repo.get_batches(year=year)
+    summary = await batches_repo.get_batches_summary(year=year)
 
     items = [
         BatchListItem(
@@ -542,31 +547,31 @@ async def list_batches(
 async def batch_detail(
     batch_id: int,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
-    async with get_session_maker()() as session:
-        batches_repo = FeedbackBatchRepository(session)
-        feedback_repo = FeedbackRepository(session)
-        chunk_repo = ChunkRepository(session)
+    batches_repo = FeedbackBatchRepository(session)
+    feedback_repo = FeedbackRepository(session)
+    chunk_repo = ChunkRepository(session)
 
-        batch = await batches_repo.get_by_id(batch_id)
-        if not batch:
-            raise HTTPException(status_code=404, detail="Батч не найден")
+    batch = await batches_repo.get_by_id(batch_id)
+    if not batch:
+        raise HTTPException(status_code=404, detail="Батч не найден")
 
-        feedbacks = await feedback_repo.get_by_ids(batch.feedback_ids) if batch.feedback_ids else []
+    feedbacks = await feedback_repo.get_by_ids(batch.feedback_ids) if batch.feedback_ids else []
 
-        feedback_chunks: dict[str, list[ChunkItem]] = {}
-        for fb in feedbacks:
-            chunks = await chunk_repo.get_by_feedback_id(fb.id)
-            feedback_chunks[str(fb.id)] = [
-                ChunkItem(
-                    id=c.id,
-                    chunk_type=c.chunk_type,
-                    chunk_text=c.text,
-                    sentiment=c.sentiment,
-                    reasoning_text=None,
-                )
-                for c in chunks
-            ]
+    feedback_chunks: dict[str, list[ChunkItem]] = {}
+    for fb in feedbacks:
+        chunks = await chunk_repo.get_by_feedback_id(fb.id)
+        feedback_chunks[str(fb.id)] = [
+            ChunkItem(
+                id=c.id,
+                chunk_type=c.chunk_type,
+                chunk_text=c.text,
+                sentiment=c.sentiment,
+                reasoning_text=None,
+            )
+            for c in chunks
+        ]
 
     app_settings = get_app_settings()
     settings_names = app_settings.chunk_type_names
@@ -650,12 +655,12 @@ def _serialize_summary(s: BatchSummaryDTO) -> dict:
 async def view_stats(
     year: int | None = None,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
-    async with get_session_maker()() as session:
-        batches_repo = FeedbackBatchRepository(session)
-        summary_all = await batches_repo.get_batches_summary(year=year)
-        summary_stage1 = await batches_repo.get_batches_summary(year=year, stage="stage1")
-        summary_stage2 = await batches_repo.get_batches_summary(year=year, stage="stage2")
+    batches_repo = FeedbackBatchRepository(session)
+    summary_all = await batches_repo.get_batches_summary(year=year)
+    summary_stage1 = await batches_repo.get_batches_summary(year=year, stage="stage1")
+    summary_stage2 = await batches_repo.get_batches_summary(year=year, stage="stage2")
 
     return {
         "all": _serialize_summary(summary_all) if summary_all else None,
@@ -674,25 +679,25 @@ async def list_topics(
     sort: str = "count",
     order: str = "desc",
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
     limit = 30
     offset = (page - 1) * limit
 
-    async with get_session_maker()() as session:
-        topic_repo = AnalyticsRepository(session)
-        all_topics, all_total = await topic_repo.get_topics_summary(
-            limit=limit, offset=offset, sort_by=sort, sort_order=order
-        )
-        totals = await topic_repo.get_topics_totals()
+    topic_repo = AnalyticsRepository(session)
+    all_topics, all_total = await topic_repo.get_topics_summary(
+        limit=limit, offset=offset, sort_by=sort, sort_order=order
+    )
+    totals = await topic_repo.get_topics_totals()
 
-        filtered_topics = None
-        filtered_total = 0
-        if type in ("praise", "problem", "proposal", "solution", "personal"):
-            valid_sort = {"topic", "count", "median_sentiment"}
-            filtered_sort = sort if sort in valid_sort else "count"
-            filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
-                type, limit=limit, offset=offset, sort_by=filtered_sort, sort_order=order
-            )
+    filtered_topics = None
+    filtered_total = 0
+    if type in ("praise", "problem", "proposal", "solution", "personal"):
+        valid_sort = {"topic", "count", "median_sentiment"}
+        filtered_sort = sort if sort in valid_sort else "count"
+        filtered_topics, filtered_total = await topic_repo.get_topics_by_chunk_type(
+            type, limit=limit, offset=offset, sort_by=filtered_sort, sort_order=order
+        )
 
     def _topic_to_item(t: dict) -> TopicListItem:
         return TopicListItem(
@@ -752,15 +757,15 @@ async def topic_detail(
     type: str | None = None,
     page: int = 1,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
     limit = 50
     offset = (page - 1) * limit
 
-    async with get_session_maker()() as session:
-        topic_repo = AnalyticsRepository(session)
-        topic_data = await topic_repo.get_topic_details(
-            topic_name, chunk_type=type, limit=limit, offset=offset
-        )
+    topic_repo = AnalyticsRepository(session)
+    topic_data = await topic_repo.get_topic_details(
+        topic_name, chunk_type=type, limit=limit, offset=offset
+    )
 
     app_settings = get_app_settings()
     chunks_data = topic_data.get("chunks", [])
@@ -795,10 +800,10 @@ async def topic_detail(
 @router.get("/questions")
 async def list_questions(
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
-    async with get_session_maker()() as session:
-        question_repo = QuestionRepository(session)
-        questions = await question_repo.get_all(limit=100)
+    question_repo = QuestionRepository(session)
+    questions = await question_repo.get_all(limit=100)
 
     return {
         "questions": [
@@ -821,27 +826,27 @@ class QuestionCreateRequest(BaseModel):
 async def create_question(
     body: QuestionCreateRequest,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
     text = body.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Текст вопроса не может быть пустым")
 
-    async with get_session_maker()() as session:
-        question_repo = QuestionRepository(session)
-        existing = await question_repo.find_by_text(text)
-        if existing:
-            return {
-                "success": True,
-                "duplicate": True,
-                "question_id": existing[0].id,
-                "message": "Вопрос уже существует",
-            }
+    question_repo = QuestionRepository(session)
+    existing = await question_repo.find_by_text(text)
+    if existing:
+        return {
+            "success": True,
+            "duplicate": True,
+            "question_id": existing[0].id,
+            "message": "Вопрос уже существует",
+        }
 
-        embedding_service = EmbeddingService()
-        embedding = await embedding_service.embed_text(text)
+    embedding_service = EmbeddingService()
+    embedding = await embedding_service.embed_text(text)
 
-        question = await question_repo.create(text=text, embedding=embedding)
-        await session.commit()
+    question = await question_repo.create(text=text, embedding=embedding)
+    await session.commit()
 
     return {
         "success": True,
@@ -856,22 +861,22 @@ async def question_detail(
     question_id: int,
     type: str | None = None,
     role: str = Depends(verify_admin_token),
+    session: AsyncSession = Depends(get_db),
 ):
-    async with get_session_maker()() as session:
-        question_repo = QuestionRepository(session)
-        chunk_repo = ChunkRepository(session)
+    question_repo = QuestionRepository(session)
+    chunk_repo = ChunkRepository(session)
 
-        question = await question_repo.get_by_id(question_id)
-        if not question:
-            raise HTTPException(status_code=404, detail="Вопрос не найден")
+    question = await question_repo.get_by_id(question_id)
+    if not question:
+        raise HTTPException(status_code=404, detail="Вопрос не найден")
 
-        await question_repo.increment_cache_hits(question_id)
+    await question_repo.increment_cache_hits(question_id)
 
-        chunks_with_scores = []
-        if question.embedding is not None:
-            chunks_with_scores = await chunk_repo.search_by_embedding_with_scores(
-                question.embedding, top_k=50
-            )
+    chunks_with_scores = []
+    if question.embedding is not None:
+        chunks_with_scores = await chunk_repo.search_by_embedding_with_scores(
+            question.embedding, top_k=50
+        )
 
     app_settings = get_app_settings()
 

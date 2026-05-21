@@ -124,5 +124,5 @@ class LLMProvider(ABC):
         stage: str = "stage1",
         model: str | None = None,
         temperature: float | None = None,
-    ) -> tuple[list[FeedbackResult], list[int]]:
+    ) -> tuple[list[FeedbackResult], list[int], dict | None, str | None]:
         pass
