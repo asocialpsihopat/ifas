@@ -95,7 +95,7 @@ class TestFormatChunkForEmbedding:
             mock_settings.return_value.embedding = {
                 "use_instruction_prefix": True,
                 "chunk_instructions": {
-                    "vibe": "This is vibe.",
+                    "personal": "This is vibe.",
                 },
             }
 
@@ -108,7 +108,7 @@ class TestFormatChunkForEmbedding:
 
                 result = await format_chunk_for_embedding(
                     text="Волшебно",
-                    chunk_type="vibe",
+                    chunk_type="personal",
                     chunk_id=1,
                     session=AsyncMock(),
                 )

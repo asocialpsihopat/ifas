@@ -52,7 +52,7 @@
                 <a class="nav-link{% if current_type == 'proposal' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=proposal">{{ emojis.proposal }} {{ chunk_type_names.proposal }} ({{ chunk_counts.proposal }})</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link{% if current_type == 'vibe' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=vibe">{{ emojis.vibe }} {{ chunk_type_names.vibe }} ({{ chunk_counts.vibe }})</a>
+                <a class="nav-link{% if current_type == 'personal' %} active{% endif %}" href="/admin/questions/{{ question.id }}?type=personal">{{ emojis.personal }} {{ chunk_type_names.personal }} ({{ chunk_counts.personal }})</a>
             </li>
         </ul>
 

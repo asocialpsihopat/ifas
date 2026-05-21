@@ -451,7 +451,7 @@ async def list_topics(
     """Отображает страницу со списком тем.
 
     Args:
-        type: Тип фильтрации (None - все, praise - похвала, problem - проблема, proposal - предложение, solution - решение, vibe - вайб).
+        type: Тип фильтрации (None - все, praise - похвала, problem - проблема, proposal - предложение, solution - решение, personal - личное).
         page: Номер страницы для пагинации.
         sort: Поле для сортировки.
         order: Направление сортировки (asc, desc).
@@ -473,7 +473,7 @@ async def list_topics(
         # Фильтрованные темы
         filtered_topics = None
         filtered_total = 0
-        if type in ("praise", "problem", "proposal", "solution", "vibe"):
+        if type in ("praise", "problem", "proposal", "solution", "personal"):
             # Сброс сортировки на валидную для фильтрованной таблицы
             valid_sort_fields = {"topic", "count", "median_sentiment"}
             filtered_sort = sort if sort in valid_sort_fields else "count"
@@ -506,7 +506,7 @@ async def list_topics(
             "problem_total_count": totals["problem"],
             "solution_total_count": totals["solution"],
             "proposal_total_count": totals["proposal"],
-            "vibe_total_count": totals["vibe"],
+            "personal_total_count": totals["personal"],
             "sort_by": sort,
             "sort_order": order,
             "emojis": get_app_settings().emojis,
@@ -667,7 +667,7 @@ async def question_detail(
         "problem": 0,
         "solution": 0,
         "proposal": 0,
-        "vibe": 0,
+        "personal": 0,
     }
     for chunk, _ in chunks_with_scores:
         if chunk.chunk_type in chunk_counts:

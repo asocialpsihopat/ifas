@@ -11,7 +11,7 @@ interface FeedbackCardProps {
   selectedTypes?: string[];
 }
 
-const TYPE_ORDER = ['vibe', 'praise', 'problem', 'solution', 'proposal'];
+const TYPE_ORDER = ['personal', 'praise', 'problem', 'solution', 'proposal'];
 
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
@@ -40,7 +40,7 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
     }
   }, [feedback.overall_sentiment]);
 
-  const vibeAnswer = feedback.answers.find(a => a.question_type === 'vibe' && a.answer_text);
+  const personalAnswer = feedback.answers.find(a => a.question_type === 'personal' && a.answer_text);
 
   const sortedAnswers = [...feedback.answers]
     .sort((a, b) => {
@@ -106,10 +106,10 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
             {feedback.position && <div className="text-sm text-gray-600"><span className="font-medium">Должность:</span> {feedback.position}</div>}
             {feedback.first_time !== null && <div className="text-sm text-gray-600"><span className="font-medium">Первый раз:</span> {feedback.first_time ? 'Да' : 'Нет'}</div>}
             {feedback.willing_to_help !== null && <div className="text-sm text-gray-600"><span className="font-medium">Готов помочь:</span> {feedback.willing_to_help ? 'Да' : 'Нет'}</div>}
-            {vibeAnswer && (
+            {personalAnswer && (
               <div className="mt-4 text-xs text-gray-700">
-                <div className="font-medium">{vibeAnswer.question_text}</div>
-                <div className="italic whitespace-pre-wrap">{vibeAnswer.answer_text}</div>
+                <div className="font-medium">{personalAnswer.question_text}</div>
+                <div className="italic whitespace-pre-wrap">{personalAnswer.answer_text}</div>
               </div>
             )}
           </div>

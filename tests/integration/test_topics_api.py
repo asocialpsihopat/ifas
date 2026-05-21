@@ -210,4 +210,4 @@ async def test_get_config_includes_chunk_type_names(async_client: AsyncClient):
     assert "problem" in data["chunk_type_names"]
     assert "solution" in data["chunk_type_names"]
     assert "proposal" in data["chunk_type_names"]
-    assert "vibe" in data["chunk_type_names"]
+    assert "personal" in data["chunk_type_names"]

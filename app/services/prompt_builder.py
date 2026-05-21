@@ -111,7 +111,7 @@ class PromptBuilder:
                 "id": fb.feedback_id,
                 "year": fb.year,
                 "answers": {
-                    "vibe": fb.answers.vibe,
+                    "personal": fb.answers.personal,
                     "praise": fb.answers.praise,
                     "problem": fb.answers.problem,
                     "solution": fb.answers.solution,

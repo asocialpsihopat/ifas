@@ -150,7 +150,7 @@ class BotAPIClient:
 
         Returns:
             Список тем в формате, ожидаемом format_topics_message:
-                topic, total, praise, problem, solution, proposal, vibe,
+                topic, total, praise, problem, solution, proposal, personal,
                 total_median_sentiment, median_sentiment.
         """
         params: dict[str, Any] = {"limit": limit}
@@ -173,7 +173,7 @@ class BotAPIClient:
                     "problem": counts.get("problem", 0),
                     "solution": counts.get("solution", 0),
                     "proposal": counts.get("proposal", 0),
-                    "vibe": counts.get("vibe", 0),
+                    "personal": counts.get("personal", counts.get("vibe", 0)),
                     "total_median_sentiment": t.get("median_sentiment"),
                     "median_sentiment": t.get("median_sentiment"),
                 }

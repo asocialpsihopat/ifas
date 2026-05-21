@@ -101,7 +101,7 @@ npm run dev
 #### API фильтры
 Поддерживаются множественные типы фильтров:
 ```bash
-GET /api/feedbacks?type=vibe&type=praise&type=problem
+GET /api/feedbacks?type=personal&type=praise&type=problem
 GET /api/feedbacks?year=2025&type=solution
 ```
 
@@ -154,7 +154,7 @@ python -m app.bot.main
 /topic_problems   — темы из проблем с сентиментом
 /topic_proposals  — темы из предложений
 /topic_solutions  — темы из решений
-/topic_vibe       — темы из философии
+/topic_personal   — темы из личного
 /topic <название> — детали конкретной темы
 ```
 
@@ -188,7 +188,7 @@ python -m app.bot.main
   GET /api/feedbacks?year=2025
 
   # Множественные типы
-  GET /api/feedbacks?type=vibe&type=praise
+  GET /api/feedbacks?type=personal&type=praise
 
   # Детали отзыва
   GET /api/feedbacks/123

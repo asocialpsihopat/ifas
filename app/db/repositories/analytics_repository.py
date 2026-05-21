@@ -35,7 +35,7 @@ def _validate_sort_by(sort_by: str) -> str:
         "problem",
         "proposal",
         "solution",
-        "vibe",
+        "personal",
     }
     if sort_by not in allowed:
         return "count"
@@ -140,7 +140,7 @@ class AnalyticsRepository:
                 func.sum(func.cast(topic_chunk_join.c.chunk_type == "solution", Integer)).label(
                     "solution"
                 ),
-                func.sum(func.cast(topic_chunk_join.c.chunk_type == "vibe", Integer)).label("vibe"),
+                func.sum(func.cast(topic_chunk_join.c.chunk_type == "personal", Integer)).label("personal"),
                 func.array_agg(topic_chunk_join.c.sentiment).label("sentiments"),
                 func.array_agg(topic_chunk_join.c.chunk_type).label("chunk_types"),
             ).group_by(topic_chunk_join.c.topic)
@@ -161,8 +161,8 @@ class AnalyticsRepository:
                 "solution": lambda: func.sum(
                     func.cast(topic_chunk_join.c.chunk_type == "solution", Integer)
                 ),
-                "vibe": lambda: func.sum(
-                    func.cast(topic_chunk_join.c.chunk_type == "vibe", Integer)
+                "personal": lambda: func.sum(
+                    func.cast(topic_chunk_join.c.chunk_type == "personal", Integer)
                 ),
             }
 
@@ -189,7 +189,7 @@ class AnalyticsRepository:
                     "problem": [],
                     "proposal": [],
                     "solution": [],
-                    "vibe": [],
+                    "personal": [],
                 }
                 for s, ct in zip(raw_sentiments, chunk_types, strict=True):
                     if s is not None:
@@ -205,7 +205,7 @@ class AnalyticsRepository:
                         "problem": row.problem or 0,
                         "proposal": row.proposal or 0,
                         "solution": row.solution or 0,
-                        "vibe": row.vibe or 0,
+                        "personal": row.personal or 0,
                         "total_median_sentiment": _calculate_median(sentiments),
                         "praise_median_sentiment": _calculate_median(sentiment_by_type["praise"]),
                         "problem_median_sentiment": _calculate_median(sentiment_by_type["problem"]),
@@ -215,7 +215,7 @@ class AnalyticsRepository:
                         "solution_median_sentiment": _calculate_median(
                             sentiment_by_type["solution"]
                         ),
-                        "vibe_median_sentiment": _calculate_median(sentiment_by_type["vibe"]),
+                        "personal_median_sentiment": _calculate_median(sentiment_by_type["personal"]),
                     }
                 )
 
@@ -239,7 +239,7 @@ class AnalyticsRepository:
         Выполняет один SQL-запрос с SUM() вместо загрузки всех данных.
 
         Returns:
-            dict[str, int]: {praise: N, problem: N, solution: N, proposal: N, vibe: N, total: N}
+            dict[str, int]: {praise: N, problem: N, solution: N, proposal: N, personal: N, total: N}
         """
         try:
             # Используем JOIN с chunk_topics и topics
@@ -250,7 +250,7 @@ class AnalyticsRepository:
                     func.sum(func.cast(Chunk.chunk_type == "problem", Integer)).label("problem"),
                     func.sum(func.cast(Chunk.chunk_type == "solution", Integer)).label("solution"),
                     func.sum(func.cast(Chunk.chunk_type == "proposal", Integer)).label("proposal"),
-                    func.sum(func.cast(Chunk.chunk_type == "vibe", Integer)).label("vibe"),
+                    func.sum(func.cast(Chunk.chunk_type == "personal", Integer)).label("personal"),
                 )
                 .select_from(
                     join(ChunkTopic, Chunk, ChunkTopic.chunk_id == Chunk.id).join(
@@ -267,13 +267,13 @@ class AnalyticsRepository:
                     func.sum(topic_chunk_join.c.problem).label("problem"),
                     func.sum(topic_chunk_join.c.solution).label("solution"),
                     func.sum(topic_chunk_join.c.proposal).label("proposal"),
-                    func.sum(topic_chunk_join.c.vibe).label("vibe"),
+                    func.sum(topic_chunk_join.c.personal).label("personal"),
                     func.sum(
                         topic_chunk_join.c.praise
                         + topic_chunk_join.c.problem
                         + topic_chunk_join.c.solution
                         + topic_chunk_join.c.proposal
-                        + topic_chunk_join.c.vibe
+                        + topic_chunk_join.c.personal
                     ).label("total"),
                 )
             )
@@ -283,7 +283,7 @@ class AnalyticsRepository:
                 "problem": int(row.problem or 0),
                 "solution": int(row.solution or 0),
                 "proposal": int(row.proposal or 0),
-                "vibe": int(row.vibe or 0),
+                "personal": int(row.personal or 0),
                 "total": int(row.total or 0),
             }
         except Exception as e:
@@ -310,7 +310,7 @@ class AnalyticsRepository:
         Получает темы для конкретного типа чанка.
 
         Args:
-            chunk_type: Тип чанка (praise, problem, proposal, solution, vibe).
+            chunk_type: Тип чанка (praise, problem, proposal, solution, personal).
             limit: Максимальное количество результатов.
             offset: Смещение для пагинации.
             sort_by: Поле для сортировки (topic, count, median_sentiment).
@@ -489,7 +489,7 @@ class AnalyticsRepository:
                 "problem": 0,
                 "solution": 0,
                 "proposal": 0,
-                "vibe": 0,
+                "personal": 0,
             }
             for row in counts_result.all():
                 counts_by_type[row.chunk_type] = row.count
@@ -616,8 +616,8 @@ class AnalyticsRepository:
                     func.cast(related_topics_join.c.chunk_type == "solution", Integer)
                 ).label("solution"),
                 func.sum(
-                    func.cast(related_topics_join.c.chunk_type == "vibe", Integer)
-                ).label("vibe"),
+                    func.cast(related_topics_join.c.chunk_type == "personal", Integer)
+                ).label("personal"),
                 func.array_agg(related_topics_join.c.sentiment).label("sentiments"),
                 func.array_agg(related_topics_join.c.chunk_type).label("chunk_types"),
             ).group_by(related_topics_join.c.topic)
@@ -650,7 +650,7 @@ class AnalyticsRepository:
                     "problem": [],
                     "proposal": [],
                     "solution": [],
-                    "vibe": [],
+                    "personal": [],
                 }
                 for s, ct in zip(raw_sentiments, chunk_types, strict=True):
                     if s is not None:
@@ -666,7 +666,7 @@ class AnalyticsRepository:
                         "problem": row.problem or 0,
                         "proposal": row.proposal or 0,
                         "solution": row.solution or 0,
-                        "vibe": row.vibe or 0,
+                        "personal": row.personal or 0,
                         "total_median_sentiment": _calculate_median(sentiments),
                         "praise_median_sentiment": _calculate_median(sentiment_by_type["praise"]),
                         "problem_median_sentiment": _calculate_median(sentiment_by_type["problem"]),
@@ -676,7 +676,7 @@ class AnalyticsRepository:
                         "solution_median_sentiment": _calculate_median(
                             sentiment_by_type["solution"]
                         ),
-                        "vibe_median_sentiment": _calculate_median(sentiment_by_type["vibe"]),
+                        "personal_median_sentiment": _calculate_median(sentiment_by_type["personal"]),
                     }
                 )
 

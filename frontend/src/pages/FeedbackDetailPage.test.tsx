@@ -69,7 +69,7 @@ describe('FeedbackDetailPage', () => {
       response_length: 1200,
       answers: [
         {
-          question_type: 'vibe',
+          question_type: 'personal',
           question_text: 'Что такое «Бессонница» для вас?',
           answer_text: 'Это amazing событие',
           headline: 'Вайб',

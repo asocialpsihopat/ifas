@@ -8,14 +8,14 @@ class AnswerTexts:
     Тексты ответов отзыва.
 
     Attributes:
-        vibe: Текст ответа на вопрос о вайбе.
+        personal: Текст ответа на вопрос о личном отношении к фестивалю.
         praise: Текст ответа на вопрос о похвале.
         problem: Текст ответа на вопрос о проблеме.
         solution: Текст ответа на вопрос о решении.
         proposal: Текст ответа на вопрос о предложении.
     """
 
-    vibe: str = ""
+    personal: str = ""
     praise: str = ""
     problem: str = ""
     solution: str = ""
@@ -25,7 +25,7 @@ class AnswerTexts:
     def from_dict(data: dict) -> "AnswerTexts":
         """Создаёт AnswerTexts из dict."""
         return AnswerTexts(
-            vibe=data.get("vibe", ""),
+            personal=data.get("personal", data.get("vibe", "")),
             praise=data.get("praise", ""),
             problem=data.get("problem", ""),
             solution=data.get("solution", ""),
@@ -78,7 +78,7 @@ class FeedbackInput:
             "feedback_id": self.feedback_id,
             "year": self.year,
             "answers": {
-                "vibe": self.answers.vibe,
+                "personal": self.answers.personal,
                 "praise": self.answers.praise,
                 "problem": self.answers.problem,
                 "solution": self.answers.solution,

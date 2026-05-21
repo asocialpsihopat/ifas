@@ -241,14 +241,14 @@ class TestBotAPIClientGetTopicsSummary:
                         "problem": 2,
                         "solution": 1,
                         "proposal": 0,
-                        "vibe": 2,
+                        "personal": 2,
                     },
                     "median_sentiment_by_type": {
                         "praise": 0.8,
                         "problem": -0.3,
                         "solution": 0.0,
                         "proposal": None,
-                        "vibe": 0.2,
+                        "personal": 0.2,
                     },
                 }
             ]
@@ -395,7 +395,7 @@ class TestBotAPIClientGetChunksByTopic:
                     "min_sentiment": -0.3,
                     "max_sentiment": 0.5,
                     "chunks": [
-                        {"feedback_id": 101, "id": 3, "text": "c", "chunk_type": "vibe", "sentiment": 0, "topics": [], "start_char": 0, "end_char": 1, "answered_at": None, "answer": None},
+                        {"feedback_id": 101, "id": 3, "text": "c", "chunk_type": "personal", "sentiment": 0, "topics": [], "start_char": 0, "end_char": 1, "answered_at": None, "answer": None},
                     ],
                 },
             ],

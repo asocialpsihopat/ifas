@@ -82,7 +82,7 @@ python tools/evaluate_search.py --query "ваш запрос" [опции]
 |----------|----------|--------------|
 | `--query TEXT` | Текст запроса (обязательно) | — |
 | `--mode MODE` | analytics или quick | analytics |
-| `--type TYPE` | praise, problem, solution, proposal, vibe | — |
+| `--type TYPE` | praise, problem, solution, proposal, personal | — |
 | `--sentiment-min MIN` | Минимальный сентимент (-1..1) | — |
 | `--sentiment-max MAX` | Максимальный сентимент (-1..1) | — |
 | `--year YEAR` | Год отзыва | — |

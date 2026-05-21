@@ -488,7 +488,7 @@ async def _process_csv_rows(
 
             feedback_answer_repo = FeedbackAnswerRepository(session)
             for qtype, answer_text in answers.items():
-                if qtype in ["vibe", "praise", "problem", "solution", "proposal"]:
+                if qtype in ["personal", "praise", "problem", "solution", "proposal"]:
                     await feedback_answer_repo.create(
                         feedback_id=feedback.id,
                         question_type=qtype,
@@ -630,7 +630,7 @@ async def _load_batch_feedbacks(feedback_ids: list[int], session) -> tuple:
             continue
 
         answer_texts = AnswerTexts(
-            vibe=answers_dict.get("vibe", ""),
+            personal=answers_dict.get("personal", answers_dict.get("vibe", "")),
             praise=answers_dict.get("praise", ""),
             problem=answers_dict.get("problem", ""),
             solution=answers_dict.get("solution", ""),

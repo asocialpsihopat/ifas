@@ -149,7 +149,7 @@ async def test_get_chunks_by_topics_with_date_sort_only(sqlite_session):
 
     chunk = Chunk(
         feedback_id=feedback.id, text="Тестовый чанк", sentiment=0.8,
-        chunk_type="vibe", created_at=now,
+        chunk_type="personal", created_at=now,
     )
     sqlite_session.add(chunk)
     await sqlite_session.flush()

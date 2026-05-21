@@ -74,7 +74,7 @@ class TestCountFeedbackTokens:
         from app.llm.token_counter import count_feedback_tokens
 
         answers = {
-            "vibe": "Отличная атмосфера!",
+            "personal": "Отличная атмосфера!",
             "praise": "Волонтёры молодцы!",
             "problem": "Длинные очереди",
             "solution": "Нужно больше туалетов",
@@ -91,7 +91,7 @@ class TestCountFeedbackTokens:
         from app.llm.token_counter import count_feedback_tokens
 
         answers = {
-            "vibe": "Отлично",
+            "personal": "Отлично",
             "praise": "",
             "problem": None,
             "solution": "",
@@ -117,7 +117,7 @@ class TestCountFeedbackTokens:
         from app.llm.token_counter import count_feedback_tokens
 
         answers = {
-            "vibe": None,
+            "personal": None,
             "praise": None,
         }
 

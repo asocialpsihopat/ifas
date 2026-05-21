@@ -15,7 +15,7 @@
 ### Фасетные фильтры
 | Фильтр | Тип | Описание |
 |--------|-----|----------|
-| Тип чанка | Checkboxes | praise, problem, solution, proposal, vibe |
+| Тип чанка | Checkboxes | praise, problem, solution, proposal, personal |
 | Сентимент | 2 ползунка | min (-1..1), max (-1..1), шаг 0.1 |
 | Год | Dropdown | 2025, 2024, 2023, 2022 |
 
@@ -89,7 +89,7 @@
 Синхронизированы с backend (app/utils/colors.py):
 - **proposal**: всегда синий `#3b82f6`
 - **solution**: всегда бирюзовый `#14b8a6`
-- **vibe**: всегда рыжий `#f97316`
+- **personal**: всегда рыжий `#f97316`
 - **praise/problem**: интерполяция по сентименту
   - -1.0 → красный `#ef4444`
   - 0.0 → серый `#6b7280`

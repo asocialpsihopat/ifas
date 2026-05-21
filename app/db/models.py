@@ -200,13 +200,13 @@ class FeedbackAnswer(Base):
     """
     Модель для хранения ответов на вопросы с метаданными.
 
-    Каждый отзыв содержит 5 ответов на вопросы (vibe, praise, problem, solution, proposal).
+    Каждый отзыв содержит 5 ответов на вопросы (personal, praise, problem, solution, proposal).
     Для каждого ответа хранятся метаданные от LLM.
 
     Attributes:
         id: Уникальный идентификатор.
         feedback_id: Ссылка на отзыв.
-        question_type: Тип вопроса (vibe/praise/problem/solution/proposal).
+        question_type: Тип вопроса (personal/praise/problem/solution/proposal).
         headline: Эмоциональный заголовок ответа.
         sentiment: Тональность ответа (-1.0 до 1.0).
         is_detailed: Развёрнутый ответ с деталями или краткий список (True = развёрнуто, False = кратко).
@@ -229,7 +229,7 @@ class FeedbackAnswer(Base):
     question_type: Mapped[str] = mapped_column(
         String(20),
         nullable=False,
-        doc="Тип вопроса: vibe, praise, problem, solution, proposal",
+        doc="Тип вопроса: personal, praise, problem, solution, proposal",
     )
     answer_text: Mapped[str | None] = mapped_column(
         Text, nullable=True, doc="Текст ответа респондента"
@@ -279,7 +279,7 @@ class Chunk(Base):
     - проблема (problem) - отрицательная обратная связь
     - предложение (proposal) - идеи и предложения
     - решение (solution) - понимание как решить проблему
-    - вайб (vibe) - философские размышления о фестивале
+    - личное (personal) - отношение гостя к фестивалю, личный смысл
 
     Attributes:
         id: Уникальный идентификатор чанка.
@@ -320,7 +320,7 @@ class Chunk(Base):
         String(20),
         nullable=False,
         default="общее",
-        doc="Тип: похвала, проблема, предложение, решение, вайб или общее",
+        doc="Тип: похвала, проблема, предложение, решение, личное или общее",
     )
     position: Mapped[int | None] = mapped_column(
         Integer, nullable=True, doc="Порядок чанка внутри ответа"

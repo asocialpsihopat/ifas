@@ -102,7 +102,7 @@ async def _handle_feedback(message: Message, feedback_id: int) -> None:
         return
 
     questions_map = get_app_settings().csv.get("questions", {})
-    answer_order = ["vibe", "praise", "problem", "solution", "proposal"]
+    answer_order = ["personal", "praise", "problem", "solution", "proposal"]
 
     response = f"Отзыв #{data['id']} (год: {data.get('year', 'не указан')})\n\n"
     response += f"Возраст: {data.get('age') or 'не указан'}\n"
@@ -213,7 +213,7 @@ async def format_topics_message(
                 f"{emojis.get('problem', '😡')} {topic['problem']}; "
                 f"{emojis.get('solution', '💭')} {topic['solution']}; "
                 f"{emojis.get('proposal', '💡')} {topic['proposal']}; "
-                f"{emojis.get('vibe', '✨')} {topic['vibe']})"
+                f"{emojis.get('personal', '💖')} {topic['personal']})"
             )
             lines.append(f"{escape_html(topic_name)} {topic_link}")
             lines.append("")
@@ -225,7 +225,7 @@ async def format_topics_message(
     lines.append("")
     lines.append("Легенда: 🔴 негатив  ⚪ нейтрально  🟢 позитив")
     lines.append(
-        f"         {emojis.get('praise', '👏')} похвала  {emojis.get('problem', '😡')} проблема  {emojis.get('proposal', '💡')} предложение  {emojis.get('solution', '💭')} решение  {emojis.get('vibe', '✨')} вайб"
+        f"         {emojis.get('praise', '👏')} похвала  {emojis.get('problem', '😡')} проблема  {emojis.get('proposal', '💡')} предложение  {emojis.get('solution', '💭')} решение  {emojis.get('personal', '💖')} личное"
     )
 
     return "\n".join(lines)
@@ -301,18 +301,18 @@ async def cmd_topic_solutions(message: Message) -> None:
     await message.answer(f"Темы в решениях:\n\n{result}", parse_mode=ParseMode.HTML)
 
 
-@router.message(Command("topics_vibe"))
-async def cmd_topic_vibes(message: Message) -> None:
-    bot_commands.labels(command="topics_vibe").inc()
+@router.message(Command("topics_personal"))
+async def cmd_topics_personal(message: Message) -> None:
+    bot_commands.labels(command="topics_personal").inc()
     client = get_client()
     try:
-        topics = await client.get_topics_summary(type=["vibe"])
+        topics = await client.get_topics_summary(type=["personal"])
     except BotAPIError:
         await message.answer("Ошибка при получении тем. Попробуйте позже.")
         return
 
     result = await format_topics_message(topics, include_sentiment=True)
-    await message.answer(f"Темы в вайбах:\n\n{result}", parse_mode=ParseMode.HTML)
+    await message.answer(f"Темы: личное\n\n{result}", parse_mode=ParseMode.HTML)
 
 
 async def format_topic_details_message(
@@ -330,7 +330,7 @@ async def format_topic_details_message(
     lines.append(f"Тема: <b>{escape_html(topic_name)}{type_label}</b>")
 
     if not chunk_type:
-        type_counts = {"praise": 0, "problem": 0, "solution": 0, "proposal": 0, "vibe": 0}
+        type_counts = {"praise": 0, "problem": 0, "solution": 0, "proposal": 0, "personal": 0}
         sentiments = []
         for chunk in chunks:
             ct = chunk.get("chunk_type", "")
@@ -352,7 +352,7 @@ async def format_topic_details_message(
             f"{emojis.get('problem', '😡')} {type_counts['problem']}; "
             f"{emojis.get('solution', '💭')} {type_counts['solution']}; "
             f"{emojis.get('proposal', '💡')} {type_counts['proposal']}; "
-            f"{emojis.get('vibe', '✨')} {type_counts['vibe']})"
+            f"{emojis.get('personal', '💖')} {type_counts['personal']})"
         )
     else:
         lines.append(f"Всего чанков: <b>{total_count}</b>")

@@ -32,7 +32,7 @@ class TestParseCsvRow:
             row, self.question_to_type
         )
 
-        assert answers["vibe"] == "Это свобода"
+        assert answers["personal"] == "Это свобода"
         assert metadata["age"] == "25—34"
         assert metadata["occupation"] == "IT"
         assert metadata["position"] == "Senior"
@@ -206,7 +206,7 @@ class TestProcessFeedbacksBatchAsync:
 
         mock_source = MagicMock()
         mock_source.id = 10
-        mock_source.answers = {"vibe": "Good vibe", "praise": "Great event"}
+        mock_source.answers = {"personal": "Good vibe", "praise": "Great event"}
 
         mock_feedback_repo = AsyncMock()
         mock_feedback_repo.get_by_id = AsyncMock(return_value=mock_feedback)
@@ -224,7 +224,7 @@ class TestProcessFeedbacksBatchAsync:
         mock_answer_repo.update_by_feedback_and_type = AsyncMock()
         mock_answer_repo.get_by_feedback_id = AsyncMock(
             return_value=[
-                MagicMock(question_type="vibe", answer_text="Good vibe"),
+                MagicMock(question_type="personal", answer_text="Good vibe"),
                 MagicMock(question_type="praise", answer_text="Great event"),
             ]
         )

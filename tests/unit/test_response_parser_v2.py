@@ -25,7 +25,7 @@ class TestParseFeedbacksResultsV2Stage1:
                             "text": "Текст",
                             "sentiment": 0.5,
                             "topics": ["тема1"],
-                            "chunk_type": "vibe",
+                            "chunk_type": "personal",
                         }
                     ],
                 }
@@ -71,7 +71,7 @@ class TestParseFeedbacksResultsV2Stage2:
                 {
                     "feedback_id": 1,
                     "answers_details": {
-                        "vibe": {
+                        "personal": {
                             "headline": "Хорошо",
                             "detailed_topics": ["атмосфера"],
                             "is_detailed": True,
@@ -95,8 +95,8 @@ class TestParseFeedbacksResultsV2Stage2:
         assert len(success) == 1
         assert success[0].feedback_id == 1
         assert len(success[0].chunks) == 0
-        assert "vibe" in success[0].answers_details
-        assert success[0].answers_details["vibe"].headline == "Хорошо"
+        assert "personal" in success[0].answers_details
+        assert success[0].answers_details["personal"].headline == "Хорошо"
         assert len(failed) == 0
 
     def test_stage2_validation_error(self):

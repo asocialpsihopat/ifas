@@ -29,22 +29,22 @@ const mockTopics = [
     topic: 'Организация',
     total_count: 50,
     median_sentiment: 0.7,
-    counts_by_type: { praise: 30, problem: 10, solution: 5, proposal: 5, vibe: 0 },
-    median_sentiment_by_type: { praise: 0.5, problem: -0.3, solution: 0.1, proposal: 0.2, vibe: null },
+    counts_by_type: { praise: 30, problem: 10, solution: 5, proposal: 5, personal: 0 },
+    median_sentiment_by_type: { praise: 0.5, problem: -0.3, solution: 0.1, proposal: 0.2, personal: null },
   },
   {
     topic: 'Питание',
     total_count: 30,
     median_sentiment: -0.3,
-    counts_by_type: { praise: 5, problem: 20, solution: 3, proposal: 2, vibe: 0 },
-    median_sentiment_by_type: { praise: 0.3, problem: -0.4, solution: 0.0, proposal: -0.1, vibe: null },
+    counts_by_type: { praise: 5, problem: 20, solution: 3, proposal: 2, personal: 0 },
+    median_sentiment_by_type: { praise: 0.3, problem: -0.4, solution: 0.0, proposal: -0.1, personal: null },
   },
   {
     topic: 'Музыка',
     total_count: 20,
     median_sentiment: 0.5,
-    counts_by_type: { praise: 15, problem: 2, solution: 1, proposal: 2, vibe: 0 },
-    median_sentiment_by_type: { praise: 0.6, problem: -0.2, solution: 0.0, proposal: 0.1, vibe: null },
+    counts_by_type: { praise: 15, problem: 2, solution: 1, proposal: 2, personal: 0 },
+    median_sentiment_by_type: { praise: 0.6, problem: -0.2, solution: 0.0, proposal: 0.1, personal: null },
   },
 ];
 
@@ -66,10 +66,10 @@ const mockConfig = {
     problem: 'Проблема',
     solution: 'Решение',
     proposal: 'Предложение',
-    vibe: 'Атмосфера',
+    personal: 'Личное',
   },
   chunk_type_emojis: {
-    vibe: '✨',
+    personal: '💖',
     praise: '👏',
     problem: '😡',
     solution: '🛠️',
@@ -135,7 +135,7 @@ function resetUrl(): void {
   defaults.set('year', String(MOCK_DEFAULT_YEAR));
   defaults.set('sentiment_min', '-1');
   defaults.set('sentiment_max', '1');
-  ['vibe', 'praise', 'problem', 'solution', 'proposal'].forEach(t => defaults.append('type', t));
+  ['personal', 'praise', 'problem', 'solution', 'proposal'].forEach(t => defaults.append('type', t));
   window.history.pushState({}, '', '/?' + defaults.toString());
 }
 
@@ -319,14 +319,14 @@ describe('TopicsFilters', () => {
       expect(screen.getByText('Типы чанков')).toBeInTheDocument();
     });
 
-    const vibeCheckbox = screen
+    const personalCheckbox = screen
       .getAllByRole('checkbox')
-      .find((cb) => cb.nextElementSibling?.textContent?.includes('Атмосфера'));
-    expect(vibeCheckbox).toBeDefined();
-    // vibe is checked by default, clicking removes it
-    if (vibeCheckbox) await user.click(vibeCheckbox);
+      .find((cb) => cb.nextElementSibling?.textContent?.includes('Личное'));
+    expect(personalCheckbox).toBeDefined();
+    // personal is checked by default, clicking removes it
+    if (personalCheckbox) await user.click(personalCheckbox);
 
-    expect(window.location.search).not.toContain('type=vibe');
+    expect(window.location.search).not.toContain('type=personal');
   });
 
   it('устанавливает все типы чанков по умолчанию при пустом URL', async () => {
@@ -340,7 +340,7 @@ describe('TopicsFilters', () => {
 
     const url = new URLSearchParams(window.location.search);
     const types = url.getAll('type');
-    expect(types).toEqual(['vibe', 'praise', 'problem', 'solution', 'proposal']);
+    expect(types).toEqual(['personal', 'praise', 'problem', 'solution', 'proposal']);
   });
 
   it('кнопка сброса фильтров', async () => {

@@ -51,8 +51,8 @@ class TestChunkingServiceIntegration:
                 )
             ],
             answers_basics={
-                "vibe": AnswerDetail(
-                    chunk_type="vibe",
+                "personal": AnswerDetail(
+                    chunk_type="personal",
                     headline=None,
                     sentiment=0.7,
                     is_detailed=False,
@@ -82,7 +82,7 @@ class TestChunkingServiceIntegration:
                 feedback_id=1,
                 year=2025,
                 answers=AnswerTexts(
-                    vibe="Круто!",
+                    personal="Круто!",
                     praise="Всё понравилось",
                     problem="",
                     solution="",
@@ -115,8 +115,8 @@ class TestChunkingServiceIntegration:
                 feedback_id=1,
                 chunks=[],
                 answers_basics={
-                    "vibe": AnswerDetail(
-                        chunk_type="vibe",
+                    "personal": AnswerDetail(
+                        chunk_type="personal",
                         headline=None,
                         sentiment=0.7,
                         is_detailed=False,
@@ -137,9 +137,9 @@ class TestChunkingServiceIntegration:
         basics = chunking_service.extract_answers_basics_from_results(results)
 
         assert 1 in basics
-        assert "vibe" in basics[1]
-        assert basics[1]["vibe"].sentiment == 0.7
-        assert basics[1]["vibe"].is_detailed is False
+        assert "personal" in basics[1]
+        assert basics[1]["personal"].sentiment == 0.7
+        assert basics[1]["personal"].is_detailed is False
 
     @pytest.mark.asyncio
     async def test_extract_chunks_from_results(self, chunking_service):

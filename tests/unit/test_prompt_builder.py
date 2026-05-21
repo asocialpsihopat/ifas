@@ -55,7 +55,7 @@ class TestPromptBuilder:
             FeedbackInput(
                 feedback_id=1,
                 year=2025,
-                answers=AnswerTexts(vibe="Great!", praise="Amazing!"),
+                answers=AnswerTexts(personal="Great!", praise="Amazing!"),
             )
         ]
         system_prompt = "You are a helpful assistant."
@@ -84,7 +84,7 @@ class TestPromptBuilder:
             FeedbackInput(
                 feedback_id=2,
                 year=2025,
-                answers=AnswerTexts(vibe="Good", problem="Issues"),
+                answers=AnswerTexts(personal="Good", problem="Issues"),
             )
         ]
         system_prompt = "You are an analyst."
@@ -106,7 +106,7 @@ class TestPromptBuilder:
             FeedbackInput(
                 feedback_id=1,
                 year=2025,
-                answers=AnswerTexts(vibe="First"),
+                answers=AnswerTexts(personal="First"),
             ),
             FeedbackInput(
                 feedback_id=2,
@@ -136,8 +136,8 @@ class TestPromptBuilder:
             FeedbackInput(
                 feedback_id=1,
                 year=2025,
-                answers=AnswerTexts(vibe="Test"),
-                answers_basics={"vibe": {"sentiment": 0.8, "is_detailed": True}},
+                answers=AnswerTexts(personal="Test"),
+                answers_basics={"personal": {"sentiment": 0.8, "is_detailed": True}},
             )
         ]
 
@@ -151,7 +151,7 @@ class TestPromptBuilder:
         content = result.messages[1]["content"]
         parsed = json.loads(content)
         assert "answers_basics" in parsed[0]
-        assert parsed[0]["answers_basics"]["vibe"]["sentiment"] == 0.8
+        assert parsed[0]["answers_basics"]["personal"]["sentiment"] == 0.8
 
     def test_build_batch_prompt_empty_feedbacks(self):
         """Тест с пустым списком отзывов."""
@@ -174,7 +174,7 @@ class TestPromptBuilder:
                 feedback_id=1,
                 year=2025,
                 answers=AnswerTexts(
-                    vibe="Vibe answer",
+                    personal="Vibe answer",
                     praise="Praise answer",
                     problem="Problem answer",
                     solution="Solution answer",
@@ -193,7 +193,7 @@ class TestPromptBuilder:
         content = result.messages[1]["content"]
         parsed = json.loads(content)
 
-        assert parsed[0]["answers"]["vibe"] == "Vibe answer"
+        assert parsed[0]["answers"]["personal"] == "Vibe answer"
         assert parsed[0]["answers"]["praise"] == "Praise answer"
         assert parsed[0]["answers"]["problem"] == "Problem answer"
         assert parsed[0]["answers"]["solution"] == "Solution answer"
@@ -205,7 +205,7 @@ class TestPromptBuilder:
             FeedbackInput(
                 feedback_id=1,
                 year=2025,
-                answers=AnswerTexts(vibe="Only vibe"),
+                answers=AnswerTexts(personal="Only vibe"),
             )
         ]
 
@@ -249,7 +249,7 @@ class TestPromptBuilder:
             FeedbackInput(
                 feedback_id=1,
                 year=2024,
-                answers=AnswerTexts(vibe="Test"),
+                answers=AnswerTexts(personal="Test"),
             )
         ]
 

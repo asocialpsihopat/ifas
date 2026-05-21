@@ -55,14 +55,14 @@ def mock_app_settings():
         "problem": "👎",
         "solution": "💡",
         "proposal": "📝",
-        "vibe": "🎵",
+        "personal": "💖",
     }
     app_settings.chunk_type_names = {
         "praise": "Похвала",
         "problem": "Проблема",
         "solution": "Решение",
         "proposal": "Предложение",
-        "vibe": "Вайб",
+        "personal": "Личное",
     }
     return app_settings
 

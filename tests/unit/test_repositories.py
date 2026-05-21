@@ -58,7 +58,7 @@ class TestChunkModel:
             assert chunk.sentiment == sentiment
 
     def test_chunk_type_values(self):
-        for chunk_type in ["problem", "praise", "proposal", "solution", "vibe", "general"]:
+        for chunk_type in ["problem", "praise", "proposal", "solution", "personal", "general"]:
             chunk = Chunk(
                 feedback_id=1,
                 text="Test",
@@ -257,7 +257,7 @@ class TestTopicRepository:
                 problem=1,
                 proposal=1,
                 solution=0,
-                vibe=0,
+                personal=0,
                 sentiments=[0.8, 0.6, 0.9, -0.3, 0.5],
                 chunk_types=["praise", "praise", "praise", "problem", "proposal"],
             ),
@@ -268,7 +268,7 @@ class TestTopicRepository:
                 problem=3,
                 proposal=0,
                 solution=0,
-                vibe=0,
+                personal=0,
                 sentiments=[-0.8, -0.6, -0.9],
                 chunk_types=["problem", "problem", "problem"],
             ),
@@ -289,7 +289,7 @@ class TestTopicRepository:
         assert results[0]["problem"] == 1
         assert results[0]["proposal"] == 1
         assert results[0]["solution"] == 0
-        assert results[0]["vibe"] == 0
+        assert results[0]["personal"] == 0
         assert results[0]["total_median_sentiment"] is not None
 
     @pytest.mark.asyncio

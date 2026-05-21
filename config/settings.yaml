@@ -45,7 +45,7 @@ csv:
   batch_size: 20
   # Соответствие типа вопроса к тексту вопроса в CSV
   questions:
-    vibe: "Что такое «Бессонница» для вас?"
+    personal: "Что такое «Бессонница» для вас?"
     praise: "Что на «Бессоннице—2025» было сделано особенно круто? Кому хотелось бы сказать спасибо?"
     problem: "Что на «Бессоннице—2025» вам категорически не понравилось? Что хотелось бы улучшить?"
     solution: "Есть ли у вас понимание, как именно можно решить обозначенные вами проблемы или претворить в жизнь новую идею?"
@@ -122,7 +122,7 @@ colors:
     # Фиксированные цвета для типов чанков
     proposal: "#3b82f6"   # синий
     solution: "#14b8a6"   # бирюзовый
-    vibe: "#f97316"        # рыжий/оранжевый
+    personal: "#f97316"    # рыжий/оранжевый
     
     # Граничные цвета для сентимента
     sentiment:
@@ -140,12 +140,12 @@ emojis:
   problem: "😡"
   proposal: "💡"
   solution: "🛠️"
-  vibe: "✨"
+  personal: "💖"
   first_time_yes: "🌟"
   first_time_no: "🔄"
 
 chunk_type_names:
-  vibe: "атмосфера"
+  personal: "личное"
   praise: "похвала"
   problem: "проблема"
   solution: "решение"
@@ -159,7 +159,7 @@ embedding:
     problem: "This describes a problem, complaint, or issue experienced at the festival."
     solution: "This suggests a solution to a problem or an idea how to improve things."
     proposal: "This proposes a new idea, feature, or improvement for future festivals."
-    vibe: "This reflects the overall atmosphere, emotion, or personal feeling about the festival."
+    personal: "This reflects the guest's personal relationship, feelings, and what the festival means to them."
   # Инструкция для вопросов
   question_instruction: "Instruct: Given a user question about the festival, find relevant text passages from attendee feedback that directly answer or discuss the question."
   # Параметр k для Reciprocal Rank Fusion в гибридном поиске

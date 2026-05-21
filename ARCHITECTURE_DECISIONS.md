@@ -42,7 +42,7 @@ New decisions should be added with date, context, decision, and consequences.
   - `FeedbackMeta` — мета-информация отзыва (демография, статус, сентимент, темы)
   - `ChunkHighlighter` — подсветка чанков в тексте ответа (десктоп, через start_char/end_char)
   - `ChunkAccordion` — мобильная версия с карточками чанков (<1024px)
-  - Цвета чанков синхронизированы с backend (proposal/solution/vibe фиксированные, praise/problem интерполяция по сентименту)
+  - Цвета чанков синхронизированы с backend (proposal/solution/personal фиксированные, praise/problem интерполяция по сентименту)
   - Утилиты цветов вынесены в `utils/colors.ts` для переиспользования
 - **Последствия**:
   - ✅ Полноценный просмотр отзыва на фронтенде с контекстной подсветкой
@@ -1190,7 +1190,7 @@ New decisions should be added with date, context, decision, and consequences.
   - Валидация параметров через `Query(..., pattern="...")`
   - Пагинация: total, page, per_page
 - **Детали**:
-  - Сортировка answers: фиксированный порядок (vibe, praise, problem, solution, proposal)
+  - Сортировка answers: фиксированный порядок (personal, praise, problem, solution, proposal)
   - Сортировка chunks: по position внутри ответа
   - Эндпоинт облака тем использует существующий `AnalyticsRepository`
 - **Последствия**:
@@ -1797,3 +1797,22 @@ New decisions should be added with date, context, decision, and consequences.
 - **Последствия**:
   - ✅ MMR-результаты не теряются при таймауте реранкера
   - ✅ Graceful degradation работает без дополнительных изменений
+
+---
+
+## AD-091: Переименование типа чанка `vibe` → `personal`
+
+- **Дата**: 2026-05-21
+- **Контекст**: Тип чанка `vibe` (вайб, атмосфера) не отражал сути данных. Вопрос «Что такое «Бессонница» для вас?» собирает не столько оценку атмосферы, сколько личное отношение гостя к фестивалю, его философские размышления и эмоциональную связь.
+- **Решение**: Переименовать:
+  - Тип чанка `vibe` → `personal` в таблицах `chunks.chunk_type` и `feedback_answers.question_type`
+  - Поле DTO `AnswerTexts.vibe` → `AnswerTexts.personal`
+  - Название в конфигах, фронтенде, админке, боте: `vibe` → `personal`, `вайб` → `личное`
+  - Команду бота `/topics_vibe` → `/topics_personal`
+  - Эмодзи: `✨` → `💖`
+- **Последствия**:
+  - ✅ Название точнее отражает содержание данных
+  - ✅ Добавлена миграция БД 020_rename_vibe_to_personal.py (реверсивная)
+  - ✅ Обратная совместимость: fallback `get("vibe", ...)` в DTO, client.py, tasks.py
+  - ⚠️ Существующие данные в БД будут обновлены миграцией
+  - ⚠️ Старая команда бота `/topics_vibe` перестанет работать (нужно обновить описание бота через BotFather)

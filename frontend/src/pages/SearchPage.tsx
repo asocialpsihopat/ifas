@@ -24,7 +24,7 @@ function parseFiltersFromParams(searchParams: URLSearchParams, defaultYear: numb
   const year = parseInt(searchParams.get('year') || String(defaultYear));
 
   return {
-    type: types.length > 0 ? types : ['vibe', 'praise', 'problem', 'solution', 'proposal'],
+    type: types.length > 0 ? types : ['personal', 'praise', 'problem', 'solution', 'proposal'],
     sentiment_min: isNaN(sentiment_min) ? -1.0 : sentiment_min,
     sentiment_max: isNaN(sentiment_max) ? 1.0 : sentiment_max,
     year: isNaN(year) ? defaultYear : year,

@@ -508,7 +508,7 @@ class TestListTopics:
         mock_topic.problem = 1
         mock_topic.proposal = 1
         mock_topic.solution = 0
-        mock_topic.vibe = 0
+        mock_topic.personal = 0
         mock_topic.sentiments = [0.8, 0.6]
         mock_topic.count = 3
         mock_topic.feedback_ids = [1, 2, 3]

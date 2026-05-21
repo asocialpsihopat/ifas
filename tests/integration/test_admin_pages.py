@@ -147,14 +147,14 @@ app_settings.emojis = {
     "problem": "👎",
     "solution": "💡",
     "proposal": "📝",
-    "vibe": "🎵",
-}
-app_settings.chunk_type_names = {
-    "praise": "Похвала",
-    "problem": "Проблема",
-    "solution": "Решение",
-    "proposal": "Предложение",
-    "vibe": "Вайб",
+        "personal": "💖",
+    }
+    app_settings.chunk_type_names = {
+        "praise": "Похвала",
+        "problem": "Проблема",
+        "solution": "Решение",
+        "proposal": "Предложение",
+        "personal": "Личное",
 }
 
 mock_session = _create_mock_session()

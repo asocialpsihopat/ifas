@@ -8,7 +8,7 @@ Usage:
 Options:
     --query TEXT        Текст запроса (обязательно)
     --mode MODE        analytics или quick (по умолчанию analytics)
-    --type TYPE       Тип чанка: praise, problem, solution, proposal, vibe
+    --type TYPE       Тип чанка: praise, problem, solution, proposal, personal
     --sentiment-min MIN  Минимальный сентимент (-1..1)
     --sentiment-max MAX  Максимальный сентимент (-1..1)
     --year YEAR       Год отзыва
@@ -45,7 +45,7 @@ async def main():  # noqa: PLR0915
     parser.add_argument(
         "--mode", default="analytics", choices=["analytics", "quick"], help="Режим поиска"
     )
-    parser.add_argument("--type", help="Тип чанка (praise/problem/solution/proposal/vibe)")
+    parser.add_argument("--type", help="Тип чанка (praise/problem/solution/proposal/personal)")
     parser.add_argument("--sentiment-min", type=float, help="Минимальный сентимент")
     parser.add_argument("--sentiment-max", type=float, help="Максимальный сентимент")
     parser.add_argument("--year", type=int, help="Год отзыва")

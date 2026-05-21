@@ -3,7 +3,7 @@ import { useRef, useEffect, useMemo } from 'react';
 import { useAppConfig } from '../hooks/useAppConfig';
 import { SentimentRangeSlider } from './SentimentRangeSlider';
 
-const DEFAULT_TYPES = ['vibe', 'praise', 'problem', 'solution', 'proposal'];
+const DEFAULT_TYPES = ['personal', 'praise', 'problem', 'solution', 'proposal'];
 const DEFAULT_SENTIMENT_MIN = -1;
 const DEFAULT_SENTIMENT_MAX = 1;
 

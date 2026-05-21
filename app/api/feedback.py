@@ -133,7 +133,7 @@ def _validate_type(type_value: list[str] | str | None) -> list[str] | None:
         return None
     if isinstance(type_value, str):
         type_value = [type_value]
-    allowed = {"vibe", "praise", "problem", "solution", "proposal"}
+    allowed = {"personal", "praise", "problem", "solution", "proposal"}
     for t in type_value:
         if t not in allowed:
             raise HTTPException(status_code=422, detail=f"Invalid type. Must be one of: {allowed}")
@@ -234,7 +234,7 @@ async def list_feedbacks(
             sorted_answers = sorted(
                 answers_result,
                 key=lambda a: {
-                    "vibe": 0,
+                    "personal": 0,
                     "praise": 1,
                     "problem": 2,
                     "solution": 3,
@@ -318,7 +318,7 @@ async def get_feedback_detail(
         answers = feedback_data["answers"]
         sorted_answers = sorted(
             answers,
-            key=lambda a: {"vibe": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}.get(
+            key=lambda a: {"personal": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}.get(
                 a["question_type"], 99
             ),
         )
@@ -421,7 +421,7 @@ async def get_config() -> ConfigResponse:
         chunk_type_emojis_raw = app_settings.emojis
         chunk_type_emojis = {
             type_name: chunk_type_emojis_raw.get(type_name, "")
-            for type_name in ["vibe", "praise", "problem", "solution", "proposal"]
+            for type_name in ["personal", "praise", "problem", "solution", "proposal"]
         }
 
         return ConfigResponse(
@@ -436,7 +436,7 @@ async def get_config() -> ConfigResponse:
                 negative=sentiment_labels_raw.get("negative", "😡"),
             ),
             chunk_type_names={
-                "vibe": chunk_type_names.get("vibe", "Атмосфера"),
+                "personal": chunk_type_names.get("personal", "Личное"),
                 "praise": chunk_type_names.get("praise", "Похвала"),
                 "problem": chunk_type_names.get("problem", "Проблема"),
                 "solution": chunk_type_names.get("solution", "Решение"),
@@ -455,7 +455,7 @@ async def get_config() -> ConfigResponse:
 async def get_topics_cloud(
     year: int | None = Query(None, description="Год (опционально)"),
     type: list[str] | None = Query(
-        None, description="Типы (vibe/praise/problem/solution/proposal)"
+        None, description="Типы (personal/praise/problem/solution/proposal)"
     ),
     sentiment_min: float | None = Query(None, ge=-1, le=1, description="Мин. сентимент"),
     sentiment_max: float | None = Query(None, ge=-1, le=1, description="Макс. сентимент"),
@@ -530,14 +530,14 @@ async def get_topics_cloud(
                         "problem": topic.get("problem", 0),
                         "solution": topic.get("solution", 0),
                         "proposal": topic.get("proposal", 0),
-                        "vibe": topic.get("vibe", 0),
+                        "personal": topic.get("personal", 0),
                     },
                     median_sentiment_by_type={
                         "praise": topic.get("praise_median_sentiment"),
                         "problem": topic.get("problem_median_sentiment"),
                         "solution": topic.get("solution_median_sentiment"),
                         "proposal": topic.get("proposal_median_sentiment"),
-                        "vibe": topic.get("vibe_median_sentiment"),
+                        "personal": topic.get("personal_median_sentiment"),
                     },
                 )
             )

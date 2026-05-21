@@ -65,7 +65,7 @@ def count_feedback_tokens(answers: dict[str, str]) -> int:
     """
     Подсчитывает общее количество токенов всех ответов отзыва.
 
-    Суммирует токены всех непустых ответов (vibe, praise, problem,
+    Суммирует токены всех непустых ответов (personal, praise, problem,
     solution, proposal). Тексты вопросов не учитываются.
 
     Args:

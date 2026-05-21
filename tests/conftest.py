@@ -182,7 +182,7 @@ def sample_chunk_data() -> dict:
         "embedding": [0.1, 0.2, 0.3],
         "sentiment": 0.8,
         "topics": ["свобода", "творчество"],
-        "chunk_type": "vibe",
+        "chunk_type": "personal",
     }
 
 
@@ -197,9 +197,9 @@ def sample_csv_content() -> str:
     from tools.config import get_question_mapping
 
     questions = get_question_mapping()
-    vibe_question = questions.get("vibe", "Что такое «Бессонница» для вас?")
+    personal_question = questions.get("personal", "Что такое «Бессонница» для вас?")
 
-    return f"""Сколько вам лет?,В какой сфере вы работаете?,Какая у вас позиция?,{vibe_question}
+    return f"""Сколько вам лет?,В какой сфере вы работаете?,Какая у вас позиция?,{personal_question}
 18—24,IT,Руководитель,Это свобода
 25—34,Маркетинг,Специалист,Это друзья"""
 

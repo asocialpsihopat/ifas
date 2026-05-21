@@ -126,7 +126,7 @@ def mock_settings():
         "problem": "😡",
         "proposal": "💡",
         "solution": "💭",
-        "vibe": "✨",
+        "personal": "✨",
         "first_time_yes": "🌟",
         "first_time_no": "🔄",
     }
@@ -151,7 +151,7 @@ class TestFormatTopicsMessage:
                 "problem": 1,
                 "proposal": 0,
                 "solution": 0,
-                "vibe": 3,
+                "personal": 3,
                 "total_median_sentiment": 0.5,
             },
         ]
@@ -169,7 +169,7 @@ class TestFormatTopicsMessage:
                 "problem": 3,
                 "proposal": 2,
                 "solution": 0,
-                "vibe": 0,
+                "personal": 0,
                 "total_median_sentiment": 0.5,
             },
             {
@@ -179,7 +179,7 @@ class TestFormatTopicsMessage:
                 "problem": 1,
                 "proposal": 1,
                 "solution": 0,
-                "vibe": 1,
+                "personal": 1,
                 "total_median_sentiment": -0.3,
             },
         ]
@@ -198,7 +198,7 @@ class TestFormatTopicsMessage:
                 "problem": 0,
                 "proposal": 0,
                 "solution": 0,
-                "vibe": 0,
+                "personal": 0,
                 "total_median_sentiment": 0.0,
             },
         ]
@@ -225,7 +225,7 @@ class TestFormatTopicsMessage:
                 "problem": 0,
                 "proposal": 0,
                 "solution": 0,
-                "vibe": 0,
+                "personal": 0,
                 "total_median_sentiment": 0.0,
             }
             for i in range(20)
@@ -264,7 +264,7 @@ class TestFormatTopicsMessage:
                 "problem": 0,
                 "proposal": 3,
                 "solution": 0,
-                "vibe": 0,
+                "personal": 0,
                 "total_median_sentiment": 0.0,
             },
         ]

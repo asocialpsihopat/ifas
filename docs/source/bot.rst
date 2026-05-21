@@ -31,7 +31,7 @@ Telegram бот предоставляет организаторам фести
 /topics_problem Темы в проблемах    ``cmd_topic_problems``
 /topics_proposal Темы в предложениях ``cmd_topic_proposals``
 /topics_solution Темы в решениях    ``cmd_topic_solutions``
-/topics_vibe Темы в вайбах          ``cmd_topic_vibes``
+/topics_personal Темы в личном          ``cmd_topics_personal``
 /topic <name> [type] Детали темы    ``cmd_topic``
 /search <query> Поиск по чанкам     ``cmd_search``
 ======= =========================== ================

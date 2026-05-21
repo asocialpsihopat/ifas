@@ -31,7 +31,7 @@ async def format_chunk_for_embedding(
 
     Args:
         text: Исходный текст чанка.
-        chunk_type: Тип чанка (praise/problem/solution/proposal/vibe).
+        chunk_type: Тип чанка (praise/problem/solution/proposal/personal).
         chunk_id: ID чанка для получения тем.
         session: Сессия БД.
 

@@ -344,7 +344,7 @@ class ChunkRepository:
             embedding: Векторное представление (опционально).
             sentiment: Сентимент (от -1 до 1).
             topic_ids: Список ID тем (из таблицы topics).
-            chunk_type: Тип чанка (praises/problems/proposals/solutions/vibe/general).
+            chunk_type: Тип чанка (praises/problems/proposals/solutions/personal/general).
 
         Returns:
             Chunk: Созданный чанк.
@@ -1260,7 +1260,7 @@ class FeedbackRepository:
 
         Args:
             year: Год (обязательно).
-            type: Фильтр по типу ответа (можно несколько: [vibe, praise]).
+            type: Фильтр по типу ответа (можно несколько: [personal, praise]).
             age: Фильтр по возрастной группе.
             occupation: Фильтр по сфере деятельности.
             position: Фильтр по позиции.
@@ -1429,7 +1429,7 @@ class FeedbackRepository:
             chunk_topic_repo = ChunkTopicRepository(self.session)
 
             # Ответы (сортировка по фиксированному порядку)
-            type_order = {"vibe": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}
+            type_order = {"personal": 0, "praise": 1, "problem": 2, "solution": 3, "proposal": 4}
             sorted_answers = sorted(
                 feedback.answers, key=lambda a: type_order.get(a.question_type, 99)
             )
@@ -1536,7 +1536,7 @@ class FeedbackAnswerRepository:
 
         Args:
             feedback_id: ID связанного отзыва.
-            question_type: Тип вопроса (vibe/praise/problem/solution/proposal).
+            question_type: Тип вопроса (personal/praise/problem/solution/proposal).
             answer_text: Текст ответа респондента (опционально).
             headline: Эмоциональный заголовок ответа (опционально).
             sentiment: Тональность ответа (опционально).

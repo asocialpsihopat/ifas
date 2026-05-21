@@ -14,11 +14,11 @@ const defaultChunkTypeNames = {
   problem: 'Проблема',
   solution: 'Решение',
   proposal: 'Предложение',
-  vibe: 'Атмосфера',
+  personal: 'Личное',
 };
 
 const defaultChunkTypeEmojis: Record<string, string> = {
-  vibe: '✨',
+  personal: '💖',
   praise: '👏',
   problem: '😡',
   solution: '🛠️',

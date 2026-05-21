@@ -34,7 +34,7 @@ def create_csv_feedback_row_model():
             position: Должность ("Руководитель", "Сотрудник", etc.).
             first_time: Был ли респондент первый раз на фестивале.
             willing_to_help: Готов ли помочь.
-            vibe: Ответ на вопрос о вайбе.
+            personal: Ответ на вопрос о личном отношении к фестивалю.
             praise: Ответ на вопрос о похвале.
             problem: Ответ на вопрос о проблемах.
             proposal: Ответ с предложениями.
@@ -49,7 +49,7 @@ def create_csv_feedback_row_model():
         first_time: bool | None = Field(default=None, description="Первый раз на фестивале")
         willing_to_help: bool | None = Field(default=None, description="Готов помочь")
 
-        vibe: str = Field(default="", description=questions.get("vibe", "vibe"))
+        personal: str = Field(default="", description=questions.get("personal", "personal"))
         praise: str = Field(default="", description=questions.get("praise", "praise"))
         problem: str = Field(default="", description=questions.get("problem", "problem"))
         proposal: str = Field(default="", description=questions.get("proposal", "proposal"))

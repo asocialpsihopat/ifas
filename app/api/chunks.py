@@ -59,7 +59,7 @@ def _validate_type(types: list[str] | None) -> list[str] | None:
     """Валидация типов чанков."""
     if not types:
         return None
-    allowed = {"vibe", "praise", "problem", "solution", "proposal"}
+    allowed = {"personal", "praise", "problem", "solution", "proposal"}
     return [t for t in types if t.lower() in allowed]
 
 
@@ -68,7 +68,7 @@ def _validate_type(types: list[str] | None) -> list[str] | None:
 async def get_chunks_by_topic(
     topics: list[str] = Query(..., description="Список тем для фильтрации"),
     year: int | None = Query(None, description="Год (опционально)"),
-    type: list[str] | None = Query(None, description="Типы чанков (vibe/praise/problem/solution/proposal)"),
+    type: list[str] | None = Query(None, description="Типы чанков (personal/praise/problem/solution/proposal)"),
     sentiment_min: float | None = Query(None, ge=-1, le=1, description="Мин. сентимент"),
     sentiment_max: float | None = Query(None, ge=-1, le=1, description="Макс. сентимент"),
     sort_by: str = Query("sentiment", description="Поле сортировки: sentiment, answered_at"),

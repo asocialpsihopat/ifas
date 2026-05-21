@@ -11,7 +11,7 @@ class TestAnswerTexts:
     def test_default_values(self):
         """Тест: все значения по умолчанию — пустые строки."""
         texts = AnswerTexts()
-        assert texts.vibe == ""
+        assert texts.personal == ""
         assert texts.praise == ""
         assert texts.problem == ""
         assert texts.solution == ""
@@ -21,34 +21,34 @@ class TestAnswerTexts:
         """Тест: создание из dict."""
         texts = AnswerTexts.from_dict(
             {
-                "vibe": "Круто",
+                "personal": "Круто",
                 "praise": "Супер",
                 "problem": "Нет",
                 "solution": "Да",
                 "proposal": "Может быть",
             }
         )
-        assert texts.vibe == "Круто"
+        assert texts.personal == "Круто"
         assert texts.praise == "Супер"
 
     def test_from_dict_missing_keys(self):
         """Тест: отсутствующие ключи возвращают пустые строки."""
-        texts = AnswerTexts.from_dict({"vibe": "Ок"})
-        assert texts.vibe == "Ок"
+        texts = AnswerTexts.from_dict({"personal": "Ок"})
+        assert texts.personal == "Ок"
         assert texts.praise == ""
         assert texts.problem == ""
 
     def test_from_dict_empty(self):
         """Тест: пустой dict возвращает значения по умолчанию."""
         texts = AnswerTexts.from_dict({})
-        assert texts.vibe == ""
+        assert texts.personal == ""
         assert texts.praise == ""
 
     def test_frozen(self):
         """Тест: экземпляр иммутабельный."""
-        texts = AnswerTexts(vibe="Test")
+        texts = AnswerTexts(personal="Test")
         with pytest.raises(Exception):  # FrozenInstanceError
-            texts.vibe = "Changed"
+            texts.personal = "Changed"
 
 
 class TestFeedbackInput:
@@ -60,20 +60,20 @@ class TestFeedbackInput:
             {
                 "feedback_id": 42,
                 "year": 2025,
-                "answers": {"vibe": "Круто", "praise": "Супер"},
+                "answers": {"personal": "Круто", "praise": "Супер"},
                 "source_feedback_id": 100,
                 "age": "18-24",
                 "occupation": "IT",
-                "answers_basics": {"vibe": {"sentiment": 0.5}},
+                "answers_basics": {"personal": {"sentiment": 0.5}},
             }
         )
         assert fb.feedback_id == 42
         assert fb.year == 2025
-        assert fb.answers.vibe == "Круто"
+        assert fb.answers.personal == "Круто"
         assert fb.source_feedback_id == 100
         assert fb.age == "18-24"
         assert fb.occupation == "IT"
-        assert fb.answers_basics == {"vibe": {"sentiment": 0.5}}
+        assert fb.answers_basics == {"personal": {"sentiment": 0.5}}
 
     def test_from_dict_minimal(self):
         """Тест: создание из dict с минимальными полями."""
@@ -86,7 +86,7 @@ class TestFeedbackInput:
         )
         assert fb.feedback_id == 1
         assert fb.year == 2025
-        assert fb.answers.vibe == ""
+        assert fb.answers.personal == ""
         assert fb.source_feedback_id is None
 
     def test_from_dict_fallback_to_id(self):
@@ -105,22 +105,22 @@ class TestFeedbackInput:
         fb = FeedbackInput(
             feedback_id=1,
             year=2025,
-            answers=AnswerTexts(vibe="Тест", praise="Похвала"),
+            answers=AnswerTexts(personal="Тест", praise="Похвала"),
             source_feedback_id=100,
             age="25-34",
             occupation="IT",
-            answers_basics={"vibe": {"sentiment": 0.5}},
+            answers_basics={"personal": {"sentiment": 0.5}},
         )
         d = fb.to_dict()
         assert d["feedback_id"] == 1
         assert d["year"] == 2025
-        assert d["answers"]["vibe"] == "Тест"
+        assert d["answers"]["personal"] == "Тест"
         assert d["answers"]["praise"] == "Похвала"
         assert d["answers"]["problem"] == ""
         assert d["source_feedback_id"] == 100
         assert d["age"] == "25-34"
         assert d["occupation"] == "IT"
-        assert d["answers_basics"] == {"vibe": {"sentiment": 0.5}}
+        assert d["answers_basics"] == {"personal": {"sentiment": 0.5}}
 
     def test_to_dict_minimal(self):
         """Тест: сериализация с минимальными полями."""
@@ -161,7 +161,7 @@ class TestFeedbackInput:
         original = {
             "feedback_id": 1,
             "year": 2025,
-            "answers": {"vibe": "Тест", "praise": "Хорошо"},
+            "answers": {"personal": "Тест", "praise": "Хорошо"},
             "age": "18-24",
             "occupation": "IT",
         }
@@ -169,7 +169,7 @@ class TestFeedbackInput:
         restored = fb.to_dict()
         assert restored["feedback_id"] == original["feedback_id"]
         assert restored["year"] == original["year"]
-        assert restored["answers"]["vibe"] == original["answers"]["vibe"]
+        assert restored["answers"]["personal"] == original["answers"]["personal"]
         assert restored["answers"]["praise"] == original["answers"]["praise"]
         assert restored["age"] == original["age"]
         assert restored["occupation"] == original["occupation"]

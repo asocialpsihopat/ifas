@@ -26,7 +26,7 @@ app/
 ### DTO Pattern
 Типизированные объекты в `app/db/dto.py`:
 - `FeedbackInput` — входные данные отзыва для LLM-обработки
-- `AnswerTexts` — тексты 5 ответов (vibe, praise, problem, solution, proposal)
+- `AnswerTexts` — тексты 5 ответов (personal, praise, problem, solution, proposal)
 - `BatchStatsDTO`, `BatchSummaryDTO` — статистика обработки
 
 ### Domain Events (async)

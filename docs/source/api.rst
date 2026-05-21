@@ -90,7 +90,7 @@
 **Ответ:**
 
 - Данные отзыва (год, возраст, профессия, позиция, первичный/повторный)
-- Ответы на вопросы по типам (vibe, praise, problem, solution, proposal)
+- Ответы на вопросы по типам (personal, praise, problem, solution, proposal)
 - Список чанков с типами, сентиментом, темами
 - Стадия обработки (stage1, stage2, completed)
 
@@ -238,7 +238,7 @@
      - Описание
    * - type
      - str (опционально)
-     - Фильтр по типу чанка (praise, problem, proposal, solution, vibe)
+     - Фильтр по типу чанка (praise, problem, proposal, solution, personal)
    * - page
      - int
      - Номер страницы
@@ -388,7 +388,7 @@ API отзывов
       "first_time": true,
       "processing_stage": "completed",
       "answers": {
-        "vibe": "Ответ на вопрос про вайб",
+        "personal": "Ответ на вопрос про личное",
         "praise": "Ответ на вопрос про похвалу"
       },
       "chunks": [

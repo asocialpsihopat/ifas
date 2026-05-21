@@ -181,7 +181,7 @@ class TestFeedbackDetail:
         mock_session = MagicMock()
 
         mock_answer = {
-            "question_type": "vibe",
+            "question_type": "personal",
             "answer_text": "Great vibe!",
             "headline": "Great vibe",
             "sentiment": 0.9,
@@ -213,7 +213,7 @@ class TestFeedbackDetail:
                     "chunks": [
                         {
                             "id": 100,
-                            "chunk_type": "vibe",
+                            "chunk_type": "personal",
                             "text": "Great vibe!",
                             "sentiment": 0.9,
                             "topics": ["atmosphere"],
@@ -228,7 +228,7 @@ class TestFeedbackDetail:
 
             with patch("app.api.feedback.get_app_settings") as mock_settings:
                 mock_settings.return_value.csv.get.return_value = {
-                    "vibe": "Что такое «Бессонница» для вас?",
+                    "personal": "Что такое «Бессонница» для вас?",
                     "praise": "Что было круто?",
                     "problem": "Что не понравилось?",
                     "solution": "Как решить проблемы?",
@@ -239,7 +239,7 @@ class TestFeedbackDetail:
 
                 assert result.id == 1
                 assert len(result.answers) == 1
-                assert result.answers[0].question_type == "vibe"
+                assert result.answers[0].question_type == "personal"
                 assert result.answers[0].question_text != ""
                 assert len(result.chunks) == 1
                 assert result.chunks[0].id == 100
@@ -281,13 +281,13 @@ class TestTopicsCloud:
                 "problem": 68,
                 "solution": 25,
                 "proposal": 8,
-                "vibe": 0,
+                "personal": 0,
                 "total_median_sentiment": -0.4,
                 "praise_median_sentiment": None,
                 "problem_median_sentiment": -0.5,
                 "solution_median_sentiment": 0.1,
                 "proposal_median_sentiment": 0.2,
-                "vibe_median_sentiment": None,
+                "personal_median_sentiment": None,
             }
         ]
 
@@ -324,7 +324,7 @@ class TestTopicsCloud:
                 "problem": 68,
                 "solution": 25,
                 "proposal": 8,
-                "vibe": 0,
+                "personal": 0,
                 "total_median_sentiment": -0.4,
             },
             {
@@ -334,7 +334,7 @@ class TestTopicsCloud:
                 "problem": 5,
                 "solution": 10,
                 "proposal": 5,
-                "vibe": 0,
+                "personal": 0,
                 "total_median_sentiment": 0.7,
             },
         ]
@@ -369,7 +369,7 @@ class TestTopicsCloud:
                 "problem": 68,
                 "solution": 25,
                 "proposal": 8,
-                "vibe": 0,
+                "personal": 0,
                 "total_median_sentiment": -0.4,
             },
             {
@@ -379,7 +379,7 @@ class TestTopicsCloud:
                 "problem": 5,
                 "solution": 10,
                 "proposal": 5,
-                "vibe": 0,
+                "personal": 0,
                 "total_median_sentiment": 0.7,
             },
             {
@@ -389,7 +389,7 @@ class TestTopicsCloud:
                 "problem": 0,
                 "solution": 0,
                 "proposal": 0,
-                "vibe": 40,
+                "personal": 40,
                 "total_median_sentiment": 0.8,
             },
         ]

@@ -207,7 +207,7 @@ class TestFeedbackAnswerRepository:
 
         mock_answer = MagicMock()
         mock_answer.id = 10
-        mock_answer.question_type = "vibe"
+        mock_answer.question_type = "personal"
 
         mock_result = MagicMock()
         mock_result.scalar_one_or_none.return_value = mock_answer

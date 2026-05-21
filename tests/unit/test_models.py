@@ -8,7 +8,7 @@ class TestFeedbackAnswerModel:
         """Test creation with all fields populated."""
         answer = FeedbackAnswer(
             feedback_id=1,
-            question_type="vibe",
+            question_type="personal",
             answer_text="Amazing atmosphere text",
             headline="Amazing atmosphere",
             sentiment=0.8,
@@ -17,7 +17,7 @@ class TestFeedbackAnswerModel:
         )
 
         assert answer.feedback_id == 1
-        assert answer.question_type == "vibe"
+        assert answer.question_type == "personal"
         assert answer.answer_text == "Amazing atmosphere text"
         assert answer.headline == "Amazing atmosphere"
         assert answer.sentiment == 0.8

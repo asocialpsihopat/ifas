@@ -70,8 +70,8 @@ class TestGetChunkColor:
         color = get_chunk_color("solution", 0.5)
         assert color == "#14b8a6"
 
-    def test_vibe_color(self):
-        color = get_chunk_color("vibe", 0.5)
+    def test_personal_color(self):
+        color = get_chunk_color("personal", 0.5)
         assert color == "#f97316"
 
     def test_praise_positive_sentiment(self):

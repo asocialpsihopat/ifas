@@ -41,7 +41,7 @@ function interpolateColor(
  * Логика идентична app/utils/colors.py::get_chunk_color:
  * - proposal: всегда синий
  * - solution: всегда бирюзовый
- * - vibe: всегда рыжий
+ * - personal: всегда рыжий
  * - praise/problem: интерполяция по сентименту
  * - null/undefined sentiment: серый
  */
@@ -56,7 +56,7 @@ export function getChunkBadgeColor(
   if (chunkType === 'solution') {
     return '#14b8a6';
   }
-  if (chunkType === 'vibe') {
+  if (chunkType === 'personal') {
     return '#f97316';
   }
 

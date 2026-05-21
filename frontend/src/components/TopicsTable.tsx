@@ -12,12 +12,12 @@ interface TopicsTableProps {
   onTagTotalClick?: (topic: string) => void;
 }
 
-type SortKey = 'topic' | 'total_count' | 'median_sentiment' | 'praise' | 'problem' | 'solution' | 'proposal' | 'vibe';
+type SortKey = 'topic' | 'total_count' | 'median_sentiment' | 'praise' | 'problem' | 'solution' | 'proposal' | 'personal';
 type SortOrder = 'asc' | 'desc';
 
 const PAGE_SIZE = 50;
 
-const TYPE_KEYS: SortKey[] = ['praise', 'problem', 'solution', 'proposal', 'vibe'];
+const TYPE_KEYS: SortKey[] = ['praise', 'problem', 'solution', 'proposal', 'personal'];
 
 function getSortValue(item: TopicCloudItem, key: SortKey): string | number {
   if (TYPE_KEYS.includes(key)) {

@@ -140,7 +140,7 @@ class TestEventEmitter:
             chunk_id=5,
             text="Test",
             feedback_id=1,
-            chunk_type="vibe",
+            chunk_type="personal",
             timestamp=datetime.now(),
         )
 
@@ -208,7 +208,7 @@ class TestEventEmitter:
             chunk_id=1,
             text="Test",
             feedback_id=1,
-            chunk_type="vibe",
+            chunk_type="personal",
             timestamp=datetime.now(),
         )
         question_event = QuestionCreated(

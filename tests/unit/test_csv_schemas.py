@@ -22,7 +22,7 @@ class TestCSVFeedbackRow:
             position="Разработчик",
             first_time=True,
             willing_to_help=False,
-            vibe="Свобода и творчество",
+            personal="Свобода и творчество",
             praise="Отличная атмосфера",
             problem="Долгие очереди",
             proposal="Больше туалетов",
@@ -34,7 +34,7 @@ class TestCSVFeedbackRow:
         assert row.occupation == "IT"
         assert row.first_time is True
         assert row.willing_to_help is False
-        assert row.vibe == "Свобода и творчество"
+        assert row.personal == "Свобода и творчество"
 
     def test_empty_answers_default(self):
         """Тест: пустые ответы по умолчанию."""
@@ -45,7 +45,7 @@ class TestCSVFeedbackRow:
         assert row.position is None
         assert row.first_time is None
         assert row.willing_to_help is None
-        assert row.vibe == ""
+        assert row.personal == ""
         assert row.praise == ""
         assert row.problem == ""
         assert row.proposal == ""
@@ -158,7 +158,7 @@ class TestCSVFeedbackRowIntegration:
             "position": "Разработчик",
             "first_time": "Да",
             "willing_to_help": "Нет",
-            "vibe": "Свобода",
+            "personal": "Свобода",
             "praise": "Отличная организация",
             "problem": "",
             "proposal": "",
@@ -171,7 +171,7 @@ class TestCSVFeedbackRowIntegration:
         assert row.occupation == "IT"
         assert row.first_time is True
         assert row.willing_to_help is False
-        assert row.vibe == "Свобода"
+        assert row.personal == "Свобода"
 
     def test_multiline_text(self):
         """Тест: многострочный текст."""
@@ -184,11 +184,11 @@ class TestCSVFeedbackRowIntegration:
     def test_special_characters(self):
         """Тест: специальные символы."""
         row = self.CSVFeedbackRow(
-            vibe="Эмоции 😍🎉",
+            personal="Эмоции 😍🎉",
             praise="Спасибо!!!",
             problem="Проблема «кавычки» и 'апострофы'",
         )
 
-        assert "😍" in row.vibe
+        assert "😍" in row.personal
         assert "!!!" in row.praise
         assert "«" in row.problem

@@ -26,10 +26,10 @@ vi.mock('../api/feedbacks', () => ({
       problem: 'Проблема',
       solution: 'Решение',
       proposal: 'Предложение',
-      vibe: 'Атмосфера',
+      personal: 'Личное',
     },
     chunk_type_emojis: {
-      vibe: '✨',
+      personal: '💖',
       praise: '👏',
       problem: '😡',
       solution: '🛠️',

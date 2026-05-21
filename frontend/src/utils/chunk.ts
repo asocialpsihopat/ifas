@@ -11,13 +11,13 @@ const CHUNK_TYPE_INFO: Record<string, { emoji: string; label: string }> = {
   problem: { emoji: '😡', label: 'Problem' },
   solution: { emoji: '🛠️', label: 'Solution' },
   proposal: { emoji: '💡', label: 'Proposal' },
-  vibe: { emoji: '✨', label: 'Vibe' },
+  personal: { emoji: '💖', label: 'Личное' },
 };
 
 const FIXED_COLORS: Record<string, string> = {
   proposal: '#3b82f6',
   solution: '#14b8a6',
-  vibe: '#f97316',
+  personal: '#f97316',
 };
 
 export function getChunkTypeInfo(chunkType: string): { emoji: string; label: string } {

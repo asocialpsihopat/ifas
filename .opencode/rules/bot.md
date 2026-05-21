@@ -69,7 +69,7 @@ except BotAPIError as e:
 | `/topics_problem` | `cmd_topic_problems` | Темы в проблемах |
 | `/topics_proposal` | `cmd_topic_proposals` | Темы в предложениях |
 | `/topics_solution` | `cmd_topic_solutions` | Темы в решениях |
-| `/topics_vibe` | `cmd_topic_vibes` | Темы в вайбах |
+| `/topics_personal` | `cmd_topics_personal` | Темы: личное |
 | `/topic <name> [type]` | `cmd_topic` | Детали темы |
 | `/search <query>` | `cmd_search` | Поиск по чанкам |
 

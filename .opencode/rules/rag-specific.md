@@ -43,7 +43,7 @@ embedding:
     problem: "This describes a problem..."
     solution: "This suggests a solution..."
     proposal: "This proposes a new idea..."
-    vibe: "This reflects the overall atmosphere..."
+    personal: "This reflects the guest's personal relationship, feelings, and what the festival means to them."
   question_instruction: "Instruct: Find relevant festival feedback..."
 ```
 
@@ -133,12 +133,12 @@ reranker:
 - **Фильтрация**: type фильтрует отзывы по наличию ответа нужного типа (praise, problem, solution, proposal)
 - **Пагинация**: total, page, per_page
 - **Сортировка**: по id, answered_at, overall_sentiment, chunks_count, response_length
-- **Ответ**: список отзывов с answers (отсортированы: vibe → praise → problem → solution → proposal)
+- **Ответ**: список отзывов с answers (отсортированы: personal → praise → problem → solution → proposal)
 - **Реализация**: `app/api/feedback.py`, метод `list_feedbacks()`
 
 ### GET /api/feedbacks/{id} — детальная страница
 - **Ответ**: отзыв с answers и chunks
-- **Answers**: сортировка по фиксированному порядку (vibe, praise, problem, solution, proposal)
+- **Answers**: сортировка по фиксированному порядку (personal, praise, problem, solution, proposal)
 - **Chunks**: сортировка по position, topics через chunk_topics → topics.display_name
 - **Обработка 404**: если feedback_id не найден
 - **Реализация**: `app/api/feedback.py`, метод `get_feedback_detail()`
