@@ -92,10 +92,13 @@ async def admin_index(request: Request, authenticated: bool = Depends(verify_cre
 
 
 def get_current_year() -> int:
-    """Возвращает текущий год для списка лет в админке."""
-    from app.workers.tasks import get_current_year as _func
+    """Возвращает год по умолчанию для списка лет в админке.
 
-    return _func()
+    Берётся из конфига (config/settings.yaml app.default_year).
+    """
+    from app.core.config import get_app_settings
+
+    return get_app_settings().default_year
 
 
 @router.get("/feedbacks", response_class=HTMLResponse)
