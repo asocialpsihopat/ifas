@@ -7,6 +7,7 @@ JSON API для админ-панели.
 
 from __future__ import annotations
 
+import secrets
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -217,12 +218,6 @@ def _dt_str(dt: datetime | None) -> str | None:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _get_current_year() -> int:
-    from app.workers.tasks import get_current_year as _get_year
-
-    return _get_year()
-
-
 def _dto_to_stat_dict(stats: dict[str, float | None] | None) -> dict[str, float | None] | None:
     if stats is None:
         return None
@@ -245,8 +240,6 @@ async def admin_ping(role: str = Depends(verify_admin_token)):
 
 @router.post("/login", response_model=LoginResponse)
 async def admin_login(body: LoginRequest):
-    import secrets
-
     settings = get_settings()
 
     if not secrets.compare_digest(body.password.encode(), settings.admin_password.encode()):
@@ -966,7 +959,7 @@ async def admin_metrics(
         return MetricsSnapshot(
             feedbacks_processed=_prom_counter(app_metrics._get_metric("PROCESSED_FEEDBACKS")),
             chunks_created=_prom_counter(app_metrics._get_metric("CREATED_CHUNKS")),
-            topics_total=_prom_gauge(app_metrics._get_metric("TOPICS_TOTAL")),
+            topics_total=int(_prom_gauge(app_metrics._get_metric("TOPICS_TOTAL"))),
             avg_chunks_per_feedback=_prom_gauge(app_metrics._get_metric("AVG_CHUNKS_PER_FEEDBACK")),
             llm_requests=_prom_counter(app_metrics._get_metric("LLM_REQUESTS"), sum_labels=True),
             llm_cost_total=_prom_counter(app_metrics._get_metric("LLM_COST"), sum_labels=True),
@@ -983,8 +976,8 @@ async def admin_metrics(
             database_errors=_prom_counter(
                 app_metrics._get_metric("DATABASE_ERRORS"), sum_labels=True
             ),
-            celery_queue_length=_prom_gauge(app_metrics._get_metric("CELERY_QUEUE_LENGTH")),
-            batch_buffer_size=_prom_gauge(app_metrics._get_metric("BATCH_BUFFER_SIZE")),
+            celery_queue_length=int(_prom_gauge(app_metrics._get_metric("CELERY_QUEUE_LENGTH"))),
+            batch_buffer_size=int(_prom_gauge(app_metrics._get_metric("BATCH_BUFFER_SIZE"))),
         )
     except Exception as e:
         logger.warning("metrics_snapshot_failed", error=str(e))

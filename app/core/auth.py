@@ -76,11 +76,11 @@ async def verify_admin_token(
     secret = _get_jwt_secret()
     try:
         payload = jwt.decode(credentials.credentials, secret, algorithms=[JWT_ALGORITHM])
-        role = payload.get("role", "admin")
+        role: str = payload.get("role", "admin")  # pyjwt.decode() возвращает Any, аннотируем явно
         return role
     except PyJWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Невалидный или просроченный токен",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from None
