@@ -1,8 +1,12 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { getQuestion } from "../../api/adminClient";
+import { useAppConfig, useChunkBadgeStyle } from "../../hooks/useAppConfig";
 
 export default function AdminQuestionDetailPage() {
+  const { config } = useAppConfig();
+  const getBadgeStyle = useChunkBadgeStyle();
+  const typeNames = config?.chunk_type_names || {};
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +59,7 @@ export default function AdminQuestionDetailPage() {
                   : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
               }`}
             >
-              {key}: {count as number}
+              {typeNames[key] || key}: {count as number}
             </button>
           ))}
         </div>
@@ -67,7 +71,7 @@ export default function AdminQuestionDetailPage() {
       {!chunks || chunks.length === 0 ? (
         <p className="text-gray-400 text-sm">Нет похожих чанков</p>
       ) : (
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {chunks.map((item: any) => {
             const c = item.chunk;
             return (
@@ -83,15 +87,10 @@ export default function AdminQuestionDetailPage() {
                     Отзыв #{c.feedback_id}
                   </Link>
                   <span
-                    className={`px-2 py-0.5 rounded text-xs font-medium ${
-                      c.chunk_type === "praise"
-                        ? "bg-green-100 text-green-800"
-                        : c.chunk_type === "problem"
-                          ? "bg-red-100 text-red-800"
-                          : "bg-gray-100"
-                    }`}
+                    className="px-2 py-0.5 rounded text-xs font-medium text-white"
+                    style={{ backgroundColor: getBadgeStyle(c.chunk_type, c.sentiment).backgroundColor }}
                   >
-                    {c.chunk_type || "—"}
+                    {typeNames[c.chunk_type] || c.chunk_type || "—"}
                   </span>
                   {c.sentiment != null && (
                     <span className="text-xs text-gray-500">

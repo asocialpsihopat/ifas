@@ -74,7 +74,12 @@ class FeedbackListItem(BaseModel):
     chunks_count: int | None
     chars_count: int | None
     batch_id: int | None
+    answered_at: str | None = None
     created_at: str | None
+    is_detailed: bool | None = None
+    writing_style: str | None = None
+    is_processed: bool = False
+
 
 
 class AnswerItem(BaseModel):
@@ -83,6 +88,8 @@ class AnswerItem(BaseModel):
     answer_text: str | None
     sentiment: float | None
     details_flag: bool | None
+    detailed_topics: list[str] = []
+    headline: str | None = None
 
 
 class ChunkItem(BaseModel):
@@ -131,6 +138,8 @@ class BatchDetailItem(BaseModel):
     completed_at: str | None
     feedbacks: list[FeedbackListItem] = []
     feedback_chunks: dict[str, list[ChunkItem]] = {}
+    chunk_type_names: dict[str, str] = {}
+    emojis: dict[str, str] = {}
 
 
 class StatsSummaryItem(BaseModel):
@@ -158,6 +167,11 @@ class TopicListItem(BaseModel):
     proposal: int = 0
     solution: int = 0
     personal: int = 0
+    praise_median_sentiment: float | None = None
+    problem_median_sentiment: float | None = None
+    proposal_median_sentiment: float | None = None
+    solution_median_sentiment: float | None = None
+    personal_median_sentiment: float | None = None
 
 
 class TopicsTotals(BaseModel):
@@ -278,7 +292,11 @@ async def list_feedbacks(
             chunks_count=f["chunks_count"],
             chars_count=f.get("chars_count") or f.get("response_length"),
             batch_id=f.get("batch_id"),
+            answered_at=_dt_str(f.get("answered_at")),
             created_at=_dt_str(f.get("created_at")),
+            is_detailed=f.get("is_detailed"),
+            writing_style=f.get("writing_style"),
+            is_processed=f.get("is_processed", False),
         )
         for f in feedbacks
     ]
@@ -336,6 +354,7 @@ async def get_feedback(
             chunks_count=len(chunks),
             chars_count=feedback.response_length,
             batch_id=None,
+            answered_at=_dt_str(feedback.answered_at),
             created_at=_dt_str(feedback.created_at),
         ),
         "answers": [
@@ -345,6 +364,8 @@ async def get_feedback(
                 answer_text=a.answer_text,
                 sentiment=a.sentiment,
                 details_flag=a.is_detailed,
+                detailed_topics=list(a.detailed_topics or []),
+                headline=a.headline,
             )
             for a in feedback_answers
         ],
@@ -355,6 +376,8 @@ async def get_feedback(
                 answer_text=a.answer_text,
                 sentiment=a.sentiment,
                 details_flag=a.is_detailed,
+                detailed_topics=list(a.detailed_topics or []),
+                headline=a.headline,
             )
             for a in feedback_answers
         },
@@ -552,6 +575,9 @@ async def batch_detail(
                 for c in chunks
             ]
 
+    app_settings = get_app_settings()
+    settings_names = app_settings.chunk_type_names
+
     return BatchDetailItem(
         id=batch.id,
         stage=batch.stage,
@@ -589,6 +615,20 @@ async def batch_detail(
             for fb in feedbacks
         ],
         feedback_chunks=feedback_chunks,
+        chunk_type_names={
+            "personal": settings_names.get("personal", "Личное"),
+            "praise": settings_names.get("praise", "Похвала"),
+            "problem": settings_names.get("problem", "Проблема"),
+            "solution": settings_names.get("solution", "Решение"),
+            "proposal": settings_names.get("proposal", "Предложение"),
+        },
+        emojis={
+            "personal": app_settings.emojis.get("personal", ""),
+            "praise": app_settings.emojis.get("praise", ""),
+            "problem": app_settings.emojis.get("problem", ""),
+            "solution": app_settings.emojis.get("solution", ""),
+            "proposal": app_settings.emojis.get("proposal", ""),
+        },
     )
 
 
@@ -673,6 +713,11 @@ async def list_topics(
             proposal=t.get("proposal", 0),
             solution=t.get("solution", 0),
             personal=t.get("personal", 0),
+            personal_median_sentiment=t.get("personal_median_sentiment"),
+            praise_median_sentiment=t.get("praise_median_sentiment"),
+            problem_median_sentiment=t.get("problem_median_sentiment"),
+            proposal_median_sentiment=t.get("proposal_median_sentiment"),
+            solution_median_sentiment=t.get("solution_median_sentiment"),
         )
 
     return {

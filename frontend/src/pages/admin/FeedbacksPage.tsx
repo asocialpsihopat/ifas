@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { getFeedbacks } from "../../api/adminClient";
+import { useChunkBadgeStyle } from "../../hooks/useAppConfig";
+import { STAGE_EMOJIS } from "../../config/statusColors";
 
 export default function AdminFeedbacksPage() {
+  const getBadgeStyle = useChunkBadgeStyle();
   const [feedbacks, setFeedbacks] = useState<any[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -61,81 +64,131 @@ export default function AdminFeedbacksPage() {
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="border-b bg-gray-50">
+                  <th className="text-left py-2 px-3">✅</th>
                   <SortableHeader field="id">ID</SortableHeader>
-                  <th className="text-left py-2 px-3 whitespace-nowrap">Заголовок</th>
-                  <th className="text-left py-2 px-3 whitespace-nowrap">Год</th>
-                  <th className="text-left py-2 px-3">Сентимент</th>
+                  <th className="text-left py-2 px-3">📊</th>
+                  <th className="text-left py-2 px-3">📝</th>
                   <th className="text-left py-2 px-3">Статус</th>
                   <SortableHeader field="chunks_count">Чанков</SortableHeader>
                   <SortableHeader field="response_length">Символов</SortableHeader>
-                  <SortableHeader field="created_at">Дата</SortableHeader>
+                  <SortableHeader field="answered_at">Дата ответа</SortableHeader>
                   <th className="text-left py-2 px-3">Батч</th>
-                  <th className="text-left py-2 px-3">Действия</th>
+                  <th className="text-left py-2 px-3 whitespace-nowrap">Заголовок</th>
+                  <th className="text-left py-2 px-3">Темы</th>
                 </tr>
               </thead>
               <tbody>
-                {feedbacks.map((fb: any) => (
-                  <tr key={fb.id} className="border-b hover:bg-gray-50">
-                    <td className="py-2 px-3 font-mono">{fb.id}</td>
-                    <td className="py-2 px-3 max-w-xs truncate">{fb.headlines || "—"}</td>
-                    <td className="py-2 px-3">{fb.year}</td>
-                    <td className="py-2 px-3">
-                      <span
-                        className="px-2 py-0.5 rounded text-xs font-mono"
-                        style={{
-                          backgroundColor: sentimentColor(fb.overall_sentiment),
-                          color: "#fff",
-                        }}
-                      >
-                        {fb.overall_sentiment != null
-                          ? fb.overall_sentiment.toFixed(2)
-                          : "—"}
-                      </span>
-                    </td>
-                    <td className="py-2 px-3">
-                      <span
-                        className={`px-2 py-0.5 rounded text-xs ${
-                          fb.processing_stage === "completed"
-                            ? "bg-green-100 text-green-800"
-                            : fb.processing_stage === "stage1"
-                              ? "bg-yellow-100 text-yellow-800"
-                              : fb.processing_stage === "stage2"
-                                ? "bg-blue-100 text-blue-800"
-                                : "bg-gray-100 text-gray-800"
-                        }`}
-                      >
-                        {fb.processing_stage || "—"}
-                      </span>
-                    </td>
-                    <td className="py-2 px-3 font-mono">{fb.chunks_count ?? "—"}</td>
-                    <td className="py-2 px-3 font-mono">{fb.chars_count ?? "—"}</td>
-                    <td className="py-2 px-3 text-xs">
-                      {fb.created_at
-                        ? new Date(fb.created_at).toLocaleDateString("ru-RU")
-                        : "—"}
-                    </td>
-                    <td className="py-2 px-3 font-mono text-xs">
-                      {fb.batch_id ? (
+                {feedbacks.map((fb: any) => {
+                  const topics = fb.topics
+                    ? fb.topics.split(", ").filter(Boolean)
+                    : [];
+                  return (
+                    <tr key={fb.id} className="border-b hover:bg-gray-50">
+                      <td className="py-2 px-3 text-center">
+                        {fb.is_processed ? (
+                          <span title="Обработан">✅</span>
+                        ) : (
+                          <span title="В обработке">⏳</span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 font-mono">
                         <Link
-                          to={`/admin/batches/${fb.batch_id}`}
-                          className="text-blue-600 hover:underline"
+                          to={`/admin/feedbacks/${fb.id}`}
+                          className="text-gray-900 hover:text-gray-600 no-underline"
                         >
-                          {fb.batch_id}
+                          {fb.id}
                         </Link>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="py-2 px-3">
-                      <Link
-                        to={`/admin/feedbacks/${fb.id}`}
-                        className="text-blue-600 hover:underline text-xs"
-                      >
-                        Подробнее
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="py-2 px-3">
+                        <span
+                          className="px-2 py-0.5 rounded text-xs font-mono text-white"
+                          style={{
+                            backgroundColor: getBadgeStyle(
+                              "",
+                              fb.overall_sentiment
+                            ).backgroundColor,
+                          }}
+                        >
+                          {fb.overall_sentiment != null
+                            ? fb.overall_sentiment.toFixed(2)
+                            : "—"}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3">
+                        {fb.is_detailed != null ? (
+                          <span
+                            title={fb.is_detailed ? "Развёрнуто" : "Кратко"}
+                          >
+                            {fb.is_detailed ? "✅" : "❌"}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <span title={fb.processing_stage || "—"}>
+                          {STAGE_EMOJIS[fb.processing_stage] || "❓"}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 font-mono">
+                        {fb.chunks_count ?? "—"}
+                      </td>
+                      <td className="py-2 px-3 font-mono">
+                        {fb.chars_count ?? "—"}
+                      </td>
+                      <td className="py-2 px-3 text-xs">
+                        {fb.answered_at
+                          ? new Date(fb.answered_at).toLocaleDateString("ru-RU")
+                          : "—"}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-xs">
+                        {fb.batch_id ? (
+                          <Link
+                            to={`/admin/batches/${fb.batch_id}`}
+                            className="text-blue-600 hover:underline"
+                          >
+                            {fb.batch_id}
+                          </Link>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="py-2 px-3 max-w-md">
+                        {fb.headlines ? (
+                          <Link
+                            to={`/admin/feedbacks/${fb.id}`}
+                            className="text-gray-900 hover:text-gray-600 no-underline"
+                          >
+                            {fb.headlines}
+                          </Link>
+                        ) : (
+                          <Link
+                            to={`/admin/feedbacks/${fb.id}`}
+                            className="text-gray-400 hover:text-gray-600 no-underline"
+                          >
+                            —
+                          </Link>
+                        )}
+                      </td>
+                      <td className="py-2 px-3">
+                        <div className="space-y-0.5">
+                          {topics.length > 0 ? (
+                            topics.map((t: string) => (
+                              <div
+                                key={t}
+                                className="text-xs bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded truncate max-w-[200px]"
+                              >
+                                {t}
+                              </div>
+                            ))
+                          ) : (
+                            <span className="text-gray-400">—</span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -167,11 +220,4 @@ export default function AdminFeedbacksPage() {
   );
 }
 
-function sentimentColor(val: number | null | undefined): string {
-  if (val == null) return "#6b7280";
-  const t = Math.max(-1, Math.min(1, val));
-  const r = t > 0 ? Math.round(34 + (1 - t) * 221) : 239;
-  const g = t > 0 ? Math.round(197 - (1 - t) * 197) : Math.round(68 + (1 + t) * 68);
-  const b = t > 0 ? 94 : Math.round(68 + (1 + t) * 68);
-  return `rgb(${r}, ${g}, ${b})`;
-}
+

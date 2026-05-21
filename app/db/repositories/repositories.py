@@ -1165,6 +1165,7 @@ class FeedbackRepository:
                         "chunks_count": chunks_count,
                         "chars_count": feedback.response_length,
                         "batch_id": batch_id,
+                        "answered_at": feedback.answered_at,
                         "created_at": feedback.created_at,
                         "is_processed": feedback.is_processed,
                         "headline": feedback.headline,

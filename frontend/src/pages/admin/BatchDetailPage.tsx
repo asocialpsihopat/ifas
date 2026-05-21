@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { getBatch } from "../../api/adminClient";
 
 export default function AdminBatchDetailPage() {
@@ -18,6 +20,8 @@ export default function AdminBatchDetailPage() {
 
   if (loading) return <p className="text-gray-500">Загрузка...</p>;
   if (!batch) return <p className="text-red-500">Батч не найден</p>;
+
+  const chunkTypeNames = batch.chunk_type_names || {};
 
   return (
     <div>
@@ -83,9 +87,11 @@ export default function AdminBatchDetailPage() {
       {batch.reasoning_text && (
         <div className="bg-white rounded-lg border p-4 mb-4">
           <h3 className="font-semibold mb-2">Reasoning текст</h3>
-          <pre className="text-xs text-gray-600 whitespace-pre-wrap max-h-40 overflow-y-auto">
-            {batch.reasoning_text}
-          </pre>
+          <div className="text-xs text-gray-600 prose prose-sm max-w-none max-h-40 overflow-y-auto">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              {batch.reasoning_text}
+            </ReactMarkdown>
+          </div>
         </div>
       )}
 
@@ -119,7 +125,7 @@ export default function AdminBatchDetailPage() {
                         className="text-xs border rounded p-2"
                       >
                         <summary className="cursor-pointer text-gray-600">
-                          Чанк #{c.id} — {c.chunk_type || "—"} — sentiment:{" "}
+                          Чанк #{c.id} — {chunkTypeNames[c.chunk_type] || c.chunk_type || "—"} — sentiment:{" "}
                           {c.sentiment?.toFixed(3) ?? "—"}
                         </summary>
                         <p className="mt-1 text-gray-700 whitespace-pre-wrap">

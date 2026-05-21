@@ -79,6 +79,7 @@ export interface ConfigResponse {
   sentiment: SentimentColors & { labels: SentimentLabels };
   chunk_type_names: Record<string, string>;
   chunk_type_emojis: Record<string, string>;
+  chunk_type_colors: Record<string, string>;
   default_year: number;
   cloud_display_limit: number;
 }

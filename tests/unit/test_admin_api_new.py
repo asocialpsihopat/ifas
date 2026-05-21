@@ -164,6 +164,7 @@ async def test_get_feedback_success(client, mock_session):
     mock_feedback.headline = "Great"
     mock_feedback.main_topics = "music"
     mock_feedback.response_length = 300
+    mock_feedback.answered_at = None
     mock_feedback.created_at = None
 
     from app.db.repositories import ChunkRepository, FeedbackAnswerRepository, FeedbackRepository

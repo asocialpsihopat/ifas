@@ -1,34 +1,16 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { getTopic } from "../../api/adminClient";
+import { useAppConfig, useChunkBadgeStyle } from "../../hooks/useAppConfig";
 
 const TABS = ["all", "praise", "problem", "proposal", "solution", "personal"];
-const TAB_LABELS: Record<string, string> = {
-  all: "Все",
-  praise: "Похвала",
-  problem: "Проблема",
-  proposal: "Предложение",
-  solution: "Решение",
-  personal: "Личное",
-};
-const CHUNK_EMOJIS: Record<string, string> = {
-  praise: "👍",
-  problem: "⚠️",
-  proposal: "💭",
-  solution: "💡",
-  personal: "👤",
-};
-
-function sentimentBg(val: number | null | undefined): string {
-  if (val == null) return "#6b7280";
-  const t = Math.max(-1, Math.min(1, val));
-  const r = t > 0 ? Math.round(34 + (1 - t) * 221) : 239;
-  const g = t > 0 ? Math.round(197 - (1 - t) * 197) : Math.round(68 + (1 + t) * 68);
-  const b = t > 0 ? 94 : Math.round(68 + (1 + t) * 68);
-  return `rgb(${r}, ${g}, ${b})`;
-}
 
 export default function AdminTopicDetailPage() {
+  const { config } = useAppConfig();
+  const getBadgeStyle = useChunkBadgeStyle();
+  const emojis = config?.chunk_type_emojis || {};
+  const typeNames = config?.chunk_type_names || {};
+
   const { name } = useParams<{ name: string }>();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -44,6 +26,14 @@ export default function AdminTopicDetailPage() {
       .finally(() => setLoading(false));
   }, [name, typeFilter, page]);
 
+  function typeLabel(key: string): string {
+    return typeNames[key] || key;
+  }
+
+  function typeEmoji(key: string): string {
+    return emojis[key] || "";
+  }
+
   if (loading) return <p className="text-gray-500">Загрузка...</p>;
   if (!data) return <p className="text-red-500">Тема не найдена</p>;
 
@@ -56,7 +46,7 @@ export default function AdminTopicDetailPage() {
       <div className="text-xs text-gray-500">{label}</div>
       <div
         className="text-lg font-bold mt-1"
-        style={sentiment != null ? { color: sentimentBg(sentiment) } : undefined}
+        style={sentiment != null ? { color: getBadgeStyle("", sentiment).backgroundColor } : undefined}
       >
         {sentiment != null ? value?.toFixed(3) : value ?? "—"}
       </div>
@@ -94,7 +84,7 @@ export default function AdminTopicDetailPage() {
                 : "border-transparent text-gray-500 hover:text-gray-700"
             }`}
           >
-            {TAB_LABELS[t]}
+            {t === "all" ? "Все" : `${typeEmoji(t)} ${typeLabel(t)}`}
             {t !== "all" && (
               <span className="ml-1 text-xs text-gray-400">
                 ({counts[t] || 0})
@@ -108,11 +98,11 @@ export default function AdminTopicDetailPage() {
       {chunks.length === 0 ? (
         <p className="text-gray-400 text-sm">Нет чанков</p>
       ) : (
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {chunks.map((c: any) => (
             <div key={c.id} className="bg-white rounded-lg border p-3">
               <div className="flex items-center gap-2 mb-1">
-                <span className="text-lg">{CHUNK_EMOJIS[c.chunk_type] || "📝"}</span>
+                <span className="text-lg">{typeEmoji(c.chunk_type)}</span>
                 <span className="text-xs font-mono text-gray-400">#{c.id}</span>
                 <Link
                   to={`/admin/feedbacks/${c.feedback_id}`}
@@ -121,32 +111,21 @@ export default function AdminTopicDetailPage() {
                   Отзыв #{c.feedback_id}
                 </Link>
                 <span
-                  className={`px-2 py-0.5 rounded text-xs font-medium ${
-                    c.chunk_type === "praise"
-                      ? "bg-green-100 text-green-800"
-                      : c.chunk_type === "problem"
-                        ? "bg-red-100 text-red-800"
-                        : c.chunk_type === "proposal"
-                          ? "bg-blue-100 text-blue-800"
-                          : c.chunk_type === "solution"
-                            ? "bg-purple-100 text-purple-800"
-                            : c.chunk_type === "personal"
-                              ? "bg-orange-100 text-orange-800"
-                              : "bg-gray-100"
-                  }`}
+                  className="px-2 py-0.5 rounded text-xs font-medium text-white"
+                  style={{ backgroundColor: getBadgeStyle(c.chunk_type, c.sentiment).backgroundColor }}
                 >
-                  {c.chunk_type || "—"}
+                  {typeLabel(c.chunk_type)}
                 </span>
                 {c.sentiment != null && (
                   <span
                     className="text-xs font-mono text-white px-1.5 py-0.5 rounded"
-                    style={{ backgroundColor: sentimentBg(c.sentiment) }}
+                    style={{ backgroundColor: getBadgeStyle("", c.sentiment).backgroundColor }}
                   >
                     {c.sentiment.toFixed(3)}
                   </span>
                 )}
               </div>
-              <p className="text-sm text-gray-700 whitespace-pre-wrap line-clamp-3">
+              <p className="text-sm text-gray-700 whitespace-pre-wrap">
                 {c.chunk_text || "—"}
               </p>
             </div>
@@ -156,3 +135,5 @@ export default function AdminTopicDetailPage() {
     </div>
   );
 }
+
+

@@ -49,15 +49,16 @@ export function getChunkBadgeColor(
   chunkType: string,
   sentiment: number | null | undefined,
   colors: ConfigResponse['sentiment'],
+  chunkColors?: Record<string, string>,
 ): string {
-  if (chunkType === 'proposal') {
-    return colors.positive ? '#3b82f6' : '#3b82f6';
+  if (chunkType === 'proposal' && chunkColors?.proposal) {
+    return chunkColors.proposal;
   }
-  if (chunkType === 'solution') {
-    return '#14b8a6';
+  if (chunkType === 'solution' && chunkColors?.solution) {
+    return chunkColors.solution;
   }
-  if (chunkType === 'personal') {
-    return '#f97316';
+  if (chunkType === 'personal' && chunkColors?.personal) {
+    return chunkColors.personal;
   }
 
   if (sentiment === null || sentiment === undefined) {

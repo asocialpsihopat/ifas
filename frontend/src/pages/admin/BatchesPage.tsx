@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { getBatches } from "../../api/adminClient";
+import { BATCH_STATUS_COLORS } from "../../config/statusColors";
 
 export default function AdminBatchesPage() {
   const [data, setData] = useState<any>(null);
@@ -73,14 +74,8 @@ export default function AdminBatchesPage() {
                 <td className="py-2 px-3">
                   <span
                     className={`px-2 py-0.5 rounded text-xs ${
-                      b.status === "COMPLETED"
-                        ? "bg-green-100 text-green-800"
-                        : b.status === "PROCESSING"
-                          ? "bg-yellow-100 text-yellow-800"
-                          : b.status === "FAILED"
-                            ? "bg-red-100 text-red-800"
-                            : "bg-gray-100"
-                    }`}
+                      BATCH_STATUS_COLORS[b.status]?.bg ?? "bg-gray-100"
+                    } ${BATCH_STATUS_COLORS[b.status]?.text ?? "text-gray-800"}`}
                   >
                     {b.status || "—"}
                   </span>

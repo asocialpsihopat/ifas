@@ -1,38 +1,16 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { getTopics } from "../../api/adminClient";
+import { useAppConfig, useChunkBadgeStyle } from "../../hooks/useAppConfig";
 
-const TABS = ["all", "praise", "problem", "proposal", "solution", "personal"];
-const TAB_LABELS: Record<string, string> = {
-  all: "Все",
-  praise: "Похвала",
-  problem: "Проблема",
-  proposal: "Предложение",
-  solution: "Решение",
-  personal: "Личное",
-};
-
-function sentimentBg(val: number | null | undefined): string {
-  if (val == null) return "#6b7280";
-  const t = Math.max(-1, Math.min(1, val));
-  const r = t > 0 ? Math.round(34 + (1 - t) * 221) : 239;
-  const g = t > 0 ? Math.round(197 - (1 - t) * 197) : Math.round(68 + (1 + t) * 68);
-  const b = t > 0 ? 94 : Math.round(68 + (1 + t) * 68);
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
-function countBadge(count: number, sentiment: number | null | undefined) {
-  return (
-    <span
-      className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white"
-      style={{ backgroundColor: sentimentBg(sentiment) }}
-    >
-      {count}
-    </span>
-  );
-}
+const TYPE_KEYS = ["praise", "problem", "proposal", "solution", "personal"];
 
 export default function AdminTopicsPage() {
+  const { config } = useAppConfig();
+  const getBadgeStyle = useChunkBadgeStyle();
+  const emojis = config?.chunk_type_emojis || {};
+  const typeNames = config?.chunk_type_names || {};
+
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [type, setType] = useState<string | undefined>();
@@ -73,18 +51,28 @@ export default function AdminTopicsPage() {
     </th>
   );
 
+  function typeLabel(key: string): string {
+    return typeNames[key] || key;
+  }
+
+  function typeEmoji(key: string): string {
+    return emojis[key] || "";
+  }
+
   if (loading) return <p className="text-gray-500">Загрузка...</p>;
 
   const topics = type ? data?.filtered_topics || [] : data?.topics || [];
   const pagination = type ? data?.filtered_pagination : data?.pagination;
   const totals = data?.totals;
 
+  const visibleTypeKeys = type ? [type] : TYPE_KEYS;
+
   return (
     <div>
       <h1 className="text-2xl font-bold mb-4">Темы</h1>
 
       <div className="flex flex-wrap gap-1 mb-4 border-b">
-        {TABS.map((t) => (
+        {["all", ...TYPE_KEYS].map((t) => (
           <button
             key={t}
             onClick={() => {
@@ -97,7 +85,7 @@ export default function AdminTopicsPage() {
                 : "border-transparent text-gray-500 hover:text-gray-700"
             }`}
           >
-            {TAB_LABELS[t]}
+            {t === "all" ? "Все" : `${typeEmoji(t)} ${typeLabel(t)}`}
             {totals && t !== "all" && (
               <span className="ml-1 text-xs text-gray-400">
                 ({totals[t] || 0})
@@ -114,34 +102,68 @@ export default function AdminTopicsPage() {
               <SortableHeader field="topic">Тема</SortableHeader>
               <SortableHeader field="count">Всего</SortableHeader>
               <SortableHeader field="median_sentiment">Медиана</SortableHeader>
-              <SortableHeader field="praise">👍 Похвала</SortableHeader>
-              <SortableHeader field="problem">⚠️ Проблема</SortableHeader>
-              <SortableHeader field="proposal">💭 Предложение</SortableHeader>
-              <SortableHeader field="solution">💡 Решение</SortableHeader>
-              <SortableHeader field="personal">👤 Личное</SortableHeader>
+              {visibleTypeKeys.map((k) => (
+                <SortableHeader key={k} field={k}>
+                  {typeEmoji(k)} {typeLabel(k)}
+                </SortableHeader>
+              ))}
             </tr>
           </thead>
           <tbody>
             {topics.map((t: any) => (
-              <tr key={t.topic} className="border-b hover:bg-gray-50">
-                <td className="py-2 px-3">
-                  <Link
-                    to={`/admin/topics/${encodeURIComponent(t.topic)}`}
-                    className="text-blue-600 hover:underline"
-                  >
-                    {t.topic}
-                  </Link>
-                </td>
-                <td className="text-right py-2 px-3">{countBadge(t.count, t.median_sentiment)}</td>
-                <td className="text-right py-2 px-3">{countBadge(t.median_sentiment ?? 0, t.median_sentiment)}</td>
-                <td className="text-right py-2 px-3">{t.praise || "—"}</td>
-                <td className="text-right py-2 px-3">{t.problem || "—"}</td>
-                <td className="text-right py-2 px-3">{t.proposal || "—"}</td>
-                <td className="text-right py-2 px-3">{t.solution || "—"}</td>
-                <td className="text-right py-2 px-3">{t.personal || "—"}</td>
-              </tr>
-            ))}
-          </tbody>
+                <tr key={t.topic} className="border-b hover:bg-gray-50">
+                  <td className="py-2 px-3">
+                    <Link
+                      to={`/admin/topics/${encodeURIComponent(t.topic)}`}
+                      className="text-blue-600 hover:underline"
+                    >
+                      {t.topic}
+                    </Link>
+                  </td>
+                  <td className="text-right py-2 px-3">
+                    <span
+                      className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white"
+                      style={{ backgroundColor: getBadgeStyle("", t.median_sentiment).backgroundColor }}
+                    >
+                      {t.count}
+                    </span>
+                  </td>
+                  <td className="text-right py-2 px-3">
+                    <span
+                      className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white"
+                      style={{ backgroundColor: getBadgeStyle("", t.median_sentiment).backgroundColor }}
+                    >
+                      {t.median_sentiment?.toFixed(3) ?? "—"}
+                    </span>
+                  </td>
+                  {visibleTypeKeys.map((k) => {
+                    const count = t[k] ?? 0;
+                    const perKey = `${k}_median_sentiment`;
+                    const sentiment = t[perKey] ?? null;
+                    return (
+                      <td key={k} className="text-right py-2 px-3">
+                        {count > 0 ? (
+                          <Link
+                            to={`/admin/topics/${encodeURIComponent(t.topic)}?type=${k}`}
+                            className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white hover:opacity-80"
+                            style={{ backgroundColor: getBadgeStyle("", sentiment).backgroundColor }}
+                          >
+                            {count}
+                          </Link>
+                        ) : (
+                          <span
+                            className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white"
+                            style={{ backgroundColor: "#6b7280" }}
+                          >
+                            0
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
         </table>
       </div>
 

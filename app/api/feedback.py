@@ -404,6 +404,7 @@ class ConfigResponse(BaseModel):
     sentiment_labels: SentimentLabelsResponse
     chunk_type_names: dict[str, str]
     chunk_type_emojis: dict[str, str]
+    chunk_type_colors: dict[str, str]
     default_year: int
     cloud_display_limit: int
 
@@ -419,6 +420,7 @@ async def get_config() -> ConfigResponse:
         sentiment_labels_raw = app_settings.colors.get("sentiment_labels", {})
         chunk_type_names = app_settings.chunk_type_names
         chunk_type_emojis_raw = app_settings.emojis
+        chunk_colors_raw = app_settings.colors.get("chunks", {})
         chunk_type_emojis = {
             type_name: chunk_type_emojis_raw.get(type_name, "")
             for type_name in ["personal", "praise", "problem", "solution", "proposal"]
@@ -443,6 +445,11 @@ async def get_config() -> ConfigResponse:
                 "proposal": chunk_type_names.get("proposal", "Предложение"),
             },
             chunk_type_emojis=chunk_type_emojis,
+            chunk_type_colors={
+                "proposal": chunk_colors_raw.get("proposal", "#3b82f6"),
+                "solution": chunk_colors_raw.get("solution", "#14b8a6"),
+                "personal": chunk_colors_raw.get("personal", "#f97316"),
+            },
             default_year=app_settings.default_year,
             cloud_display_limit=app_settings.cloud_display_limit,
         )
