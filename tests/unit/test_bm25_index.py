@@ -1,7 +1,6 @@
-"""
-Unit-тесты для BM25Index.
-"""
+"""Unit-тесты для BM25Index."""
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -56,24 +55,18 @@ class TestBM25Index:
 
     @pytest.mark.asyncio
     async def test_add_chunk(self):
-        """Тест: add_chunk перестраивает индекс."""
+        """Тест: add_chunk добавляет данные в корпус и перестраивает индекс."""
         from app.services.bm25_index import BM25Index
 
-        call_count = 0
-        mock_result = MagicMock()
-        mock_result.all.return_value = [(1, "новый текст")]
-
         def session_factory():
-            nonlocal call_count
-            call_count += 1
-            mock_s = AsyncMock()
-            mock_s.execute = AsyncMock(return_value=mock_result)
-            return mock_s
+            return AsyncMock()
 
         index = BM25Index(session_factory)
         await index.add_chunk(1, "новый текст")
 
-        assert call_count == 1
+        assert index.chunk_ids == [1]
+        assert index.corpus == [["новый", "текст"]]
+        assert index.index is not None
 
     def test_search_empty_index(self):
         """Тест: search возвращает [] при пустом индексе."""
@@ -181,3 +174,44 @@ class TestBM25Index:
         # Этот вызов не должен падать с ValueError
         results = index.search("тест")
         assert len(results) <= 3
+
+
+class TestBM25IndexLock:
+    """Тесты asyncio.Lock в BM25Index.add_chunk."""
+
+    @pytest.mark.asyncio
+    async def test_concurrent_add_chunk_with_lock(self):
+        """Тест: параллельные add_chunk с Lock не гоняются."""
+        from app.services.bm25_index import BM25Index
+
+        def session_factory():
+            return AsyncMock()
+
+        index = BM25Index(session_factory)
+        chunks = [(i, f"текст {i}") for i in range(10)]
+
+        async def add(i, text):
+            await index.add_chunk(i, text)
+
+        await asyncio.gather(*[add(i, t) for i, t in chunks])
+
+        assert len(index.chunk_ids) == 10
+        assert len(index.corpus) == 10
+        assert index.chunk_ids == list(range(10))
+        assert index.index is not None
+
+    @pytest.mark.asyncio
+    async def test_search_after_add(self):
+        """Тест: после add_chunk search возвращает добавленный чанк."""
+        from app.services.bm25_index import BM25Index
+
+        def session_factory():
+            return AsyncMock()
+
+        index = BM25Index(session_factory)
+        await index.add_chunk(42, "тест поисковый запрос")
+
+        results = index.search("поисковый")
+        assert len(results) >= 1
+        found_ids = [cid for cid, _ in results]
+        assert 42 in found_ids

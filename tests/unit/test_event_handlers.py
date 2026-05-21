@@ -1,7 +1,9 @@
 """Тесты для обработчиков доменных событий."""
 
 from datetime import datetime
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+
+import pytest
 
 from app.events import ChunkCreated, EventEmitter, QuestionCreated, get_event_emitter
 
@@ -36,7 +38,8 @@ class TestSetupEventHandlers:
 class TestHandleChunkCreated:
     """Тесты обработчика события создания чанка."""
 
-    def test_handle_chunk_created_dispatches_task(self):
+    @pytest.mark.asyncio
+    async def test_handle_chunk_created_dispatches_task(self):
         """Тест: handle_chunk_created запускает Celery task для генерации эмбеддинга."""
         from app.events.handlers import handle_chunk_created
 
@@ -49,11 +52,12 @@ class TestHandleChunkCreated:
         )
 
         with patch("app.workers.tasks.generate_embeddings_batch") as mock_task:
-            handle_chunk_created(event)
+            await handle_chunk_created(event)
 
             mock_task.delay.assert_called_once_with([42])
 
-    def test_handle_chunk_created_handles_exception(self):
+    @pytest.mark.asyncio
+    async def test_handle_chunk_created_handles_exception(self):
         """Тест: handle_chunk_created обрабатывает исключения без падения."""
         from app.events.handlers import handle_chunk_created
 
@@ -71,7 +75,7 @@ class TestHandleChunkCreated:
         ):
             mock_task.delay.side_effect = ConnectionError("Redis unavailable")
 
-            handle_chunk_created(event)
+            await handle_chunk_created(event)
 
             mock_task.delay.assert_called_once_with([99])
             mock_logger.warning.assert_called_once()
@@ -227,7 +231,8 @@ class TestEventEmitter:
 class TestHandleChunkCreatedBm25:
     """Тесты обработчика BM25-обновления в handle_chunk_created."""
 
-    def test_handle_chunk_created_skips_bm25_when_no_lemma_text(self):
+    @pytest.mark.asyncio
+    async def test_handle_chunk_created_skips_bm25_when_no_lemma_text(self):
         """Тест: при отсутствии lemma_text BM25 не обновляется."""
         from app.events.handlers import handle_chunk_created
 
@@ -240,15 +245,15 @@ class TestHandleChunkCreatedBm25:
             timestamp=datetime.now(),
         )
 
-        with patch("app.workers.tasks.generate_embeddings_batch") as mock_task:
-            with patch("threading.Thread") as mock_thread:
-                handle_chunk_created(event)
+        with patch("app.workers.tasks.generate_embeddings_batch"):
+            with patch("app.services.bm25_index.get_bm25_index") as mock_bm25:
+                await handle_chunk_created(event)
 
-                mock_task.delay.assert_called_once_with([42])
-                mock_thread.assert_not_called()
+                mock_bm25.assert_not_called()
 
-    def test_handle_chunk_created_schedules_bm25_update(self):
-        """Тест: при наличии lemma_text запускается daemon thread для BM25."""
+    @pytest.mark.asyncio
+    async def test_handle_chunk_created_updates_bm25(self):
+        """Тест: при наличии lemma_text вызывается BM25 add_chunk."""
         from app.events.handlers import handle_chunk_created
 
         event = ChunkCreated(
@@ -260,18 +265,21 @@ class TestHandleChunkCreatedBm25:
             timestamp=datetime.now(),
         )
 
+        mock_bm25_index = AsyncMock()
+        mock_bm25_index.add_chunk = AsyncMock()
+
         with patch("app.workers.tasks.generate_embeddings_batch"):
-            with patch("threading.Thread") as mock_thread:
-                handle_chunk_created(event)
+            with patch(
+                "app.services.bm25_index.get_bm25_index", return_value=mock_bm25_index
+            ) as mock_get:
+                await handle_chunk_created(event)
 
-                mock_thread.assert_called_once()
-                call_kwargs = mock_thread.call_args.kwargs
-                assert call_kwargs.get("target") is not None
-                assert call_kwargs.get("daemon") is True
-                mock_thread.return_value.start.assert_called_once()
+                mock_get.assert_called_once()
+                mock_bm25_index.add_chunk.assert_called_once_with(42, "test chunk lemma text")
 
-    def test_handle_chunk_created_bm25_thread_failure_is_handled(self):
-        """Тест: ошибка в BM25-thread логируется но не крашит обработчик."""
+    @pytest.mark.asyncio
+    async def test_handle_chunk_created_bm25_failure_is_handled(self):
+        """Тест: ошибка в BM25 логируется но не крашит обработчик."""
         from app.events.handlers import handle_chunk_created
 
         event = ChunkCreated(
@@ -283,13 +291,15 @@ class TestHandleChunkCreatedBm25:
             timestamp=datetime.now(),
         )
 
-        def bad_thread(*args, **kwargs):
-            raise RuntimeError("threading error")
+        mock_bm25_index = AsyncMock()
+        mock_bm25_index.add_chunk = AsyncMock(side_effect=RuntimeError("BM25 error"))
 
         with patch("app.workers.tasks.generate_embeddings_batch"):
-            with patch("threading.Thread", side_effect=bad_thread):
+            with patch(
+                "app.services.bm25_index.get_bm25_index", return_value=mock_bm25_index
+            ):
                 with patch("app.events.handlers.logger") as mock_logger:
-                    handle_chunk_created(event)
+                    await handle_chunk_created(event)
 
                     mock_logger.warning.assert_called()
                     warning_calls = list(mock_logger.warning.call_args_list)

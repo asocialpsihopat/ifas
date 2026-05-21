@@ -15,7 +15,7 @@ def setup_event_handlers() -> None:
     """
     Настраивает обработчики событий.
 
-    Подписывает Celery tasks на события создания сущностей.
+    Подписывает обработчики на события создания сущностей.
     Вызывается при старте приложения.
     """
     emitter = get_event_emitter()
@@ -27,11 +27,11 @@ def setup_event_handlers() -> None:
     logger.info("event_handlers_registered")
 
 
-def handle_chunk_created(event: ChunkCreated) -> None:
+async def handle_chunk_created(event: ChunkCreated) -> None:
     """
     Обрабатывает событие создания чанка.
 
-    Запускает Celery task для генерации embedding, если LLM включён.
+    Запускает Celery task для генерации embedding.
     Обновляет BM25 индекс, если есть lemma_text.
 
     Args:
@@ -45,7 +45,6 @@ def handle_chunk_created(event: ChunkCreated) -> None:
         chunk_type=event.chunk_type,
     )
 
-    # Celery task сама проверит LLM_ENABLED и пропустит генерацию если выключено
     try:
         logger.info(
             "queueing_embedding_generation",
@@ -64,32 +63,14 @@ def handle_chunk_created(event: ChunkCreated) -> None:
             error=str(e),
         )
 
-    # Обновляем BM25 индекс
     if event.lemma_text:
         try:
-            import asyncio
-            import threading
-
             from app.services.bm25_index import get_bm25_index
 
-            def _update_index():
-                try:
-                    loop = asyncio.new_event_loop()
-                    asyncio.set_event_loop(loop)
-                    bm25_index = loop.run_until_complete(get_bm25_index())
-                    loop.run_until_complete(bm25_index.add_chunk(event.chunk_id, event.lemma_text))
-                    loop.close()
-                except Exception as inner_e:
-                    logger.warning(
-                        "bm25_index_update_failed",
-                        chunk_id=event.chunk_id,
-                        error=str(inner_e),
-                    )
-
-            thread = threading.Thread(target=_update_index, daemon=True)
-            thread.start()
+            bm25_index = await get_bm25_index()
+            await bm25_index.add_chunk(event.chunk_id, event.lemma_text)
             logger.debug(
-                "bm25_index_update_scheduled",
+                "bm25_index_updated",
                 chunk_id=event.chunk_id,
             )
         except Exception as e:

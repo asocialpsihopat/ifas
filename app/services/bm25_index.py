@@ -8,6 +8,7 @@ Classes:
     BM25Index: Класс для управления BM25 индексом.
 """
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from rank_bm25 import BM25Okapi
@@ -42,6 +43,7 @@ class BM25Index:
         self.chunk_ids: list[int] = []
         self.corpus: list[list[str]] = []
         self.index: BM25Okapi | None = None
+        self._lock = asyncio.Lock()
 
     async def build_index(self) -> None:
         """
@@ -82,17 +84,19 @@ class BM25Index:
         Добавляет чанк в индекс без перестройки всего индекса из БД.
 
         Добавляет в корпус и перестраивает BM25Okapi из памяти (O(n)).
+        Потокобезопасна через asyncio.Lock.
 
         Args:
             chunk_id: ID чанка.
             lemma_text: Лемматизированный текст чанка.
         """
-        logger.debug("adding_chunk_to_bm25_index", chunk_id=chunk_id)
+        async with self._lock:
+            logger.debug("adding_chunk_to_bm25_index", chunk_id=chunk_id)
 
-        tokens = lemma_text.split()
-        self.corpus.append(tokens)
-        self.chunk_ids.append(chunk_id)
-        self.index = BM25Okapi(self.corpus)
+            tokens = lemma_text.split()
+            self.corpus.append(tokens)
+            self.chunk_ids.append(chunk_id)
+            self.index = BM25Okapi(self.corpus)
 
     def search(self, query_text: str, top_k: int = 500) -> list[tuple[int, float]]:
         """
