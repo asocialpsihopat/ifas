@@ -1,25 +1,19 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { getQuestions, createQuestion } from "../../api/adminClient";
 
 export default function AdminQuestionsPage() {
-  const [questions, setQuestions] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-questions'],
+    queryFn: () => getQuestions(),
+    retry: 1,
+  });
   const [text, setText] = useState("");
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const load = () => {
-    setLoading(true);
-    getQuestions()
-      .then((data) => setQuestions(data.questions || []))
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
+  const questions = data?.questions || [];
 
   const handleCreate = async () => {
     if (!text.trim()) return;
@@ -29,7 +23,7 @@ export default function AdminQuestionsPage() {
       const result = await createQuestion(text.trim());
       setMessage(result.duplicate ? "Вопрос уже существует" : "Вопрос создан");
       setText("");
-      if (!result.duplicate) load();
+      if (!result.duplicate) refetch();
     } catch (e: any) {
       setMessage(`Ошибка: ${e.message}`);
     } finally {
@@ -64,8 +58,15 @@ export default function AdminQuestionsPage() {
         {message && <p className="text-sm text-blue-600 mt-2">{message}</p>}
       </div>
 
-      {loading ? (
+      {isLoading ? (
         <p className="text-gray-500">Загрузка...</p>
+      ) : isError ? (
+        <div className="text-center py-8">
+          <p className="text-red-500 mb-4">{error instanceof Error ? error.message : 'Ошибка загрузки'}</p>
+          <button onClick={() => refetch()} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+            Попробовать снова
+          </button>
+        </div>
       ) : questions.length === 0 ? (
         <p className="text-gray-400">Нет вопросов</p>
       ) : (

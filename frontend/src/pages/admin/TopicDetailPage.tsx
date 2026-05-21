@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { getTopic } from "../../api/adminClient";
 import { useAppConfig, useChunkBadgeStyle } from "../../hooks/useAppConfig";
 
@@ -12,19 +13,15 @@ export default function AdminTopicDetailPage() {
   const typeNames = config?.chunk_type_names || {};
 
   const { name } = useParams<{ name: string }>();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<string | undefined>();
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    if (!name) return;
-    setLoading(true);
-    getTopic(decodeURIComponent(name), { type: typeFilter, page })
-      .then(setData)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [name, typeFilter, page]);
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-topic-detail', name, typeFilter, page],
+    queryFn: () => getTopic(decodeURIComponent(name || ''), { type: typeFilter, page }),
+    enabled: !!name,
+    retry: 1,
+  });
 
   function typeLabel(key: string): string {
     return typeNames[key] || key;
@@ -34,7 +31,15 @@ export default function AdminTopicDetailPage() {
     return emojis[key] || "";
   }
 
-  if (loading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isLoading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isError) return (
+    <div className="text-center py-8">
+      <p className="text-red-500 mb-4">{error instanceof Error ? error.message : 'Ошибка загрузки'}</p>
+      <button onClick={() => refetch()} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+        Попробовать снова
+      </button>
+    </div>
+  );
   if (!data) return <p className="text-red-500">Тема не найдена</p>;
 
   const decodedName = decodeURIComponent(name || "");

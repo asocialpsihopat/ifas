@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ChunkItem } from '../types/feedback';
-import { getChunkHighlightColor, getChunkTypeInfo } from '../utils/chunk';
+import { getChunkHighlightColor } from '../utils/colors';
+import { getChunkTypeInfo } from '../utils/chunk';
 
 interface ChunkSegment {
   text: string;

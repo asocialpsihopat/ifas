@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { getQuestion } from "../../api/adminClient";
 import { useAppConfig, useChunkBadgeStyle } from "../../hooks/useAppConfig";
 
@@ -8,20 +9,24 @@ export default function AdminQuestionDetailPage() {
   const getBadgeStyle = useChunkBadgeStyle();
   const typeNames = config?.chunk_type_names || {};
   const { id } = useParams<{ id: string }>();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<string | undefined>();
 
-  useEffect(() => {
-    if (!id) return;
-    setLoading(true);
-    getQuestion(Number(id), { type: typeFilter })
-      .then(setData)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [id, typeFilter]);
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-question-detail', id, typeFilter],
+    queryFn: () => getQuestion(Number(id), { type: typeFilter }),
+    enabled: !!id,
+    retry: 1,
+  });
 
-  if (loading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isLoading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isError) return (
+    <div className="text-center py-8">
+      <p className="text-red-500 mb-4">{error instanceof Error ? error.message : 'Ошибка загрузки'}</p>
+      <button onClick={() => refetch()} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+        Попробовать снова
+      </button>
+    </div>
+  );
   if (!data) return <p className="text-red-500">Вопрос не найден</p>;
 
   const { question, chunks, chunk_counts, has_embedding } = data;

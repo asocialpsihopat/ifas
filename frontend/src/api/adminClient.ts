@@ -1,7 +1,24 @@
+import type {
+  LoginResponse,
+  FeedbackListResponse,
+  FeedbackDetailResponse,
+  BatchesListResponse,
+  BatchDetailItem,
+  StatsResponse,
+  TopicsListResponse,
+  TopicDetailResponse,
+  QuestionsListResponse,
+  CreateQuestionResponse,
+  QuestionDetailResponse,
+  ActionResponse,
+  UploadResponse,
+  MetricsSnapshot,
+} from './adminTypes';
+
 const ADMIN_BASE = '/api/admin';
 
 interface FetchOptions extends RequestInit {
-  params?: Record<string, any>;
+  params?: Record<string, unknown>;
 }
 
 function getToken(): string | null {
@@ -27,7 +44,7 @@ async function adminFetch<T>(endpoint: string, options: FetchOptions = {}): Prom
     Object.entries(options.params).forEach(([key, value]) => {
       if (value !== undefined && value !== null && value !== '') {
         if (Array.isArray(value)) {
-          value.forEach((v: any) => url.searchParams.append(key, String(v)));
+          value.forEach((v) => url.searchParams.append(key, String(v)));
         } else {
           url.searchParams.append(key, String(value));
         }
@@ -71,106 +88,87 @@ async function adminFetch<T>(endpoint: string, options: FetchOptions = {}): Prom
 }
 
 // Auth
-export async function login(password: string): Promise<{ access_token: string }> {
-  const data = await adminFetch<{ access_token: string }>('/login', {
+export async function login(password: string): Promise<LoginResponse> {
+  return adminFetch<LoginResponse>('/login', {
     method: 'POST',
     body: JSON.stringify({ password }),
   });
-  return data;
 }
 
 // Feedbacks
-export async function getFeedbacks(params?: Record<string, any>) {
-  return adminFetch<any>('/feedbacks', { params });
+export async function getFeedbacks(params?: { year?: number; page?: number; sort?: string; order?: string }): Promise<FeedbackListResponse> {
+  return adminFetch<FeedbackListResponse>('/feedbacks', { params });
 }
 
-export async function getFeedback(id: number) {
-  return adminFetch<any>(`/feedbacks/${id}`);
+export async function getFeedback(id: number): Promise<FeedbackDetailResponse> {
+  return adminFetch<FeedbackDetailResponse>(`/feedbacks/${id}`);
 }
 
-export async function deleteFeedback(id: number) {
-  return adminFetch<any>(`/feedbacks/${id}/delete`, { method: 'POST' });
+export async function deleteFeedback(id: number): Promise<ActionResponse> {
+  return adminFetch<ActionResponse>(`/feedbacks/${id}/delete`, { method: 'POST' });
 }
 
-export async function rechunkFeedback(id: number) {
-  return adminFetch<any>(`/feedbacks/${id}/rechunk`, { method: 'POST' });
+export async function rechunkFeedback(id: number): Promise<ActionResponse> {
+  return adminFetch<ActionResponse>(`/feedbacks/${id}/rechunk`, { method: 'POST' });
 }
 
-export async function retryStage2(id: number) {
-  return adminFetch<any>(`/feedbacks/${id}/retry-stage2`, { method: 'POST' });
+export async function retryStage2(id: number): Promise<ActionResponse> {
+  return adminFetch<ActionResponse>(`/feedbacks/${id}/retry-stage2`, { method: 'POST' });
 }
 
 // Chunks
-export async function regenerateChunkEmbedding(id: number) {
-  return adminFetch<any>(`/chunks/${id}/regenerate-embedding`, { method: 'POST' });
+export async function regenerateChunkEmbedding(id: number): Promise<ActionResponse> {
+  return adminFetch<ActionResponse>(`/chunks/${id}/regenerate-embedding`, { method: 'POST' });
 }
 
 // Batches
-export async function getBatches(params?: Record<string, any>) {
-  return adminFetch<any>('/batches', { params });
+export async function getBatches(params?: { year?: number }): Promise<BatchesListResponse> {
+  return adminFetch<BatchesListResponse>('/batches', { params });
 }
 
-export async function getBatch(id: number) {
-  return adminFetch<any>(`/batches/${id}`);
+export async function getBatch(id: number): Promise<BatchDetailItem> {
+  return adminFetch<BatchDetailItem>(`/batches/${id}`);
 }
 
 // Stats
-export async function getStats(params?: Record<string, any>) {
-  return adminFetch<any>('/stats', { params });
+export async function getStats(params?: { year?: number }): Promise<StatsResponse> {
+  return adminFetch<StatsResponse>('/stats', { params });
 }
 
 // Topics
-export async function getTopics(params?: Record<string, any>) {
-  return adminFetch<any>('/topics', { params });
+export async function getTopics(params?: { type?: string; page?: number; sort?: string; order?: string }): Promise<TopicsListResponse> {
+  return adminFetch<TopicsListResponse>('/topics', { params });
 }
 
-export async function getTopic(name: string, params?: Record<string, any>) {
-  return adminFetch<any>(`/topics/${encodeURIComponent(name)}`, { params });
+export async function getTopic(name: string, params?: { type?: string; page?: number }): Promise<TopicDetailResponse> {
+  return adminFetch<TopicDetailResponse>(`/topics/${encodeURIComponent(name)}`, { params });
 }
 
 // Questions
-export async function getQuestions() {
-  return adminFetch<any>('/questions');
+export async function getQuestions(): Promise<QuestionsListResponse> {
+  return adminFetch<QuestionsListResponse>('/questions');
 }
 
-export async function createQuestion(text: string) {
-  return adminFetch<any>('/questions', {
+export async function createQuestion(text: string): Promise<CreateQuestionResponse> {
+  return adminFetch<CreateQuestionResponse>('/questions', {
     method: 'POST',
     body: JSON.stringify({ text }),
   });
 }
 
-export async function getQuestion(id: number, params?: Record<string, any>) {
-  return adminFetch<any>(`/questions/${id}`, { params });
+export async function getQuestion(id: number, params?: { type?: string }): Promise<QuestionDetailResponse> {
+  return adminFetch<QuestionDetailResponse>(`/questions/${id}`, { params });
 }
 
 // Upload
-export async function uploadCsv(file: File, year: number) {
+export async function uploadCsv(file: File, year: number): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('year', String(year));
-
-  const token = getToken();
-  const response = await fetch(`${ADMIN_BASE}/upload`, {
-    method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: formData,
-  });
-
-  if (response.status === 401) {
-    clearToken();
-    window.location.href = '/admin/login';
-    throw new Error('Unauthorized');
-  }
-
-  if (!response.ok) {
-    throw new Error(`Upload failed: ${response.status}`);
-  }
-
-  return response.json();
+  return adminFetch<UploadResponse>('/upload', { method: 'POST', body: formData });
 }
 
 // Metrics
-export async function getAdminMetrics() {
-  return adminFetch<any>('/metrics');
+export async function getAdminMetrics(): Promise<MetricsSnapshot> {
+  return adminFetch<MetricsSnapshot>('/metrics');
 }

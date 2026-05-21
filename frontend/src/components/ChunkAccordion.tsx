@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ChunkItem } from '../types/feedback';
-import { getChunkTypeInfo, getChunkColor } from '../utils/chunk';
+import { getChunkTypeInfo } from '../utils/chunk';
+import { getChunkColor } from '../utils/colors';
 
 export default function ChunkAccordion({ chunks }: { chunks: ChunkItem[] }) {
   const [open, setOpen] = useState(false);

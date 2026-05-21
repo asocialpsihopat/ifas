@@ -1,21 +1,24 @@
-import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { getBatches } from "../../api/adminClient";
 import { BATCH_STATUS_COLORS } from "../../config/statusColors";
 
 export default function AdminBatchesPage() {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-batches'],
+    queryFn: () => getBatches(),
+    retry: 1,
+  });
 
-  useEffect(() => {
-    setLoading(true);
-    getBatches()
-      .then(setData)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isLoading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isError) return (
+    <div className="text-center py-8">
+      <p className="text-red-500 mb-4">{error instanceof Error ? error.message : 'Ошибка загрузки'}</p>
+      <button onClick={() => refetch()} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+        Попробовать снова
+      </button>
+    </div>
+  );
   if (!data) return <p className="text-red-500">Ошибка загрузки</p>;
 
   const { items: batches, total, summary } = data;

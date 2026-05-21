@@ -6,7 +6,7 @@ import { getFeedbackDetail } from '../api/feedbacks';
 import { useAppConfig } from '../hooks/useAppConfig';
 import type { ChunkSearchItem } from '../types/search';
 import type { FeedbackDetailResponse } from '../types/feedback';
-import { computeSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
+import { computeSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/colors';
 import Pagination from '../components/Pagination';
 import { SentimentRangeSlider } from '../components/SentimentRangeSlider';
 

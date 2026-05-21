@@ -4,7 +4,7 @@ import type { FeedbackItem } from '../types/feedback';
 import { useAppConfig } from '../hooks/useAppConfig';
 import { useFeedbackCollapse } from '../contexts/FeedbackCollapseContext';
 import { getChunkTypeInfo } from '../utils/chunk';
-import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
+import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/colors';
 
 interface FeedbackCardProps {
   feedback: FeedbackItem;
@@ -55,7 +55,7 @@ export default function FeedbackCard({ feedback, selectedTypes }: FeedbackCardPr
     <div className="border rounded-lg bg-white shadow-sm hover:shadow-md transition-shadow p-4">
       {/* Top row — всегда видна */}
       <div className="flex items-center gap-2 text-sm text-gray-500 flex-wrap">
-        <button onClick={() => toggleFeedback(feedback.id)} className="text-xs text-gray-400 hover:text-gray-600 transition">
+        <button onClick={() => toggleFeedback(feedback.id)} className="text-xs text-gray-400 hover:text-gray-600 transition" aria-label={isCollapsed ? 'Развернуть' : 'Свернуть'}>
           {isCollapsed ? '▶' : '▼'}
         </button>
         <Link to={`/feedback/${feedback.id}`} className="text-blue-600 hover:underline font-medium">ID: {feedback.id}</Link>

@@ -1,7 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { getTopics } from "../../api/adminClient";
 import { useAppConfig, useChunkBadgeStyle } from "../../hooks/useAppConfig";
+import SortableHeader from "../../components/SortableHeader";
+import AdminPagination from "../../components/AdminPagination";
 
 const TYPE_KEYS = ["praise", "problem", "proposal", "solution", "personal"];
 
@@ -11,20 +14,17 @@ export default function AdminTopicsPage() {
   const emojis = config?.chunk_type_emojis || {};
   const typeNames = config?.chunk_type_names || {};
 
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [type, setType] = useState<string | undefined>();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState("count");
   const [order, setOrder] = useState("desc");
 
-  useEffect(() => {
-    setLoading(true);
-    getTopics({ type, page, sort, order })
-      .then(setData)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [type, page, sort, order]);
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-topics', type, page, sort, order],
+    queryFn: () => getTopics({ type, page, sort, order }),
+    placeholderData: (prev) => prev,
+    retry: 1,
+  });
 
   const toggleSort = (field: string) => {
     if (sort === field) {
@@ -32,24 +32,9 @@ export default function AdminTopicsPage() {
     } else {
       setSort(field);
       setOrder("desc");
+      setPage(1);
     }
   };
-
-  const SortIcon = ({ field }: { field: string }) => {
-    if (sort !== field) return <span className="text-gray-300 ml-1">↕</span>;
-    return (
-      <span className="text-blue-600 ml-1">{order === "asc" ? "↑" : "↓"}</span>
-    );
-  };
-
-  const SortableHeader = ({ field, children }: { field: string; children: React.ReactNode }) => (
-    <th
-      className="text-right py-2 px-3 cursor-pointer select-none whitespace-nowrap"
-      onClick={() => toggleSort(field)}
-    >
-      {children} <SortIcon field={field} />
-    </th>
-  );
 
   function typeLabel(key: string): string {
     return typeNames[key] || key;
@@ -59,7 +44,15 @@ export default function AdminTopicsPage() {
     return emojis[key] || "";
   }
 
-  if (loading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isLoading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isError) return (
+    <div className="text-center py-8">
+      <p className="text-red-500 mb-4">{error instanceof Error ? error.message : 'Ошибка загрузки'}</p>
+      <button onClick={() => refetch()} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+        Попробовать снова
+      </button>
+    </div>
+  );
 
   const topics = type ? data?.filtered_topics || [] : data?.topics || [];
   const pagination = type ? data?.filtered_pagination : data?.pagination;
@@ -88,7 +81,7 @@ export default function AdminTopicsPage() {
             {t === "all" ? "Все" : `${typeEmoji(t)} ${typeLabel(t)}`}
             {totals && t !== "all" && (
               <span className="ml-1 text-xs text-gray-400">
-                ({totals[t] || 0})
+                ({(totals as unknown as Record<string, number>)[t] || 0})
               </span>
             )}
           </button>
@@ -99,11 +92,11 @@ export default function AdminTopicsPage() {
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="border-b bg-gray-50">
-              <SortableHeader field="topic">Тема</SortableHeader>
-              <SortableHeader field="count">Всего</SortableHeader>
-              <SortableHeader field="median_sentiment">Медиана</SortableHeader>
+              <SortableHeader field="topic" currentSort={sort} currentOrder={order} onToggle={toggleSort}>Тема</SortableHeader>
+              <SortableHeader field="count" currentSort={sort} currentOrder={order} onToggle={toggleSort}>Всего</SortableHeader>
+              <SortableHeader field="median_sentiment" currentSort={sort} currentOrder={order} onToggle={toggleSort}>Медиана</SortableHeader>
               {visibleTypeKeys.map((k) => (
-                <SortableHeader key={k} field={k}>
+                <SortableHeader key={k} field={k} currentSort={sort} currentOrder={order} onToggle={toggleSort}>
                   {typeEmoji(k)} {typeLabel(k)}
                 </SortableHeader>
               ))}
@@ -167,29 +160,7 @@ export default function AdminTopicsPage() {
         </table>
       </div>
 
-      {pagination && pagination.total_pages > 1 && (
-        <div className="flex items-center justify-center gap-2 mt-4">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page <= 1}
-            className="px-3 py-1 border rounded text-sm disabled:opacity-50"
-          >
-            ← Назад
-          </button>
-          <span className="text-sm text-gray-600">
-            {page} / {pagination.total_pages}
-          </span>
-          <button
-            onClick={() =>
-              setPage((p) => Math.min(pagination.total_pages, p + 1))
-            }
-            disabled={page >= pagination.total_pages}
-            className="px-3 py-1 border rounded text-sm disabled:opacity-50"
-          >
-            Вперед →
-          </button>
-        </div>
-      )}
+      {pagination && <AdminPagination page={page} totalPages={pagination.total_pages} onPageChange={setPage} />}
     </div>
   );
 }

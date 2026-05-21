@@ -1,30 +1,28 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { getFeedbacks } from "../../api/adminClient";
 import { useChunkBadgeStyle } from "../../hooks/useAppConfig";
 import { STAGE_EMOJIS } from "../../config/statusColors";
+import SortableHeader from "../../components/SortableHeader";
+import AdminPagination from "../../components/AdminPagination";
 
 export default function AdminFeedbacksPage() {
   const getBadgeStyle = useChunkBadgeStyle();
-  const [feedbacks, setFeedbacks] = useState<any[]>([]);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [total, setTotal] = useState(0);
   const [sort, setSort] = useState("id");
   const [order, setOrder] = useState("asc");
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    setLoading(true);
-    getFeedbacks({ page, sort, order })
-      .then((data) => {
-        setFeedbacks(data.items || []);
-        setTotal(data.pagination?.total || 0);
-        setTotalPages(data.pagination?.total_pages || 1);
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [page, sort, order]);
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-feedbacks', page, sort, order],
+    queryFn: () => getFeedbacks({ page, sort, order }),
+    placeholderData: (prev) => prev,
+    retry: 1,
+  });
+
+  const feedbacks = data?.items || [];
+  const total = data?.pagination?.total || 0;
+  const totalPages = data?.pagination?.total_pages || 1;
 
   const toggleSort = (field: string) => {
     if (sort === field) {
@@ -32,32 +30,24 @@ export default function AdminFeedbacksPage() {
     } else {
       setSort(field);
       setOrder("asc");
+      setPage(1);
     }
   };
-
-  const SortIcon = ({ field }: { field: string }) => {
-    if (sort !== field) return <span className="text-gray-300 ml-1">↕</span>;
-    return (
-      <span className="text-blue-600 ml-1">{order === "asc" ? "↑" : "↓"}</span>
-    );
-  };
-
-  const SortableHeader = ({ field, children }: { field: string; children: React.ReactNode }) => (
-    <th
-      className="text-left py-2 px-3 cursor-pointer select-none whitespace-nowrap"
-      onClick={() => toggleSort(field)}
-    >
-      {children} <SortIcon field={field} />
-    </th>
-  );
 
   return (
     <div>
       <h1 className="text-2xl font-bold mb-4">Отзывы</h1>
       <p className="text-sm text-gray-500 mb-4">Всего: {total}</p>
 
-      {loading ? (
+      {isLoading ? (
         <p className="text-gray-500">Загрузка...</p>
+      ) : isError ? (
+        <div className="text-center py-8">
+          <p className="text-red-500 mb-4">{error instanceof Error ? error.message : 'Ошибка загрузки'}</p>
+          <button onClick={() => refetch()} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+            Попробовать снова
+          </button>
+        </div>
       ) : (
         <>
           <div className="overflow-x-auto">
@@ -65,13 +55,13 @@ export default function AdminFeedbacksPage() {
               <thead>
                 <tr className="border-b bg-gray-50">
                   <th className="text-left py-2 px-3">✅</th>
-                  <SortableHeader field="id">ID</SortableHeader>
+                  <SortableHeader field="id" currentSort={sort} currentOrder={order} onToggle={toggleSort}>ID</SortableHeader>
                   <th className="text-left py-2 px-3">📊</th>
                   <th className="text-left py-2 px-3">📝</th>
                   <th className="text-left py-2 px-3">Статус</th>
-                  <SortableHeader field="chunks_count">Чанков</SortableHeader>
-                  <SortableHeader field="response_length">Символов</SortableHeader>
-                  <SortableHeader field="answered_at">Дата ответа</SortableHeader>
+                  <SortableHeader field="chunks_count" currentSort={sort} currentOrder={order} onToggle={toggleSort}>Чанков</SortableHeader>
+                  <SortableHeader field="response_length" currentSort={sort} currentOrder={order} onToggle={toggleSort}>Символов</SortableHeader>
+                  <SortableHeader field="answered_at" currentSort={sort} currentOrder={order} onToggle={toggleSort}>Дата ответа</SortableHeader>
                   <th className="text-left py-2 px-3">Батч</th>
                   <th className="text-left py-2 px-3 whitespace-nowrap">Заголовок</th>
                   <th className="text-left py-2 px-3">Темы</th>
@@ -193,27 +183,7 @@ export default function AdminFeedbacksPage() {
             </table>
           </div>
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-4">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page <= 1}
-                className="px-3 py-1 border rounded text-sm disabled:opacity-50"
-              >
-                ← Назад
-              </button>
-              <span className="text-sm text-gray-600">
-                {page} / {totalPages}
-              </span>
-              <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages}
-                className="px-3 py-1 border rounded text-sm disabled:opacity-50"
-              >
-                Вперед →
-              </button>
-            </div>
-          )}
+          <AdminPagination page={page} totalPages={totalPages} onPageChange={setPage} />
         </>
       )}
     </div>

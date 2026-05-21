@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getConfig } from '../api/feedbacks';
 import type { ConfigResponse } from '../types/feedback';
-import { getChunkBadgeColor } from '../utils/chunkColors';
+import { getChunkBadgeColor } from '../utils/colors';
 
 const FALLBACK: ConfigResponse = {
   sentiment: {

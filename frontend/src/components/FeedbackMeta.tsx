@@ -1,7 +1,7 @@
 import type { FeedbackDetailResponse } from '../types/feedback';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
+import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/colors';
 
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';

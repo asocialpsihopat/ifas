@@ -1,24 +1,27 @@
-import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { getBatch } from "../../api/adminClient";
 
 export default function AdminBatchDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [batch, setBatch] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { data: batch, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-batch', id],
+    queryFn: () => getBatch(Number(id)),
+    enabled: !!id,
+    retry: 1,
+  });
 
-  useEffect(() => {
-    if (!id) return;
-    setLoading(true);
-    getBatch(Number(id))
-      .then(setBatch)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [id]);
-
-  if (loading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isLoading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isError) return (
+    <div className="text-center py-8">
+      <p className="text-red-500 mb-4">{error instanceof Error ? error.message : 'Ошибка загрузки'}</p>
+      <button onClick={() => refetch()} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+        Попробовать снова
+      </button>
+    </div>
+  );
   if (!batch) return <p className="text-red-500">Батч не найден</p>;
 
   const chunkTypeNames = batch.chunk_type_names || {};

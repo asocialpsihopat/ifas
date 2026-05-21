@@ -28,7 +28,7 @@ export default function AdminLayout() {
     <div className="min-h-screen bg-gray-50 flex flex-col md:flex-row">
       {/* Mobile top bar */}
       <div className="md:hidden flex items-center justify-between px-4 py-3 bg-gray-900 text-white">
-        <button onClick={() => setSidebarOpen(true)} className="text-xl p-1">☰</button>
+        <button onClick={() => setSidebarOpen(true)} className="text-xl p-1" aria-label="Открыть меню">☰</button>
         <h1 className="text-lg font-bold">Insomnia Admin</h1>
         <div className="w-8" />
       </div>
@@ -56,7 +56,7 @@ export default function AdminLayout() {
         </div>
         <div className="md:hidden flex items-center justify-between p-4 border-b border-gray-700">
           <h1 className="text-lg font-bold">Insomnia Admin</h1>
-          <button onClick={closeSidebar} className="text-xl text-gray-300 hover:text-white">✕</button>
+          <button onClick={closeSidebar} className="text-xl text-gray-300 hover:text-white" aria-label="Закрыть меню">✕</button>
         </div>
         <nav className="flex-1 p-2 space-y-1">
           {navItems.map((item) => (

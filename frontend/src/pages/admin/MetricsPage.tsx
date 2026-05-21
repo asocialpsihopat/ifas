@@ -1,21 +1,5 @@
-import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { getAdminMetrics } from "../../api/adminClient";
-
-interface Metrics {
-  feedbacks_processed: number;
-  chunks_created: number;
-  topics_total: number;
-  avg_chunks_per_feedback: number;
-  llm_requests: number;
-  llm_cost_total: number;
-  llm_tokens_prompt: number;
-  llm_tokens_completion: number;
-  llm_tokens_reasoning: number;
-  errors_total: number;
-  database_errors: number;
-  celery_queue_length: number;
-  batch_buffer_size: number;
-}
 
 interface MetricCard {
   key: string;
@@ -68,25 +52,22 @@ const metricCards: MetricCard[] = [
 ];
 
 export default function AdminMetricsPage() {
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data: metrics, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-metrics'],
+    queryFn: () => getAdminMetrics(),
+    refetchInterval: 10000,
+    retry: 1,
+  });
 
-  useEffect(() => {
-    setLoading(true);
-    getAdminMetrics()
-      .then(setMetrics)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-
-    const interval = setInterval(() => {
-      getAdminMetrics()
-        .then(setMetrics)
-        .catch(() => {});
-    }, 10000);
-    return () => clearInterval(interval);
-  }, []);
-
-  if (loading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isLoading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isError) return (
+    <div className="text-center py-8">
+      <p className="text-red-500 mb-4">{error instanceof Error ? error.message : 'Ошибка загрузки'}</p>
+      <button onClick={() => refetch()} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+        Попробовать снова
+      </button>
+    </div>
+  );
 
   return (
     <div>

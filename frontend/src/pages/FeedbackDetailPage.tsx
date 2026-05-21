@@ -8,7 +8,7 @@ import ChunkHighlighter from '../components/ChunkHighlighter';
 import ChunkAccordion from '../components/ChunkAccordion';
 import { getChunkTypeInfo } from '../utils/chunk';
 import { useEffect, useState } from 'react';
-import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/sentiment';
+import { getSentimentBadgeStyle, type SentimentBadgeStyle } from '../utils/colors';
 
 function AnswerSection({ answer, chunks, typeNames }: { answer: AnswerItem; chunks: any[]; typeNames: Record<string, string> }) {
   const navigate = useNavigate();

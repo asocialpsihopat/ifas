@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { ChunkWithAnswer } from '../types/topics';
-import { computeSentimentBadgeStyle } from '../utils/sentiment';
+import { computeSentimentBadgeStyle } from '../utils/colors';
 
 interface ChunkCardProps {
   chunk: ChunkWithAnswer;

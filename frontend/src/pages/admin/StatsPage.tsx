@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { getStats } from "../../api/adminClient";
 
 function renderStatsTable(summary: any, title: string) {
@@ -101,18 +101,21 @@ function formatNum(val: number, div?: number): string {
 }
 
 export default function AdminStatsPage() {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-stats'],
+    queryFn: () => getStats(),
+    retry: 1,
+  });
 
-  useEffect(() => {
-    setLoading(true);
-    getStats()
-      .then(setData)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isLoading) return <p className="text-gray-500">Загрузка...</p>;
+  if (isError) return (
+    <div className="text-center py-8">
+      <p className="text-red-500 mb-4">{error instanceof Error ? error.message : 'Ошибка загрузки'}</p>
+      <button onClick={() => refetch()} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+        Попробовать снова
+      </button>
+    </div>
+  );
   if (!data) return <p className="text-red-500">Ошибка загрузки</p>;
 
   return (
