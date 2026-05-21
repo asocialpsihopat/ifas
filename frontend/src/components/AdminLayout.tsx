@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { clearToken } from "../api/adminClient";
 
@@ -13,7 +14,10 @@ const navItems = [
 ];
 
 export default function AdminLayout() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
+
+  const closeSidebar = () => setSidebarOpen(false);
 
   const handleLogout = () => {
     clearToken();
@@ -21,11 +25,38 @@ export default function AdminLayout() {
   };
 
   return (
-    <div className="min-h-screen flex bg-gray-50">
+    <div className="min-h-screen bg-gray-50 flex flex-col md:flex-row">
+      {/* Mobile top bar */}
+      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-gray-900 text-white">
+        <button onClick={() => setSidebarOpen(true)} className="text-xl p-1">☰</button>
+        <h1 className="text-lg font-bold">Insomnia Admin</h1>
+        <div className="w-8" />
+      </div>
+
+      {/* Backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-20 md:hidden"
+          onClick={closeSidebar}
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="w-64 bg-gray-900 text-white flex flex-col shrink-0">
-        <div className="p-4 border-b border-gray-700">
+      <aside
+        className={`
+          w-64 bg-gray-900 text-white flex flex-col shrink-0
+          fixed md:relative z-30 inset-y-0 left-0
+          transition-transform duration-200 ease-in-out
+          ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
+          md:translate-x-0 md:min-h-screen
+        `}
+      >
+        <div className="hidden md:block p-4 border-b border-gray-700">
           <h1 className="text-lg font-bold">Insomnia Admin</h1>
+        </div>
+        <div className="md:hidden flex items-center justify-between p-4 border-b border-gray-700">
+          <h1 className="text-lg font-bold">Insomnia Admin</h1>
+          <button onClick={closeSidebar} className="text-xl text-gray-300 hover:text-white">✕</button>
         </div>
         <nav className="flex-1 p-2 space-y-1">
           {navItems.map((item) => (
@@ -33,6 +64,7 @@ export default function AdminLayout() {
               key={item.to}
               to={item.to}
               end={item.end}
+              onClick={closeSidebar}
               className={({ isActive }) =>
                 `block px-3 py-2 rounded text-sm transition-colors ${
                   isActive
@@ -56,10 +88,8 @@ export default function AdminLayout() {
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 overflow-auto">
-        <div className="max-w-7xl mx-auto px-6 py-6">
-          <Outlet />
-        </div>
+      <main className="flex-1 min-w-0 overflow-auto p-4 md:p-6">
+        <Outlet />
       </main>
     </div>
   );
