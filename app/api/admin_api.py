@@ -315,7 +315,7 @@ async def get_feedback(
         chunk_topics_map: dict[int, list[str]] = {}
         for chunk in chunks:
             topic_names = await chunk_topic_repo.get_by_chunk_id(chunk.id)
-            chunk_topics_map[chunk.id] = [t.display_name for t in topic_names]
+            chunk_topics_map[chunk.id] = topic_names
 
     app_settings = get_app_settings()
     questions_map = app_settings.csv.get("questions", {})
@@ -365,7 +365,7 @@ async def get_feedback(
                 chunk_text=c.text,
                 sentiment=c.sentiment,
                 embedding_status="✅" if c.embedding is not None else "❌",
-                reasoning_text=c.reasoning_text,
+                reasoning_text=None,
                 topics=chunk_topics_map.get(c.id, []),
             )
             for c in chunks
@@ -547,7 +547,7 @@ async def batch_detail(
                     chunk_type=c.chunk_type,
                     chunk_text=c.text,
                     sentiment=c.sentiment,
-                    reasoning_text=c.reasoning_text,
+                    reasoning_text=None,
                 )
                 for c in chunks
             ]
@@ -665,7 +665,9 @@ async def list_topics(
         return TopicListItem(
             topic=t["topic"],
             count=t.get("total") or t.get("count", 0),
-            median_sentiment=t.get("total_median_sentiment") if "total_median_sentiment" in t else t.get("median_sentiment"),
+            median_sentiment=t.get("total_median_sentiment")
+            if "total_median_sentiment" in t
+            else t.get("median_sentiment"),
             praise=t.get("praise", 0),
             problem=t.get("problem", 0),
             proposal=t.get("proposal", 0),
@@ -723,21 +725,27 @@ async def topic_detail(
         )
 
     app_settings = get_app_settings()
+    chunks_data = topic_data.get("chunks", [])
 
     return {
         "topic_name": topic_name,
         "current_type": type,
         "chunks": [
             ChunkItem(
-                id=c.id,
-                feedback_id=c.feedback_id,
-                chunk_type=c.chunk_type,
-                chunk_text=c.text,
-                sentiment=c.sentiment,
+                id=c["id"],
+                feedback_id=c["feedback_id"],
+                chunk_type=c["chunk_type"],
+                chunk_text=c["text"],
+                sentiment=c["sentiment"],
             )
-            for c in topic_data
+            for c in chunks_data
         ],
-        "total": len(topic_data),
+        "total": topic_data["total_count"],
+        "unique_feedbacks": topic_data["unique_feedbacks"],
+        "avg_sentiment": topic_data.get("avg_sentiment"),
+        "min_sentiment": topic_data.get("min_sentiment"),
+        "max_sentiment": topic_data.get("max_sentiment"),
+        "counts_by_type": topic_data.get("counts_by_type", {}),
         "emojis": app_settings.emojis,
         "chunk_type_names": app_settings.chunk_type_names,
     }

@@ -473,9 +473,13 @@ class ChunkRepository:
         if not chunk_ids:
             return []
         try:
-            stmt = select(Chunk).options(
-                joinedload(Chunk.feedback),
-            ).where(Chunk.id.in_(chunk_ids))
+            stmt = (
+                select(Chunk)
+                .options(
+                    joinedload(Chunk.feedback),
+                )
+                .where(Chunk.id.in_(chunk_ids))
+            )
             result = await self.session.execute(stmt)
             return list(result.scalars().unique().all())
         except Exception as e:
@@ -673,10 +677,7 @@ class ChunkRepository:
             cosine_dist = Chunk.embedding.cosine_distance(embedding)
             similarity = 1.0 - cosine_dist
 
-            query = (
-                select(Chunk, similarity.label("similarity"))
-                .where(Chunk.embedding.isnot(None))
-            )
+            query = select(Chunk, similarity.label("similarity")).where(Chunk.embedding.isnot(None))
 
             if chunk_types:
                 query = query.where(Chunk.chunk_type.in_(chunk_types))
@@ -686,7 +687,10 @@ class ChunkRepository:
                 query = query.where(Chunk.sentiment <= sentiment_max)
             if year is not None:
                 from app.db.models import Feedback
-                query = query.join(Feedback, Chunk.feedback_id == Feedback.id).where(Feedback.year == year)
+
+                query = query.join(Feedback, Chunk.feedback_id == Feedback.id).where(
+                    Feedback.year == year
+                )
 
             query = query.order_by(similarity.desc()).limit(top_k)
 
@@ -1121,6 +1125,8 @@ class FeedbackRepository:
                 stmt = stmt.order_by(sort_func(Feedback.occupation))
             elif sort_by == "chunks_count":
                 stmt = stmt.order_by(sort_func(func.coalesce(chunks_count_stmt.c.chunks_count, 0)))
+            elif sort_by == "response_length":
+                stmt = stmt.order_by(sort_func(Feedback.response_length))
             else:
                 stmt = stmt.order_by(Feedback.id.asc())
 

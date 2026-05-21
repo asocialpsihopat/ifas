@@ -481,20 +481,32 @@ async def test_list_topics_filtered(client, mock_session):
 
 @pytest.mark.asyncio
 async def test_topic_detail(client, mock_session):
-    mock_chunk = MagicMock()
-    mock_chunk.id = 1
-    mock_chunk.feedback_id = 42
-    mock_chunk.chunk_type = "problem"
-    mock_chunk.text = "Плохая еда"
-    mock_chunk.sentiment = -0.5
-    mock_chunk.embedding = None
-    mock_chunk.reasoning_text = None
-
     from app.db.repositories import AnalyticsRepository
+
+    mock_topic_data = {
+        "topic": "еда",
+        "total_count": 1,
+        "total_chunks": 1,
+        "unique_feedbacks": 1,
+        "avg_sentiment": -0.5,
+        "min_sentiment": -0.5,
+        "max_sentiment": -0.5,
+        "counts_by_type": {"praise": 0, "problem": 1, "proposal": 0, "solution": 0, "personal": 0},
+        "chunks": [
+            {
+                "id": 1,
+                "feedback_id": 42,
+                "chunk_type": "problem",
+                "text": "Плохая еда",
+                "sentiment": -0.5,
+                "created_at": None,
+            }
+        ],
+    }
 
     with (
         patch.object(
-            AnalyticsRepository, "get_topic_details", AsyncMock(return_value=[mock_chunk])
+            AnalyticsRepository, "get_topic_details", AsyncMock(return_value=mock_topic_data)
         ),
         patch("app.api.admin_api.get_app_settings") as mock_app_settings,
     ):
@@ -505,6 +517,7 @@ async def test_topic_detail(client, mock_session):
     data = resp.json()
     assert data["topic_name"] == "еда"
     assert len(data["chunks"]) == 1
+    assert data["chunks"][0]["chunk_text"] == "Плохая еда"
 
 
 # ─── Questions ─────────────────────────────────────────────────────────────────

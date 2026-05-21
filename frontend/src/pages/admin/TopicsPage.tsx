@@ -12,6 +12,26 @@ const TAB_LABELS: Record<string, string> = {
   personal: "Личное",
 };
 
+function sentimentBg(val: number | null | undefined): string {
+  if (val == null) return "#6b7280";
+  const t = Math.max(-1, Math.min(1, val));
+  const r = t > 0 ? Math.round(34 + (1 - t) * 221) : 239;
+  const g = t > 0 ? Math.round(197 - (1 - t) * 197) : Math.round(68 + (1 + t) * 68);
+  const b = t > 0 ? 94 : Math.round(68 + (1 + t) * 68);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function countBadge(count: number, sentiment: number | null | undefined) {
+  return (
+    <span
+      className="inline-block px-2 py-0.5 rounded text-xs font-medium text-white"
+      style={{ backgroundColor: sentimentBg(sentiment) }}
+    >
+      {count}
+    </span>
+  );
+}
+
 export default function AdminTopicsPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -29,8 +49,9 @@ export default function AdminTopicsPage() {
   }, [type, page, sort, order]);
 
   const toggleSort = (field: string) => {
-    if (sort === field) setOrder(order === "asc" ? "desc" : "asc");
-    else {
+    if (sort === field) {
+      setOrder(order === "asc" ? "desc" : "asc");
+    } else {
       setSort(field);
       setOrder("desc");
     }
@@ -43,6 +64,15 @@ export default function AdminTopicsPage() {
     );
   };
 
+  const SortableHeader = ({ field, children }: { field: string; children: React.ReactNode }) => (
+    <th
+      className="text-right py-2 px-3 cursor-pointer select-none whitespace-nowrap"
+      onClick={() => toggleSort(field)}
+    >
+      {children} <SortIcon field={field} />
+    </th>
+  );
+
   if (loading) return <p className="text-gray-500">Загрузка...</p>;
 
   const topics = type ? data?.filtered_topics || [] : data?.topics || [];
@@ -53,7 +83,6 @@ export default function AdminTopicsPage() {
     <div>
       <h1 className="text-2xl font-bold mb-4">Темы</h1>
 
-      {/* Tabs */}
       <div className="flex flex-wrap gap-1 mb-4 border-b">
         {TABS.map((t) => (
           <button
@@ -82,29 +111,14 @@ export default function AdminTopicsPage() {
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="border-b bg-gray-50">
-              <th
-                className="text-left py-2 px-3 cursor-pointer select-none"
-                onClick={() => toggleSort("topic")}
-              >
-                Тема <SortIcon field="topic" />
-              </th>
-              <th
-                className="text-right py-2 px-3 cursor-pointer select-none"
-                onClick={() => toggleSort("count")}
-              >
-                Всего <SortIcon field="count" />
-              </th>
-              <th
-                className="text-right py-2 px-3 cursor-pointer select-none"
-                onClick={() => toggleSort("median_sentiment")}
-              >
-                Сентимент <SortIcon field="median_sentiment" />
-              </th>
-              <th className="text-right py-2 px-3">Похвала</th>
-              <th className="text-right py-2 px-3">Проблема</th>
-              <th className="text-right py-2 px-3">Предложение</th>
-              <th className="text-right py-2 px-3">Решение</th>
-              <th className="text-right py-2 px-3">Личное</th>
+              <SortableHeader field="topic">Тема</SortableHeader>
+              <SortableHeader field="count">Всего</SortableHeader>
+              <SortableHeader field="median_sentiment">Медиана</SortableHeader>
+              <SortableHeader field="praise">👍 Похвала</SortableHeader>
+              <SortableHeader field="problem">⚠️ Проблема</SortableHeader>
+              <SortableHeader field="proposal">💭 Предложение</SortableHeader>
+              <SortableHeader field="solution">💡 Решение</SortableHeader>
+              <SortableHeader field="personal">👤 Личное</SortableHeader>
             </tr>
           </thead>
           <tbody>
@@ -118,10 +132,8 @@ export default function AdminTopicsPage() {
                     {t.topic}
                   </Link>
                 </td>
-                <td className="text-right py-2 px-3 font-mono">{t.count}</td>
-                <td className="text-right py-2 px-3 font-mono">
-                  {t.median_sentiment?.toFixed(3) ?? "—"}
-                </td>
+                <td className="text-right py-2 px-3">{countBadge(t.count, t.median_sentiment)}</td>
+                <td className="text-right py-2 px-3">{countBadge(t.median_sentiment ?? 0, t.median_sentiment)}</td>
                 <td className="text-right py-2 px-3">{t.praise || "—"}</td>
                 <td className="text-right py-2 px-3">{t.problem || "—"}</td>
                 <td className="text-right py-2 px-3">{t.proposal || "—"}</td>
