@@ -16,7 +16,6 @@ from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
 from app.llm.base import (
     AnswerDetail,
-    ChatMessage,
     ChunkResult,
     FeedbackResult,
     FeedbackSummary,
@@ -114,7 +113,7 @@ def parse_json_from_response(message, content: str | None = None) -> dict | None
                 try:
                     return json_repair.loads(json_match.group())
                 except Exception:
-                    pass
+                    logger.warning("json_repair_failed", text_preview=json_match.group()[:100])
 
     # Стратегия 3: JSON в reasoning
     reasoning = getattr(message, "reasoning", "") or ""

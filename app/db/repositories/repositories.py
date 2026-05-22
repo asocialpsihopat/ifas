@@ -784,7 +784,7 @@ class ChunkRepository:
             result = await self.session.execute(query)
             rows = result.all()
 
-            texts = {chunk_id: text for chunk_id, text in rows}
+            texts = dict(rows)
             logger.debug("texts_batch_loaded", requested=len(chunk_ids), found=len(texts))
             return texts
         except Exception as e:
@@ -1325,7 +1325,7 @@ class FeedbackRepository:
                     .where(
                         and_(
                             FeedbackAnswer.question_type.in_(type),
-                            FeedbackAnswer.answer_text != None,
+                            FeedbackAnswer.answer_text.isnot(None),
                             FeedbackAnswer.answer_text != "",
                         )
                     )

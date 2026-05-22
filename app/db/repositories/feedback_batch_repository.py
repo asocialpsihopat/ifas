@@ -433,8 +433,6 @@ class FeedbackBatchRepository:
                     chars_per_batch_list.append(0)
 
             total_feedbacks = sum(batch.batch_count or 0 for batch in batches)
-            total_chars = sum(chars_per_batch_list)
-
             return BatchSummaryDTO(
                 batches_count=len(batches),
                 total_feedbacks=total_feedbacks,

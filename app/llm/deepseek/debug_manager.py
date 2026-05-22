@@ -12,7 +12,6 @@
 
 import json
 from pathlib import Path
-from typing import Union
 
 from app.core.logging import get_logger
 from app.db.dto import FeedbackInput
@@ -50,7 +49,7 @@ def save_prompt_counter(counter: int) -> None:
 
 async def save_debug_prompt(
     debug_dir: Path,
-    messages: list[Union[dict, ChatMessage]],
+    messages: list[dict | ChatMessage],
     feedbacks: list[FeedbackInput],
     prompt_num: int,
     timestamp: int,

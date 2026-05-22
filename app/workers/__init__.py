@@ -1,6 +1,6 @@
 # Import all submodules to make them accessible via app.workers.submodule
 # Note: celery must be imported before tasks to avoid circular import issues
-from app.workers import celery as _celery
+from app.workers import celery as celery
 from app.workers import tasks as _tasks
 
 # Re-export for convenience

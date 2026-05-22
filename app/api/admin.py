@@ -26,7 +26,6 @@ from app.db.repositories import (
     FeedbackBatchRepository,
     FeedbackRepository,
     QuestionRepository,
-    TopicRepository,
 )
 from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
 from app.services.chunking import EmbeddingService
@@ -432,12 +431,12 @@ async def upload_csv(
         raise HTTPException(status_code=400, detail="Файл должен быть в формате CSV")
 
     # Лимит размера файла: 50 МБ
-    MAX_CSV_SIZE = 50 * 1024 * 1024
+    max_csv_size = 50 * 1024 * 1024
     content = await file.read()
-    if len(content) > MAX_CSV_SIZE:
+    if len(content) > max_csv_size:
         raise HTTPException(
             status_code=413,
-            detail=f"Файл слишком большой. Максимальный размер: {MAX_CSV_SIZE // (1024 * 1024)} МБ",
+            detail=f"Файл слишком большой. Максимальный размер: {max_csv_size // (1024 * 1024)} МБ",
         )
     content_str = content.decode("utf-8")
 
