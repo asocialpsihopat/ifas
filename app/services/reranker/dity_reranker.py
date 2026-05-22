@@ -82,8 +82,8 @@ class DiTyReranker(BaseReranker):
         # Env-driven config: env → settings.yaml → defaults
         # get_app_settings() is mocked in conftest.py; isinstance check
         # protects against MagicMock.get() returning mock values.
-        from app.core.config import get_app_settings
-    
+        from app.core.config import SettingsSection, get_app_settings
+
         rc = get_app_settings().reranker
         if isinstance(rc, dict):
             self.threads = int(
@@ -108,6 +108,11 @@ class DiTyReranker(BaseReranker):
                 "IFAS_RERANKER_GRAPH_OPT_LEVEL",
                 str(rc.get("graph_optimization_level", "all")),
             )
+        elif isinstance(rc, SettingsSection):
+            self.threads = int(os.environ.get("IFAS_RERANKER_THREADS", str(rc.threads)))
+            self.batch_size = int(os.environ.get("IFAS_RERANKER_BATCH_SIZE", str(rc.batch_size)))
+            self.inter_op_threads = int(os.environ.get("IFAS_RERANKER_INTER_OP_THREADS", str(rc.inter_op_threads)))
+            raw_opt_level = os.environ.get("IFAS_RERANKER_GRAPH_OPT_LEVEL", str(rc.graph_optimization_level))
         else:
             self.threads = int(os.environ.get("IFAS_RERANKER_THREADS", "2"))
             self.batch_size = int(os.environ.get("IFAS_RERANKER_BATCH_SIZE", "32"))

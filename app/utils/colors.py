@@ -20,7 +20,8 @@ def _load_colors() -> dict[str, Any]:
     if config_path.exists():
         with open(config_path) as f:
             config: dict[str, Any] = yaml.safe_load(f) or {}
-            return config.get("colors", {}).get("chunks", {})  # type: ignore[no-any-return]  # TODO: типизировать colors через TypedDict
+            result: dict[str, Any] = config.get("colors", {}).get("chunks", {})
+            return result
     return {}
 
 

@@ -47,7 +47,7 @@ def _get_display_timezone() -> tzinfo:
     """Возвращает timezone для отображения из конфига."""
     from app.core.config import get_app_settings
 
-    tz_name = get_app_settings().app.get("display_timezone", "UTC")
+    tz_name = get_app_settings().app.display_timezone
     try:
         return ZoneInfo(tz_name)
     except Exception:
@@ -276,7 +276,7 @@ async def view_feedback(
             "title": f"Отзыв #{feedback_id}",
             "emojis": get_app_settings().emojis,
             "chunk_type_names": get_app_settings().chunk_type_names,
-            "questions_map": get_app_settings().csv.get("questions", {}),
+            "questions_map": get_app_settings().csv.questions,
         },
     )
 
@@ -416,7 +416,7 @@ async def upload_page(request: Request, authenticated: bool = Depends(verify_cre
             "request": request,
             "title": "Загрузка CSV",
             "current_year": get_current_year(),
-            "questions": get_app_settings().csv.get("questions", {}),
+            "questions": get_app_settings().csv.questions,
         },
     )
 

@@ -40,7 +40,7 @@ _SEARCH_CACHE_TTL = 300  # 5 минут
 
 def _get_rrf_k() -> int:
     """Получает параметр k для RRF из конфига."""
-    return get_app_settings().embedding.get("rrf_k", 60)
+    return get_app_settings().embedding.rrf_k
 
 
 @dataclass
@@ -88,7 +88,7 @@ class SearchService:
 
     def _get_mmr_config(self) -> dict:
         """Получает конфигурацию MMR из настроек."""
-        return get_app_settings().reranker.get("mmr", {})
+        return get_app_settings().reranker.mmr
 
     async def _apply_length_bonus(
         self,
@@ -363,7 +363,7 @@ class SearchService:
         cutoff_index = None
         if final_results:
             scores = [score for _, score in final_results]
-            knee_config = get_app_settings().reranker.get("knee", {})
+            knee_config = get_app_settings().reranker.knee
             sensitivity = knee_config.get("sensitivity", 0.5)
             early_bias = knee_config.get("early_bias", 0.3)
             cutoff_index = find_knee_point(scores, sensitivity=sensitivity, early_bias=early_bias)

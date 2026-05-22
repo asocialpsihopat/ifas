@@ -146,7 +146,7 @@ class TestCreateTokenBatches:
         feedbacks = [(1, 100)]
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
         mock_settings.max_batch_tokens = 12000
         mock_settings.reserve_tokens_for_response = 4000
 
@@ -163,7 +163,7 @@ class TestCreateTokenBatches:
         feedbacks = [(1, 100), (2, 200), (3, 300), (4, 400)]
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
         mock_settings.max_batch_tokens = 12000
         mock_settings.reserve_tokens_for_response = 4000
 
@@ -181,7 +181,7 @@ class TestCreateTokenBatches:
         feedbacks = [(1, 300), (2, 300), (3, 300), (4, 100), (5, 300), (6, 300)]
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
         mock_settings.max_batch_tokens = 2000
         mock_settings.reserve_tokens_for_response = 400
 
@@ -209,7 +209,7 @@ class TestCreateTokenBatchesFromDict:
         feedback_tokens = {1: 100}
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
         mock_settings.max_batch_tokens = 12000
         mock_settings.reserve_tokens_for_response = 4000
 
@@ -226,7 +226,7 @@ class TestCreateTokenBatchesFromDict:
         feedback_tokens = {1: 100, 2: 200, 3: 300}
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
         mock_settings.max_batch_tokens = 12000
         mock_settings.reserve_tokens_for_response = 4000
 

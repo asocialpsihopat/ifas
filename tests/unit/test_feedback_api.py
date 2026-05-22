@@ -227,7 +227,7 @@ class TestFeedbackDetail:
             mock_repo_cls.return_value = mock_repo
 
             with patch("app.api.feedback.get_app_settings") as mock_settings:
-                mock_settings.return_value.csv.get.return_value = {
+                mock_settings.return_value.csv.questions = {
                     "personal": "Что такое «Бессонница» для вас?",
                     "praise": "Что было круто?",
                     "problem": "Что не понравилось?",

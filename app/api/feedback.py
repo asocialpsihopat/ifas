@@ -323,7 +323,7 @@ async def get_feedback_detail(
             ),
         )
 
-        question_texts = get_app_settings().csv.get("questions", {})
+        question_texts = get_app_settings().csv.questions
 
         # Сортировка chunks по position
         chunks = feedback_data["chunks"]
@@ -416,40 +416,39 @@ async def get_config() -> ConfigResponse:
     """
     try:
         app_settings = get_app_settings()
-        sentiment_colors = app_settings.colors.get("sentiment", {})
-        sentiment_labels_raw = app_settings.colors.get("sentiment_labels", {})
         chunk_type_names = app_settings.chunk_type_names
-        chunk_type_emojis_raw = app_settings.emojis
-        chunk_colors_raw = app_settings.colors.get("chunks", {})
+        emojis_model = app_settings.emojis
+        chunks_model = app_settings.colors.chunks
         chunk_type_emojis = {
-            type_name: chunk_type_emojis_raw.get(type_name, "")
-            for type_name in ["personal", "praise", "problem", "solution", "proposal"]
+            t: emojis_model.get(t, "")
+            for t in ["personal", "praise", "problem", "solution", "proposal"]
         }
 
         return ConfigResponse(
             sentiment={
-                "positive": sentiment_colors.get("positive", "#22c55e"),
-                "neutral": sentiment_colors.get("neutral", "#6b7280"),
-                "negative": sentiment_colors.get("negative", "#ef4444"),
+                "positive": chunks_model.sentiment.positive,
+                "neutral": chunks_model.sentiment.neutral,
+                "negative": chunks_model.sentiment.negative,
             },
             sentiment_labels=SentimentLabelsResponse(
-                positive=sentiment_labels_raw.get("positive", "😍"),
-                neutral=sentiment_labels_raw.get("neutral", "😐"),
-                negative=sentiment_labels_raw.get("negative", "😡"),
+                positive=chunks_model.sentiment_labels.positive,
+                neutral=chunks_model.sentiment_labels.neutral,
+                negative=chunks_model.sentiment_labels.negative,
             ),
             chunk_type_names={
-                "personal": chunk_type_names.get("personal", "Личное"),
-                "praise": chunk_type_names.get("praise", "Похвала"),
-                "problem": chunk_type_names.get("problem", "Проблема"),
-                "solution": chunk_type_names.get("solution", "Решение"),
-                "proposal": chunk_type_names.get("proposal", "Предложение"),
+                "personal": chunk_type_names.personal,
+                "praise": chunk_type_names.praise,
+                "problem": chunk_type_names.problem,
+                "solution": chunk_type_names.solution,
+                "proposal": chunk_type_names.proposal,
             },
             chunk_type_emojis=chunk_type_emojis,
             chunk_type_colors={
-                "proposal": chunk_colors_raw.get("proposal", "#3b82f6"),
-                "solution": chunk_colors_raw.get("solution", "#14b8a6"),
-                "personal": chunk_colors_raw.get("personal", "#f97316"),
+                "proposal": chunks_model.proposal,
+                "solution": chunks_model.solution,
+                "personal": chunks_model.personal,
             },
+
             default_year=app_settings.default_year,
             cloud_display_limit=app_settings.cloud_display_limit,
         )

@@ -130,10 +130,11 @@ def mock_settings():
         "first_time_yes": "🌟",
         "first_time_no": "🔄",
     }
-    mock.telegram = {
-        "max_topics_per_message": 50,
-        "scale_positions": 6,
-    }
+    mock_telegram = MagicMock()
+    mock_telegram.max_topics_per_message = 50
+    mock_telegram.scale_positions = 6
+    mock_telegram.max_message_length = 4000
+    mock.telegram = mock_telegram
     return mock
 
 
@@ -396,7 +397,9 @@ class TestSendLongMessage:
 
     async def test_long_message_splits(self, mock_settings):
         """Длинное сообщение разбивается на части."""
-        mock_settings.telegram = {"max_message_length": 20}
+        mock_telegram = MagicMock()
+        mock_telegram.max_message_length = 20
+        mock_settings.telegram = mock_telegram
         message = MagicMock(spec=Message)
         message.answer = AsyncMock()
 

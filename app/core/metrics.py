@@ -58,7 +58,7 @@ _metrics = _init_metrics()
 
 
 def _is_metrics_enabled() -> bool:
-    return get_app_settings().metrics.get("enabled", True)
+    return get_app_settings().metrics.enabled
 
 
 def _get_metric(name: str) -> Any:

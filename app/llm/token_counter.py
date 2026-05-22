@@ -108,7 +108,7 @@ def estimate_batch_overhead(stage: str = "stage1") -> int:
     user_template_tokens = 0
     tool_schema_tokens = 0
 
-    prompts = app_settings._data.get("prompts", {})
+    prompts = app_settings.prompts
 
     if stage == "stage1":
         stage_config = prompts.get("chunking_stage1", {})

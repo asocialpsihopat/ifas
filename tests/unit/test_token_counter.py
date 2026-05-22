@@ -134,7 +134,7 @@ class TestEstimateBatchOverhead:
         from app.llm.token_counter import estimate_batch_overhead
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
 
         with patch("app.core.config.get_app_settings", return_value=mock_settings):
             overhead = estimate_batch_overhead("stage1")
@@ -147,7 +147,7 @@ class TestEstimateBatchOverhead:
         from app.llm.token_counter import estimate_batch_overhead
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
 
         with patch("app.core.config.get_app_settings", return_value=mock_settings):
             overhead1 = estimate_batch_overhead("stage1")
@@ -165,7 +165,7 @@ class TestEstimateAvailableTokens:
         from app.llm.token_counter import estimate_available_tokens
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
 
         with patch("app.core.config.get_app_settings", return_value=mock_settings):
             available = estimate_available_tokens(
@@ -181,7 +181,7 @@ class TestEstimateAvailableTokens:
         from app.llm.token_counter import estimate_available_tokens
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
 
         max_tokens = 10000
         reserve = 2000
@@ -200,7 +200,7 @@ class TestEstimateAvailableTokens:
         from app.llm.token_counter import estimate_available_tokens
 
         mock_settings = MagicMock()
-        mock_settings._data = {"prompts": {}}
+        mock_settings.prompts = {}
 
         with patch("app.core.config.get_app_settings", return_value=mock_settings):
             available = estimate_available_tokens(

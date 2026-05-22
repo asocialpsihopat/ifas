@@ -97,7 +97,7 @@ class RagService:
         """Возвращает промпты из AppSettings (загружены из config/prompts.yaml)."""
         from app.core.config import get_app_settings
 
-        return get_app_settings()._data.get("prompts", {})
+        return get_app_settings().prompts
 
     @async_retry(max_attempts=3, delay=1.0, backoff=2.0)
     async def _search_chunks_with_retry(

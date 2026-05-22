@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import pytest
 
-from app.core.config import AppSettings, Settings
+from app.core.config import AppConfig, AppSettings, DatabaseConfig, Settings
 
 
 class TestSettings:
@@ -118,16 +118,15 @@ logging:
     def test_defaults_when_no_file(self, tmp_path):
         app_settings = AppSettings(str(tmp_path / "nonexistent.yaml"))
 
-        assert app_settings.app.get("name") is None
-        assert app_settings.database.get("pool_size") is None
-        assert app_settings.vector.get("dimension") is None
+        assert app_settings.app.name == "Insomnia Feedback Analysis System"
+        assert app_settings.app.default_year == 2025
 
     def test_load_from_yaml_file_not_found(self, tmp_path):
-        """Тест: файл не найден - используются пустые настройки."""
+        """Тест: файл не найден - используются настройки по умолчанию."""
         app_settings = AppSettings(str(tmp_path / "nonexistent.yaml"))
 
-        assert app_settings.app == {}
-        assert app_settings.database == {}
+        assert isinstance(app_settings.app, AppConfig)
+        assert isinstance(app_settings.database, DatabaseConfig)
 
     def test_load_from_yaml_invalid_yaml(self, tmp_path):
         """Тест: невалидный YAML - должно выбросить исключение."""

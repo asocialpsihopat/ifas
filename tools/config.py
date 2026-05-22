@@ -34,7 +34,7 @@ def get_question_mapping() -> dict[str, str]:
     Returns:
         dict[str, str]: Словарь {тип_ответа: текст_вопроса}.
     """
-    return get_app_settings().csv.get("questions", {})
+    return get_app_settings().csv.questions
 
 
 def get_type_to_question_mapping() -> dict[str, str]:
@@ -65,7 +65,7 @@ def get_embedding_batch_size() -> int:
     Returns:
         int: Размер батча (по умолчанию 32).
     """
-    return get_app_settings().processing.get("embedding_batch_size", 32)
+    return get_app_settings().processing.embedding_batch_size
 
 
 def get_chunk_batch_size() -> int:
@@ -75,7 +75,7 @@ def get_chunk_batch_size() -> int:
     Returns:
         int: Размер батча (по умолчанию 1).
     """
-    return get_app_settings().processing.get("chunk_batch_size", 1)
+    return get_app_settings().processing.chunk_batch_size
 
 
 def get_rag_top_k() -> int:
@@ -85,7 +85,7 @@ def get_rag_top_k() -> int:
     Returns:
         int: Количество результатов (по умолчанию 10).
     """
-    return get_app_settings().rag.get("top_k", 10)
+    return get_app_settings().rag.top_k
 
 
 def get_vector_index_type() -> str:
@@ -95,7 +95,7 @@ def get_vector_index_type() -> str:
     Returns:
         str: Тип индекса (по умолчанию 'hnsw').
     """
-    return get_app_settings().vector.get("index_type", "hnsw")
+    return get_app_settings().vector.index_type
 
 
 def get_vector_hnsw_settings() -> dict:
@@ -105,7 +105,7 @@ def get_vector_hnsw_settings() -> dict:
     Returns:
         dict: Словарь с настройками m, ef_construction, ef_search.
     """
-    return get_app_settings().vector.get("hnsw", {})
+    return get_app_settings().vector.hnsw
 
 
 def get_chunking_instruction_prefix() -> bool:
@@ -115,7 +115,7 @@ def get_chunking_instruction_prefix() -> bool:
     Returns:
         bool: True если нужно использовать префикс.
     """
-    return get_app_settings().embedding.get("use_instruction_prefix", True)
+    return get_app_settings().embedding.use_instruction_prefix
 
 
 def get_chunk_instructions() -> dict[str, str]:
@@ -125,7 +125,7 @@ def get_chunk_instructions() -> dict[str, str]:
     Returns:
         dict[str, str]: Словарь {тип_чанка: инструкция}.
     """
-    return get_app_settings().embedding.get("chunk_instructions", {})
+    return get_app_settings().embedding.chunk_instructions
 
 
 def get_question_instruction() -> str:
@@ -135,4 +135,4 @@ def get_question_instruction() -> str:
     Returns:
         str: Инструкция для вопросов.
     """
-    return get_app_settings().embedding.get("question_instruction", "")
+    return get_app_settings().embedding.question_instruction

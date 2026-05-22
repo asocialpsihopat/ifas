@@ -17,7 +17,7 @@ from app.db.database import check_db_connection, close_db, ensure_pgvector, get_
 async def lifespan(app: FastAPI):
     configure_logging()
     logger = get_logger(__name__)
-    logger.info("starting_application", version=get_app_settings().app.get("version", "0.1.0"))
+    logger.info("starting_application", version=get_app_settings().app.version)
 
     await ensure_pgvector()
 
@@ -36,11 +36,11 @@ async def lifespan(app: FastAPI):
     # Инициализация реранкера
     reranker = None
     reranker_config = get_app_settings().reranker
-    if reranker_config.get("enabled", False) and get_settings().reranker_enabled:
+    if reranker_config.enabled and get_settings().reranker_enabled:
         try:
-            model_name = reranker_config.get("model_name", "ms-marco-MiniLM-L-12-v2")
-            max_length = reranker_config.get("max_length", 512)
-            device = reranker_config.get("device", "cpu")
+            model_name = reranker_config.model_name
+            max_length = reranker_config.max_length
+            device = reranker_config.device
 
             if "MiniLM" in model_name or model_name in (
                 "ms-marco-MiniLM-L-12-v2",

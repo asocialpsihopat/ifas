@@ -114,7 +114,7 @@ class ChunkingService:
         """Возвращает промпты из AppSettings (загружены из config/prompts.yaml)."""
         from app.core.config import get_app_settings
 
-        return get_app_settings()._data.get("prompts", {})
+        return get_app_settings().prompts
 
     def _get_app_settings(self):
         """Лениво загружает настройки приложения."""

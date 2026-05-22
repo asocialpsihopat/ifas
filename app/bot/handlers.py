@@ -101,7 +101,7 @@ async def _handle_feedback(message: Message, feedback_id: int) -> None:
             await message.answer("Ошибка при получении отзыва. Попробуйте позже.")
         return
 
-    questions_map = get_app_settings().csv.get("questions", {})
+    questions_map = get_app_settings().csv.questions
     answer_order = ["personal", "praise", "problem", "solution", "proposal"]
 
     response = f"Отзыв #{data['id']} (год: {data.get('year', 'не указан')})\n\n"
@@ -128,7 +128,7 @@ async def _handle_feedback(message: Message, feedback_id: int) -> None:
 
 def render_scale(sentiment: float) -> str:
     settings = get_app_settings()
-    scale_positions = settings.telegram.get("scale_positions", 6)
+    scale_positions = settings.telegram.scale_positions
 
     position = round((sentiment + 1) * 3)
     position = max(0, min(scale_positions, position))
@@ -148,7 +148,7 @@ def render_scale(sentiment: float) -> str:
 
 async def send_long_message(message: Message, text: str) -> None:
     settings = get_app_settings()
-    max_length = settings.telegram.get("max_message_length", 4000)
+    max_length = settings.telegram.max_message_length
 
     has_html = bool(re.search(r"<[a-zA-Z/]", text))
 
@@ -178,7 +178,7 @@ async def format_topics_message(
 ) -> str:
     settings = get_app_settings()
     if limit is None:
-        limit = settings.telegram.get("max_topics_per_message", 50)
+        limit = settings.telegram.max_topics_per_message
     if not topics:
         return "Нет данных"
 

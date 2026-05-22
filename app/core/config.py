@@ -15,14 +15,271 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import yaml
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class LLMEmbeddingSettings(BaseModel):
+class SettingsSection(BaseModel):
+    """Базовый класс для всех секций AppSettings с backward-compat dict-интерфейсом.
+
+    Позволяет legacy-коду использовать .get(key, default), obj["key"] и "key" in obj
+    без переписывания всех callers. Новый код использует типизированные attribute access.
+    """
+
+    model_config = SettingsConfigDict(extra="allow")
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Backward-compat: section.get(key, default) как у dict."""
+        if hasattr(self, key):
+            return getattr(self, key)
+        return self.model_extra.get(key, default) if self.model_extra else default
+
+    def __getitem__(self, key: str) -> Any:
+        """Backward-compat: section['key'] как у dict."""
+        if hasattr(self, key):
+            return getattr(self, key)
+        if self.model_extra and key in self.model_extra:
+            return self.model_extra[key]
+        raise KeyError(key)
+
+    def __contains__(self, key: str) -> bool:
+        """Backward-compat: 'key' in section как у dict."""
+        return hasattr(self, key) or (self.model_extra is not None and key in self.model_extra)
+
+    def __iter__(self) -> Any:
+        """Итерация по ключам (для Jinja2-шаблонов)."""
+        return iter(self.model_dump())
+
+    def items(self) -> Any:
+        """dict-style items() (для Jinja2-шаблонов)."""
+        return self.model_dump().items()
+
+
+class AppConfig(SettingsSection):
+    """Настройки приложения."""
+
+    name: str = "Insomnia Feedback Analysis System"
+    version: str = "0.1.0"
+    debug: bool = False
+    host: str = "0.0.0.0"
+    port: int = 8000
+    display_timezone: str = "Europe/Moscow"
+    default_year: int = 2025
+    cloud_display_limit: int = 100
+
+
+class DatabaseConfig(SettingsSection):
+    """Настройки подключения к БД (пул соединений)."""
+
+    pool_size: int = 10
+    max_overflow: int = 20
+    pool_timeout: int = 30
+    pool_recycle: int = 3600
+    echo: bool = False
+
+
+class HNSWConfig(SettingsSection):
+    """Настройки HNSW-индекса для pgvector."""
+
+    m: int = 32
+    ef_construction: int = 128
+    ef_search: int = 200
+
+
+class VectorConfig(SettingsSection):
+    """Настройки векторного поиска."""
+
+    index_type: str = "hnsw"
+    hnsw: HNSWConfig = Field(default_factory=HNSWConfig)
+
+
+class RagConfig(SettingsSection):
+    """Настройки RAG-поиска."""
+
+    top_k: int = 10
+    conversation_history_limit: int = 5
+    insufficient_data_message: str = (
+        "Извините, у меня недостаточно данных для ответа на этот вопрос."
+    )
+
+
+class TelegramConfig(SettingsSection):
+    """Настройки Telegram-бота."""
+
+    commands: dict[str, str] = Field(default_factory=lambda: {
+        "help": "Показать справку",
+        "sources": "Показать источники последнего ответа",
+        "feedback": "Получить полный отзыв по ID",
+    })
+    session_ttl: int = 3600
+    max_message_length: int = 4000
+    scale_positions: int = 6
+    topic_display_width: int = 25
+    max_topics_per_message: int = 50
+    topic_details_limit: int = 10000
+
+
+class CsvConfig(SettingsSection):
+    """Настройки CSV-загрузки."""
+
+    encoding: str = "utf-8"
+    delimiter: str = ","
+    batch_size: int = 20
+    questions: dict[str, str] = Field(default_factory=dict)
+
+
+class ProcessingConfig(SettingsSection):
+    """Настройки обработки отзывов."""
+
+    chunk_batch_size: int = 1
+    embedding_batch_size: int = 32
+
+
+class BatchProcessingConfig(SettingsSection):
+    """Настройки динамического батчинга."""
+
+    max_batch_tokens: int = 32000
+    reserve_tokens_for_response: int = 128000
+    batch_timeout_seconds: int = 30
+    stage2_max_batch_tokens: int = 50000
+    stage2_reserve_tokens: int = 100000
+    token_estimation_method: str = "tiktoken"
+
+
+class MetricsConfig(SettingsSection):
+    """Настройки Prometheus-метрик."""
+
+    enabled: bool = True
+    endpoint: str = "/metrics"
+
+
+class LoggingConfig(SettingsSection):
+    """Настройки логирования."""
+
+    format: str = "json"
+    level: str = "INFO"
+
+
+class CorsConfig(SettingsSection):
+    """Настройки CORS."""
+
+    allowed_origins: list[str] = Field(default_factory=lambda: ["*"])
+
+
+class SentimentColorsConfig(SettingsSection):
+    """Цвета для сентимента."""
+
+    positive: str = "#22c55e"
+    neutral: str = "#6b7280"
+    negative: str = "#ef4444"
+
+
+class SentimentLabelsConfig(SettingsSection):
+    """Emoji-метки для сентимента."""
+
+    positive: str = "😍"
+    neutral: str = "😐"
+    negative: str = "😡"
+
+
+class ChunksColorsConfig(SettingsSection):
+    """Цвета для типов чанков и сентимента."""
+
+    proposal: str = "#3b82f6"
+    solution: str = "#14b8a6"
+    personal: str = "#f97316"
+    sentiment: SentimentColorsConfig = Field(default_factory=SentimentColorsConfig)
+    sentiment_labels: SentimentLabelsConfig = Field(default_factory=SentimentLabelsConfig)
+
+
+class ColorsConfig(SettingsSection):
+    """Настройки цветов."""
+
+    chunks: ChunksColorsConfig = Field(default_factory=ChunksColorsConfig)
+
+
+class EmojisConfig(SettingsSection):
+    """Маппинг emoji для типов чанков."""
+
+    praise: str = "👏"
+    problem: str = "😡"
+    proposal: str = "💡"
+    solution: str = "🛠️"
+    personal: str = "💖"
+    first_time_yes: str = "🌟"
+    first_time_no: str = "🔄"
+
+
+class ChunkTypeNamesConfig(SettingsSection):
+    """Маппинг русских названий для типов чанков."""
+
+    personal: str = "личное"
+    praise: str = "похвала"
+    problem: str = "проблема"
+    solution: str = "решение"
+    proposal: str = "предложение"
+
+
+class EmbeddingConfig(SettingsSection):
+    """Настройки эмбеддингов (инструкции, RRF, префиксы)."""
+
+    use_instruction_prefix: bool = True
+    chunk_instructions: dict[str, str] = Field(default_factory=lambda: {
+        "praise": "This is a positive feedback or compliment about the festival.",
+        "problem": "This describes a problem, complaint, or issue experienced at the festival.",
+        "solution": "This suggests a solution to a problem or an idea how to improve things.",
+        "proposal": "This proposes a new idea, feature, or improvement for future festivals.",
+        "personal": (
+            "This reflects the guest's personal relationship, feelings, "
+            "and what the festival means to them."
+        ),
+    })
+    question_instruction: str = (
+        "Instruct: Given a user question about the festival, find relevant text passages "
+        "from attendee feedback that directly answer or discuss the question."
+    )
+    rrf_k: int = 60
+
+
+class CeleryConfig(SettingsSection):
+    """Настройки Celery."""
+
+    worker_concurrency: int = 1
+    worker_prefetch_multiplier: int = 1
+
+
+class RerankerConfig(SettingsSection):
+    """Настройки реранкера."""
+
+    enabled: bool = True
+    model_name: str = "DiTy/cross-encoder-russian-msmarco"
+    max_length: int = 512
+    device: str = "cpu"
+    threads: int = 2
+    inter_op_threads: int = 1
+    graph_optimization_level: str = "all"
+    batch_size: int = 32
+    instruction: str = (
+        "Given a question about a festival, assess whether the following "
+        "attendee feedback passage is relevant to answering it"
+    )
+    mmr: dict[str, Any] = Field(default_factory=lambda: {
+        "lambda": 0.6,
+        "top_k": 100,
+        "preselection_top": 150,
+        "length_bonus": True,
+        "length_threshold": 50,
+    })
+    knee: dict[str, Any] = Field(default_factory=lambda: {
+        "sensitivity": 0.5,
+        "early_bias": 0.3,
+    })
+
+
+class LLMEmbeddingSettings(SettingsSection):
     """
     Настройки для модели эмбеддингов.
 
@@ -37,7 +294,7 @@ class LLMEmbeddingSettings(BaseModel):
     provider: str | None = None
 
 
-class LLMStageSettings(BaseModel):
+class LLMStageSettings(SettingsSection):
     """
     Настройки для одного этапа LLM-обработки.
 
@@ -60,7 +317,7 @@ class LLMStageSettings(BaseModel):
     max_completion_tokens: int | None = None
 
 
-class LLMSettings(BaseModel):
+class LLMSettings(SettingsSection):
     """
     Настройки LLM для всех этапов обработки.
 
@@ -199,112 +456,118 @@ class Settings(BaseSettings):
         return f"redis://{self.redis_host}:{self.redis_port}/{self.redis_db}"
 
 
+_S = TypeVar("_S", bound=SettingsSection)
+
+
 class AppSettings:
     """
     Настройки приложения из YAML конфигурационных файлов.
 
-    Атрибуты:
-        _config_path: Путь к конфигурационному YAML файлу.
-        _data: Загруженные данные из YAML.
+    Все секции возвращают типизированные Pydantic-модели.
+    Для backward compatibility секции поддерживают .get(key, default), obj["key"], "key" в obj.
+
+    Attributes:
+        _raw: Сырые данные из YAML (для отладки).
+        prompts: Промпты из config/prompts.yaml.
     """
 
     def __init__(self, config_path: str = "config/settings.yaml"):
-        """
-        Инициализация настроек из YAML файла.
+        self._raw: dict = {}
 
-        Args:
-            config_path: Путь к конфигурационному файлу.
-        """
-        self._config_path = config_path
-        self._data: dict = {}
-
-        # Загружаем config/settings.yaml
         config_file = Path(config_path)
         if config_file.exists():
             with open(config_file) as f:
-                self._data = yaml.safe_load(f) or {}
+                self._raw = yaml.safe_load(f) or {}
 
-        # Загружаем config/prompts.yaml в _data["prompts"]
+        # prompts загружаются отдельно
+        self._prompts: dict = {}
         prompts_path = Path("config/prompts.yaml")
         if prompts_path.exists():
             with open(prompts_path) as f:
-                self._data["prompts"] = yaml.safe_load(f) or {}
+                self._prompts = yaml.safe_load(f) or {}
+
+    @staticmethod
+    def _model_or_empty(model_cls: type[_S], data: dict | None, key: str) -> _S:
+        """Валидирует секцию из сырых данных или возвращает пустую модель."""
+        section_data = data.get(key, {}) if data else {}
+        if isinstance(section_data, dict):
+            return model_cls.model_validate(section_data)
+        return model_cls()
 
     @property
-    def app(self) -> dict[str, Any]:
-        """Возвращает настройки приложения."""
-        return self._data.get("app", {})  # type: ignore[no-any-return]  # TODO: типизировать AppSettings dataclass
+    def app(self) -> AppConfig:
+        """Настройки приложения."""
+        return self._model_or_empty(AppConfig, self._raw, "app")
 
     @property
     def default_year(self) -> int:
-        """Возвращает год по умолчанию для фильтров."""
-        return int(self.app.get("default_year", 2025))  # type: ignore[return-value]
+        """Год по умолчанию для фильтров."""
+        return self.app.default_year
 
     @property
     def cloud_display_limit(self) -> int:
-        """Возвращает лимит тем для облака тегов."""
-        return int(self.app.get("cloud_display_limit", 100))  # type: ignore[return-value]
+        """Лимит тем для облака тегов."""
+        return self.app.cloud_display_limit
 
     @property
-    def database(self) -> dict[str, Any]:
-        """Возвращает настройки базы данных."""
-        return self._data.get("database", {})  # type: ignore[no-any-return]  # TODO: типизировать DatabaseSettings
+    def database(self) -> DatabaseConfig:
+        """Настройки базы данных."""
+        return self._model_or_empty(DatabaseConfig, self._raw, "database")
 
     @property
-    def vector(self) -> dict[str, Any]:
-        """Возвращает настройки векторного поиска."""
-        return self._data.get("vector", {})  # type: ignore[no-any-return]  # TODO: типизировать VectorSettings
+    def vector(self) -> VectorConfig:
+        """Настройки векторного поиска."""
+        return self._model_or_empty(VectorConfig, self._raw, "vector")
 
     @property
-    def rag(self) -> dict[str, Any]:
-        """Возвращает настройки RAG."""
-        return self._data.get("rag", {})  # type: ignore[no-any-return]  # TODO: типизировать RagSettings
+    def rag(self) -> RagConfig:
+        """Настройки RAG."""
+        return self._model_or_empty(RagConfig, self._raw, "rag")
 
     @property
-    def telegram(self) -> dict[str, Any]:
-        """Возвращает настройки Telegram."""
-        return self._data.get("telegram", {})  # type: ignore[no-any-return]  # TODO: типизировать TelegramSettings
+    def telegram(self) -> TelegramConfig:
+        """Настройки Telegram."""
+        return self._model_or_empty(TelegramConfig, self._raw, "telegram")
 
     @property
-    def csv(self) -> dict:
-        """Возвращает настройки CSV."""
-        return self._data.get("csv", {})  # type: ignore[no-any-return]  # TODO: типизировать CsvSettings
+    def csv(self) -> CsvConfig:
+        """Настройки CSV."""
+        return self._model_or_empty(CsvConfig, self._raw, "csv")
 
     @property
-    def processing(self) -> dict[str, Any]:
-        """Возвращает настройки обработки."""
-        return self._data.get("processing", {})  # type: ignore[no-any-return]  # TODO: типизировать ProcessingSettings
+    def processing(self) -> ProcessingConfig:
+        """Настройки обработки."""
+        return self._model_or_empty(ProcessingConfig, self._raw, "processing")
 
     @property
-    def metrics(self) -> dict[str, Any]:
-        """Возвращает настройки метрик."""
-        return self._data.get("metrics", {})  # type: ignore[no-any-return]  # TODO: типизировать MetricsSettings
+    def metrics(self) -> MetricsConfig:
+        """Настройки метрик."""
+        return self._model_or_empty(MetricsConfig, self._raw, "metrics")
 
     @property
-    def logging(self) -> dict[str, Any]:
-        """Возвращает настройки логирования."""
-        return self._data.get("logging", {})  # type: ignore[no-any-return]  # TODO: типизировать LoggingSettings
+    def logging(self) -> LoggingConfig:
+        """Настройки логирования."""
+        return self._model_or_empty(LoggingConfig, self._raw, "logging")
 
     @property
-    def emojis(self) -> dict[str, Any]:
-        """Возвращает маппинг emoji для типов чанков и метаданных."""
-        return self._data.get("emojis", {})  # type: ignore[no-any-return]  # TODO: типизировать EmojisSettings
+    def emojis(self) -> EmojisConfig:
+        """Маппинг emoji для типов чанков и метаданных."""
+        return self._model_or_empty(EmojisConfig, self._raw, "emojis")
 
     @property
-    def chunk_type_names(self) -> dict[str, Any]:
-        """Возвращает маппинг русских названий для типов чанков."""
-        return self._data.get("chunk_type_names", {})  # type: ignore[no-any-return]  # TODO: типизировать ChunkTypeNames
+    def chunk_type_names(self) -> ChunkTypeNamesConfig:
+        """Маппинг русских названий для типов чанков."""
+        return self._model_or_empty(ChunkTypeNamesConfig, self._raw, "chunk_type_names")
 
     @property
-    def colors(self) -> dict[str, Any]:
-        """Возвращает настройки цветов для чанков и сентимента."""
-        return self._data.get("colors", {})  # type: ignore[no-any-return]  # TODO: типизировать ColorsSettings
+    def colors(self) -> ColorsConfig:
+        """Настройки цветов для чанков и сентимента."""
+        return self._model_or_empty(ColorsConfig, self._raw, "colors")
 
     @property
     def llm(self) -> LLMSettings:
-        """Возвращает настройки LLM для всех этапов."""
-        data = self._data.get("llm", {})
-        return LLMSettings.model_validate(data)
+        """Настройки LLM для всех этапов."""
+        return self._model_or_empty(LLMSettings, self._raw, "llm")
 
     @property
     def stage1_enabled(self) -> bool:
@@ -318,100 +581,99 @@ class AppSettings:
 
     @property
     def vector_dimension(self) -> int:
-        """Возвращает размерность векторов из настроек embedding модели."""
+        """Размерность векторов из настроек embedding модели."""
         return self.llm.embedding.dimension
 
     @property
     def chunk_batch_size(self) -> int:
-        """Возвращает размер батча для обработки отзывов."""
-        return int(self.processing.get("chunk_batch_size", 5))  # type: ignore[return-value]  # TODO: типизировать на уровне processing
+        """Размер батча для обработки отзывов."""
+        return self.processing.chunk_batch_size
 
     @property
     def embedding_batch_size(self) -> int:
-        """Возвращает размер батча для генерации эмбеддингов."""
-        return int(self.processing.get("embedding_batch_size", 1))  # type: ignore[return-value]  # TODO: типизировать на уровне processing
+        """Размер батча для генерации эмбеддингов."""
+        return self.processing.embedding_batch_size
 
     @property
-    def embedding(self) -> dict:
-        """Возвращает настройки эмбеддингов."""
-        return self._data.get("embedding", {})  # type: ignore[no-any-return]  # TODO: типизировать EmbeddingSettings
+    def embedding(self) -> EmbeddingConfig:
+        """Настройки эмбеддингов."""
+        return self._model_or_empty(EmbeddingConfig, self._raw, "embedding")
 
     @property
-    def batch_processing(self) -> dict[str, Any]:
-        """Возвращает настройки динамического батчинга."""
-        return self._data.get("batch_processing", {})  # type: ignore[no-any-return]
+    def batch_processing(self) -> BatchProcessingConfig:
+        """Настройки динамического батчинга."""
+        return self._model_or_empty(BatchProcessingConfig, self._raw, "batch_processing")
 
     @property
     def max_batch_tokens(self) -> int:
-        """
-        Возвращает максимальное количество токенов в одном батче.
-
-        Включает: overhead (system + template + schema) + тексты ответов + reserve.
-        """
-        return int(self.batch_processing.get("max_batch_tokens", 12000))
+        """Максимальное количество токенов в одном батче."""
+        return self.batch_processing.max_batch_tokens
 
     @property
     def reserve_tokens_for_response(self) -> int:
-        """Возвращает резерв токенов для ответа LLM (completion tokens)."""
-        return int(self.batch_processing.get("reserve_tokens_for_response", 4000))
+        """Резерв токенов для ответа LLM (completion tokens)."""
+        return self.batch_processing.reserve_tokens_for_response
 
     @property
     def stage2_max_batch_tokens(self) -> int:
-        """Возвращает максимальное количество токенов для stage2 батча."""
-        return int(self.batch_processing.get("stage2_max_batch_tokens", self.max_batch_tokens))
+        """Максимальное количество токенов для stage2 батча."""
+        return self.batch_processing.stage2_max_batch_tokens
 
     @property
     def stage2_reserve_tokens(self) -> int:
-        """Возвращает резерв токенов для stage2 ответа LLM."""
-        return int(
-            self.batch_processing.get("stage2_reserve_tokens", self.reserve_tokens_for_response)
-        )
+        """Резерв токенов для stage2 ответа LLM."""
+        return self.batch_processing.stage2_reserve_tokens
 
     @property
     def batch_timeout_seconds(self) -> int:
-        """Возвращает таймаут в секундах для flush буфера."""
-        return int(self.batch_processing.get("batch_timeout_seconds", 30))
+        """Таймаут в секундах для flush буфера."""
+        return self.batch_processing.batch_timeout_seconds
 
     @property
     def token_estimation_method(self) -> str:
         """
-        Возвращает метод оценки токенов.
+        Метод оценки токенов.
 
         Возможные значения:
         - "tiktoken": точный подсчёт с помощью tiktoken (рекомендуется)
         - "chars": приблизительный подсчёт по количеству символов (для отладки)
         """
-        return str(self.batch_processing.get("token_estimation_method", "tiktoken"))
+        return self.batch_processing.token_estimation_method
 
     @property
-    def celery(self) -> dict:
-        """Возвращает настройки Celery."""
-        return self._data.get("celery", {})  # type: ignore[no-any-return]
+    def celery(self) -> CeleryConfig:
+        """Настройки Celery."""
+        return self._model_or_empty(CeleryConfig, self._raw, "celery")
 
     @property
     def celery_worker_concurrency(self) -> int:
-        """Возвращает количество параллельных воркеров Celery."""
-        return int(self.celery.get("worker_concurrency", 4))
+        """Количество параллельных воркеров Celery."""
+        return self.celery.worker_concurrency
 
     @property
     def celery_worker_prefetch_multiplier(self) -> int:
-        """Возвращает коэффициент предварительной загрузки задач Celery."""
-        return int(self.celery.get("worker_prefetch_multiplier", 4))
+        """Коэффициент предварительной загрузки задач Celery."""
+        return self.celery.worker_prefetch_multiplier
 
     @property
-    def cors(self) -> dict[str, Any]:
-        """Возвращает настройки CORS."""
-        return self._data.get("cors", {})  # type: ignore[no-any-return]
+    def cors(self) -> CorsConfig:
+        """Настройки CORS."""
+        return self._model_or_empty(CorsConfig, self._raw, "cors")
 
     @property
     def cors_allowed_origins(self) -> list[str]:
-        """Возвращает список разрешённых CORS origins."""
-        return list(self.cors.get("allowed_origins", ["*"]))  # type: ignore[return-value]
+        """Список разрешённых CORS origins."""
+        return self.cors.allowed_origins
 
     @property
-    def reranker(self) -> dict[str, Any]:
-        """Возвращает настройки реранкера."""
-        return self._data.get("reranker", {})  # type: ignore[no-any-return]
+    def reranker(self) -> RerankerConfig:
+        """Настройки реранкера."""
+        return self._model_or_empty(RerankerConfig, self._raw, "reranker")
+
+    @property
+    def prompts(self) -> dict[str, Any]:
+        """Промпты из config/prompts.yaml."""
+        return self._prompts
 
 
 @lru_cache
