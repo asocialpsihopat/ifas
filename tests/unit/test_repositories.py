@@ -486,7 +486,7 @@ class TestChunkRepositoryVectorSearchWithScores:
 
         assert len(results) == 1
         assert results[0].id == 1
-        mock_session.execute.assert_called_once()
+        assert mock_session.execute.call_count == 2
 
     @pytest.mark.asyncio
     async def test_search_by_embedding_with_sentiment_filter_negative(self):
@@ -512,7 +512,7 @@ class TestChunkRepositoryVectorSearchWithScores:
 
         assert len(results) == 1
         assert results[0].id == 2
-        mock_session.execute.assert_called_once()
+        assert mock_session.execute.call_count == 2
 
     @pytest.mark.asyncio
     async def test_search_by_embedding_with_chunk_type_filter(self):
@@ -539,7 +539,7 @@ class TestChunkRepositoryVectorSearchWithScores:
         assert len(results) == 1
         assert results[0].id == 3
         assert results[0].chunk_type == "praise"
-        mock_session.execute.assert_called_once()
+        assert mock_session.execute.call_count == 2
 
     @pytest.mark.asyncio
     async def test_search_by_embedding_with_combined_filters(self):
@@ -567,7 +567,7 @@ class TestChunkRepositoryVectorSearchWithScores:
 
         assert len(results) == 1
         assert results[0].id == 4
-        mock_session.execute.assert_called_once()
+        assert mock_session.execute.call_count == 2
 
     @pytest.mark.asyncio
     async def test_search_by_embedding_with_scores_returns_correct_format(self):
@@ -594,7 +594,7 @@ class TestChunkRepositoryVectorSearchWithScores:
         assert len(results) == 1
         assert results[0][0].id == 5
         assert results[0][1] == 0.88
-        mock_session.execute.assert_called_once()
+        assert mock_session.execute.call_count == 2
 
 
 class TestQuestionRepository:

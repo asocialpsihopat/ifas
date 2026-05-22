@@ -73,7 +73,7 @@ vector:
   hnsw:
     m: 32
     ef_construction: 128
-    ef_search: 64
+    ef_search: 200
 
 rag:
   top_k: 20
@@ -108,7 +108,7 @@ logging:
         assert app_settings.vector["dimension"] == 2048
         assert app_settings.vector["hnsw"]["m"] == 32
         assert app_settings.vector["hnsw"]["ef_construction"] == 128
-        assert app_settings.vector["hnsw"]["ef_search"] == 64
+        assert app_settings.vector["hnsw"]["ef_search"] == 200
         assert app_settings.rag["top_k"] == 20
         assert app_settings.telegram["commands"]["help"] == "Помощь"
         assert app_settings.csv["encoding"] == "utf-16"

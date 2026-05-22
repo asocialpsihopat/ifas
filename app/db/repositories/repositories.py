@@ -20,10 +20,11 @@ Classes:
 
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.config import get_app_settings
 from app.core.logging import get_logger
 from app.db.exceptions import DatabaseOperationError
 from app.db.models import (
@@ -620,6 +621,9 @@ class ChunkRepository:
             list[Chunk]: Найденные чанки, отсортированные по релевантности.
         """
         try:
+            ef_search = get_app_settings().vector.hnsw.ef_search
+            await self.session.execute(text(f"SET LOCAL hnsw.ef_search = {ef_search}"))
+
             query = (
                 select(Chunk)
                 .where(Chunk.embedding.isnot(None))
@@ -675,6 +679,9 @@ class ChunkRepository:
             list[tuple[Chunk, float]]: Найденные чанки с similarity score.
         """
         try:
+            ef_search = get_app_settings().vector.hnsw.ef_search
+            await self.session.execute(text(f"SET LOCAL hnsw.ef_search = {ef_search}"))
+
             cosine_dist = Chunk.embedding.cosine_distance(embedding)
             similarity = 1.0 - cosine_dist
 
