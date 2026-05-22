@@ -205,11 +205,7 @@ async def _handle_single_stage1_results(
         }
         for chunk in all_chunks
     ]
-    await chunk_repo.create_batch(chunks_to_create)
-    await session.commit()
-    logger.info("chunks_created", count=len(chunks_to_create), feedback_id=feedback.id)
-
-    created_chunks = await chunk_repo.get_by_feedback_id(feedback.id)
+    created_chunks = await chunk_repo.create_batch(chunks_to_create)
     for chunk in created_chunks:
         try:
             await emit(
@@ -228,6 +224,8 @@ async def _handle_single_stage1_results(
                 chunk_text=chunk.text[:50] if chunk.text else None,
             )
             raise
+    await session.commit()
+    logger.info("chunks_created", count=len(created_chunks), feedback_id=feedback.id)
 
 
 async def _handle_single_stage2_results(
@@ -925,8 +923,8 @@ async def _process_batch_stage1(
     topic_repo = TopicRepository(session)
     await _create_chunk_topics(all_chunks, chunks_created, chunk_topic_repo, topic_repo)
 
-    await session.commit()
     await _emit_chunk_events(chunks_created)
+    await session.commit()
     await _finalize_batch(
         batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session
     )
