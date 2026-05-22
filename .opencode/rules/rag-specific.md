@@ -113,12 +113,29 @@ reranker:
 ```
 
 ### Graceful Degradation
-- При ошибке реранкера (таймаут 30 сек) поиск продолжается без переранжирования
-- Ошибка логируется, пользователь получает результаты RRF
-
-### Graceful Degradation
 - При ошибке реранкера (исключение) поиск продолжается без переранжирования
 - Ошибка логируется, пользователь получает результаты RRF
+
+### HNSW Index и ef_search
+
+Векторный индекс — HNSW (Hierarchical Navigable Small World):
+
+```yaml
+vector:
+  hnsw:
+    m: 32              # Количество связей в графе
+    ef_construction: 128  # Размер динамического списка при построении
+    ef_search: 200     # Размер поискового списка (точность vs скорость)
+```
+
+- `ef_search` применяется через `SET LOCAL hnsw.ef_search = {value}` перед каждым векторным поиском (`ChunkRepository.search_by_embedding`, `search_by_embedding_with_scores`)
+- Миграция 022: DROP + CREATE HNSW с `m=32, ef_construction=128`
+
+### Векторный поиск (pgvector)
+- Расстояние: косинусное (`cosine_distance` / `<=>` оператор)
+- Индекс: HNSW (`vector_cosine_ops`)
+- Фильтрация по `sentiment` и `chunk_type` через SQL WHERE
+- Топ-K результатов с similarity score (0..1, где 1 = идентичны)
 
 ### Тесты
 - Unit-тесты с мок-реранкером: `tests/unit/test_search_service.py`

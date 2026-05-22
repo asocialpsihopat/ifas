@@ -27,17 +27,17 @@
 ## Поток
 
 ```
-Репозиторий создаёт чанк (flush)
+Репозиторий создаёт чанк (flush + refresh)
     ↓
-session.commit() — транзакция зафиксирована
-    ↓
-await emit(ChunkCreated(...)) — асинхронно
+await emit(ChunkCreated(...)) — async, ДО commit! (flush→emit→commit)
     ↓
 EventEmitter рассылает событие подписчикам (await asyncio.gather)
     ↓
-handle_chunk_created получает событие
+handle_chunk_created (async обновляет BM25Index, ставит Celery задачу)
     ↓
-generate_embeddings_batch.delay([chunk_id]) — Celery задача
+session.commit() — транзакция зафиксирована
+    ↓
+Celery задача: generate_embeddings_batch.delay(...)
     ↓
 worker_session() → EmbeddingService → обновление embedding в БД
 ```
@@ -45,18 +45,20 @@ worker_session() → EmbeddingService → обновление embedding в БД
 ## Важные детали
 
 - `emit()` — **async**, вызывается с `await`
+- **flush→emit→commit**: события испускаются ДО `commit()`. Если emit упадёт, транзакция не фиксируется. Это исключает потерю событий при крэше между commit и emit
 - Обработчики могут быть sync или async — EventEmitter сам определяет через `asyncio.iscoroutine()`
-- Обработчики запускают Celery-задачи асинхронно (`.delay()`)
+- Обработчики запускают Celery-задачи асинхронно (`.delay()`) и обновляют BM25Index (async, с `asyncio.Lock`)
 - Celery-задача сама проверяет `LLM_ENABLED` и пропускает генерацию если выключено
 - Ошибки в обработчиках логируются, но не блокируют основной поток
-- События испускаются **после** `session.commit()` (не после flush), чтобы Celery worker видел данные в БД
 
 ## Интеграция с репозиториями
 
-В `ChunkRepository.create_batch()` после создания чанков (вызывающий код делает commit перед emit):
+В `ChunkRepository.create_batch()` после создания чанков (вызывающий код делает emit ДО commit):
 ```python
 from app.events import ChunkCreated, emit
 
+# create_batch уже внутри делает flush + refresh, chunk.id доступен
+chunks_created = await chunk_repo.create_batch(...)
 for chunk in chunks_created:
     await emit(ChunkCreated(
         chunk_id=chunk.id,
@@ -65,4 +67,5 @@ for chunk in chunks_created:
         chunk_type=chunk.chunk_type,
         timestamp=chunk.created_at,
     ))
+await session.commit()
 ```

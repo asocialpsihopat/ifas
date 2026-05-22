@@ -91,6 +91,20 @@ debug/
 └── stats_*.json
 ```
 
+### Идемпотентность
+
+Каждый этап имеет guards для предотвращения дублирования при ретрае:
+
+| Этап | Guard | Файл |
+|---|---|---|
+| Stage 1 handler | `chunk_repo.get_by_feedback_id()` — если есть чанки, пропустить | `tasks.py:167-176` |
+| Stage 2 handler | `feedback.processing_stage == "completed"` — пропустить | `tasks.py:236-243` |
+| Batch Stage 1 | `get_by_feedback_id()` для каждого feedback в батче | `tasks.py:895-908` |
+| Embeddings | `chunk.embedding is None` — пропустить готовые | `tasks.py:376` |
+
+### Recovery
+- `retry_missing_embeddings` (Celery Beat, 1ч): находит чанки с `embedding IS NULL`
+
 ## Модули
 - `app/llm/deepseek/` — провайдер DeepSeek через OpenRouter
   - `provider.py` — основной класс провайдера

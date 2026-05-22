@@ -146,4 +146,22 @@ graph TB
 - **Миграции**: Alembic (`alembic upgrade head`)
 - **Healthcheck**: `GET /health` (БД + Redis)
 - **Readyness**: `GET /ready`
-- **Метрики**: `GET /metrics` (Prometheus)
+- **Метрики**: `GET /metrics` (Prometheus; бизнес-метрики: ifas_feedbacks_processed_total, ifas_chunks_created_total, ifas_topics_total, ifas_rag_queries_total, ifas_avg_chunks_per_feedback)
+
+### Векторный поиск
+- **Индекс**: HNSW (`m=32`, `ef_construction=128`, миграция 022)
+- **ef_search**: `200` (настраивается в `settings.yaml:vector.hnsw.ef_search`), применяется через `SET LOCAL hnsw.ef_search` перед каждым поиском
+- **Размерность эмбеддингов**: 1024 (Qwen3-Embedding-8B)
+
+### Конфигурация (Pydantic)
+Все секции `config/settings.yaml` валидируются через Pydantic (17 моделей). Базовый класс `SettingsSection(BaseModel)` с backward-compat `.get()`, `__getitem__`, `__contains__`, `__iter__`, `.items()`. AppSettings — plain class с generic-методом `_model_or_empty[T]()`.
+
+### Идемпотентность и recovery
+- **flush→emit→commit**: события `ChunkCreated` испускаются ДО `commit()`, исключая потерю событий при крэше
+- **Retry**: при ошибке LLM невалидные отзывы отправляются на повтор по одному
+- **Recovery task**: `retry_missing_embeddings` (Celery Beat, раз в час) находит чанки без эмбеддингов и запускает их генерацию
+
+### Domain Events (async)
+- `ChunkCreated`, `QuestionCreated` — события испускаются через `await EventEmitter.emit()`
+- Обработчики: `handle_chunk_created` (async) → `generate_embeddings_batch.delay()`, обновление BM25Index
+- `EventEmitter` поддерживает sync и async handler'ы

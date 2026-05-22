@@ -63,6 +63,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml exec app alembic 
 - **Фронтенд (React SPA)**: `http://localhost:3000`
 - **Админка (React SPA)**: `http://localhost:3000/admin`
 - **Backend JSON API**: `http://localhost:8000/api/admin`
+- **Public JSON API**: `http://localhost:8000/api`
 - **Swagger**: `http://localhost:8000/docs`
 - **PostgreSQL** (dev): `localhost:5433`
 - **Redis**: `localhost:6379`
@@ -290,7 +291,7 @@ ifas/
 │   ├── nginx.conf      # Проксирование /api на бэкенд
 │   └── Dockerfile      # Многостадийная сборка
 ├── templates/        # Jinja2 шаблоны (legacy — не используются)
-├── tests/            # Тесты (430+ unit тестов)
+├── tests/            # Тесты (590+ unit тестов)
 ├── alembic_migrations/  # Миграции БД
 ├── docker-compose.yml
 └── pyproject.toml
@@ -334,6 +335,9 @@ ruff format .
 
 # MyPy
 mypy app/
+
+# Конкретная команда запуска тестов (без external, без integration):
+python -m pytest tests/unit/ --ignore=tests/unit/test_compare_search_methods.py -v --tb=short -m "not external"
 ```
 
 ### Pre-commit

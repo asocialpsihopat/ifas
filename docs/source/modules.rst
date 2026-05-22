@@ -59,8 +59,5 @@ Reference — Python модули
 .. automodule:: app.utils.text_processing
    :members:
 
-.. automodule:: app.utils.lemmatizer
-   :members:
-
 .. automodule:: app.api.schemas
    :members:

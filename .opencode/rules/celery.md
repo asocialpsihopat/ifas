@@ -56,24 +56,33 @@ from app.db.database import create_session_maker_for_worker  # НЕ СУЩЕСТ
 - **task_prerun**: восстанавливает correlation_id из заголовков в contextvars worker-а
 - Все логи в Celery задачах автоматически содержат `correlation_id` через `structlog.contextvars.merge_contextvars`
 
-## Domain Events (async)
+## Domain Events (async, flush→emit→commit)
 
 ### События
 - `ChunkCreated` — создан новый чанк
 - `QuestionCreated` — создан новый вопрос
 
 ### Обработчики (`app/events/handlers.py`)
-- `handle_chunk_created` → `generate_embeddings_batch.delay([chunk_id])`
+- `handle_chunk_created` (async) → `generate_embeddings_batch.delay([chunk_id])` + `await bm25_index.add_chunk()`
 - `handle_question_created` → `generate_question_embeddings_batch.delay([question_id])`
 
 ### Регистрация
 Вызывается при старте приложения: `setup_event_handlers()`
 
-### Поток
-1. Репозиторий создаёт чанк/вопрос и делает `await session.commit()`
-2. Вызывающий код делает `await emit(ChunkCreated(...))` — **async**, хендлеры await'ятся
-3. Обработчик получает событие и ставит Celery-задачу в очередь
-4. Celery-задача генерирует эмбеддинг асинхронно
+### Поток (flush→emit→commit)
+1. Репозиторий создаёт чанк/вопрос: `flush()` + `refresh()` (ID доступны)
+2. Вызывающий код делает **`await emit(ChunkCreated(...))`** — async, ДО `commit()`
+3. Обработчик (async) ставит Celery-задачу и обновляет BM25Index
+4. `await session.commit()` — только после успешного emit
+5. Celery-задача генерирует эмбеддинг асинхронно
+
+### Почему emit до commit
+Если emit после commit и приложение падает после commit, событие теряется навсегда.
+flush→emit→commit гарантирует: либо всё (чанк + событие), либо ничего.
+
+### Recovery
+- `retry_missing_embeddings` (Celery Beat, раз в час): находит чанки с `embedding IS NULL` и запускает `generate_embeddings_batch.delay()`
+- Закрывает теоретический gap потери событий
 
 ## Потоковая обработка (async Redis-буфер)
 

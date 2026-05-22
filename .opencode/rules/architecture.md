@@ -34,7 +34,8 @@ app/
 - События: `ChunkCreated`, `QuestionCreated`
 - `EventEmitter` — регистрация и асинхронная отправка событий
 - `await emit()` — async, хендлеры выполняются через `asyncio.gather()`
-- `handlers.py` — подписка на события, запуск Celery-задач для генерации эмбеддингов
+- `handlers.py` — async `handle_chunk_created` (ранее sync, исправлено Week 6): запуск Celery-задач для эмбеддингов + обновление BM25Index через `asyncio.Lock`
+- **flush→emit→commit**: события испускаются ДО `commit()`, исключая потерю при крэше (исправлено Week 7)
 
 ### Correlation ID (сквозная трассировка)
 - Модуль `app/core/correlation.py`
@@ -63,7 +64,11 @@ app/
 
 ### CORS
 - Настроен через `CORSMiddleware` в `create_app()`
-- Разрешены все origin'ы — для dev. В production сузить
+- Разрешены все origin'ы — для dev. В production сузить через `settings.yaml:cors.allow_origins`
+
+### Rate Limiting
+- `slowapi` на `/api/admin/login`: 5 запросов в минуту
+- Redis-backed rate limit store
 
 ### Async Redis
 - `BatchAccumulator` использует `redis.asyncio.Redis`, не блокирует event loop
@@ -74,9 +79,12 @@ app/
 - **Stage 2**: детальный анализ (headlines, detailed_topics, feedback summary)
 - Stage 2 запускается автоматически после Stage 1 через Celery chain
 - Поле `processing_stage` в таблице `feedbacks`: `null → stage1 → stage2 → completed`
+- Идемпотентность: guards на каждом этапе проверяют существование данных перед созданием
 
 ## Базы данных
 - PostgreSQL 17 + pgvector
+- Векторный индекс: **HNSW** с параметрами `m=32`, `ef_construction=128` (миграция 022)
+- `ef_search=200` применяется через `SET LOCAL hnsw.ef_search` перед каждым векторным поиском
 - Миграции через Alembic (`alembic upgrade head`)
 - Функция `init_db()` удалена, остаётся только `ensure_pgvector()`
 
@@ -86,10 +94,17 @@ app/
 - Эмбеддинги: `qwen/qwen3-embedding-8B`, размерность 1024
 - Подробности: см. `.opencode/rules/rag-specific.md`
 
+## Конфигурация (Pydantic)
+- Все 17 секций `config/settings.yaml` валидируются через Pydantic BaseModel
+- Базовый класс `SettingsSection(BaseModel)` с backward-compat (`.get()`, `__getitem__`, `__contains__`, `__iter__`, `items()`)
+- AppSettings — plain class с generic `_model_or_empty[T]()` для вывода типа
+- Промпты загружаются отдельно из `config/prompts.yaml`
+
 ## Celery
 - Брокер: Redis
 - Все задачи используют контекстный менеджер `worker_session` из `app/db/database.py`
 - **НЕ использовать** `create_session_maker_for_worker()` — устаревший паттерн
+- Recovery task: `retry_missing_embeddings` (Celery Beat, раз в час) — находит чанки с `embedding IS NULL`
 - Подробности: см. `.opencode/rules/celery.md`
 
 ## Ссылки
