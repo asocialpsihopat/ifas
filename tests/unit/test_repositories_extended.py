@@ -10,10 +10,9 @@
 - skip_llm_call decorator
 """
 
+import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
-
-import pytest
 
 
 class TestQuestionRepositoryMethods:
@@ -379,7 +378,8 @@ class TestFeedbackRepositoryMethods:
 class TestEventEmitter:
     """Тесты для EventEmitter."""
 
-    def test_subscribe_and_emit(self):
+    @pytest.mark.asyncio
+    async def test_subscribe_and_emit(self):
         """Тест подписки и испускания события."""
         from app.events import ChunkCreated, EventEmitter
 
@@ -399,12 +399,13 @@ class TestEventEmitter:
             chunk_type="praise",
             timestamp=datetime.utcnow(),
         )
-        emitter.emit(event)
+        await emitter.emit(event)
 
         assert len(received_events) == 1
         assert received_events[0].chunk_id == 1
 
-    def test_emit_multiple_handlers(self):
+    @pytest.mark.asyncio
+    async def test_emit_multiple_handlers(self):
         """Тест нескольких обработчиков для одного события."""
         from app.events import EventEmitter, QuestionCreated
 
@@ -426,12 +427,13 @@ class TestEventEmitter:
             text="Test question",
             timestamp=datetime.utcnow(),
         )
-        emitter.emit(event)
+        await emitter.emit(event)
 
         assert call_count[0] == 1
         assert call_count[1] == 1
 
-    def test_emit_handler_exception_does_not_propagate(self):
+    @pytest.mark.asyncio
+    async def test_emit_handler_exception_does_not_propagate(self):
         """Тест что исключение в обработчике не распространяется."""
         # Настраиваем логирование перед тестом
         from app.core.logging import configure_logging
@@ -462,7 +464,7 @@ class TestEventEmitter:
         )
 
         # Не должно выбросить исключение, и следующий обработчик должен вызваться
-        emitter.emit(event)
+        await emitter.emit(event)
 
         # Следующий обработчик должен быть вызван несмотря на исключение первого
         assert call_count[0] == 1

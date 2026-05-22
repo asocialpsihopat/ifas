@@ -299,6 +299,9 @@ class TestTopicsCloud:
             result = await get_topics_cloud(
                 year=None,
                 type=None,
+                filter_topics=None,
+                sentiment_min=None,
+                sentiment_max=None,
                 min_count=1,
                 limit=100,
                 session=mock_session,
@@ -347,6 +350,9 @@ class TestTopicsCloud:
             result = await get_topics_cloud(
                 year=None,
                 type=["problem"],
+                filter_topics=None,
+                sentiment_min=None,
+                sentiment_max=None,
                 min_count=5,
                 limit=50,
                 session=mock_session,
@@ -402,6 +408,9 @@ class TestTopicsCloud:
             result = await get_topics_cloud(
                 year=None,
                 type=["praise", "problem"],
+                filter_topics=None,
+                sentiment_min=None,
+                sentiment_max=None,
                 min_count=1,
                 limit=100,
                 session=mock_session,

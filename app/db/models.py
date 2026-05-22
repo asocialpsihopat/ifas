@@ -115,7 +115,7 @@ class Feedback(Base):
         unique=True,
         doc="Ссылка на архивную запись source_feedbacks",
     )
-    year: Mapped[int] = mapped_column(Integer, nullable=False, index=True, doc="Год фестиваля")
+    year: Mapped[int] = mapped_column(Integer, nullable=False, doc="Год фестиваля")
     answered_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
@@ -456,14 +456,12 @@ class ChunkTopic(Base):
         Integer,
         ForeignKey("chunks.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
         doc="Ссылка на чанк",
     )
     topic_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("topics.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
         doc="Ссылка на тему",
     )
     created_at: Mapped[datetime] = mapped_column(

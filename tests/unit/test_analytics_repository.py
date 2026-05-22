@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import JSON
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import JSON, Text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 
@@ -17,6 +17,12 @@ from sqlalchemy.ext.compiler import compiles
 @compiles(JSONB, "sqlite")
 def _compile_jsonb_as_sqlite(element, compiler, **kw):
     return compiler.visit_JSON(element, **kw)
+
+
+# Заставляем ARRAY компилироваться как TEXT на SQLite.
+@compiles(ARRAY, "sqlite")
+def _compile_array_as_sqlite(element, compiler, **kw):
+    return compiler.visit_TEXT(Text(), **kw)
 
 
 from app.db.database import Base
@@ -36,6 +42,7 @@ async def sqlite_session():
     await engine.dispose()
 
 
+@pytest.mark.external
 @pytest.mark.asyncio
 async def test_get_chunks_by_topics_with_types_and_date_sorting(sqlite_session):
     """
@@ -44,6 +51,8 @@ async def test_get_chunks_by_topics_with_types_and_date_sorting(sqlite_session):
     Регрессионный тест для бага: func.coalesce(Feedback.answered_at, func.max(Chunk.created_at))
     падал на PostgreSQL с 'column feedback.answered_at must appear in GROUP BY',
     потому что Feedback.answered_at не был обёрнут в агрегат.
+
+    Requires: PostgreSQL (SQLite не поддерживает ARRAY, gen_random_uuid).
     """
     repo = AnalyticsRepository(sqlite_session)
     now = datetime.now(timezone.utc)
@@ -86,6 +95,7 @@ async def test_get_chunks_by_topics_with_types_and_date_sorting(sqlite_session):
     assert result[0]["feedback_id"] == feedback.id
 
 
+@pytest.mark.external
 @pytest.mark.asyncio
 async def test_get_chunks_by_topics_with_types_and_sentiment_sort(sqlite_session):
     """Тест: комбинация types + sort_by=sentiment работает корректно."""
@@ -130,6 +140,7 @@ async def test_get_chunks_by_topics_with_types_and_sentiment_sort(sqlite_session
     assert result[0]["feedback_id"] == feedback.id
 
 
+@pytest.mark.external
 @pytest.mark.asyncio
 async def test_get_chunks_by_topics_with_date_sort_only(sqlite_session):
     """Тест: сортировка по дате без type-фильтра (базовый сценарий)."""

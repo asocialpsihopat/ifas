@@ -169,7 +169,7 @@ class TestFlushBatchBuffers:
         from app.workers.tasks import flush_batch_buffers
 
         mock_accumulator = MagicMock()
-        mock_accumulator.get_timed_out_buffers.return_value = []
+        mock_accumulator.get_timed_out_buffers = AsyncMock(return_value=[])
         mock_accumulator._redis = MagicMock()
 
         with patch(

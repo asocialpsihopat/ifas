@@ -2,7 +2,7 @@
 Тесты для core модуля.
 """
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -64,15 +64,24 @@ class TestHealthCheck:
 
     @pytest.mark.asyncio
     @patch("app.core.main.check_db_connection")
-    async def test_health_check_returns_healthy(self, mock_check_db):
+    @patch("redis.asyncio.from_url")
+    async def test_health_check_returns_healthy(self, mock_redis, mock_check_db):
         """Тест что health_check возвращает healthy статус при работающей БД."""
         from app.core.main import health_check
 
+        mock_redis_instance = AsyncMock()
+        mock_redis.return_value = mock_redis_instance
         mock_check_db.return_value = True
 
-        result = await health_check()
+        result = await health_check(db=AsyncMock())
 
-        assert result == {"status": "healthy", "database": "connected"}
+        assert result.status_code == 200
+
+        import json
+
+        body = json.loads(result.body)
+        assert body["status"] == "healthy"
+        assert body["database"] == "connected"
 
     @pytest.mark.asyncio
     @patch("app.core.main.check_db_connection")

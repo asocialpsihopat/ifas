@@ -140,7 +140,7 @@ class TestSearchServiceWithReranker:
             # Мокаем _get_mmr_config чтобы отключить MMR для этого теста
             with patch.object(service, "_get_mmr_config", return_value={"top_k": 1000}):
                 with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
-                    mock_topic_repo = MagicMock()
+                    mock_topic_repo = AsyncMock()
                     mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
                     mock_topic_cls.return_value = mock_topic_repo
 
@@ -176,7 +176,7 @@ class TestSearchServiceWithReranker:
             service.chunk_repository.get_by_id = AsyncMock(return_value=chunk)
 
             with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
-                mock_topic_repo = MagicMock()
+                mock_topic_repo = AsyncMock()
                 mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
                 mock_topic_cls.return_value = mock_topic_repo
 
@@ -227,7 +227,7 @@ class TestSearchServiceWithoutReranker:
             service.chunk_repository.get_by_id = AsyncMock(side_effect=[chunk1, chunk2, chunk3])
 
             with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
-                mock_topic_repo = MagicMock()
+                mock_topic_repo = AsyncMock()
                 mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
                 mock_topic_cls.return_value = mock_topic_repo
 
@@ -294,7 +294,7 @@ class TestRerankerErrorHandling:
             service.chunk_repository.get_by_id = AsyncMock(return_value=chunk)
 
             with patch("app.services.search_service.ChunkTopicRepository") as mock_topic_cls:
-                mock_topic_repo = MagicMock()
+                mock_topic_repo = AsyncMock()
                 mock_topic_repo.get_by_chunk_id = AsyncMock(return_value=[])
                 mock_topic_cls.return_value = mock_topic_repo
 

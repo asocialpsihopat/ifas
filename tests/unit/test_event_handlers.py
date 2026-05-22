@@ -125,7 +125,8 @@ class TestHandleQuestionCreated:
 class TestEventEmitter:
     """Тесты эмиттера событий."""
 
-    def test_emit_calls_handlers(self):
+    @pytest.mark.asyncio
+    async def test_emit_calls_handlers(self):
         """Тест: emit вызывает всех подписанных обработчиков."""
         emitter = EventEmitter()
 
@@ -148,11 +149,12 @@ class TestEventEmitter:
             timestamp=datetime.now(),
         )
 
-        emitter.emit(event)
+        await emitter.emit(event)
 
         assert call_log == [("handler1", 5), ("handler2", 5)]
 
-    def test_emit_handles_handler_exception(self):
+    @pytest.mark.asyncio
+    async def test_emit_handles_handler_exception(self):
         """Тест: emit продолжает работу при ошибке одного из обработчиков."""
         emitter = EventEmitter()
 
@@ -175,11 +177,12 @@ class TestEventEmitter:
             timestamp=datetime.now(),
         )
 
-        emitter.emit(event)
+        await emitter.emit(event)
 
         assert "good" in call_log
 
-    def test_emit_no_handlers(self):
+    @pytest.mark.asyncio
+    async def test_emit_no_handlers(self):
         """Тест: emit без подписчиков не вызывает ошибок."""
         emitter = EventEmitter()
 
@@ -190,7 +193,7 @@ class TestEventEmitter:
         )
 
         # Должно выполниться без исключений
-        emitter.emit(event)
+        await emitter.emit(event)
 
         # Убеждаемся что handlers действительно пуст
         assert len(emitter._handlers) == 0
@@ -198,7 +201,8 @@ class TestEventEmitter:
         # Убеждаемся что handlers действительно пуст
         assert len(emitter._handlers) == 0
 
-    def test_subscribe_multiple_event_types(self):
+    @pytest.mark.asyncio
+    async def test_subscribe_multiple_event_types(self):
         """Тест: подписка на разные типы событий."""
         emitter = EventEmitter()
 
@@ -221,8 +225,8 @@ class TestEventEmitter:
             timestamp=datetime.now(),
         )
 
-        emitter.emit(chunk_event)
-        emitter.emit(question_event)
+        await emitter.emit(chunk_event)
+        await emitter.emit(question_event)
 
         assert chunk_handler_called == [1]
         assert question_handler_called == [2]

@@ -52,6 +52,7 @@ async def test_get_or_create_existing():
 
     mock_result = MagicMock()
     mock_result.scalar_one_or_none.return_value = mock_topic
+    mock_result.scalar_one.return_value = mock_topic
     mock_session.execute.return_value = mock_result
 
     # Первый вызов — возвращает существующую тему
