@@ -1,7 +1,7 @@
 """
 Модуль BM25 индекса для полнотекстового поиска чанков.
 
-Использует библиотеку rank-bm25 для построения индекса на основе lemma_text чанков.
+Использует библиотеку bm25s для построения индекса на основе lemma_text чанков.
 Позволяет выполнять гибридный поиск (векторный + BM25).
 
 Classes:
@@ -11,12 +11,13 @@ Classes:
 import asyncio
 from typing import TYPE_CHECKING
 
-from rank_bm25 import BM25Okapi
+import bm25s
 
 from app.core.logging import get_logger
 
 if TYPE_CHECKING:
-    from app.db.repositories.repositories import AsyncSessionMaker
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    AsyncSessionMaker = async_sessionmaker[AsyncSession]
 
 logger = get_logger(__name__)
 
@@ -29,7 +30,7 @@ class BM25Index:
         session_factory: Фабрика сессий для доступа к БД.
         chunk_ids: Список ID чанков (индекс соответствует корпусу).
         corpus: Токенизированные тексты чанков.
-        index: Объект BM25Okapi.
+        index: Объект bm25s.BM25.
     """
 
     def __init__(self, session_maker: "AsyncSessionMaker") -> None:
@@ -42,7 +43,7 @@ class BM25Index:
         self.session_maker = session_maker
         self.chunk_ids: list[int] = []
         self.corpus: list[list[str]] = []
-        self.index: BM25Okapi | None = None
+        self.index = bm25s.BM25(k1=1.5, b=0.75)
         self._lock = asyncio.Lock()
 
     async def build_index(self) -> None:
@@ -70,9 +71,9 @@ class BM25Index:
         self.corpus = [row[1].split() for row in rows if row[1]]
 
         if self.corpus:
-            self.index = BM25Okapi(self.corpus)
+            self.index.index(self.corpus, show_progress=False)
         else:
-            self.index = None
+            self.index = bm25s.BM25(k1=1.5, b=0.75)
 
         logger.info(
             "bm25_index_built",
@@ -81,9 +82,8 @@ class BM25Index:
 
     async def add_chunk(self, chunk_id: int, lemma_text: str) -> None:
         """
-        Добавляет чанк в индекс без перестройки всего индекса из БД.
+        Добавляет чанк в индекс с перестройкой.
 
-        Добавляет в корпус и перестраивает BM25Okapi из памяти (O(n)).
         Потокобезопасна через asyncio.Lock.
 
         Args:
@@ -96,7 +96,7 @@ class BM25Index:
             tokens = lemma_text.split()
             self.corpus.append(tokens)
             self.chunk_ids.append(chunk_id)
-            self.index = BM25Okapi(self.corpus)
+            self.index.index(self.corpus, show_progress=False)
 
     def search(self, query_text: str, top_k: int = 500) -> list[tuple[int, float]]:
         """
@@ -107,18 +107,21 @@ class BM25Index:
             top_k: Количество результатов.
 
         Returns:
-            Список кортежей (chunk_id, score), отсортированный по убыванию ск��ра.
+            Список кортежей (chunk_id, score), отсортированный по убыванию скра.
         """
-        if not self.index or not self.corpus:
+        if not self.corpus:
             return []
 
         query_tokens = query_text.split()
-        scores = self.index.get_scores(query_tokens)
+        results, scores = self.index.retrieve(
+            [query_tokens],
+            k=min(top_k, len(self.corpus)),
+            show_progress=False,
+        )
 
-        chunk_scores = list(zip(self.chunk_ids, scores, strict=True))
-        chunk_scores.sort(key=lambda x: x[1], reverse=True)
-
-        return chunk_scores[:top_k]
+        indices = results[0]
+        score_values = scores[0]
+        return [(self.chunk_ids[idx], float(score_values[i])) for i, idx in enumerate(indices)]
 
 
 def _get_session_maker() -> "AsyncSessionMaker":

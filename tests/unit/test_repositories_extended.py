@@ -10,9 +10,10 @@
 - skip_llm_call decorator
 """
 
-import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 
 class TestQuestionRepositoryMethods:
@@ -156,27 +157,6 @@ class TestFeedbackAnswerRepository:
         mock_session.add.assert_called_once()
         mock_session.flush.assert_called_once()
         assert result.question_type == "praise"
-
-    @pytest.mark.asyncio
-    async def test_create_batch_answers(self):
-        """Тест создания нескольких ответов."""
-        mock_session = MagicMock()
-        mock_session.flush = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        from app.db.repositories import FeedbackAnswerRepository
-
-        repo = FeedbackAnswerRepository(mock_session)
-
-        answers_data = [
-            {"question_type": "praise", "headline": "Хорошо", "sentiment": 0.8},
-            {"question_type": "problem", "headline": "Плохо", "sentiment": -0.5},
-        ]
-
-        results = await repo.create_batch(feedback_id=1, answers_data=answers_data)
-
-        mock_session.add_all.assert_called_once()
-        assert len(results) == 2
 
     @pytest.mark.asyncio
     async def test_get_by_id(self):
@@ -398,6 +378,7 @@ class TestEventEmitter:
             feedback_id=1,
             chunk_type="praise",
             timestamp=datetime.utcnow(),
+            lemma_text="",
         )
         await emitter.emit(event)
 
@@ -461,6 +442,7 @@ class TestEventEmitter:
             feedback_id=1,
             chunk_type="praise",
             timestamp=datetime.utcnow(),
+            lemma_text="",
         )
 
         # Не должно выбросить исключение, и следующий обработчик должен вызваться

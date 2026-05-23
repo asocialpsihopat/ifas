@@ -328,66 +328,6 @@ class ChunkRepository:
         """
         self.session = session
 
-    async def create(
-        self,
-        feedback_id: int,
-        text: str,
-        embedding: list[float] | None = None,
-        sentiment: float = 0.0,
-        topic_ids: list[int] | None = None,
-        chunk_type: str = "общее",
-    ) -> Chunk:
-        """
-        Создает новый чанк.
-
-        Args:
-            feedback_id: ID связанного отзыва (из таблицы feedbacks).
-            text: Текст чанка.
-            embedding: Векторное представление (опционально).
-            sentiment: Сентимент (от -1 до 1).
-            topic_ids: Список ID тем (из таблицы topics).
-            chunk_type: Тип чанка (praises/problems/proposals/solutions/personal/general).
-
-        Returns:
-            Chunk: Созданный чанк.
-        """
-        try:
-            chunk = Chunk(
-                feedback_id=feedback_id,
-                text=text,
-                embedding=embedding,
-                sentiment=sentiment,
-                chunk_type=chunk_type,
-                created_at=datetime.now(UTC),
-            )
-            self.session.add(chunk)
-            await self.session.flush()  # Получаем chunk.id
-
-            # Сохраняем связи чанк-тема в таблицу chunk_topics
-            if topic_ids:
-                from app.db.repositories.chunk_topic_repository import ChunkTopicRepository
-
-                topic_repo = ChunkTopicRepository(self.session)
-                topics_data = [{"chunk_id": chunk.id, "topic_id": tid} for tid in topic_ids]
-                await topic_repo.create_batch(topics_data)
-
-            await self.session.refresh(chunk)
-            logger.debug("chunk_created", chunk_id=chunk.id, feedback_id=feedback_id)
-
-            return chunk
-        except Exception as e:
-            logger.error(
-                "chunk_creation_failed",
-                operation="create_chunk",
-                feedback_id=feedback_id,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось создать чанк",
-                operation="create_chunk",
-                original_error=e,
-            ) from e
-
     async def create_batch(
         self,
         chunks_data: list[dict],
@@ -1605,58 +1545,6 @@ class FeedbackAnswerRepository:
             raise DatabaseOperationError(
                 "Не удалось создать ответ на вопрос",
                 operation="create_feedback_answer",
-                original_error=e,
-            ) from e
-
-    async def create_batch(
-        self,
-        feedback_id: int,
-        answers_data: list[dict],
-    ) -> list[FeedbackAnswer]:
-        """
-        Создает несколько ответов на вопросы за один запрос.
-
-        Args:
-            feedback_id: ID связанного отзыва.
-            answers_data: Список словарей с данными ответов.
-
-        Returns:
-            list[FeedbackAnswer]: Созданные ответы.
-        """
-        try:
-            answers = []
-            for data in answers_data:
-                answer = FeedbackAnswer(
-                    feedback_id=feedback_id,
-                    question_type=data["question_type"],
-                    answer_text=data.get("answer_text"),
-                    headline=data.get("headline"),
-                    sentiment=data.get("sentiment"),
-                    is_detailed=data.get("is_detailed"),
-                    detailed_topics=data.get("detailed_topics"),
-                    created_at=datetime.now(UTC),
-                )
-                answers.append(answer)
-            self.session.add_all(answers)
-            await self.session.flush()
-            for answer in answers:
-                await self.session.refresh(answer)
-            logger.info(
-                "feedback_answers_batch_created",
-                feedback_id=feedback_id,
-                count=len(answers),
-            )
-            return answers
-        except Exception as e:
-            logger.error(
-                "feedback_answers_batch_creation_failed",
-                operation="create_feedback_answers_batch",
-                feedback_id=feedback_id,
-                error=str(e),
-            )
-            raise DatabaseOperationError(
-                "Не удалось создать ответы на вопросы",
-                operation="create_feedback_answers_batch",
                 original_error=e,
             ) from e
 

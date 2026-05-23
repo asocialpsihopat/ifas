@@ -288,6 +288,7 @@ class TestEventSystemIntegration:
             feedback_id=1,
             chunk_type="praise",
             timestamp=datetime.now(),
+            lemma_text="",
         )
         emitter.emit(event)
 
@@ -338,11 +339,10 @@ class TestEventSystemIntegration:
             chunk_id=1,
             text="Текст",
             feedback_id=1,
-            chunk_type="praise",
+            chunk_type="problem",
             timestamp=datetime.now(),
+            lemma_text="",
         )
-
-        # Исключение в failing_handler не должно сломать working_handler
         emitter.emit(event)
         assert len(received) == 1
 

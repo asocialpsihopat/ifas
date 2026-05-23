@@ -117,6 +117,7 @@ class TestEventEmitter:
             feedback_id=1,
             chunk_type="praise",
             timestamp=datetime.now(),
+            lemma_text="",
         )
         await emitter.emit(event)
 

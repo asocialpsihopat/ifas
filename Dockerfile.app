@@ -10,10 +10,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements-app.txt .
+COPY requirements-app.txt requirements-export.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
     python3 -m venv /opt/app-venv && \
-    /opt/app-venv/bin/pip install --retries 10 -r requirements-app.txt
+    # CPU-only torch (без nvidia/cuda пакетов ~2-3GB)
+    /opt/app-venv/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch==2.12.0+cpu && \
+    /opt/app-venv/bin/pip install --retries 10 -r requirements-app.txt && \
+    if [ "$EXPORT_ONNX" = "true" ]; then \
+        /opt/app-venv/bin/pip install --retries 10 -r requirements-export.txt; \
+    fi
 
 FROM debian:13-slim
 

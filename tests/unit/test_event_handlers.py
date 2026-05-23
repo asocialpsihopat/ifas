@@ -49,6 +49,7 @@ class TestHandleChunkCreated:
             feedback_id=1,
             chunk_type="praise",
             timestamp=datetime.now(),
+            lemma_text="",
         )
 
         with patch("app.workers.tasks.generate_embeddings_batch") as mock_task:
@@ -67,6 +68,7 @@ class TestHandleChunkCreated:
             feedback_id=1,
             chunk_type="problem",
             timestamp=datetime.now(),
+            lemma_text="",
         )
 
         with (
@@ -147,6 +149,7 @@ class TestEventEmitter:
             feedback_id=1,
             chunk_type="personal",
             timestamp=datetime.now(),
+            lemma_text="",
         )
 
         await emitter.emit(event)
@@ -175,6 +178,7 @@ class TestEventEmitter:
             feedback_id=1,
             chunk_type="praise",
             timestamp=datetime.now(),
+            lemma_text="",
         )
 
         await emitter.emit(event)
@@ -218,6 +222,7 @@ class TestEventEmitter:
             feedback_id=1,
             chunk_type="personal",
             timestamp=datetime.now(),
+            lemma_text="",
         )
         question_event = QuestionCreated(
             question_id=2,
@@ -245,7 +250,7 @@ class TestHandleChunkCreatedBm25:
             text="Test chunk",
             feedback_id=1,
             chunk_type="praise",
-            lemma_text=None,
+            lemma_text="",
             timestamp=datetime.now(),
         )
 

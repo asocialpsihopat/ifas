@@ -108,27 +108,6 @@ class TestSourceFeedbackRepository:
 
 class TestChunkRepository:
     @pytest.mark.asyncio
-    async def test_create(self):
-        mock_session = MagicMock()
-        mock_session.flush = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        from app.db.repositories import ChunkRepository
-
-        repo = ChunkRepository(mock_session)
-
-        _chunk = await repo.create(
-            feedback_id=1,
-            text="Test chunk",
-            embedding=[0.1, 0.2, 0.3],
-            sentiment=0.8,
-            chunk_type="praise",
-        )
-
-        mock_session.add.assert_called_once()
-        mock_session.flush.assert_called_once()
-
-    @pytest.mark.asyncio
     async def test_create_batch(self):
         mock_session = MagicMock()
         mock_session.flush = AsyncMock()

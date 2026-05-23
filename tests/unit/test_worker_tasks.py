@@ -311,7 +311,9 @@ class TestStage2Idempotency:
         mock_feedback.is_processed = False
 
         mock_multistage = MagicMock()
-        mock_multistage.stage2_results = [MagicMock()]
+        mock_result = MagicMock()
+        mock_result.feedback_id = 1
+        mock_multistage.stage2_results = [mock_result]
         mock_multistage.stage2_failed_ids = []
 
         mock_chunking_service = MagicMock()

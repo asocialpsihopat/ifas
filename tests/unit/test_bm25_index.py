@@ -4,7 +4,6 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from rank_bm25 import BM25Okapi
 
 
 class TestBM25Index:
@@ -51,7 +50,7 @@ class TestBM25Index:
 
         assert index.chunk_ids == []
         assert index.corpus == []
-        assert index.index is None
+        assert index.index is not None
 
     @pytest.mark.asyncio
     async def test_add_chunk(self):
@@ -69,14 +68,13 @@ class TestBM25Index:
         assert index.index is not None
 
     def test_search_empty_index(self):
-        """Тест: search возвращает [] при пустом индексе."""
+        """Тест: search возвращает [] при пустом корпусе."""
         from app.services.bm25_index import BM25Index
 
         def session_factory():
             return AsyncMock()
 
         index = BM25Index(session_factory)
-        index.index = None
         index.corpus = []
 
         results = index.search("запрос")
@@ -97,7 +95,7 @@ class TestBM25Index:
             ["другой", "пример"],
             ["тестовый", "вариант"],
         ]
-        index.index = BM25Okapi(index.corpus)
+        index.index.index(index.corpus, show_progress=False)
 
         results = index.search("тест")
 
@@ -121,7 +119,7 @@ class TestBM25Index:
             ["тест"],
             ["тест"],
         ]
-        index.index = BM25Okapi(index.corpus)
+        index.index.index(index.corpus, show_progress=False)
 
         results = index.search("тест", top_k=2)
 
@@ -169,7 +167,7 @@ class TestBM25Index:
             ["текст"],
             ["пример"],
         ]
-        index.index = BM25Okapi(index.corpus)
+        index.index.index(index.corpus, show_progress=False)
 
         # Этот вызов не должен падать с ValueError
         results = index.search("тест")

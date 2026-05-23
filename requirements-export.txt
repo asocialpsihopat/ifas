@@ -1,0 +1,4 @@
+# Build-time only: ONNX export (optimum, transformers, torch already installed)
+optimum~=1.23
+onnx>=1.17.0
+onnxscript>=0.5.0

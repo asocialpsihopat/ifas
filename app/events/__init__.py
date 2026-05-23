@@ -41,7 +41,7 @@ class ChunkCreated:
     feedback_id: int
     chunk_type: str
     timestamp: datetime
-    lemma_text: str | None = None
+    lemma_text: str
 
 
 @dataclass

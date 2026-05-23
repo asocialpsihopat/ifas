@@ -71,6 +71,24 @@ def _get_app_metrics():
         return NoOpMetrics()
 
 
+def _run_celery_task(task_name: str, async_func, self, *args, **kwargs):
+    """Единая обёртка для Celery задач с метриками и retry."""
+    start_time = time.time()
+    try:
+        result = asyncio.run(async_func(*args, **kwargs))
+        duration = time.time() - start_time
+        metrics = _get_app_metrics()
+        metrics.increment_celery_task(task_name, "success")
+        metrics.observe_celery_task_duration(task_name, "success", duration)
+        return result
+    except Exception as exc:
+        duration = time.time() - start_time
+        metrics = _get_app_metrics()
+        metrics.increment_celery_task(task_name, "fail")
+        metrics.observe_celery_task_duration(task_name, "fail", duration)
+        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
+
+
 def get_csv_questions_mapping() -> dict:
     """
     Возвращает маппинг вопросов из CSV на типы обработки.
@@ -158,7 +176,8 @@ async def _handle_single_stage1_results(
     session,
 ):
     """Обрабатывает результаты Stage 1: создаёт чанки и обновляет базовые метаданные ответов."""
-    from app.events import ChunkCreated, emit
+    from app.events import emit
+    from app.events.factory import chunk_created_from_orm
 
     if not multistage_result.stage1_results:
         return
@@ -191,32 +210,29 @@ async def _handle_single_stage1_results(
             )
 
     chunks_by_feedback = chunking_service.extract_chunks_from_results(stage1_results)
-    all_chunks = chunks_by_feedback.get(feedback.id, [])
-    if not all_chunks:
+    raw_chunks = chunks_by_feedback.get(feedback.id, [])
+    if not raw_chunks:
         return
 
-    chunks_to_create = [
-        {
-            "feedback_id": feedback.id,
-            "text": chunk.text,
-            "embedding": None,
-            "sentiment": chunk.sentiment,
-            "chunk_type": chunk.chunk_type,
+    feedback_answers = await feedback_answer_repo.get_by_feedback_id(feedback.id)
+    feedback_answers_map: dict[int, dict[str, str]] = {
+        feedback.id: {
+            fa.question_type: fa.answer_text for fa in feedback_answers if fa.answer_text
         }
-        for chunk in all_chunks
+    }
+    position_counter: dict[int, int] = {}
+
+    all_chunks_tuples: list[tuple[int, object]] = [
+        (feedback.id, chunk) for chunk in raw_chunks
     ]
+    chunks_to_create, _ = await _prepare_chunk_records(
+        all_chunks_tuples, feedback_answers_map, position_counter
+    )
     created_chunks = await chunk_repo.create_batch(chunks_to_create)
+
     for chunk in created_chunks:
         try:
-            await emit(
-                ChunkCreated(
-                    chunk_id=chunk.id,
-                    text=chunk.text,
-                    feedback_id=chunk.feedback_id,
-                    chunk_type=chunk.chunk_type,
-                    timestamp=chunk.created_at,
-                )
-            )
+            await emit(chunk_created_from_orm(chunk))
         except Exception as emit_err:
             logger.error(
                 "emit_failed",
@@ -234,7 +250,7 @@ async def _handle_single_stage2_results(
     chunking_service,
     feedback_answer_repo,
 ):
-    """Обрабатывает результаты Stage 2: headline, detailed_topics, summary."""
+    """Обрабатывает результаты Stage 2 через общую логику."""
     if not multistage_result.stage2_results:
         return
 
@@ -247,43 +263,12 @@ async def _handle_single_stage2_results(
 
     try:
         feedback.processing_stage = "stage2"
-        stage2_results = multistage_result.stage2_results
-        answers_details = chunking_service.extract_answers_details_from_results(stage2_results)
-        feedback_summary = chunking_service.extract_summaries_from_results(stage2_results)
-
-        if feedback.id in answers_details:
-            for question_type, detail in answers_details[feedback.id].items():
-                headline = detail.get("headline") if isinstance(detail, dict) else detail.headline
-                sentiment = (
-                    detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-                )
-                is_detailed = (
-                    detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
-                )
-                detailed_topics = (
-                    detail.get("detailed_topics")
-                    if isinstance(detail, dict)
-                    else detail.detailed_topics
-                )
-                await feedback_answer_repo.update_by_feedback_and_type(
-                    feedback_id=feedback.id,
-                    question_type=question_type,
-                    headline=headline if headline else None,
-                    sentiment=sentiment,
-                    is_detailed=is_detailed,
-                    detailed_topics=detailed_topics if detailed_topics else None,
-                )
-
-        if feedback.id in feedback_summary:
-            summary = feedback_summary[feedback.id]
-            feedback.headline = summary.headline
-            feedback.overall_sentiment = summary.overall_sentiment
-            feedback.is_detailed = summary.is_detailed
-            feedback.main_topics = summary.main_topics
-            feedback.writing_style = summary.writing_style
-
-        feedback.processing_stage = "completed"
-        feedback.is_processed = True
+        await _update_feedbacks_from_stage2(
+            multistage_result.stage2_results,
+            chunking_service,
+            feedback_answer_repo,
+            {feedback.id: feedback},
+        )
     except Exception as e:
         feedback.processing_stage = "stage1"
         logger.error("stage2_processing_failed", feedback_id=feedback.id, error=str(e))
@@ -615,37 +600,9 @@ def process_csv_upload(self, file_content: str, year: int, delimiter: str = ",")
 def process_feedback_chunking(self, feedback_id: int):
     """
     Обрабатывает один отзыв - разбивает на чанки и создает эмбеддинги.
-
-    Использует новый подход: обрабатывает целый отзыв (все 5 ответов)
-    за один LLM вызов для понимания связей между ними.
-
-    Args:
-        feedback_id: ID отзыва для обработки.
-
-    Returns:
-        dict: Результат с количеством созданных чанков и связей.
     """
-    start_time = time.time()
-    task_name = "process_feedback_chunking"
-
     logger.info("processing_feedback", feedback_id=feedback_id)
-
-    try:
-        result = asyncio.run(process_feedback_chunking_async(feedback_id))
-
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "success")
-        app_metrics.observe_celery_task_duration(task_name, "success", duration)
-
-        return result
-
-    except Exception as exc:
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "fail")
-        app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
+    return _run_celery_task("process_feedback_chunking", process_feedback_chunking_async, self, feedback_id)
 
 
 async def _load_batch_feedbacks(feedback_ids: list[int], session) -> tuple:
@@ -656,12 +613,15 @@ async def _load_batch_feedbacks(feedback_ids: list[int], session) -> tuple:
     feedback_repo = FeedbackRepository(session)
     feedback_answer_repo = FeedbackAnswerRepository(session)
 
+    all_feedbacks = await feedback_repo.get_by_ids(feedback_ids)
+    feedback_map = {fb.id: fb for fb in all_feedbacks}
+
     feedbacks_for_llm = []
     valid_feedback_ids = []
     feedbacks_data = {}
 
     for feedback_id in feedback_ids:
-        feedback = await feedback_repo.get_by_id(feedback_id)
+        feedback = feedback_map.get(feedback_id)
         if not feedback:
             logger.warning("feedback_not_found_in_batch", feedback_id=feedback_id)
             continue
@@ -716,8 +676,49 @@ async def _prepare_stage2_feedbacks(feedbacks_for_llm, feedback_answer_repo):
     return updated
 
 
+async def _update_feedbacks_from_stage2(results, chunking_service, feedback_answer_repo, feedbacks_data):
+    """Общая логика Stage 2: обновляет feedback_answers и feedback summaries."""
+    answers_details = chunking_service.extract_answers_details_from_results(results)
+    summaries = chunking_service.extract_summaries_from_results(results)
+
+    for result in results:
+        if result.feedback_id in answers_details:
+            for qtype, detail in answers_details[result.feedback_id].items():
+                h = detail.get("headline") if isinstance(detail, dict) else detail.headline
+                s = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
+                d = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
+                dt = (
+                    detail.get("detailed_topics")
+                    if isinstance(detail, dict)
+                    else detail.detailed_topics
+                )
+                await feedback_answer_repo.update_by_feedback_and_type(
+                    result.feedback_id,
+                    qtype,
+                    headline=h or None,
+                    sentiment=s,
+                    is_detailed=d,
+                    detailed_topics=dt or None,
+                )
+
+        if result.feedback_id in summaries:
+            summary = summaries[result.feedback_id]
+            fb = feedbacks_data.get(result.feedback_id)
+            if fb:
+                fb.headline = summary.headline
+                fb.overall_sentiment = summary.overall_sentiment
+                fb.is_detailed = summary.is_detailed
+                fb.main_topics = summary.main_topics
+                fb.writing_style = summary.writing_style
+
+        fb = feedbacks_data.get(result.feedback_id)
+        if fb:
+            fb.processing_stage = "completed"
+            fb.is_processed = True
+
+
 async def _update_batch_summaries(results, summaries, feedbacks_data):
-    """Обновляет сводки отзывов из результатов LLM."""
+    """Обновляет сводки отзывов из результатов LLM (используется Stage 1 и Stage 2)."""
     for result in results:
         if result.feedback_id in summaries:
             summary = summaries[result.feedback_id]
@@ -796,19 +797,11 @@ async def _create_chunk_topics(all_chunks, chunks_created, chunk_topic_repo, top
 
 async def _emit_chunk_events(chunks_created) -> None:
     """Emit ChunkCreated события для всех созданных чанков."""
-    from app.events import ChunkCreated, emit
+    from app.events import emit
+    from app.events.factory import chunk_created_from_orm
 
     for chunk in chunks_created:
-        await emit(
-            ChunkCreated(
-                chunk_id=chunk.id,
-                text=chunk.text,
-                feedback_id=chunk.feedback_id,
-                chunk_type=chunk.chunk_type,
-                timestamp=chunk.created_at,
-                lemma_text=chunk.lemma_text,
-            )
-        )
+        await emit(chunk_created_from_orm(chunk))
 
 
 async def _finalize_batch(
@@ -948,35 +941,10 @@ async def _process_batch_stage2(
     batch_id,
     session,
 ) -> dict:
-    """Обрабатывает результаты Stage 2: обновляет answers и summaries."""
-    answers_details = chunking_service.extract_answers_details_from_results(results)
-    summaries = chunking_service.extract_summaries_from_results(results)
-
-    await _update_batch_summaries(results, summaries, feedbacks_data)
-    for result in results:
-        if result.feedback_id in answers_details:
-            for qtype, detail in answers_details[result.feedback_id].items():
-                h = detail.get("headline") if isinstance(detail, dict) else detail.headline
-                s = detail.get("sentiment") if isinstance(detail, dict) else detail.sentiment
-                d = detail.get("is_detailed") if isinstance(detail, dict) else detail.is_detailed
-                dt = (
-                    detail.get("detailed_topics")
-                    if isinstance(detail, dict)
-                    else detail.detailed_topics
-                )
-                await feedback_answer_repo.update_by_feedback_and_type(
-                    result.feedback_id,
-                    qtype,
-                    headline=h or None,
-                    sentiment=s,
-                    is_detailed=d,
-                    detailed_topics=dt or None,
-                )
-        fb = feedbacks_data.get(result.feedback_id)
-        if fb:
-            fb.processing_stage = "completed"
-            fb.is_processed = True
-
+    """Обрабатывает результаты Stage 2 через общую логику."""
+    await _update_feedbacks_from_stage2(
+        results, chunking_service, feedback_answer_repo, feedbacks_data
+    )
     await session.commit()
     await _finalize_batch(
         batch_repo, batch_id, usage, reasoning_text, measured_duration_ms, session
@@ -1095,42 +1063,26 @@ def process_feedbacks_batch(self, feedback_ids: list[int], stage: str = "stage1"
     Returns:
         dict: Результат с количеством обработанных отзывов и созданных чанков.
     """
-    start_time = time.time()
-    task_name = f"process_feedbacks_batch_{stage}"
-
     logger.info("processing_feedbacks_batch", feedback_ids=feedback_ids, stage=stage)
+    task_name = f"process_feedbacks_batch_{stage}"
+    result = _run_celery_task(task_name, process_feedbacks_batch_async, self, feedback_ids, stage=stage)
 
-    try:
-        result = asyncio.run(process_feedbacks_batch_async(feedback_ids, stage=stage))
+    if stage == "stage1" and result.get("feedbacks_processed", 0) > 0:
+        app_settings = get_app_settings()
+        if app_settings.stage2_enabled:
+            valid_ids = result.get("valid_ids", feedback_ids)
+            process_feedbacks_batch.apply_async(
+                args=[valid_ids],
+                kwargs={"stage": "stage2"},
+                link_error=_handle_stage_error.s(stage="stage2"),
+            )
+            logger.info(
+                "stage2_scheduled_via_chain",
+                feedback_ids=feedback_ids,
+                feedbacks_count=result.get("feedbacks_processed", 0),
+            )
 
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "success")
-        app_metrics.observe_celery_task_duration(task_name, "success", duration)
-
-        if stage == "stage1" and result.get("feedbacks_processed", 0) > 0:
-            app_settings = get_app_settings()
-            if app_settings.stage2_enabled:
-                valid_ids = result.get("valid_ids", feedback_ids)
-                process_feedbacks_batch.apply_async(
-                    args=[valid_ids],
-                    kwargs={"stage": "stage2"},
-                    link_error=_handle_stage_error.s(stage="stage2"),
-                )
-                logger.info(
-                    "stage2_scheduled_via_chain",
-                    feedback_ids=feedback_ids,
-                    feedbacks_count=result.get("feedbacks_processed", 0),
-                )
-
-        return result
-
-    except Exception as exc:
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "fail")
-        app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
+    return result
 
 
 @celery_app.task(bind=True)
@@ -1161,41 +1113,13 @@ def _handle_stage_error(self, task_id, exc, traceback, stage: str = "unknown"):
 def generate_embeddings_batch(self, chunk_ids: list[int]):
     """
     Генерирует эмбеддинги для списка чанков.
-
-    Используется для перегенерации эмбеддингов или
-    обработки чанков без эмбеддингов.
-
-    Args:
-        chunk_ids: Список ID чанков для обработки.
-
-    Returns:
-        dict: Количество обновленных чанков.
     """
-    start_time = time.time()
-    task_name = "generate_embeddings_batch"
-
     logger.info(
         "generating_embeddings_batch",
         chunk_count=len(chunk_ids),
         first_chunk_id=chunk_ids[0] if chunk_ids else None,
     )
-
-    try:
-        result = asyncio.run(generate_embeddings_async(chunk_ids))
-
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "success")
-        app_metrics.observe_celery_task_duration(task_name, "success", duration)
-
-        return result
-
-    except Exception as exc:
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "fail")
-        app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
+    return _run_celery_task("generate_embeddings_batch", generate_embeddings_async, self, chunk_ids)
 
 
 async def generate_question_embeddings_async(question_ids: list[int]) -> dict:
@@ -1239,37 +1163,9 @@ async def generate_question_embeddings_async(question_ids: list[int]) -> dict:
 def generate_question_embeddings_batch(self, question_ids: list[int]):
     """
     Генерирует эмбеддинги для списка вопросов.
-
-    Используется для перегенерации эмбеддингов или
-    обработки вопросов без эмбеддингов.
-
-    Args:
-        question_ids: Список ID вопросов для обработки.
-
-    Returns:
-        dict: Количество обновленных вопросов.
     """
-    start_time = time.time()
-    task_name = "generate_question_embeddings_batch"
-
     logger.info("generating_question_embeddings_batch", question_count=len(question_ids))
-
-    try:
-        result = asyncio.run(generate_question_embeddings_async(question_ids))
-
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "success")
-        app_metrics.observe_celery_task_duration(task_name, "success", duration)
-
-        return result
-
-    except Exception as exc:
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "fail")
-        app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
+    return _run_celery_task("generate_question_embeddings_batch", generate_question_embeddings_async, self, question_ids)
 
 
 async def add_feedback_to_buffer_async(
@@ -1380,9 +1276,6 @@ def retry_missing_embeddings(self):
     Запускается через Celery Beat каждые 60 минут.
     Находит чанки с embedding IS NULL и запускает для них генерацию.
     """
-    start_time = time.time()
-    task_name = "retry_missing_embeddings"
-
     async def _run() -> dict:
         async with worker_session() as session:
             chunk_repo = ChunkRepository(session)
@@ -1396,17 +1289,4 @@ def retry_missing_embeddings(self):
                 generate_embeddings_batch.delay(chunk_ids)  # type: ignore[attr-defined]
             return {"processed": len(chunk_ids)}
 
-    try:
-        result = asyncio.run(_run())
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "success")
-        app_metrics.observe_celery_task_duration(task_name, "success", duration)
-        return result
-    except Exception as exc:
-        duration = time.time() - start_time
-        app_metrics = _get_app_metrics()
-        app_metrics.increment_celery_task(task_name, "fail")
-        app_metrics.observe_celery_task_duration(task_name, "fail", duration)
-        logger.error("retry_missing_embeddings_failed", error=str(exc))
-        self.retry(exc=exc, countdown=120 * (2**self.request.retries))
+    return _run_celery_task("retry_missing_embeddings", _run, self)
