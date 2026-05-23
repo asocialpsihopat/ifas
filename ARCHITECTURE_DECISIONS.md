@@ -178,18 +178,18 @@ New decisions should be added with date, context, decision, and consequences.
   - ✅ Automatic retry on transient failures
   - ✅ 503 status from `/health` when DB is down
 
-### AD-009: Docker Configuration for Debian 13
+### AD-009: Docker Configuration
 
-- **Date**: 2026-03-07
+- **Date**: 2026-03-07 (updated 2026-05-23: removed Debian 13 version-specific rationale, kept Docker build mechanics)
 - **Context**: Multi-stage Docker build failed with editable install (`-e .`)
 - **Decision**:
-  - Use `dist-packages` instead of `site-packages` (correct path for Debian 13 with `--break-system-packages`)
-  - Use `python3` instead of `python` (Debian 13 default)
+  - Use `dist-packages` instead of `site-packages` (correct path for Debian-based images)
+  - Use `python3` instead of `python` (Debian default)
   - Remove `-e .` (editable install) — use `.` instead for regular installation
 - **Dockerfile key changes**:
   ```dockerfile
   # Use dist-packages
-  COPY --from=builder /usr/local/lib/python3.13/dist-packages /usr/local/lib/python3.13/dist-packages
+  COPY --from=builder /opt/app-venv/lib/python3.13/site-packages /usr/local/lib/python3.13/dist-packages
   
   # Use python3
   CMD ["python3", "-m", "uvicorn", "app.core.main:app", ...]

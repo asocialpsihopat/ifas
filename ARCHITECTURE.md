@@ -131,7 +131,7 @@ graph TB
 
 ## Развёртывание
 
-- **Docker**: Debian 13 slim, Python 3.13 (dist-packages), multi-stage build, dumb-init
+- **Docker**: Debian 13 slim, Python 3.13, multi-stage build, dumb-init
 - **docker-compose**: разделён на `docker-compose.yml` (общее) + `docker-compose.dev.yml` (dev) + `docker-compose.prod.yml` (production)
 - **Сервисы**: `app`, `db`, `redis`, `worker`, `bot`
   - Dev: дополнительно `db-test`, `frontend` (с nginx + прокси)

@@ -10,7 +10,7 @@ from __future__ import annotations
 import secrets
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -244,7 +244,7 @@ async def admin_ping(role: str = Depends(verify_admin_token)):
 
 @router.post("/login", response_model=LoginResponse)
 @limiter.limit("10/minute")
-async def admin_login(request: Request, body: LoginRequest):
+async def admin_login(request: Request, body: LoginRequest = Body()):
     settings = get_settings()
 
     if not secrets.compare_digest(body.password.encode(), settings.admin_password.encode()):
