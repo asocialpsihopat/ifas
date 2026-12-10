@@ -49,11 +49,10 @@ class MockReranker(BaseReranker):
 
 def _create_search_service(reranker=None):
     """Вспомогательная функция для создания SearchService с моками."""
-    from app.services.search_service import SearchService
-
     from app.db.repositories.repositories import ChunkRepository
     from app.services.bm25_index import BM25Index
     from app.services.chunking import EmbeddingService
+    from app.services.search_service import SearchService
 
     chunk_repo = MagicMock(spec=ChunkRepository)
     bm25_index = MagicMock(spec=BM25Index)
@@ -183,7 +182,7 @@ class TestSearchServiceWithReranker:
                 result = await service.search(
                     query="test",
                     session=MagicMock(),
-                    mode="quick",
+                    mode="analytics",
                     top_k=10,
                 )
 
@@ -255,11 +254,10 @@ class TestRerankerErrorHandling:
 
         Система должна продолжить работу без реранкинга.
         """
-        from app.services.search_service import SearchService
-
         from app.db.repositories.repositories import ChunkRepository
         from app.services.bm25_index import BM25Index
         from app.services.chunking import EmbeddingService
+        from app.services.search_service import SearchService
 
         # Создаём реранкер, который выбрасывает исключение
         failing_reranker = MagicMock(spec=BaseReranker)

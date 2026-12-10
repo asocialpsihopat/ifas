@@ -217,9 +217,9 @@ class SearchService:
 
         return selected
 
-    def _make_cache_key(self, query: str, filters: dict) -> str:
-        """Создаёт ключ кэша на основе запроса и фильтров."""
-        return f"{query}::{sorted(filters.items())}"
+    def _make_cache_key(self, query: str, filters: dict, mode: str = "analytics", top_k: int = 10) -> str:
+        """Создаёт ключ кэша на основе запроса, фильтров, режима и top_k."""
+        return f"{query}::{mode}::{top_k}::{sorted(filters.items())}"
 
     async def search(  # noqa: PLR0912, PLR0915
         self,
@@ -246,7 +246,7 @@ class SearchService:
         logger.info("hybrid_search_started", query=query[:50], mode=mode)
 
         filters = filters or {}
-        cache_key = self._make_cache_key(query, filters)
+        cache_key = self._make_cache_key(query, filters, mode, top_k)
         now = time.monotonic()
 
         # Проверяем кэш
@@ -284,7 +284,7 @@ class SearchService:
         mmr_top_k = mmr_config.get("top_k", 50)
 
         final_results = self._rrf_fusion(
-            vector_results, bm25_results, limit=top_k if mode == "quick" else preselection_top
+            vector_results, bm25_results, limit=preselection_top
         )
 
         mmr_time_ms = 0
@@ -320,7 +320,7 @@ class SearchService:
             )
 
         # 3.5. Реранкинг (если включен) — исправлен N+1 через batch get_texts_batch
-        if self.reranker and final_results:
+        if self.reranker and final_results and mode != "quick":
             try:
                 chunk_ids_rerank = [cid for cid, _ in final_results]
                 texts_map = await self.chunk_repository.get_texts_batch(chunk_ids_rerank)
